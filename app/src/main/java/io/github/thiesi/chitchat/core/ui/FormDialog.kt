@@ -423,6 +423,21 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                     androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides innerSpec) {
                     Column(Modifier.onSizeChanged { focused.innerViewport = it.height }
                         .onGloballyPositioned { focused.innerFrame = it }
+                        // #372: DO NOT REMOVE this "empty" layout modifier; it must stay ahead of the pinned-only chain in
+                        // both modes. Compose 1.11.4 serves positionInRoot/positionInWindow (and so accessibility's
+                        // SHOW_ON_SCREEN) from RectManager's cached rects: a child's rect is its parent's rect plus the
+                        // parent's cached outerToInnerOffset, which is recomputed only after a NON-outer coordinator of the
+                        // parent changes position. Without this modifier the switch to one column removes every layout
+                        // coordinator of this Column (verticalScroll and the restore below), so none is left to report a
+                        // change and the children keep the last pinned scroll offset: a visible field read ~1,000 px off,
+                        // and SHOW_ON_SCREEN scrolled it away. With it, the switch moves the inner coordinator from the
+                        // scroll's -value to 0, a non-outer position change, so the cache is refreshed. It adds no
+                        // semantics and draws nothing. Measured in diag run 46170413483 (variants D1, D2, D5, both levels);
+                        // FormDialogA11yTest guards it.
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                        }
                         .then(if (pinned) Modifier.scrollEdgeDividers(inner, MaterialTheme.colorScheme.outline)
                             .layout { measurable, constraints ->
                                 val placeable = measurable.measure(constraints)

@@ -254,6 +254,12 @@ class FormDialogGeometryTest {
         val ime = focusedWindowIme()
         val windowHeight = ime.height; val imeBottom = ime.imeBottom
         val field = compose.onNodeWithTag("fixture_details").fetchSemanticsNode()
+        // #372: the field must be on screen and whole before its bounds give the caret line. With the field scrolled out of
+        // view its bounds are empty (top 0), and 0 + padding + caret passed this test vacuously on main before the fix
+        // (diag run 46179239098: the one-column performScrollTo aimed at a skewed position and left the field below).
+        assertTrue("The field is on screen and whole; empty bounds made the caret assert vacuous, #372 " +
+            "(bounds ${field.boundsInWindow}, height ${field.size.height})",
+            field.boundsInWindow.height > 0f && kotlin.math.abs(field.boundsInWindow.height - field.size.height) <= 1f)
         val results = mutableListOf<TextLayoutResult>()
         compose.runOnIdle { field.config[SemanticsActions.GetTextLayoutResult].action!!(results) }
         val selection = field.config[SemanticsProperties.TextSelectionRange]
