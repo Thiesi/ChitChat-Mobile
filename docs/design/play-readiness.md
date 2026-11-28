@@ -592,7 +592,7 @@ Where privacy information appears, so the app and the data safety form say the s
 | Onboarding step 3 (Server found) | "Your server hosts your conversations. Messages are not end-to-end encrypted." (existing line, onboarding spec) plus, when `policies.privacy` is present, "{installation}'s privacy policy" | Existing; #160 merged |
 | Community guidelines screen | The app's privacy policy; when present, the server's rules and privacy policy (§1) | New |
 | Create account form | When present, the server's rules and privacy policy in the agreement line (§1) | #160 merged |
-| DM inbox header | "Not end-to-end encrypted. What this means" → the existing DM privacy and retention details (`dm_privacy_short`, inspection and retained-edit strings) | Existing |
+| DM inbox header | "Not end-to-end encrypted. Retention: …" with "Messaging details" (`dm_inbox_details`) → the existing DM privacy and retention details (`dm_privacy_short`, inspection and retained-edit strings) | Existing |
 | You → **About and privacy** (new row group) | App version, the app's privacy policy, and when present the server's privacy policy, rules and legal notice (§1), open-source licenses (including Bricolage Grotesque OFL), "How notifications are delivered" (distributor explanation from the push spec), and when present Accessibility feedback (§1) | New |
 | Delete account | Section 2 disclosures | New |
 | Export | The existing unencrypted-file and partial-file disclosures | Existing |
