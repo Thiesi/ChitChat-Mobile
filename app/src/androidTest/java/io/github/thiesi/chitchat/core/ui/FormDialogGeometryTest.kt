@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
@@ -246,11 +247,43 @@ class FormDialogGeometryTest {
     @Test fun reportShapedFormAt200PercentPortrait() = host(2f, false, { ReportShapedFormDialog() }) { fixture("fixture-font200-portrait") }
     @Test fun reportShapedFormAt200PercentLandscape() = host(2f, true, { ReportShapedFormDialog() }) { fixture("fixture-font200-landscape") }
 
+    /**
+     * DIAGNOSTIC (never merged), #372 caret check (PL): the field's window position against its drawn top (the skew), the
+     * outer value, the mode, the caret line by both, the field and label place in the viewport (labelPlace's method).
+     */
+    private fun diagCaret(stage: String) {
+        compose.waitForIdle()
+        val n = compose.onNodeWithTag("fixture_details", useUnmergedTree = true).fetchSemanticsNode()
+        val column = compose.onAllNodesWithTag("form_dialog_column", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        val outer = runCatching { compose.onNodeWithTag("form_dialog_column", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange].value() }.getOrNull()
+        val results = mutableListOf<TextLayoutResult>()
+        compose.runOnIdle { n.config[SemanticsActions.GetTextLayoutResult].action!!(results) }
+        val caret = results.single().getCursorRect(n.config[SemanticsProperties.TextSelectionRange].end)
+        val padding = 16 * context.resources.displayMetrics.density
+        val viewport = compose.onNodeWithTag(if (column) "form_dialog_viewport" else "form_dialog_body_viewport",
+            useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates
+        val fieldTop = viewport.localPositionOf(n.layoutInfo.coordinates, androidx.compose.ui.geometry.Offset.Zero).y
+        val label = compose.onAllNodes(hasText("Anything else moderators should know? (optional)"), useUnmergedTree = true)
+            .fetchSemanticsNodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) != "fixture_details" }
+        val labelTop = label?.let { viewport.localPositionOf(it.layoutInfo.coordinates, androidx.compose.ui.geometry.Offset.Zero).y }
+        val ime = focusedWindowIme()
+        android.util.Log.i("CCMCaret", "CARET $stage mode=${if (column) "column" else "pinned"} outer=$outer " +
+            "fieldPosWindow=${n.positionInWindow.y} fieldPosRoot=${n.positionInRoot.y} fieldBounds=${n.boundsInWindow} " +
+            "skew=${n.boundsInWindow.top - n.positionInWindow.y} fieldH=${n.size.height} " +
+            "caretTop=${caret.top} caretBottom=${caret.bottom} caretByBounds=${n.boundsInWindow.top + padding + caret.bottom} " +
+            "caretByPos=${n.positionInWindow.y + padding + caret.bottom} viewportH=${viewport.size.height} " +
+            "fieldTopInViewport=$fieldTop labelTopInViewport=$labelTop labelH=${label?.size?.height} " +
+            "imeTop=${ime.height - ime.imeBottom} imeVisible=${ime.visible}")
+    }
+
     /** TL: with the keyboard up at 200% portrait, a six-line entry keeps its caret line in view above the IME. */
     @Test fun aSixLineEntryKeepsItsCaretAboveTheKeyboard() = host(2f, false, { ReportShapedFormDialog() }) {
         fixture("fixture-font200-portrait-6lines", (1..6).joinToString("\n") { "line $it" })
+        diagCaret("before") // DIAGNOSTIC (372 caret check)
         compose.onNodeWithTag("fixture_details").performScrollTo() // Back from the buttons; the caret must show.
         compose.waitForIdle()
+        diagCaret("after") // DIAGNOSTIC (372 caret check)
         val ime = focusedWindowIme()
         val windowHeight = ime.height; val imeBottom = ime.imeBottom
         val field = compose.onNodeWithTag("fixture_details").fetchSemanticsNode()
