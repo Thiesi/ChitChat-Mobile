@@ -60,6 +60,11 @@ app window's bounds, not whether the keyboard covers a node.
     above the body (D2, slow walk) and this modifier (D5) each removed the skew and the SHOW jump. D5's accessibility dumps
     were node for node identical to main's in the pinned, one-column and back-to-pinned states, bounds included. A kept
     disabled `verticalScroll` (D4) also worked but added one container node in one column.
+  - **Test metrics after a one-column `performScrollTo` can differ from earlier runs for this reason.** Compose ui-test's
+    `performScrollTo` targets `Rect(positionInRoot, size)`, so before this fix its scroll in one column after a pinned
+    scroll aimed at the skewed place. `fixture-font200-portrait-6lines-caret` moved from caretBottom 244 to 268 px on
+    both levels (CI run 46174089708; the caret stays above imeTop 381), while the case's preceding line, taken before
+    that scroll, is unchanged. 268 is where the field actually lands.
   - **Guarded by** `FormDialogA11yTest`: in one column after a pinned inner scroll, the window position equals the drawn
     top, and SHOW_ON_SCREEN on the visible field and counter moves nothing, for the report form and step-up.
   - **SHOW on a partly visible node** is Compose's own minimum scroll, not this dialog's label rule (PL, #372). The label
