@@ -130,6 +130,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         val layoutKey = FormDialogLayout(maxHeight, pinned, WindowInsets.ime.getBottom(density) > 0)
         val outer = rememberScrollState()
         val inner = rememberScrollState()
+        androidx.compose.runtime.SideEffect { KeepProbe.outer = outer; KeepProbe.inner = inner } // DIAGNOSTIC: read by #372's probe logs only.
         // Keep the focused field in view when the space changes (the keyboard shows or hides, or the mode switches): the
         // scroller in use scrolls to it. A scroll, never a focus request; typing then keeps the caret in view as usual.
         // #369 (TL, PL, 2026-11-25): a mode switch swaps scrollers, which lost the position, and a field taller than the
@@ -248,8 +249,13 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val label = focused.labelIn(inside)
             val before = focused.before(key, child)
             val raw = heightTarget(state, box, caret, trailing, before, viewport.toFloat(), label)
-            return state to rangeEnd(slideTarget(raw, state, box, caret, trailing, before, viewport.toFloat(), label), state,
+            val stepTarget = rangeEnd(slideTarget(raw, state, box, caret, trailing, before, viewport.toFloat(), label), state,
                 label, caret, viewport.toFloat())
+            // DIAGNOSTIC (372 return check): the restore's inputs, log-only.
+            KeepProbe.log("HSTEP v=${KeepProbe.variant} pinned=$pinned value=${state.value} max=${state.maxValue} raw=$raw target=$stepTarget " +
+                "box=${box.top}..${box.bottom} caret=${caret?.top}..${caret?.bottom} label=${label?.top}..${label?.bottom} " +
+                "before=${before?.field}/${before?.caret}/${before?.visible} vp=$viewport slide=${focused.keyboardSlide()?.let { "${it.ime}/${it.target}/${it.arriving}" }}")
+            return state to stepTarget
         }
         val sameFrame = remember { FormDialogSameFrameRestore() }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -307,6 +313,10 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val raw = heightTarget(state, box, liveCaret, trailing, before, viewportHeight.toFloat(), label)
             val target = rangeEnd(slideTarget(raw, state, box, liveCaret, trailing, before, viewportHeight.toFloat(), label),
                 state, label, liveCaret, viewportHeight.toFloat())
+            // DIAGNOSTIC (372 return check): the placement restore's inputs, log-only.
+            KeepProbe.log("RPLACE v=${KeepProbe.variant} pinned=$pinned value=${state.value} max=${state.maxValue} raw=$raw target=$target " +
+                "box=${box.top}..${box.bottom} caret=${liveCaret?.top}..${liveCaret?.bottom} label=${label?.top}..${label?.bottom} " +
+                "before=${before?.field}/${before?.caret}/${before?.visible} vp=$viewportHeight slide=${focused.keyboardSlide()?.let { "${it.ime}/${it.target}/${it.arriving}" }}")
             applySameFrame(placementDelta(target, state.value, state.maxValue), apply = state::dispatchRawDelta) {
                 cancelRunning(state)
             }
@@ -336,6 +346,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             // API35: the pinned key's step resumed after the swap to one column and scrolled the detached inner state).
             if (!deferredStepCurrent(focused.layoutKey, focused.layoutPinned, key, pinned)) return@LaunchedEffect
             val (state, target) = heightStep() ?: return@LaunchedEffect
+            KeepProbe.log("AFTERFRAME v=${KeepProbe.variant} pinned=$pinned value=${state.value} target=$target") // DIAGNOSTIC (372)
             // Always scrolls, even when the target is already reached: taking the scroll mutex cancels a bring-into-view
             // that would otherwise move the field off the restored place (see above), as main's scrollTo did.
             fallbackScroll(target, state.maxValue, state::scrollTo)
@@ -368,6 +379,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val labelNow = focused.labelIn(inside)
             target = labelRule(target, labelExtent(box, labelNow, labelBand), keptRange(box, caret, trailing, v, margin), v, margin)
             val next = rangeEnd(target.roundToInt(), state, labelNow, caret, v).coerceIn(0, state.maxValue)
+            KeepProbe.log("CARETFX v=${KeepProbe.variant} pinned=$pinned value=${state.value} next=$next") // DIAGNOSTIC (372)
             if (next != state.value) state.scrollTo(next)
         }
         // #378 (b): the dialog window's IME inset and Compose's animation source and target, read in the outer placement
@@ -434,10 +446,11 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                         // scroll's -value to 0, a non-outer position change, so the cache is refreshed. It adds no
                         // semantics and draws nothing. Measured in diag run 46170413483 (variants D1, D2, D5, both levels);
                         // FormDialogA11yTest guards it.
-                        .layout { measurable, constraints ->
+                        // DIAGNOSTIC (372 return check): "main" leaves the modifier out, main's chain; "fix" keeps it.
+                        .then(if (KeepProbe.variant != "main") Modifier.layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
                             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                        }
+                        } else Modifier)
                         .then(if (pinned) Modifier.scrollEdgeDividers(inner, MaterialTheme.colorScheme.outline)
                             .layout { measurable, constraints ->
                                 val placeable = measurable.measure(constraints)
