@@ -13,6 +13,10 @@ The profile-picture addition to "What you create" was approved on 2026-11-09 (is
 comment 6734871007).
 The Install Referrer addition to "What the app stores on your phone" was approved on 2026-11-24,
 relayed by the technical lead and applied verbatim.
+Six factual corrections from the pre-publication check against main 70efd14 (the profile picture,
+reports about people, the session key, the notification keys and guidelines agreement, the
+Direct labels and the Google Play read) were approved on 2026-11-28 (issue #1, comment
+7245403516), relayed by the technical lead and applied verbatim.
 It is built from the approved data safety facts (`play-readiness.md` §4) and the existing
 in-app disclosures. It will be published at **https://ChitChat.NetWorkXXIII.de/app/privacy** (maintainer
 decision, 2026-11-08). Publisher (NetWork XXIII) and contact
@@ -57,8 +61,9 @@ document covers the app.]*
   reset a forgotten password, your recovery key and new password. Registration can also send an
   optional birth date, which the server uses for age-restricted rooms.
 - **What you create:** messages, replies, reactions, edits and deletions; files and photos you
-  send, and your profile picture if you add one; reports you submit about messages or people (for a person: their name and profile
-  picture as moderators see them).
+  send; reports you submit about messages or people: the reason and any details you add (for a
+  report about a person, your server also records their name and profile picture at that moment,
+  as moderators see them).
 - **Session data:** cookies and security tokens the server uses to keep you signed in.
 - **Notification settings:** if you turn notifications on, the delivery address and encryption
   keys the server needs to send you notifications.
@@ -84,13 +89,19 @@ software, and it doesn't sell or share your data.
 
 ### What the app stores on your phone
 
-- **Your sign-in session**, encrypted with a key held in Android's secure hardware-backed
-  keystore. The key can't be exported.
+- **Your sign-in session**, encrypted with a key held in Android's keystore, in your phone's
+  secure hardware where it has it. The key can't be exported.
+- **Notification keys** (only if you turn notifications on): the delivery address and
+  encryption keys for this phone, stored encrypted with a separate key in Android's keystore.
+  They're deleted when you turn notifications off or sign out.
+- **Your agreement to a server's guidelines:** the server, your account ID and the guidelines
+  version you agreed to, so the app doesn't ask again. It's kept when you sign out and removed
+  when you choose Forget server.
 - **App settings:** the server address, appearance (light, dark, pure black) and similar
   preferences.
-- If you installed the app from a ChitChat server's link on Google Play, the app reads that
-  server's address from Google Play once, on your phone, to fill it in for you. It isn't sent
-  anywhere.
+- If you installed the app from a ChitChat server's link on Google Play, the app asks
+  Google Play, on your phone, for that server's address to fill it in for you, and stops asking
+  once it has an answer. It isn't sent anywhere.
 - **Unsent drafts and temporary display data** (for example images you opened) are kept **in
   memory only** while the app runs. They aren't saved to storage.
 - When you **share** a file to another app, a temporary copy is made for that app. It is kept
@@ -107,7 +118,8 @@ Signing out removes your session from the phone.
 What happens to your data **on the server** (how long messages are kept, who can moderate, and
 whether administrators can inspect direct messages) is decided by your server's operator. The
 app shows what the server reports, for example the direct-message retention period and whether
-inspection is enabled, under **Direct → What this means**.
+inspection is enabled, under **Messaging details** in Direct and **Privacy and retention** in each
+conversation.
 
 Editing or deleting a message doesn't necessarily erase earlier versions that the server
 keeps. *[Matches the existing in-app disclosure.]*

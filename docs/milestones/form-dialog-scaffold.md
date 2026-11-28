@@ -328,7 +328,7 @@ app window's bounds, not whether the keyboard covers a node.
     The label's floor and the lead in view are floors; the whole notice is a preference. The distance stays within what
     the scroller can scroll, so no clamp at the range's end lands the label half. Each step's target is a fixed place in
     the content, so Compose's repeated calls during the scroll animation keep the same target. Every other request (the
-    field's focus, the caret, the re-tap's restore, a semantic scroll-to) keeps Compose's rule, so the re-tap's result
+    field's focus, the caret, the re-tap's restore, a semantic scroll-to) keeps Compose's rule, so the re-tap's rule
     and #387's case are unchanged; the body gets the incoming spec again, so a nested scroller never reads FormDialog's.
     `FormDialogHeldBringTest` (JVM) sweeps the held placement 1 px at a time and counts each step per geometry (step 4:
     never, for the current forms).
