@@ -55,6 +55,7 @@ goes away is the session-wide reaction to these refusals: row 7, the P-25 gate, 
 | --- | --- | --- | --- |
 | `ROOM_SEND` | `room_send` | `rooms/send.php:31–32`, when `PingCommand::parse` (:29) finds no ping | room send |
 | `ROOM_PING` | `room_ping` | the same consume, for a ping | room `/ping` |
+| `ROOM_BROADCAST_MENTION` | `room_broadcast_mention` | `rooms/send.php:39–41`, after `room_send`, for a non-ping body with `@room`/`@here` | room send with a broadcast mention (#323b3) |
 | `DIRECT_MESSAGE_SEND` | `direct_message_send` | `direct-messages/send.php:23–24` | DM send |
 | `TYPING` | `typing` | `typing.php:30` | room and DM typing |
 
@@ -158,7 +159,9 @@ goes away is the session-wide reaction to these refusals: row 7, the P-25 gate, 
   - **{wait}:** computed from the stored deadline at render and frozen until the notice changes; minutes and hours never
     tick; under a minute reads "less than a minute".
   - **At the deadline:** one composition-bound one-shot clears the line. It never sends; there's no other timer.
-  - **An unknown wait** sets no gate and shows "…Try again later." until the next draft edit.
+  - **An unknown wait** sets no gate and shows "…Try again later." until the next draft edit or leaving the conversation
+    (a genuine background, a departure, the resource-denial reset; TL, #360). A known wait stays across leaving and
+    returning until its deadline; a configuration change keeps both.
 - **Definite:** the draft, reply and attachment stay; nothing becomes unknown; nothing resends. Nothing changed on the
   server, so history isn't marked stale and Send stays enabled. A tap during the wait is refused locally with no
   request and keeps the line.
@@ -166,7 +169,114 @@ goes away is the session-wide reaction to these refusals: row 7, the P-25 gate, 
   attempts, at the existing cadence.
 - **A proxy's 429** on a send keeps today's handling: the error line, the session-wide wait and row 7.
 
-## #323b2 and #323b3 (next)
+## #323b2: author edit/delete and reactions (TL plan, PL ruling, 2026-11-24)
 
-Author edit, delete and reactions (a contract change to M5b1, like O3b3b), then message and people search. After #323b3,
-only proxy, non-JSON, bootstrap and revalidation 429s reach row 7.
+A contract change to M5b1, like O3b3b: on all eight paths only the policy's own `429 rate_limited` (the server's or the
+local gate's) is definite.
+- **The budgets (server facts at b2791a0):**
+  - `room_message_mutation` covers `rooms/edit-message.php`, `delete-own-message.php`, `react.php` and `unreact.php`;
+  - `direct_message_mutation` covers `direct-messages/edit.php`, `delete.php`, `react.php` and `unreact.php`;
+  - each endpoint consumes at :23–24, after CSRF and the actor and before its service (:29). So nothing was written, and
+    an edit, a delete and a reaction gate each other within their budget (`theMutationBudgetsGateEachOtherLocallyAnd
+    OnlyWithinTheirOwnPolicy`).
+- **Definite:** no author or reaction uncertainty, history isn't marked stale, the edit dialog keeps its text, the
+  reaction choice isn't sent or kept, and nothing resends. A later Save or choice is a fresh one. A proxy's or any other
+  429 keeps M5b1's possibly-committed handling (a guard test per screen and kind).
+- **The line (PL copy):** "You've changed a lot of messages and reactions recently. Try again in {wait}." ("…Try again
+  later." with an unknown wait).
+  - **Where (TL and PL, after the re-J on a942d9a):**
+    - edit: in the body directly after the field. On appearance (a 429 while open, a known wait at opening, a refused
+      tap) it's brought into view (BringIntoViewRequester: no focus or caret change, the full text), with at least 48dp
+      of the field visible. In compact a refusal also hides the keyboard (a plain hide, focus kept, as the composer's
+      rule b), so the line shows beside the field; opening with a known wait leaves the keyboard alone. The fixed area
+      and the action row are exactly main's.
+    - The two earlier placements failed J: below the fold at 200% (2f560da), and in the fixed area, where even the short
+      form hid the field at 200% portrait and pushed Save under the keyboard in compact (a942d9a).
+    - With no notice the line has zero footprint everywhere (its padding applies only while drawn, outside spaced
+      columns), so the edit and delete dialogs and the picker are identical to main;
+    - delete: the first item of the dialog's text (its gap below is drawn padding);
+    - the reaction picker: above the emoji rows;
+    - never on the Check history path.
+  - A wait already known (another edit, delete or reaction started it) shows as soon as the dialog opens; opening sends
+    nothing (`mutationNotice`).
+  - The same persistent carrier as the composer's (`RateWaitDialogLine`): a polite live region with the full line as its
+    description, one trailing space flipped per refused tap, and a zero-footprint strip when there's nothing to say.
+  - It ends at the deadline (one one-shot), on closing the dialog (an unknown wait's next interaction) or on a confirmed
+    change.
+- **Captures:** `rate-mutation-*` (PL list 5–8), collected into `rate-mutation-presentation`.
+
+## #323b3a: the @room/@here budget (a #323b1 fix; TL plan, PL ruling, 2026-11-24)
+
+- **The defect:** `rooms/send.php` consumes `room_send` and then, for a non-ping body where
+  `MentionParser::containsBroadcastToken` (`src/Mentions/MentionParser.php:62–70`) finds `@room` or `@here`,
+  `room_broadcast_mention` (:39–41), both before any work. #323b1 put every send 429 under `ROOM_SEND`, so a broadcast
+  refusal gated every room send for its wait: more than the server.
+- **The fix:**
+  - `containsBroadcastToken` mirrors the PHP exactly: case-insensitive, not after `[A-Za-z0-9_.-]`, trailing `.`, `-`
+    and `_` dropped, raw text with no exemption for code or quotes;
+  - `roomSendBudget`: a ping goes to `ROOM_PING`; a broadcast body to the narrower `ROOM_BROADCAST_MENTION` (the 429
+    doesn't say which policy refused; narrower never over-gates); anything else to `ROOM_SEND`;
+  - a broadcast send is also gated by a known `ROOM_SEND` wait, checked first (`authorized(…, alsoGatedBy)`); the local
+    refusal names that budget (`ApiFailure.gatedBudget`), so the send line takes precedence (PL);
+  - a plain message during the broadcast wait goes to the server as usual; the draft is kept and the refusal definite.
+- **The line (PL copy):** "You've used @room or @here a lot recently. You can send without it now, or try again in
+  {wait}. Your message is kept." (unknown: "…or try again later. Your message is kept."); short form "Send without @room
+  or @here, or try again in {wait}." / "…or try again later.". The send line's placement, carrier, parity, forms and
+  announcement counts.
+  - It shows only after a refused send for that budget, and ends silently once the draft no longer has a counted
+    mention; typing one back doesn't bring it back, the next refused tap does (one announcement).
+  - A known wait also ends at its deadline; an unknown one on the next edit or on leaving, as for send.
+- **Captures:** `rate-broadcast-*` (light and dark × default and 200%, the unknown variant at light default), collected
+  into `rate-presentation`.
+- **An engine fix in #323b1's `RateWaitSlot` (PL's J on 734417c, TL):** hidden was decided by the timeline-versus-short
+  comparison alone, so a realistic two-line draft at 200% portrait with the keyboard down showed only the Details dot.
+  Hidden now needs `hiddenAllowed`, the keyboard up (TL and PL; compact alone was too narrow: 200% portrait with a reply
+  chip and the keyboard up leaves the timeline nothing, as in #348). With the keyboard down the line is full (with a 48dp
+  timeline row) or short (the timeline absorbs it). In the packed keyboard-up state a refusal resolves to hidden, the app
+  hides the keyboard once, and the line returns unclipped with the composer at its baseline. "Never hidden with the
+  keyboard down" is asserted at every check, with a two-line send-set case.
+- **A drawn line is always whole (PL's re-J on 325af51, TL):** with the keyboard down, where even the short form doesn't
+  fit whole (3 lines at 200% with a reply chip), the bounded header yields exactly the shortfall first: composer, then
+  line, then header, then timeline. The shortfall is measured before any yield and latched per notice and window, so it
+  can't oscillate; the header keeps scrolling within its smaller cap and is back to normal once the line ends or a window
+  fits. No motion or announcement of its own.
+  - **The one keyboard-down exception:** if even the header at its floor (`RateHeaderYieldFloor`: its 48dp More band
+    plus a 48dp viewport; compact has no header) can't make room, the line goes hidden with the Details dot and the full
+    line first in Details, never clipped or ellipsized. It's reached only after full, short and the header's yield; the
+    carrier still announces once. The fixtures assert it's never reached.
+  - **Asserts:** the line's drawn height equals its laid-out text height (`didOverflowHeight` from its own text layout)
+    wherever it's drawn; `unclipped` compares the ancestor-clipped `boundsInWindow` with the full size.
+
+## #323b3b: search, people search and @-completion; the final unmapped list (TL plan, PL ruling, 2026-11-25)
+
+| Budget | Server policy | Consumed at (b2791a0), before any work | Client call site |
+| --- | --- | --- | --- |
+| `MESSAGE_SEARCH` | `message_search` | `search/messages.php:23–24` | message search |
+| `DIRECT_MESSAGE_USER_SEARCH` | `direct_message_user_search` | `direct-messages/users.php:21–22` | DM people search |
+| `ROOM_MENTIONABLE_USER_SEARCH` | `room_mentionable_user_search` | `rooms/mentionable-users.php:21–22` | room @-completion |
+
+- **Search and people search (PL):** "You've searched a lot recently. Try again in {wait}." (unknown: "…Try again
+  later.") replaces the old rate line in place, on the persistent carrier (polite live region, one trailing space
+  flipped per refusal). The query and results stay, nothing is sent on its own, and message search's Retry stays an
+  explicit press (refused locally during a known wait). A known wait ends at its deadline, an unknown one at the next
+  edit; a successful search ends either. A proxy's 429 keeps the old error.
+- **@-completion (PL ruling b):** silence. No line, no announcement, no status notice, the draft untouched; an open
+  strip closes on the refusal, and completion stays quiet (not even the reserved names open) until a lookup succeeds,
+  each refused locally with no request during a known wait.
+- **In view (PL):** message search's line sits outside the result list, above it, so a refusal after scrolling the
+  results (Next and Previous are below the list) still shows and announces (review of 027dc35). The people search's
+  line is brought into view when it appears and on each refused retry (`rememberRateLineReveal`: no focus or caret
+  change; a reveal before layout waits for the line's own positioning).
+- **Captures:** `rate-search-{messages,people}-{light,dark}-{default,font200}` (PL list 9–10), collected into
+  `rate-presentation`; each asserts the line and the query field fully in view without scrolling. The announcement
+  contract (one at appearance, one per refused retry, none on clearing, a silent idle carrier) is asserted for both.
+
+**The final unmapped list (condition 5).** After #323b3b, only proxy (non-JSON), bootstrap and revalidation 429s reach
+row 7 and the session-wide wait:
+- `push/subscribe.php`: `push_subscription_refresh` or `push_subscription_management`, two policies (#323a), unchanged
+  by design.
+- The anonymous auth flows (`register.php`, password reset, MFA login, TOTP, account restore, native auth): outside the
+  session, already typed on their own forms (AuthScreen's `rate_limited`, ResetPasswordForm's wait line), never row 7.
+- `guest_room_send`: guests are M7.
+- No client exists for `sessions_management`, MFA and TOTP management, moderation and admin, `application_icon_update`,
+  `username_change` or `policy_preview`.

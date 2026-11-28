@@ -29,6 +29,28 @@ enum class RateBudget {
      */
     ROOM_PING,
 
+    /**
+     * `room_broadcast_mention`: `public/api/v1/rooms/send.php:39–41`, consumed after `room_send` (:31–32) and before any
+     * work, for a non-ping body where `MentionParser::containsBroadcastToken` (`src/Mentions/MentionParser.php:62–70`)
+     * finds `@room` or `@here`; [io.github.thiesi.chitchat.core.conversation.containsBroadcastToken] mirrors it exactly.
+     * The server's 429 doesn't say which of the two policies refused, so a broadcast body's refusal goes to this narrower
+     * budget (gating only further broadcast sends; a plain message still goes to the server), never to `ROOM_SEND`.
+     * A broadcast send is also gated by a known `ROOM_SEND` wait, since the server consumes that first.
+     */
+    ROOM_BROADCAST_MENTION,
+
+    /** `message_search`: `public/api/v1/search/messages.php:23–24`, before the search (#323b3b). */
+    MESSAGE_SEARCH,
+
+    /** `direct_message_user_search`: `public/api/v1/direct-messages/users.php:21–22`, before the lookup (#323b3b). */
+    DIRECT_MESSAGE_USER_SEARCH,
+
+    /**
+     * `room_mentionable_user_search`: `public/api/v1/rooms/mentionable-users.php:21–22`, before the lookup (#323b3b). The
+     * @-completion goes quiet during its wait (PL): no line, no announcement, no status notice, the draft untouched.
+     */
+    ROOM_MENTIONABLE_USER_SEARCH,
+
     /** `direct_message_send`: `public/api/v1/direct-messages/send.php:23–24`, before DirectMessageService. */
     DIRECT_MESSAGE_SEND,
 
@@ -54,6 +76,19 @@ enum class RateBudget {
      * DirectMessageAttachmentService.
      */
     DIRECT_MESSAGE_ATTACHMENT_UPLOAD,
+
+    /**
+     * `room_message_mutation` (#323b2): `public/api/v1/rooms/edit-message.php`, `delete-own-message.php`, `react.php` and
+     * `unreact.php`, each consuming at :23–24 after CSRF and the actor, before its service (:29). One shared budget, so an
+     * edit, a delete and a reaction gate each other.
+     */
+    ROOM_MESSAGE_MUTATION,
+
+    /**
+     * `direct_message_mutation` (#323b2): `public/api/v1/direct-messages/edit.php`, `delete.php`, `react.php` and
+     * `unreact.php`, each consuming at :23–24 after CSRF and the actor, before its service (:29). One shared budget.
+     */
+    DIRECT_MESSAGE_MUTATION,
 
     /**
      * `privileged_step_up`: `public/api/v1/step-up.php:24` via `src/Auth/PrivilegedStepUpService.php:37`, after only an MFA

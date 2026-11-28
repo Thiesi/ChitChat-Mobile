@@ -374,13 +374,53 @@ class PresentationGateTests(unittest.TestCase):
         self.copy.assert_any_call(path, runner.FORM_DIALOG_DESTINATION / "form-dialog-metrics.txt")
 
     def test_foreign_malformed_or_oversized_form_dialog_metrics_are_rejected_before_copy(self):
-        for name, text in (("other.txt", self.METRICS), ("form-dialog-metrics.txt", "secret=hunter2\n"),
-                ("form-dialog-metrics.txt", "case=a body=\"hello\"\n"), ("form-dialog-metrics.txt", ""),
-                ("form-dialog-metrics.txt", "case=a x=1\n" * 33), ("form-dialog-metrics.txt", "case=a " + "x" * 17000 + "\n")):
+        import contextlib, io
+        for name, text, reason in (("other.txt", self.METRICS, "a foreign or extra file"),
+                ("form-dialog-metrics.txt", "secret=hunter2\n", "1 malformed of 1 lines, first at line 1"),
+                ("form-dialog-metrics.txt", "case=a x=1\ncase=a body=\"hello\"\n", "1 malformed of 2 lines, first at line 2"),
+                ("form-dialog-metrics.txt", "", "an empty metrics file"),
+                ("form-dialog-metrics.txt", "case=a x=1\n" * 129, "129 lines, over the 128-line cap"),
+                ("form-dialog-metrics.txt", "case=a " + "x" * 33000 + "\n", "over the 32768-byte cap")):
             self.results(0); self.copy.reset_mock()
             self.metrics_file(name, text)
-            self.assertEqual(0, runner.main())
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                self.assertEqual(0, runner.main())
             self.assertFalse(any(call.args[1].parent == runner.FORM_DIALOG_DESTINATION for call in self.copy.call_args_list), name)
+            # #TL: the log names the limit that failed, and never a line's content.
+            self.assertIn(reason, errors.getvalue(), name)
+            self.assertNotIn("hunter2", errors.getvalue()); self.assertNotIn("hello", errors.getvalue())
+
+    def test_missing_or_rejected_form_dialog_metrics_put_one_line_in_the_job_summary(self):
+        # TL: a gap shows in the job summary at a glance, with the limit and the count, never a line's content.
+        import os, shutil, tempfile
+        folder = Path(tempfile.mkdtemp(prefix="ccm-summary-test-"))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        summary = folder / "summary.md"
+        with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
+            self.results(0)
+            self.metrics_file("form-dialog-metrics.txt", "case=a x=1\n" * 129)
+            self.assertEqual(0, runner.main())
+            self.assertIn("Form-dialog metrics: rejected (129 lines, over the 128-line cap).", summary.read_text(encoding="utf-8"))
+            summary.write_text("", encoding="utf-8")
+            self.results(0)
+            self.metrics_file("form-dialog-metrics.txt", "case=a body=\"hello\"\n")
+            self.assertEqual(0, runner.main())
+            text = summary.read_text(encoding="utf-8")
+            self.assertIn("Form-dialog metrics: rejected (1 malformed of 1 lines, first at line 1).", text)
+            self.assertNotIn("hello", text)
+            summary.write_text("", encoding="utf-8")
+            self.results(0)
+            self.glob.side_effect = lambda pattern: (Path("capture.png") for _ in range(1)) if pattern == "ccm-completion-presentation/*.png" else iter([])
+            self.assertEqual(0, runner.main())
+            self.assertIn("Form-dialog metrics: missing (no metrics file was written).", summary.read_text(encoding="utf-8"))
+
+    def test_form_dialog_metrics_up_to_the_raised_cap_are_collected(self):
+        # The shared file passed 32 lines (dropped silently since about #336); up to 128 lines are collected.
+        self.results(0)
+        path = self.metrics_file("form-dialog-metrics.txt", "case=a x=1\n" * 128)
+        self.assertEqual(0, runner.main())
+        self.copy.assert_any_call(path, runner.FORM_DIALOG_DESTINATION / "form-dialog-metrics.txt")
 
     def nodes_file(self, name, text):
         import shutil, tempfile
@@ -517,15 +557,16 @@ class PresentationGateTests(unittest.TestCase):
         files = [Path("report-light-default-form-room.png"), Path("report-light-font200-form-room-end.png"),
             Path("report-dark-default-sent-sheet-room.png"), Path("report-light-font200-busy.png"),
             Path("report-light-font200-diag-landscape-stepup.png"), Path("report-light-font200-diag-landscape-form-end.png"),
-            Path("report-light-font200-diag-landscape-unknown.png")]
+            Path("report-light-font200-diag-landscape-unknown.png"), Path("report-light-font200-landscape-short-ime.png"),
+            Path("report-light-font150-hide-end.png"), Path("report-light-font140-hide-end.png")]
         self.report_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.REPORT_DESTINATION / path.name)
-        self.assertEqual(8, self.copy.call_count) # Seven captures and the completion capture.
+        self.assertEqual(11, self.copy.call_count) # Ten captures and the completion capture.
 
     def test_excess_ambiguous_or_foreign_report_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"report-light-default-form-room-{n}.png") for n in range(52)],
+        for files in ([Path(f"report-light-default-form-room-{n}.png") for n in range(56)],
             [Path("a/report-light-default-review.png"), Path("b/report-light-default-review.png")],
             [Path("report-dark-default-review.png")], [Path("report-light-default-form-room-end.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.report_files(files)
@@ -637,6 +678,30 @@ class PresentationGateTests(unittest.TestCase):
             self.assertEqual(0, runner.main())
             self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()
 
+    def rate_mutation_files(self, files):
+        self.glob.side_effect = lambda pattern: (iter(files) if pattern == "ccm-rate-mutation-presentation/*"
+            else [Path("capture.png")] if pattern == "ccm-completion-presentation/*.png" else iter([]))
+
+    def test_rate_mutation_captures_are_copied_and_keep_the_original_status(self):
+        self.results(4)
+        files = [Path("rate-mutation-edit-light-default.png"), Path("rate-mutation-edit-opened-dark-font200.png"),
+            Path("rate-mutation-delete-light-default.png"), Path("rate-mutation-reactions-dark-default.png"),
+            Path("rate-mutation-traversal.txt"), Path("rate-mutation-edit-light-font200-landscape-ime.png")]
+        self.rate_mutation_files(files)
+        self.assertEqual(4, runner.main()); self.assert_once()
+        for path in files: self.copy.assert_any_call(path, runner.RATE_MUTATION_DESTINATION / path.name)
+        self.assertEqual(7, self.copy.call_count) # Five captures, the traversal record and the completion capture.
+
+    def test_excess_ambiguous_or_foreign_rate_mutation_output_is_rejected_before_copy(self):
+        self.results(0)
+        for files in ([Path(f"rate-mutation-edit-light-default-{n}.png") for n in range(19)],
+            [Path("a/rate-mutation-delete-light-default.png"), Path("b/rate-mutation-delete-light-default.png")],
+            # Not taken: a dark delete, a 200% delete.
+            [Path("rate-mutation-delete-dark-default.png")], [Path("rate-mutation-delete-light-font200.png")], [Path("other.png")]):
+            self.copy.reset_mock(); self.mkdir.reset_mock(); self.rate_mutation_files(files)
+            self.assertEqual(0, runner.main())
+            self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()
+
     def rate_files(self, files):
         self.glob.side_effect = lambda pattern: (iter(files) if pattern == "ccm-rate-presentation/*"
             else [Path("capture.png")] if pattern == "ccm-completion-presentation/*.png" else iter([]))
@@ -646,19 +711,23 @@ class PresentationGateTests(unittest.TestCase):
         files = [Path("rate-room-send-light-default.png"), Path("rate-dm-send-dark-font200.png"),
             Path("rate-room-send-light-font200-landscape-ime.png"), Path("rate-room-ping-light-default.png"),
             Path("rate-room-send-unknown-light-default.png"), Path("rate-room-conversation-light-default.png"),
-            Path("rate-room-send-light-font200-details.png"), Path("rate-room-send-light-font200-landscape-after-tap.png")]
+            Path("rate-room-send-light-font200-details.png"), Path("rate-room-send-light-font200-landscape-after-tap.png"),
+            Path("rate-broadcast-dark-font200.png"), Path("rate-broadcast-unknown-light-default.png"), Path("rate-fit-log.txt"),
+            Path("rate-search-messages-light-default.png"), Path("rate-search-people-light-default.png")]
         self.rate_files(files)
         self.assertEqual(4, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.RATE_DESTINATION / path.name)
-        self.assertEqual(9, self.copy.call_count) # Eight captures and the completion capture.
+        self.assertEqual(14, self.copy.call_count) # Twelve captures, the fit log and the completion capture.
 
     def test_excess_ambiguous_or_foreign_rate_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"rate-room-send-light-default-{n}.png") for n in range(15)],
+        for files in ([Path(f"rate-room-send-light-default-{n}.png") for n in range(30)],
             [Path("a/rate-room-ping-light-default.png"), Path("b/rate-room-ping-light-default.png")],
             # Not taken: a dark ping, a DM landscape shot, a 150% send.
             [Path("rate-room-ping-dark-default.png")], [Path("rate-dm-send-light-font200-landscape-ime.png")],
-            [Path("rate-room-send-light-font150.png")], [Path("rate-dm-send-light-font200-details.png")], [Path("other.png")]):
+            [Path("rate-room-send-light-font150.png")], [Path("rate-dm-send-light-font200-details.png")],
+            # Not taken: an unknown broadcast in dark.
+            [Path("rate-broadcast-unknown-dark-default.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.rate_files(files)
             self.assertEqual(0, runner.main())
             self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()

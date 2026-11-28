@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +29,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -255,7 +258,7 @@ private fun ReportDialog(reports: ReportViewModel, state: ReportState, place: Re
     // close is refused.
     // A shown notice holds the view until the person's next interaction (PL, TL): FormDialog's hook, scroll only.
     FormDialog(onDismissRequest = { if (!sending) reports.close() }, dismissOnOutsideTap = false,
-        holdFocusedInView = state.noticeHeld && notice != null,
+        holdFocusedInView = state.noticeHeld && notice != null, holdLive = { reports.noticeHeldNow },
         modifier = Modifier.lanternDialogEdge().semantics { paneTitle = title }.testTag("report_dialog"),
         title = { Text(title, modifier = Modifier.semantics { heading() }) },
         body = {
@@ -389,8 +392,11 @@ private fun Form(reports: ReportViewModel, state: ReportState, sending: Boolean)
     // floating label, which wrapped onto the border at 200% and overlapped the helper above. TalkBack reads it once, as
     // its own text right before the field: Compose 1.11 drops a text field's contentDescription and exposes no hint or
     // labeledBy, so naming the field itself left it unnamed (TL, PL; measured on the real node).
+    // #378 (PL): the label publishes its whole node to the form dialog, so the label rule keeps it in or entirely out.
+    val caret = io.github.thiesi.chitchat.core.ui.LocalFormDialogCaret.current
+    DisposableEffect(caret) { onDispose { caret?.publishLabel(null) } }
     Text(stringResource(R.string.report_details_label), style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.testTag("report_details_label"))
+        modifier = Modifier.testTag("report_details_label").onGloballyPositioned { caret?.publishLabel(it) })
     // The field's own value, seeded from the VM per form and pushed to it on every change: a value read back through
     // the StateFlow lags a frame and reset the caret or dropped input (TL). Memory only; a reopen or recreation reseeds.
     var field by remember(state.target) { mutableStateOf(TextFieldValue(state.details, TextRange(state.details.length))) }
@@ -408,11 +414,53 @@ private fun Form(reports: ReportViewModel, state: ReportState, sending: Boolean)
         // here, once, as a scroll only.
         if (shownNow && hadFocus && reports.keyboardShown()) { androidx.compose.runtime.withFrameNanos { }; fieldInView.bringIntoView() }
     }
-    OutlinedTextField(field, { field = it; reports.edit(it.text) }, enabled = !sending, minLines = 3,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).bringIntoViewRequester(fieldInView).onFocusChanged { focus ->
-            if (focus.isFocused && !hadFocus) reports.fieldFocused()
-            hadFocus = focus.isFocused
-        }.testTag("report_details"))
+    // #369 (TL, PL): the MessageInput pattern, a BasicTextField with M3's outlined decoration, exactly what
+    // OutlinedTextField composes with these parameters (same colours, text style, cursor, minimum size, container and
+    // keyboard defaults), so the field looks and behaves as before. What it adds is onTextLayout: the field publishes its
+    // caret's line to the form dialog from its own selection and layout, so the dialog can keep that line in view after
+    // any change, including text an accessibility service sets through semantics (which doesn't bring the caret into
+    // view by itself).
+    val enabled = !sending
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors()
+    val fieldFocused by interaction.collectIsFocusedAsState()
+    val style = androidx.compose.material3.LocalTextStyle.current
+    val textColor = style.color.takeOrElse {
+        when { !enabled -> colors.disabledTextColor; fieldFocused -> colors.focusedTextColor; else -> colors.unfocusedTextColor }
+    }
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    var textArea by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    LaunchedEffect(layout, field.selection, textArea) {
+        val result = layout ?: return@LaunchedEffect
+        val area = textArea ?: return@LaunchedEffect
+        val end = field.selection.end.coerceIn(0, result.layoutInput.text.length)
+        // A2: whether the caret is on the last line, by line index (an empty field is on its last line).
+        caret?.publish(area, result.getCursorRect(end), lastLine = result.getLineForOffset(end) == result.lineCount - 1)
+    }
+    CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides colors.textSelectionColors) {
+        androidx.compose.foundation.text.BasicTextField(field, { field = it; reports.edit(it.text) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).bringIntoViewRequester(fieldInView).onFocusChanged { focus ->
+                if (focus.isFocused && !hadFocus) reports.fieldFocused()
+                hadFocus = focus.isFocused
+            }.testTag("report_details").defaultMinSize(minWidth = androidx.compose.material3.OutlinedTextFieldDefaults.MinWidth,
+                minHeight = androidx.compose.material3.OutlinedTextFieldDefaults.MinHeight),
+            enabled = enabled, textStyle = style.merge(androidx.compose.ui.text.TextStyle(color = textColor)),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.cursorColor), interactionSource = interaction,
+            minLines = 3, onTextLayout = { layout = it },
+            decorationBox = { inner ->
+                androidx.compose.material3.OutlinedTextFieldDefaults.DecorationBox(value = field.text,
+                    innerTextField = {
+                        // Transparent to layout (the child keeps its constraints); only reports where the text area is.
+                        Box(Modifier.onGloballyPositioned { textArea = it }, propagateMinConstraints = true) { inner() }
+                    },
+                    enabled = enabled, singleLine = false, visualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+                    interactionSource = interaction, colors = colors,
+                    container = {
+                        androidx.compose.material3.OutlinedTextFieldDefaults.Container(enabled = enabled, isError = false,
+                            interactionSource = interaction, colors = colors, shape = androidx.compose.material3.OutlinedTextFieldDefaults.shape)
+                    })
+            })
+    }
     Counter(state.details)
 }
 
@@ -427,9 +475,14 @@ private fun Counter(details: String) {
     val requester = remember { BringIntoViewRequester() }
     LaunchedEffect(tooLong) { if (tooLong) requester.bringIntoView() }
     val visible = if (tooLong) stringResource(R.string.report_counter_too_long, count) else stringResource(R.string.report_counter, count)
+    // A2 (PL): the counter is the field's trailing line, kept in view with the caret's line while the caret is on the
+    // last line; it unpublishes when it leaves composition.
+    val caret = io.github.thiesi.chitchat.core.ui.LocalFormDialogCaret.current
+    DisposableEffect(caret) { onDispose { caret?.publishTrailing(null) } }
     Text(visible, style = MaterialTheme.typography.bodySmall,
         color = if (tooLong) MaterialTheme.colorScheme.error else ChitChatTheme.colors.textMuted,
-        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester).testTag("report_counter"))
+        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester).onGloballyPositioned { caret?.publishTrailing(it) }
+            .testTag("report_counter"))
     val crossing = remember(tooLong) { if (tooLong) visible else "" }
     if (tooLong) Text("", modifier = Modifier.semantics {
         contentDescription = crossing; liveRegion = LiveRegionMode.Polite; testTag = "report_counter_crossing"
@@ -459,23 +512,23 @@ private fun NoticeText(notice: ReportNotice, waitSeconds: Long?, waiting: Boolea
         // Status ladder row 7: a wait is level 1, a muted line, never the person's error (PL). A known wait's line goes
         // when it ends, as Send re-enables; "Try again later." only when the delay was unknown from the start (PL).
         is ReportNotice.RateLimited -> when {
-            waitSeconds != null && waiting -> InViewNotice(occurrence, held) { modifier ->
+            waitSeconds != null && waiting -> InViewNotice(occurrence, held) { modifier, _ ->
                 WaitLine(stringResource(R.string.report_rate_limited, waitText(Wait.of(waitSeconds * 1000))), modifier) }
-            waitSeconds == null -> InViewNotice(occurrence, held) { modifier ->
+            waitSeconds == null -> InViewNotice(occurrence, held) { modifier, _ ->
                 WaitLine(stringResource(R.string.report_rate_limited_unknown), modifier) }
             else -> Unit
         }
-        ReportNotice.NotSent -> InViewNotice(occurrence, held) { modifier ->
+        ReportNotice.NotSent -> InViewNotice(occurrence, held) { modifier, _ ->
             Box(modifier) { InlineError(stringResource(R.string.report_not_sent)) } }
         // Person outcomes (reporting.md): a level-2 notice that nothing was sent; the picture gone, with its category
         // removed; and the Check that found nothing, after which Send report is an explicit choice again.
-        ReportNotice.SnapshotUnavailable -> InViewNotice(occurrence, held) { modifier ->
+        ReportNotice.SnapshotUnavailable -> InViewNotice(occurrence, held) { modifier, onLead ->
             WarningNotice(stringResource(R.string.report_person_snapshot_lead), stringResource(R.string.report_person_snapshot_body, name),
-                modifier.testTag("report_notice")) }
-        ReportNotice.PictureGone -> InViewNotice(occurrence, held) { modifier ->
+                modifier.testTag("report_notice"), onTextLayout = onLead) }
+        ReportNotice.PictureGone -> InViewNotice(occurrence, held) { modifier, _ ->
             Box(modifier) { InlineError(stringResource(R.string.report_person_picture_gone, name)) } }
-        ReportNotice.DidNotArrive -> InViewNotice(occurrence, held) { modifier ->
-            WarningNotice(stringResource(R.string.report_person_did_not_arrive), "", modifier.testTag("report_notice")) }
+        ReportNotice.DidNotArrive -> InViewNotice(occurrence, held) { modifier, onLead ->
+            WarningNotice(stringResource(R.string.report_person_did_not_arrive), "", modifier.testTag("report_notice"), onTextLayout = onLead) }
     }
 }
 
@@ -487,8 +540,24 @@ private fun NoticeText(notice: ReportNotice, waitSeconds: Long?, waiting: Boolea
  * line first, then its top edge, which is a no-op for a line that fits.
  */
 @Composable
-private fun InViewNotice(occurrence: Long, held: Boolean, content: @Composable (Modifier) -> Unit) {
+private fun InViewNotice(occurrence: Long, held: Boolean,
+    content: @Composable (Modifier, (androidx.compose.ui.text.TextLayoutResult) -> Unit) -> Unit) {
     val requester = remember { BringIntoViewRequester() }
+    // #384 (PL, TL): the notice is the held keep while it exists: FormDialog's spec lands its bring-into-view so the
+    // field's separate label is whole or out, the notice (else its lead) whole and in view. Cleared when it leaves.
+    val caret = io.github.thiesi.chitchat.core.ui.LocalFormDialogCaret.current
+    // The lead (a WarningNotice's glyph line's first line) from its own text layout (TL, PL: the line-height proxy measured
+    // 6 px short at 200%): the text's top in the notice plus the first line's bottom. None (0, the whole notice) until the
+    // text has laid out; a new layout (font scale, width, text) republishes it. The text lays out in its measure, before
+    // the layout pass's position callbacks, so the keep published there already carries it: no frame later.
+    val published = remember { NoticeKeep() }
+    val textTop = with(androidx.compose.ui.platform.LocalDensity.current) { io.github.thiesi.chitchat.core.ui.WarningNoticeTextTop.toPx() }
+    val onLead: (androidx.compose.ui.text.TextLayoutResult) -> Unit = { layout ->
+        published.lead = textTop + layout.getLineBottom(0)
+        published.coordinates?.takeIf { it.isAttached }?.let { caret?.publishHeldKeep(it, published.lead) }
+    }
+    val leadNow = published.lead
+    androidx.compose.runtime.DisposableEffect(caret) { onDispose { caret?.publishHeldKeep(null) } }
     val holding by androidx.compose.runtime.rememberUpdatedState(held)
     val layout = io.github.thiesi.chitchat.core.ui.LocalFormDialogLayout.current
     suspend fun bring() {
@@ -507,7 +576,19 @@ private fun InViewNotice(occurrence: Long, held: Boolean, content: @Composable (
         val keyboardShowing = before?.ime == false && layout?.ime == true
         if (holding && !keyboardShowing) { androidx.compose.runtime.withFrameNanos { }; bring() }
     }
-    content(Modifier.bringIntoViewRequester(requester))
+    content(Modifier.bringIntoViewRequester(requester)
+        .onGloballyPositioned { published.coordinates = it; caret?.publishHeldKeep(it, published.lead) }
+        // The held-lead guard's test-observable key (HeldLead): the same value, only while a lead is published. The
+        // modifier itself is attached only then, so a line that never publishes one (the not-sent, picture-gone and rate
+        // lines' Box) gets no semantics node, and a WarningNotice's goes on its existing report_notice node.
+        .then(if (leadNow > 0f) Modifier.semantics { this[io.github.thiesi.chitchat.core.ui.HeldLead] = leadNow } else Modifier),
+        onLead)
+}
+
+/** #384: the notice's published keep: its coordinates and its lead (0 until its text has laid out). */
+private class NoticeKeep {
+    var coordinates: androidx.compose.ui.layout.LayoutCoordinates? = null
+    var lead by androidx.compose.runtime.mutableFloatStateOf(0f)
 }
 
 /** The follow-up sheet (PL): a heading and pane title, the lead, the outlined action and Done. Back or scrim is Done. */

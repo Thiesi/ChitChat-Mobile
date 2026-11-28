@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -30,6 +32,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.reports.ReportCategory
@@ -176,6 +180,9 @@ class ReportFormLayoutTest {
             compose.onNodeWithTag("report_category:${ReportCategory.SPAM.wire}").performScrollTo().performClick()
             compose.onNodeWithTag("report_details").performScrollTo().performTextInput("kept why")
             compose.waitForIdle()
+            // The keyboard goes first (as FormDialogGeometryTest): with it up the outside point can land on it, a vacuous pass.
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            compose.waitUntil(5_000) { !io.github.thiesi.chitchat.core.ui.focusedWindowIme().visible }
             io.github.thiesi.chitchat.core.ui.tapOutsideSurface(compose.onNodeWithTag("report_dialog", useUnmergedTree = true))
             compose.waitForIdle()
             assertTrue("The form stays open", present("report_dialog"))
@@ -210,12 +217,17 @@ class ReportFormLayoutTest {
             compose.onNodeWithTag("report_category:${ReportCategory.OFFENSIVE_USERNAME.wire}").performScrollTo().performClick()
             compose.onNodeWithTag("report_details").performScrollTo().performTextInput("kept why")
             compose.waitForIdle()
+            // The keyboard goes first (as FormDialogGeometryTest): with it up the outside point can land on it, a vacuous pass.
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            compose.waitUntil(5_000) { !io.github.thiesi.chitchat.core.ui.focusedWindowIme().visible }
             io.github.thiesi.chitchat.core.ui.tapOutsideSurface(compose.onNodeWithTag("report_dialog", useUnmergedTree = true))
             compose.waitForIdle()
             assertTrue("Editing: the form stays open", present("report_dialog"))
             assertEquals("kept why", reports.state.value?.details)
             compose.onNodeWithTag("report_send").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             compose.waitUntil(5_000) { present("report_check") }
+            // Still no keyboard before this outside tap either (the same vacuous-pass reason).
+            compose.waitUntil(5_000) { !io.github.thiesi.chitchat.core.ui.focusedWindowIme().visible }
             io.github.thiesi.chitchat.core.ui.tapOutsideSurface(compose.onNodeWithTag("report_dialog", useUnmergedTree = true))
             compose.waitForIdle()
             assertTrue("Unknown: the summary stays", present("report_check"))
@@ -267,6 +279,423 @@ class ReportFormLayoutTest {
         }
     }
 
+    /**
+     * #369 (TL, PL, 2026-11-25): the form dialog swaps between pinned and one column when the keyboard shows or hides,
+     * which used to lose the scroll position and send a field taller than the view to its top, so its caret could leave
+     * the view. With long details at 200%, the caret's line stays inside the field's visible part and above the keyboard
+     * after typing, a keyboard hide (a swap) and a paste, in portrait and
+     * landscape; the keyboard showing over existing text (the swap back) is the text-first cases. The
+     * label is never cut in half: the field's top is either uncut or cut by at least the label's line.
+     */
+    @Test fun at200PercentPortraitTheCaretLineStaysInViewAcrossKeyboardAndModeChanges() = caretStaysInView(landscape = false)
+
+    @Test fun at200PercentLandscapeTheCaretLineStaysInViewAcrossKeyboardAndModeChanges() = caretStaysInView(landscape = true)
+
+    /**
+     * #369 (TL): the late-keyboard order. The text arrives first, through semantics (as an accessibility service sets it),
+     * and the keyboard shows after it, swapping the dialog to one column: the caret's line ends in view.
+     */
+    @Test fun at200PercentPortraitTextFirstThenTheKeyboardKeepsTheCaretLineInView() = textFirst(landscape = false)
+
+    @Test fun at200PercentLandscapeTextFirstThenTheKeyboardKeepsTheCaretLineInView() = textFirst(landscape = true)
+
+    /**
+     * Label-gap PR (PL, 2026-11-28): portrait, after the keyboard hides, at font scales where the hide's target lies beyond
+     * the scroll range (1.40, 1.50: main left the label half, diag run 46112715890) and where it doesn't (1.60): the label
+     * node whole or out and the caret line in view, captured as CI runs (animations off; the animations-on twins come
+     * from the proof diagnostic, never from a product test).
+     */
+    @Test fun afterTheHideTheRangesEndKeepsTheLabelWholeOrOut() {
+        for (scale in listOf(1.40f, 1.50f, 1.60f)) hideAtTheRangesEnd(scale)
+    }
+
+    private fun hideAtTheRangesEnd(scale: Float) {
+        val percent = kotlin.math.round(scale * 100f).toInt()
+        val ime = { io.github.thiesi.chitchat.core.ui.focusedWindowIme().let { if (it.visible) maxOf(1, it.imeBottom) else 0 } }
+        launchAt(scale, landscape = false, ReportViewModel(operations)) {
+            report()
+            compose.onNodeWithTag("report_details").performScrollTo()
+            compose.tapNativeInput("report_details", imeBottom = ime)
+            compose.onNodeWithTag("report_details").performTextInput("Posted the same link")
+            compose.waitForIdle()
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            compose.waitUntil(5_000) { !io.github.thiesi.chitchat.core.ui.focusedWindowIme().visible }
+            compose.waitForIdle()
+            assertCaretInView("report-font$percent hide end")
+            captureDialog("report-light-font$percent-hide-end")
+        }
+    }
+
+    private fun launchAt200(landscape: Boolean, reports: ReportViewModel, body: () -> Unit) =
+        launchAt(2f, landscape, reports, body)
+
+    private fun launchAt(fontScale: Float, landscape: Boolean, reports: ReportViewModel, body: () -> Unit) {
+        FontScaleTestActivity.requestedFontScale = fontScale
+        ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
+            if (landscape) {
+                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                compose.waitUntil(5_000) {
+                    var orientation = 0
+                    scenario.onActivity { orientation = it.resources.configuration.orientation }
+                    orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                }
+            }
+            scenario.onActivity { activity ->
+                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                    val band = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toPx() }
+                    SideEffect { labelBand = band }
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
+                } } }
+            }
+            body()
+        }
+    }
+
+    private fun textFirst(landscape: Boolean) {
+        val reports = ReportViewModel(operations)
+        launchAt200(landscape, reports) {
+            report()
+            val case = "report-font200-${if (landscape) "landscape" else "portrait"} text first"
+            // NativeInput's contract (TL ruling, #374): the keyboard comes from native taps, never a semantic-only focus.
+            // Text first by the real user path: one tap (strict IME proof), the text, then system Back, which hides the
+            // keyboard and leaves the dialog; then one tap on the field brings the keyboard back over the existing text
+            // (the swap). That tap isn't a retry: the first tap's own proof passed.
+            compose.onNodeWithTag("report_details").performScrollTo()
+            // TL: the pre-keyboard layout, measured (keyboard down, dialog settled), for the wait after Back below.
+            compose.waitForIdle()
+            val before = dialogLayout()
+            check(!before.imeVisible) { "$case: the keyboard was already up before the first tap ($before)" }
+            compose.tapNativeInput("report_details", imeBottom = {
+                io.github.thiesi.chitchat.core.ui.focusedWindowIme().let { if (it.visible) maxOf(1, it.imeBottom) else 0 } })
+            compose.onNodeWithTag("report_details").performTextInput("Posted the same link in 3 rooms. ".repeat(24))
+            fun fieldState() = compose.onNodeWithTag("report_details").fetchSemanticsNode().config.let {
+                it[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text to
+                    it[androidx.compose.ui.semantics.SemanticsProperties.TextSelectionRange] }
+            val beforeBack = fieldState()
+            androidx.test.espresso.Espresso.pressBack()
+            awaitLayout("$case: the keyboard hidden after Back", before) { !it.imeVisible }
+            // PL: the first system Back only hides the keyboard; the dialog stays open with the same text and selection.
+            check(present("report_dialog")) { "$case: system Back dismissed the report dialog instead of only the keyboard" }
+            assertEquals("$case: Back kept the text", beforeBack.first, fieldState().first)
+            assertEquals("$case: Back kept the selection", beforeBack.second, fieldState().second)
+            // TL: back to the measured pre-keyboard layout (area bounds within 1px, same pinned state), whatever that
+            // geometry is, so the second tap starts the same transition the scenario names. A timeout here means the
+            // dialog didn't return to its pre-keyboard layout after Back: a finding, not a wait to loosen.
+            awaitLayout("$case: the pre-keyboard layout after Back", before) {
+                !it.imeVisible && it.pinned == before.pinned && it.area.sameAs(before.area)
+            }
+            compose.waitForIdle()
+            compose.tapNativeInput("report_details", imeBottom = {
+                io.github.thiesi.chitchat.core.ui.focusedWindowIme().let { if (it.visible) maxOf(1, it.imeBottom) else 0 } })
+            if (InstrumentationRegistry.getArguments().getString("expectSoftKeyboard") == "true") {
+                // The dialog's content bottom at the window height less the keyboard's final inset: the inset has settled.
+                awaitLayout("$case: the keyboard's layout after the second tap", before) {
+                    it.imeVisible && kotlin.math.abs(it.area.bottom - (it.windowHeight - it.imeBottom)) <= 1f
+                }
+            }
+            assertCaretInView(case)
+        }
+    }
+
+    /** The dialog's layout as the text-first waits see it: area bounds, pinned state and the focused window's keyboard. */
+    private data class DialogLayout(
+        val area: androidx.compose.ui.geometry.Rect, val pinned: Boolean,
+        val imeVisible: Boolean, val imeBottom: Int, val windowHeight: Int,
+    )
+
+    private fun dialogLayout(): DialogLayout {
+        val window = io.github.thiesi.chitchat.core.ui.focusedWindowIme()
+        val area = compose.onNodeWithTag("form_dialog_area").fetchSemanticsNode().boundsInWindow
+        val pinned = compose.onAllNodesWithTag("form_dialog_pinned", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        return DialogLayout(area, pinned, window.visible, window.imeBottom, window.height)
+    }
+
+    private fun androidx.compose.ui.geometry.Rect.sameAs(other: androidx.compose.ui.geometry.Rect) =
+        kotlin.math.abs(left - other.left) <= 1f && kotlin.math.abs(top - other.top) <= 1f &&
+            kotlin.math.abs(right - other.right) <= 1f && kotlin.math.abs(bottom - other.bottom) <= 1f
+
+    /** A bounded wait (5s) whose failure names the recorded and the last observed layout (TL: no wait fails without values). */
+    private fun awaitLayout(what: String, recorded: DialogLayout, condition: (DialogLayout) -> Boolean) {
+        var last: DialogLayout? = null
+        try {
+            compose.waitUntil(5_000) { dialogLayout().also { last = it }.let(condition) }
+        } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError("$what: not reached in 5000ms; recorded=$recorded, last=$last", timeout)
+        }
+    }
+
+    /**
+     * #371 (TL): the proof case (it failed on bc154c1 without the fix, diagnostic run 45787378337: field 153–245 in a 189px
+     * viewport). A short filled field stays whole in view, with the label's 8dp margin, when the keyboard arrives (a
+     * height change). The height step's caret clamp alone had left it cut at the bottom edge (the form-filled captures on
+     * bc154c1), where Compose's own keep-in-view had shown it whole. The same container-based math as the caret asserts.
+     */
+    @Test fun atDefaultSizeAShortFilledFieldStaysWholeInViewWhenTheKeyboardArrives() = shortFieldStaysWhole(1f)
+
+    /**
+     * A regression guard, not proof (TL): unlike the default-size case, this one passed on bc154c1 without the fix
+     * (diagnostic run 45787378337), so it guards the 200% geometry without showing the defect.
+     */
+    @Test fun at200PercentAShortFilledFieldStaysWholeInViewWhenTheKeyboardArrives() = shortFieldStaysWhole(2f)
+
+    private fun shortFieldStaysWhole(fontScale: Float) {
+        val reports = ReportViewModel(operations)
+        launchAt(fontScale, landscape = false, reports = reports) {
+            report()
+            compose.onNodeWithTag("report_category:${ReportCategory.HARASSMENT.wire}").performScrollTo().performClick()
+            // NativeInput's contract (TL ruling, #374): the keyboard from one native tap, then the semantic input.
+            compose.onNodeWithTag("report_details").performScrollTo()
+            compose.tapNativeInput("report_details", imeBottom = {
+                io.github.thiesi.chitchat.core.ui.focusedWindowIme().let { if (it.visible) maxOf(1, it.imeBottom) else 0 } })
+            compose.onNodeWithTag("report_details").performTextInput("Posted the same link in 3 rooms")
+            if (InstrumentationRegistry.getArguments().getString("expectSoftKeyboard") == "true") {
+                compose.waitUntil(5_000) {
+                    val window = io.github.thiesi.chitchat.core.ui.focusedWindowIme()
+                    val area = compose.onNodeWithTag("form_dialog_area").fetchSemanticsNode().boundsInWindow
+                    window.visible && kotlin.math.abs(area.bottom - (window.height - window.imeBottom)) <= 1f
+                }
+            }
+            val step = "report-${if (fontScale == 1f) "default" else "font200"} short field"
+            val line = assertCaretInView(step)
+            val margin = 8 * context.resources.displayMetrics.density
+            assertTrue("The short field is whole in view, with the label's margin (${line.detail})",
+                line.fieldTop >= margin - 1f && line.fieldBottom <= line.height + 1f)
+        }
+    }
+
+    /**
+     * A2 (PL ruling, "a disabled action must not hide its reason"): in the too-long state, with the caret on the field's
+     * last line (by line index), the counter line ("Too long: 1012 / 1000") is in view together with the caret's line.
+     * The text is typed through semantics with the keyboard up. The same container math as the caret asserts, logged.
+     */
+    @Test fun atDefaultSizeTheTooLongCounterStaysInViewWithTheCaretOnTheLastLine() = counterInView(1f)
+
+    @Test fun at200PercentTheTooLongCounterStaysInViewWithTheCaretOnTheLastLine() = counterInView(2f)
+
+    private fun counterInView(fontScale: Float) {
+        val reports = ReportViewModel(operations)
+        launchAt(fontScale, landscape = false, reports = reports) {
+            report()
+            compose.onNodeWithTag("report_category:${ReportCategory.SPAM.wire}").performScrollTo().performClick()
+            compose.onNodeWithTag("report_details").performScrollTo()
+            compose.tapNativeInput("report_details", imeBottom = {
+                io.github.thiesi.chitchat.core.ui.focusedWindowIme().let { if (it.visible) maxOf(1, it.imeBottom) else 0 } })
+            compose.onNodeWithTag("report_details").performTextInput("Posted the same link in 3 rooms. ".repeat(31).take(1_012))
+            val step = "report-${if (fontScale == 1f) "default" else "font200"} toolong counter"
+            val line = assertCaretInView(step)
+            // The caret is on the field's last line (line index, not pixels; TL).
+            val node = compose.onNodeWithTag("report_details").fetchSemanticsNode()
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+            val layout = layouts.single()
+            val end = node.config[androidx.compose.ui.semantics.SemanticsProperties.TextSelectionRange].end
+            check(layout.getLineForOffset(end.coerceIn(0, layout.layoutInput.text.length)) == layout.lineCount - 1) {
+                "$step: the caret isn't on the last line (${line.detail})" }
+            val counter = rectInViewport("report_counter")
+            io.github.thiesi.chitchat.core.ui.recordFormDialogMetrics("case=report-counter-" +
+                (if (fontScale == 1f) "default" else "font200") + " counterTop=${"%.1f".format(java.util.Locale.ROOT, counter.first)} " +
+                "counterBottom=${"%.1f".format(java.util.Locale.ROOT, counter.second)} viewport=${"%.1f".format(java.util.Locale.ROOT, line.height)} " +
+                "caretTop=${"%.1f".format(java.util.Locale.ROOT, line.top)} caretBottom=${"%.1f".format(java.util.Locale.ROOT, line.bottom)}")
+            assertTrue("The counter line is in view with the caret's line ($step: counter=[${counter.first}, ${counter.second}] ${line.detail})",
+                counter.first >= -1f && counter.second <= line.height + 1f)
+            // PL: keyboard first, the span came in from below, so it ends 8dp above the edge when that fits.
+            val margin = 8 * context.resources.displayMetrics.density
+            if (counter.second + margin - line.top <= line.height)
+                assertTrue("The counter keeps its 8dp bottom margin ($step: counter=[${counter.first}, ${counter.second}] ${line.detail})",
+                    kotlin.math.abs(line.height - counter.second - margin) <= 1f)
+            // NativeInput's contract (#374, TL): the keyboard this case opened with its native tap is closed, and seen
+            // hidden, before the activity is destroyed, the existing pattern (closeSoftKeyboard, then a bounded wait).
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            compose.waitUntil(5_000) { !io.github.thiesi.chitchat.core.ui.focusedWindowIme().visible }
+        }
+    }
+
+    /** A tagged node's top and bottom in the viewport that clips it (the same container math as [caretLine]). */
+    private fun rectInViewport(tag: String): Pair<Float, Float> {
+        compose.waitForIdle()
+        val pinned = compose.onAllNodesWithTag("form_dialog_pinned", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        val viewport = compose.onNodeWithTag(if (pinned) "form_dialog_body_viewport" else "form_dialog_viewport", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo.coordinates
+        val target = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates
+        val top = viewport.localPositionOf(target, androidx.compose.ui.geometry.Offset.Zero).y
+        return top to top + target.size.height
+    }
+
+    /** Every vertical scroller's value, to show a change that keeps the caret's line in view moves nothing. */
+    private fun scrollValues(): List<Float> = compose.onAllNodes(
+        SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+        .fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() }
+
+    @Volatile private var labelBand = 0f
+
+    private fun caretStaysInView(landscape: Boolean) {
+        FontScaleTestActivity.requestedFontScale = 2f
+        val reports = ReportViewModel(operations)
+        ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
+            if (landscape) {
+                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                compose.waitUntil(5_000) {
+                    var orientation = 0
+                    scenario.onActivity { orientation = it.resources.configuration.orientation }
+                    orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                }
+            }
+            scenario.onActivity { activity ->
+                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                    val band = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toPx() }
+                    SideEffect { labelBand = band }
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
+                } } }
+            }
+            report()
+            val ime = { io.github.thiesi.chitchat.core.ui.focusedWindowIme().let { if (it.visible) maxOf(1, it.imeBottom) else 0 } }
+            val case = "report-font200-${if (landscape) "landscape" else "portrait"}"
+            compose.onNodeWithTag("report_details").performScrollTo()
+            compose.tapNativeInput("report_details", imeBottom = ime)
+            // TL: a change that keeps the caret's line in view moves nothing.
+            compose.onNodeWithTag("report_details").performTextInput("Posted the same link")
+            assertCaretInView("$case short")
+            // #378 (PL): the landscape short state with the keyboard up, the caret's line flush with the bottom edge (the
+            // 8 dp yields when the kept range is the caret's line), for the PL's glyph check against the edge and divider.
+            if (landscape) captureDialog("report-light-font200-landscape-short-ime")
+            val still = scrollValues()
+            compose.onNodeWithTag("report_details").performTextInput(" twice")
+            compose.waitForIdle()
+            assertEquals("$case: a change that keeps the caret's line in view moves nothing", still, scrollValues())
+            compose.onNodeWithTag("report_details").performTextInput(" in 3 rooms. " + "Posted the same link in 3 rooms. ".repeat(23))
+            val typed = assertCaretInView("$case typed")
+            if (!landscape) {
+                // TL: the restore itself, not the caret clamp, keeps the offset across a mode swap. The caret goes to a line
+                // in the viewport's upper third (a selection change, which moves nothing while the line is in view), then
+                // the keyboard hides (one column to pinned): the caret's line keeps its offset from the viewport's top.
+                compose.onNodeWithTag("report_details").performTextInputSelection(
+                    androidx.compose.ui.text.TextRange(offsetAt(typed.height / 3f)))
+                val placed = assertCaretInView("$case caret placed")
+                check(placed.top > 8f && placed.bottom < placed.height - 8f) { "Not clear of the edges: ${placed.detail}" }
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
+                compose.waitUntil(5_000) { !io.github.thiesi.chitchat.core.ui.focusedWindowIme().visible }
+                val restored = assertCaretInView("$case keyboard hidden")
+                assertTrue("The restore keeps the caret's offset across the swap (${placed.detail} -> ${restored.detail})",
+                    kotlin.math.abs(restored.top - placed.top) <= 1f)
+            } else {
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
+                compose.waitUntil(5_000) { !io.github.thiesi.chitchat.core.ui.focusedWindowIme().visible }
+                assertCaretInView("$case keyboard hidden")
+            }
+            // The keyboard showing again over existing text (the swap back) is the text-first cases below: in touch mode
+            // nothing in this dialog can take focus from the field without a tap on an already-focused field, which the
+            // strict input contract avoids (TL).
+            compose.onNodeWithTag("report_details").performTextInput(" Pasted: the same link again, in another room.".repeat(4))
+            assertCaretInView("$case pasted")
+        }
+    }
+
+    /**
+     * The caret's line (from the field's own text layout and selection) inside the viewport of the scroller that holds
+     * the field, measured in that scroller's own layout coordinates. In this dialog the window-coordinate paths
+     * (positionInWindow, localToWindow) disagreed with boundsInWindow by the inner scroll value (#371's runs, #372), so
+     * nothing here converts to the window. The dialog's viewport already ends above the keyboard (imePadding).
+     */
+    private class CaretLine(val top: Float, val bottom: Float, val height: Float, val cut: Float, val detail: String,
+        val metrics: String, val fieldTop: Float = 0f, val fieldBottom: Float = 0f, val labelTop: Float = 0f,
+        val labelBottom: Float = 0f)
+
+    private fun assertCaretInView(step: String): CaretLine {
+        val line = caretLine(step)
+        val case = "report-caret-" + step.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(50)
+        io.github.thiesi.chitchat.core.ui.recordFormDialogMetrics("case=$case ${line.metrics}")
+        assertTrue("The caret line is in view (${line.detail})", line.top >= -1f && line.bottom <= line.height + 1f)
+        // #378 (TL, PL): every caller is the report form, whose label is a separate node above the field (#326), so the
+        // label rule is checked on that node: whole (its top at least 8dp below the viewport's top) or entirely out (its
+        // bottom at or above the top), never half. The field-top cut stood in for the label only while the label was the
+        // field's own band. labelPlace() fails when the node is missing; there's no fallback.
+        val margin = with(androidx.compose.ui.unit.Density(context)) { androidx.compose.ui.unit.Dp(8f).toPx() }
+        assertTrue("The label node is whole or entirely out, never half (margin=$margin, ${line.detail})",
+            line.labelTop >= margin - 1f || line.labelBottom <= 0f)
+        compose.onNodeWithTag("report_details").assertIsFocused()
+        return line
+    }
+
+    /** The field's text layout, and where its top sits in the viewport of the scroller in use. */
+    /**
+     * #378: the report label's node (every wrapped line) in the same viewport coordinates as [caretLine]: (top, bottom) from
+     * the viewport's top, measured on the node, independent of the production rule.
+     */
+    private fun labelPlace(): Pair<Float, Float> {
+        compose.waitForIdle()
+        val pinned = compose.onAllNodesWithTag("form_dialog_pinned", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        val viewport = compose.onNodeWithTag(if (pinned) "form_dialog_body_viewport" else "form_dialog_viewport", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo.coordinates
+        val label = compose.onNodeWithTag("report_details_label", useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates
+        val top = viewport.localPositionOf(label, androidx.compose.ui.geometry.Offset.Zero).y
+        return top to top + label.size.height
+    }
+
+    private fun caretLine(step: String, offset: Int? = null): CaretLine {
+        compose.waitForIdle()
+        val node = compose.onNodeWithTag("report_details").fetchSemanticsNode()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        val layout = layouts.single()
+        val selection = node.config[androidx.compose.ui.semantics.SemanticsProperties.TextSelectionRange]
+        val cursor = layout.getCursorRect((offset ?: selection.end).coerceIn(0, layout.layoutInput.text.length))
+        // The area that clips the field: the pinned body's viewport, or (one column) the whole dialog's. Measured in that
+        // container's own layout coordinates (its content box is the viewport), so no padding constant or scroll value
+        // enters; the field's text starts at M3's outlined content padding. Cross-checked against boundsInWindow below.
+        val pinned = compose.onAllNodesWithTag("form_dialog_pinned", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        val container = compose.onNodeWithTag(if (pinned) "form_dialog_body_viewport" else "form_dialog_viewport", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val viewport = container.layoutInfo.coordinates
+        val field = node.layoutInfo.coordinates
+        val fieldTop = viewport.localPositionOf(field, androidx.compose.ui.geometry.Offset.Zero).y
+        val inset = with(androidx.compose.ui.unit.Density(context)) {
+            androidx.compose.material3.OutlinedTextFieldDefaults.contentPadding().calculateTopPadding().toPx()
+        }
+        val caretTop = fieldTop + inset + cursor.top
+        val caretBottom = fieldTop + inset + cursor.bottom
+        val height = viewport.size.height.toFloat()
+        val cut = -fieldTop
+        // The cross-check: where the visible field begins in the window, against the container's visible top plus the
+        // field's offset (they agree while the field's top is inside the viewport).
+        val visible = node.boundsInWindow
+        val crossCheck = container.boundsInWindow.top + maxOf(fieldTop, 0f)
+        val detail = "$step: caret=[$caretTop, $caretBottom] viewport height=$height fieldTop=$fieldTop pinned=$pinned " +
+            "visibleTop=${visible.top} crossCheck=$crossCheck cut=$cut labelBand=$labelBand selection=$selection"
+        fun Float.r() = "%.1f".format(java.util.Locale.ROOT, this)
+        val metrics = "caretTop=${caretTop.r()} caretBottom=${caretBottom.r()} viewport=${height.r()} fieldTop=${fieldTop.r()} " +
+            "pinned=$pinned visibleTop=${visible.top.r()} crossCheck=${crossCheck.r()} cut=${cut.r()} selection=${selection.start}.${selection.end}"
+        val fieldBottom = fieldTop + field.size.height
+        // #378: the report label's node in the same viewport coordinates, recorded with the caret line.
+        val (labelTop, labelBottom) = labelPlace()
+        return CaretLine(caretTop, caretBottom, height, cut, "$detail fieldBottom=$fieldBottom label=$labelTop..$labelBottom",
+            "$metrics fieldBottom=${fieldBottom.r()} label=${labelTop.r()}..${labelBottom.r()}", fieldTop, fieldBottom, labelTop, labelBottom)
+    }
+
+    /** #378 (PL): the report dialog's node as shown, into the report captures (collected by native_presentation.py). */
+    private fun captureDialog(name: String) {
+        compose.waitForIdle()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { java.io.File(it) }
+            ?: checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+        val folder = java.io.File(output, "ccm-report-presentation")
+        check(folder.isDirectory || folder.mkdirs())
+        val bitmap = compose.onNode(androidx.compose.ui.test.isDialog()).captureToImage().asAndroidBitmap()
+        try {
+            java.io.File(folder, "$name.png").outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally { bitmap.recycle() }
+    }
+
+    /** The text offset whose line sits at [y] in the viewport (the field's own layout), for a caret away from the edges. */
+    private fun offsetAt(y: Float): Int {
+        val node = compose.onNodeWithTag("report_details").fetchSemanticsNode()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        val line = caretLine("offset", 0)
+        // caretLine(…, 0) gives the first line's top in the viewport; the text's top is that minus offset 0's cursor top.
+        val textTop = line.top - layouts.single().getCursorRect(0).top
+        return layouts.single().getOffsetForPosition(androidx.compose.ui.geometry.Offset(8f, y - textTop))
+    }
+
     @Test fun at200PercentPortraitTheButtonsStayReachableWithTheKeyboardUp() = buttonsAboveTheKeyboard(landscape = false)
 
     @Test fun at200PercentLandscapeTheButtonsStayReachableWithTheKeyboardUp() = buttonsAboveTheKeyboard(landscape = true)
@@ -309,6 +738,29 @@ class ReportFormLayoutTest {
             // whole, so a clipped-away node can't pass the edge check vacuously.
             val ime = io.github.thiesi.chitchat.core.ui.focusedWindowIme()
             val field = compose.onNodeWithTag("report_details").fetchSemanticsNode().boundsInWindow
+            if (landscape && InstrumentationRegistry.getArguments().getString("expectSoftKeyboard") == "true") {
+                // A3 (TL, #376), after the settle (waitForIdle waits Compose's animations out): the field (146 px) is taller
+                // than the 82 px viewport and A2's span doesn't fit, so A keeps the caret's pre-keyboard offset clamped
+                // into the viewport. That used to end with the field's top 28 px down, which this test pinned; but there
+                // the report form's label (a 3-line Text above the field, #326) was at -98..16, half in, which the band
+                // model of the label rule missed (#378 a). The label rule now takes it out by the minimum move.
+                // Outcome properties from the measured nodes only (TL): no production helper computes an expected value.
+                val line = caretLine("buttons landscape")
+                val label = labelPlace()
+                val margin = with(androidx.compose.ui.unit.Density(context)) { androidx.compose.ui.unit.Dp(8f).toPx() }
+                // PL: out means the label node's bottom at or above the viewport's top (<= 0), so no fractional row is drawn.
+                val out = label.second <= 0f
+                val facts = "fieldTop=${line.fieldTop} caret=[${line.top}, ${line.bottom}] viewport=${line.height} " +
+                    "label=${label.first}..${label.second} margin=$margin (${line.detail})"
+                assertTrue("(1) The label is whole (its top at least 8dp below the viewport's top) or entirely out, never half ($facts)",
+                    label.first >= margin - 1f || out)
+                assertTrue("(2) The caret's line is wholly in view, both edges ($facts)", line.top >= 0f && line.bottom <= line.height)
+                if (out) assertTrue("(3) The minimum move: the label went out only just, its bottom in -1..0 px of the viewport's top ($facts)",
+                    label.second >= -1f && label.second <= 0f)
+                // #376's first heads let Compose's bring-into-view glide the field to the edge (caret 16-54, field top 0).
+                if (out && line.bottom - line.top <= line.height)
+                    assertTrue("(4) No glide: the field's top isn't at the viewport's top edge ($facts)", line.fieldTop > 1f)
+            }
             fun scrolledTo(tag: String): androidx.compose.ui.geometry.Rect {
                 compose.onNodeWithTag(tag).performScrollTo()
                 return compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInWindow

@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.ui.awaitFormDialogKeyboardLayout
 import io.github.thiesi.chitchat.core.account.IgnoreOperations
 import io.github.thiesi.chitchat.core.conversation.RoomMessage
 import io.github.thiesi.chitchat.core.direct.DirectMessage
@@ -55,6 +56,7 @@ import io.github.thiesi.chitchat.feature.conversation.ConversationViewModel
 import io.github.thiesi.chitchat.feature.direct.DirectThreadScreen
 import io.github.thiesi.chitchat.feature.direct.DirectThreadViewModel
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
+import io.github.thiesi.chitchat.testing.tapNativeInput
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Rule
@@ -110,8 +112,17 @@ class ReportPresentationTest {
         Shot("form-filled", node = "report_dialog", act = { report(3); fill() }),
         Shot("form-toolong", node = "report_dialog", act = {
             report(3); choose(ReportCategory.SPAM)
-            compose.onNodeWithTag("report_details").performScrollTo().performTextInput("Posted the same link in 3 rooms. ".repeat(31).take(1_012))
-            compose.onNodeWithTag("report_counter").performScrollTo()
+            // A2 (PL): the keyboard first, so the capture shows one of the two intended end states deterministically (the
+            // keyboard-first one: the span comes in from below and ends 8dp above the edge). The keyboard shows from one
+            // native tap and its inset settles (bounded positive conditions) before the input; text first is covered by
+            // ReportFormLayoutTest's asserts. The act doesn't scroll on its own (#369: a performScrollTo to the already
+            // visible counter once moved the view to the reasons list).
+            compose.onNodeWithTag("report_details").performScrollTo()
+            compose.tapNativeInput("report_details", imeBottom = {
+                io.github.thiesi.chitchat.core.ui.focusedWindowIme().let { if (it.visible) maxOf(1, it.imeBottom) else 0 } })
+            awaitKeyboardLayout()
+            compose.onNodeWithTag("report_details").performTextInput("Posted the same link in 3 rooms. ".repeat(31).take(1_012))
+            compose.waitForIdle()
         }),
         Shot("sending", node = "report_dialog", hold = true, act = { report(3); fill(); send() }),
         Shot("rate", node = "report_dialog", results = listOf(ReportResult.RateLimited(900)), act = { report(3); fill(); send()
@@ -152,6 +163,8 @@ class ReportPresentationTest {
     private val unknown = ReportResult.Unknown(ApiFailure(FailureKind.TIMEOUT))
 
     private fun present(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    /** The dialog's content bottom at the window height less the keyboard's final inset: the inset has settled. */
+    private fun awaitKeyboardLayout() = compose.awaitFormDialogKeyboardLayout()
     private fun await(tag: String) = compose.waitUntil(5_000) { present(tag) }
     private var dmScreen = false
 
@@ -170,9 +183,20 @@ class ReportPresentationTest {
         await("report_dialog")
     }
     private fun choose(category: ReportCategory) = compose.onNodeWithTag("report_category:${category.wire}").performScrollTo().performClick()
+
+    /**
+     * NativeInput's contract (TL sweep ruling, after #374): the keyboard comes from one native tap (strict IME proof),
+     * its layout settles, then the semantic input. A semantic-only focus brought it up only most of the time, so what
+     * the dialog showed after Send depended on whether it had.
+     */
     private fun fill() {
         choose(ReportCategory.HARASSMENT)
-        compose.onNodeWithTag("report_details").performScrollTo().performTextInput("Posted the same link in 3 rooms")
+        compose.onNodeWithTag("report_details").performScrollTo()
+        compose.tapNativeInput("report_details", imeBottom = {
+            io.github.thiesi.chitchat.core.ui.focusedWindowIme().let { if (it.visible) maxOf(1, it.imeBottom) else 0 } })
+        awaitKeyboardLayout()
+        compose.onNodeWithTag("report_details").performTextInput("Posted the same link in 3 rooms")
+        compose.waitForIdle()
     }
     // Captures don't test input (the layout tests keep native taps at 200% landscape): Send is scrolled to and clicked
     // through its semantics action, with no geometry. A positional click raced the IME animation at 200% landscape and
@@ -228,7 +252,9 @@ class ReportPresentationTest {
                         }
                     }
                     scenario.onActivity { activity ->
-                        activity.setContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalReports provides reports) {
+                        // #351 (found by #367's stability rerun): a steady caret in the form captures, test-only.
+                        activity.setContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalReports provides reports,
+                            androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false) {
                             Surface(Modifier.fillMaxSize().testTag("report_host"), color = MaterialTheme.colorScheme.background) {
                                 if (shot.stepUp) io.github.thiesi.chitchat.feature.auth.StepUpDialog(
                                     androidx.compose.ui.res.stringResource(R.string.step_up_title_export),

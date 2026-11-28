@@ -3,6 +3,7 @@
 from pathlib import Path
 from itertools import islice
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -29,8 +30,11 @@ CLEANUP_LINE = re.compile(r"test=([A-Za-z][A-Za-z0-9_]{0,63}[.][A-Za-z][A-Za-z0-
 CLEANUP_MAX_FILES = 64
 FORM_DIALOG_DESTINATION = ROOT / "app/build/reports/androidTests/form-dialog-presentation"
 FORM_DIALOG_LINE = re.compile(r"case=[a-z0-9-]{1,64}(?: [A-Za-z0-9=.,;:()/ -]{1,1200})?")
-FORM_DIALOG_MAX_LINES = 32
-FORM_DIALOG_MAX_BYTES = 16384
+# Raised from 32 lines and 16 KiB (TL, 2026-11-26): several tests share the file, and the total had passed 32 lines, so
+# the whole file was dropped silently on every run since about #336. A rejection now says which limit failed, in the log
+# and the job summary.
+FORM_DIALOG_MAX_LINES = 128
+FORM_DIALOG_MAX_BYTES = 32768
 # #331a: the text-field accessibility node probe (text-field-names.md), one JSON file per API level, fixture strings only.
 A11Y_NODES_DESTINATION = ROOT / "app/build/reports/androidTests/a11y-nodes"
 A11Y_NODES_NAME = re.compile(r"text-field-nodes-api[0-9]{2}[.]json")
@@ -61,7 +65,8 @@ RESET_DESTINATION = ROOT / "app/build/reports/androidTests/reset-presentation"
 REPORT_DESTINATION = ROOT / "app/build/reports/androidTests/report-presentation"
 REPORT_NAME = re.compile(r"report-(?:light-(?:default|font200)-(?:actions-room|actions-dm|actions-own|form-room|form-dm|form-photo|"
     r"form-file|form-filled|form-toolong|sending|rate|unknown|unknown-nodetails|sent-sheet-room|sent-sheet-dm|already|refused|"
-    r"notreportable|sending-line|review|busy)|light-font200-form-room-end|"
+    r"notreportable|sending-line|review|busy)|light-font200-form-room-end|light-font200-landscape-short-ime|"
+    r"light-font1[456]0-hide-end|"
     r"light-font200-diag-landscape-(?:form|form-field|form-end|unknown|stepup)|light-default-form-file-end|"
     r"dark-default-(?:form-room|sent-sheet-room))[.]png")
 PERSON_REPORT_DESTINATION = ROOT / "app/build/reports/androidTests/person-report-presentation"
@@ -83,17 +88,25 @@ PREFILL_DESTINATION = ROOT / "app/build/reports/androidTests/prefill-presentatio
 PREFILL_NAME = re.compile(r"prefill-(?:step2-(?:light|dark)-(?:default|font200)|offer-light-(?:default|font200)|"
     r"server-found-light-default|form-light-(?:default|font200)|signed-in-(?:light|dark)-(?:default|font200)|"
     r"invalid-light-default|referrer-step2-light-default|referrer-invalid-light-default)[.]png")
+RATE_MUTATION_DESTINATION = ROOT / "app/build/reports/androidTests/rate-mutation-presentation"
+# #323b2 (PL list 5-8): the shared mutation wait in the edit dialog, the delete dialog, an edit dialog opened during a
+# wait a reaction started, and the reaction picker.
+RATE_MUTATION_NAME = re.compile(r"rate-mutation-(?:edit-light-font200-landscape(?:-ime|-nowait)?|edit-light-font200-ime|edit-(?:light|dark)-(?:default|font200)|edit-opened-(?:light|dark)-(?:default|font200)|"
+    r"delete-light-default|reactions-(?:light|dark)-(?:default|font200))[.]png|rate-mutation-traversal[.]txt")
 RATE_DESTINATION = ROOT / "app/build/reports/androidTests/rate-presentation"
 RATE_NAME = re.compile(r"rate-(?:room-send-(?:light|dark)-(?:default|font200)|dm-send-(?:light|dark)-(?:default|font200)|"
     r"room-send-light-font200-landscape-ime|room-ping-light-default|room-send-unknown-light-default|"
-    r"room-conversation-light-default|room-send-light-font200-details|room-send-light-font200-landscape-after-tap)[.]png")
+    r"room-conversation-light-default|room-send-light-font200-details|room-send-light-font200-landscape-after-tap|"
+    r"broadcast-(?:light|dark)-(?:default|font200)|broadcast-unknown-light-default|room-send-twoline-light-font200|"
+    r"search-(?:messages|people)-(?:light|dark)-(?:default|font200))[.]png"
+    r"|rate-fit-log[.]txt")
 AUTHOR_DESTINATION = ROOT / "app/build/reports/androidTests/author-presentation"
 AUTHOR_NAME = re.compile(r"author-edit-(?:room-(?:light|dark)-(?:default|font200)-(?:unknown|reviewed|editing)|"
     r"room-light-(?:default|font200)-first|room-dark-font200-first|room-light-font150-(?:unknown|reviewed)|"
     r"room-light-font200-editing-landscape|dm-light-default-reviewed)[.]png")
 RESET_NAME = re.compile(r"reset-(light|dark)-(default|font200)-(signin-forgot|form|mfa|stop|cancelled|passkey|failed|unknown|cancel-unknown)[.]png")
 AUTH_DESTINATION = ROOT / "app/build/reports/androidTests/auth-presentation"
-AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-keyboard|font200-create-block)[.]png")
+AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-keyboard|font200-create-block|font200-consent-(before-first-tap|after-first-tap|scrolled-to-create|submitted-find-your-people))[.]png")
 RULES_DESTINATION = ROOT / "app/build/reports/androidTests/rules-presentation"
 RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png")
 GUIDELINES_DESTINATION = ROOT / "app/build/reports/androidTests/guidelines-presentation"
@@ -253,17 +266,43 @@ def collect_cleanup_samples():
     print(f"Completion cleanup samples collected: {len(files)}.")
 
 
+def job_summary(line):
+    """One line in the job's step summary (GITHUB_STEP_SUMMARY), so a gap is visible at a glance; never fails the job."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as summary:
+            summary.write(line + "\n")
+    except OSError:
+        pass
+
+
+class MetricsRejected(ValueError):
+    """A form-dialog metrics rejection: its message holds limits, counts and line numbers only (never content)."""
+
+
 def collect_form_dialog_metrics():
     # The form-dialog scaffold's measured keyboard geometry (form-dialog-scaffold.md), for the PL's J record: one file
     # of scalar lines, each starting with its case; anything foreign, malformed, oversized or excess rejects it all.
+    # Rejection messages carry limits, counts and line numbers only, never a line's content.
     files = list(islice(SOURCE.rglob("ccm-form-dialog-presentation/*"), 2))
     if not files:
+        job_summary("Form-dialog metrics: missing (no metrics file was written).")
         return
-    if len(files) != 1 or files[0].name != "form-dialog-metrics.txt" or files[0].stat().st_size > FORM_DIALOG_MAX_BYTES:
-        raise ValueError("Foreign, excess or oversized form-dialog metrics")
+    if len(files) != 1 or files[0].name != "form-dialog-metrics.txt":
+        raise MetricsRejected("a foreign or extra file in the metrics folder")
+    size = files[0].stat().st_size
+    if size > FORM_DIALOG_MAX_BYTES:
+        raise MetricsRejected(f"{size} bytes, over the {FORM_DIALOG_MAX_BYTES}-byte cap")
     lines = files[0].read_text(encoding="utf-8").splitlines()
-    if not lines or len(lines) > FORM_DIALOG_MAX_LINES or any(FORM_DIALOG_LINE.fullmatch(line) is None for line in lines):
-        raise ValueError("Malformed form-dialog metrics")
+    if not lines:
+        raise MetricsRejected("an empty metrics file")
+    if len(lines) > FORM_DIALOG_MAX_LINES:
+        raise MetricsRejected(f"{len(lines)} lines, over the {FORM_DIALOG_MAX_LINES}-line cap")
+    bad = [number for number, line in enumerate(lines, 1) if FORM_DIALOG_LINE.fullmatch(line) is None]
+    if bad:
+        raise MetricsRejected(f"{len(bad)} malformed of {len(lines)} lines, first at line {bad[0]}")
     FORM_DIALOG_DESTINATION.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(files[0], FORM_DIALOG_DESTINATION / files[0].name)
     print(f"Form-dialog metrics collected: {len(lines)} lines.")
@@ -366,14 +405,15 @@ def collect_rules():
 
 def collect_auth():
     # #275: Sign in and Create with the keyboard up (default and 2.0) and Create's pinned block at 2.0; light and dark.
-    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 11))
-    if (not files or len(files) > 10 or len({p.name for p in files}) != len(files)
+    # #390: the consent line taller than its viewport at 2.0 in a short window (4, light).
+    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 15))
+    if (not files or len(files) > 14 or len({p.name for p in files}) != len(files)
         or any(AUTH_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous auth presentation output")
     AUTH_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, AUTH_DESTINATION / path.name)
-    print(f"Auth presentation captures collected: {len(files)} of 10.")
+    print(f"Auth presentation captures collected: {len(files)} of 14.")
 
 
 def collect_recovery():
@@ -451,14 +491,14 @@ def collect_report():
     # at default and 200% (42), the 200% form scrolled to its end (1), dark at default for the form and the sheet (2), and
     # the TL's 200% landscape geometry evidence: the form, the form at its field and the StepUpDialog (3), and the PL's
     # file form scrolled to its attachment line, light default (1).
-    files = list(islice(SOURCE.rglob("ccm-report-presentation/*"), 52))
-    if (not files or len(files) > 51 or len({p.name for p in files}) != len(files)
+    files = list(islice(SOURCE.rglob("ccm-report-presentation/*"), 56))
+    if (not files or len(files) > 55 or len({p.name for p in files}) != len(files)
         or any(REPORT_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous report presentation output")
     REPORT_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, REPORT_DESTINATION / path.name)
-    print(f"Report presentation captures collected: {len(files)} of 51.")
+    print(f"Report presentation captures collected: {len(files)} of 55.")
 
 
 def collect_person_report():
@@ -518,19 +558,37 @@ def collect_prefill():
     print(f"Prefill presentation captures collected: {len(files)} of 16.")
 
 
+def collect_rate_mutation():
+    # #323b2 (PL): edit, light and dark x default and 200% (4); edit opened during a wait (4); delete (1); reactions (4).
+    # Plus the opened-with-known-wait traversal record (TL), one line of text.
+    # Plus the compact capture (200% landscape, the keyboard up).
+    # Plus the 200% landscape pair without the keyboard (with and without a wait, PL) and 200% portrait with it.
+    files = list(islice(SOURCE.rglob("ccm-rate-mutation-presentation/*"), 19))
+    if (not files or len(files) > 18 or len({p.name for p in files}) != len(files)
+        or any(RATE_MUTATION_NAME.fullmatch(p.name) is None for p in files)):
+        raise ValueError("Missing or ambiguous rate mutation presentation output")
+    RATE_MUTATION_DESTINATION.mkdir(parents=True, exist_ok=True)
+    for path in files:
+        shutil.copyfile(path, RATE_MUTATION_DESTINATION / path.name)
+    print(f"Rate mutation presentation captures collected: {len(files)} of 18.")
+
+
 def collect_rate():
     # #323b1 (PL list, 2026-11-23): room send with a draft and reply chip and DM send, light and dark at default and 200%
     # (8); room send at 200% landscape with the keyboard up (1); the ping line (1); the unknown-wait send line (1); a
     # conversation with a composer wait and no status row (1); PL refinement: Details at 200% with the full line first,
     # while the composer shows the short form (1); the 200% landscape case after a refused tap hid the keyboard (1).
-    files = list(islice(SOURCE.rglob("ccm-rate-presentation/*"), 15))
-    if (not files or len(files) > 14 or len({p.name for p in files}) != len(files)
+    # #323b3 (PL): the @room/@here line, light and dark x default and 200%, and its unknown variant (5).
+    # #364 (PL): the plain two-line draft at 200% with the header yielded (1); the fit decisions' log (TL, PL), text.
+    # #323b3b (PL list 9-10): message and people search with the line, light and dark x default and 200% (8).
+    files = list(islice(SOURCE.rglob("ccm-rate-presentation/*"), 30))
+    if (not files or len(files) > 29 or len({p.name for p in files}) != len(files)
         or any(RATE_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous rate presentation output")
     RATE_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, RATE_DESTINATION / path.name)
-    print(f"Rate presentation captures collected: {len(files)} of 14.")
+    print(f"Rate presentation captures collected: {len(files)} of 29.")
 
 
 def collect_onboarding():
@@ -675,8 +733,12 @@ def main() -> int:
         print("Step-up presentation captures unavailable; original native status retained.", file=sys.stderr)
     try:
         collect_form_dialog_metrics()
-    except Exception:
-        print("Form-dialog metrics unavailable; original native status retained.", file=sys.stderr)
+    except MetricsRejected as error:  # The collector's own rejections: limits and counts only.
+        print(f"Form-dialog metrics unavailable ({error}); original native status retained.", file=sys.stderr)
+        job_summary(f"Form-dialog metrics: rejected ({error}).")
+    except Exception as error:  # Anything else: its type only, never a path or text.
+        print(f"Form-dialog metrics unavailable ({type(error).__name__}); original native status retained.", file=sys.stderr)
+        job_summary(f"Form-dialog metrics: unavailable ({type(error).__name__}).")
     try:
         collect_a11y_nodes()
     except Exception:
@@ -709,6 +771,10 @@ def main() -> int:
         collect_rate()
     except Exception:
         print("Rate presentation captures unavailable; original native status retained.", file=sys.stderr)
+    try:
+        collect_rate_mutation()
+    except Exception:
+        print("Rate mutation presentation captures unavailable; original native status retained.", file=sys.stderr)
     try:
         collect_prefill()
     except Exception:
