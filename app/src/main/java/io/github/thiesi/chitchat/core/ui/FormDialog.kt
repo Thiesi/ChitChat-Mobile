@@ -151,6 +151,10 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         // caller writes synchronously at the release), read here directly: the recomposed parameter lagged the release
         // by 21-308 ms, so a mode switch in between drew the swapped-in scroller at its old value (diag run 46066588478).
         fun heldNow() = holdNow(heldComposed, heldLive)
+        // DIAGNOSTIC (never merged), #378: when FormDialog's composed hold changes (logged at apply).
+        androidx.compose.runtime.SideEffect {
+            if (KeepProbe.lastHeldFd != holdFocusedInView) { KeepProbe.lastHeldFd = holdFocusedInView; KeepProbe.log("HOLDFD held=$holdFocusedInView") }
+        }
         // A3 (TL, 2026-11-26): the height step runs where the new layout is first known, in the outer scroller content's
         // position callback, after the layout pass and before the frame is drawn: each scroller's new maxValue is already
         // measured there, so a synchronous delta lands the restore in the first frame drawn at the new layout, where the
@@ -214,14 +218,23 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         // mode. Settled, or no animation reported: [raw], unchanged.
         fun slideTarget(raw: Int, state: androidx.compose.foundation.ScrollState, box: androidx.compose.ui.geometry.Rect,
             caret: androidx.compose.ui.geometry.Rect?, trailing: androidx.compose.ui.geometry.Rect?,
-            before: FocusedChild.Seen?, v: Float, label: androidx.compose.ui.geometry.Rect?): Int =
-            slideFrameTarget(raw, focused.keyboardSlide(), focused.body, pinned, { slide, place ->
+            before: FocusedChild.Seen?, v: Float, label: androidx.compose.ui.geometry.Rect?): Int {
+            val slide = focused.keyboardSlide()
+            var endSeen: EndLayout? = null
+            val result = slideFrameTarget(raw, slide, focused.body, pinned, { s, place ->
                 val chrome = with(density) { (48.dp + 16.dp + 24.dp).toPx() }
-                endLayout(with(density) { maxHeight.toPx() }, slide.navBottom, slide.ime, slide.target, chrome,
+                endLayout(with(density) { maxHeight.toPx() }, s.navBottom, s.ime, s.target, chrome,
                     (titleHeight + buttonsHeight).toFloat(), with(density) { FormDialogMinimumBody.toPx() }, place.bodyHeight.toFloat(),
-                    place.bodyTop + place.bodyHeight + place.belowBody)
+                    place.bodyTop + place.bodyHeight + place.belowBody).also { endSeen = it }
             }, { end -> heightTarget(state, box, caret, trailing, before, end.viewport, label) }, focused.slideClamp,
                 caret?.top, caret?.bottom, v, labelExtent(box, label, labelBand), margin, state.maxValue)
+            if (slide == null) KeepProbe.log("SETTLE pinned=$pinned v=$v raw=$raw max=${state.maxValue}")
+            else endSeen?.let { end ->
+                KeepProbe.log("SLIDE pinned=$pinned v=$v ime=${slide.ime} tgt=${slide.target} arriving=${slide.arriving} " +
+                    "endPinned=${end.pinned} endViewport=${end.viewport} branch=${if (end.pinned == pinned) "same" else "clamp"} raw=$raw target=$result max=${state.maxValue}")
+            }
+            return result
+        }
         // Label-gap PR (PL's fallback order): every target that meets the scroll range goes through rangeEndTarget, so the
         // range's end never leaves a published separate label half in view (a band-label field keeps today's clamp).
         fun rangeEnd(target: Int, state: androidx.compose.foundation.ScrollState, label: androidx.compose.ui.geometry.Rect?,
@@ -300,8 +313,15 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val holding = heldNow()
             val place = focused.body ?: return
             val child = focused.coordinates?.takeIf { it.isAttached } ?: return
-            if (!bodyPlaceValid(place, child, pinned, state.maxValue, viewportHeight)) return
-            if (!claimUnlessHeld(holding) { sameFrame.claim(key) }) return
+            val expected = if (pinned) place.bodyHeight.toFloat() else place.bodyTop + place.bodyHeight + place.belowBody
+            val valid = bodyPlaceValid(place, child, pinned, state.maxValue, viewportHeight)
+            val (diagComposed, diagLive) = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { heldComposed to heldLive() }
+            KeepProbe.log("PLACE check forPinned=$forPinned key=$key valid=$valid held=$holding composed=$diagComposed live=$diagLive " +
+                "max=${state.maxValue} viewport=$viewportHeight sum=${state.maxValue + viewportHeight} expected=$expected")
+            if (!valid) return
+            val claimed = claimUnlessHeld(holding) { sameFrame.claim(key) }
+            KeepProbe.log("PLACE claim forPinned=$forPinned key=$key ok=$claimed held=$holding composed=$diagComposed live=$diagLive")
+            if (!claimed) return
             focused.newChange() // As in the callback restore: each change reads its baseline afresh.
             val shift = if (pinned) 0f else place.bodyTop
             val box = place.box.translate(0f, shift)
@@ -319,6 +339,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                 val live = focused.innerContent?.takeIf { it.isAttached }?.let { focused.caretIn(it, place.box) }
                 if (live != null) {
                     liveCaret = live.translate(0f, shift)
+                    KeepProbe.log("PLACE caret refresh key=$key cached=${place.caret?.top} live=${live.top} inField=${live.top - place.box.top} version=${place.caretVersion}->${focused.caret.version}")
                     if (caretShift(place.caret, live) != 0f) focused.reanchorBaselineCaret(key, child, live.top - place.box.top)
                     focused.refreshBodyCaret(live)
                 }
@@ -327,6 +348,9 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val raw = heightTarget(state, box, liveCaret, trailing, before, viewportHeight.toFloat(), label)
             val target = rangeEnd(slideTarget(raw, state, box, liveCaret, trailing, before, viewportHeight.toFloat(), label),
                 state, label, liveCaret, viewportHeight.toFloat())
+            KeepProbe.log("PLACE restore forPinned=$forPinned key=$key box=${place.box.top}..${place.box.bottom} caret=${liveCaret?.top}..${liveCaret?.bottom} bodyTop=${place.bodyTop} " +
+                "shift=$shift value=${state.value} max=${state.maxValue} v=$viewportHeight before=${KeepProbe.source(before)} raw=$raw target=$target " +
+                "delta=${placementDelta(target, state.value, state.maxValue)} label=${place.label?.top}..${place.label?.bottom}")
             applySameFrame(placementDelta(target, state.value, state.maxValue), apply = state::dispatchRawDelta) {
                 cancelRunning(state)
             }
@@ -338,12 +362,16 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             // lambda captured (#376: an old-key record after the same-frame scroll, against the inner frame's 3540 px).
             focused.layoutKey = key
             focused.layoutPinned = pinned
-            if (!claimUnlessHeld(heldNow()) { sameFrame.claim(key) }) return // #378 finding 3: a held pass claims nothing.
+            val cbHeld = heldNow()
+            val claimedHere = claimUnlessHeld(cbHeld) { sameFrame.claim(key) }
+            KeepProbe.log("CB claim key=$key pinned=$pinned ok=$claimedHere held=$cbHeld")
+            if (!claimedHere) return // #378 finding 3: a held pass claims nothing.
             // A new change: its baseline is read afresh, here, before heightStep()'s held check, so a held change resets
             // it too (a notice holding the view while the keyboard hides, then the person's tap: K, J, K). Assumes every
             // height or mode change relays out the outer scroller, so this callback comes for each one.
             focused.newChange()
             val (state, target) = heightStep() ?: return
+            KeepProbe.log("CB restore key=$key pinned=$pinned value=${state.value} max=${state.maxValue} target=$target delta=${sameFrameDelta(target, state.value, state.maxValue)}")
             // After an applied delta, a zero-distance mutation takes the scroll mutex here, undispatched, so the running
             // bring-into-view is cancelled inside this callback and can't move the field a frame (see above).
             applySameFrame(sameFrameDelta(target, state.value, state.maxValue), apply = state::dispatchRawDelta) {
@@ -354,10 +382,14 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             withFrameNanos { } // After the layout at the new height: the fallback.
             // #378: a step launched for a layout the layout pass has since replaced does nothing (diag run 46066588478,
             // API35: the pinned key's step resumed after the swap to one column and scrolled the detached inner state).
-            if (!deferredStepCurrent(focused.layoutKey, focused.layoutPinned, key, pinned)) return@LaunchedEffect
+            if (!deferredStepCurrent(focused.layoutKey, focused.layoutPinned, key, pinned)) {
+                KeepProbe.log("GUARD drop key=$key pinned=$pinned layoutKey=${focused.layoutKey} layoutPinned=${focused.layoutPinned}")
+                return@LaunchedEffect
+            }
             val (state, target) = heightStep() ?: return@LaunchedEffect
             // Always scrolls, even when the target is already reached: taking the scroll mutex cancels a bring-into-view
             // that would otherwise move the field off the restored place (see above), as main's scrollTo did.
+            KeepProbe.log("AF key=$key pinned=$pinned value=${state.value} max=${state.maxValue} target=$target held=${heldNow()}")
             fallbackScroll(target, state.maxValue, state::scrollTo)
         }
         // A text or selection change (any input path: the keyboard, a paste, or an accessibility service setting the text
@@ -412,7 +444,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outerSpec) {
         Column(Modifier.onFocusedBoundsChanged { focused.coordinates = it; focused.record(key, pinned); focused.recordBody() }
             .onSizeChanged { focused.outerViewport = it.height }
-            .onGloballyPositioned { focused.outerFrame = it }
+            .onGloballyPositioned { focused.outerFrame = it; KeepProbe.outer = outer; KeepProbe.inner = inner; KeepProbe.margin = margin }
             .scrollEdgeDividers(outer, MaterialTheme.colorScheme.outline)
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
@@ -420,6 +452,10 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                     val density = this@layout
                     focused.observeKeyboard(imeInset.getBottom(density), imeSource.getBottom(density),
                         imeTarget.getBottom(density), key, navInset.getBottom(density))
+                    KeepProbe.imeObserved(imeInset.getBottom(density), imeSource.getBottom(density), imeTarget.getBottom(density))
+                    KeepProbe.log("IMEA ime=${imeInset.getBottom(density)} src=${imeSource.getBottom(density)} tgt=${imeTarget.getBottom(density)} " +
+                        "nav=${navInset.getBottom(density)} key=$key pinned=$pinned")
+                    androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { KeepProbe.log("SCROLL pass=outer key=$key pinned=$pinned outer=${outer.value}/${outer.maxValue} inner=${inner.value}/${inner.maxValue}") }
                     restoreInPlacement(forPinned = false, outer, placeable.height)
                     placeable.place(0, 0)
                 }
@@ -427,7 +463,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             // #391: replaces verticalScroll's own ScrollBy (the head-most semantics wins), under the same condition.
             .semantics { if (FormDialogUserScroll) scrollBy(action = outerShow) }
             .verticalScroll(outer, enabled = FormDialogUserScroll, reverseScrolling = FormDialogReverseScrolling)
-            .onGloballyPositioned { focused.outerContent = it; restoreInLayoutPass() }
+            .onGloballyPositioned { KeepProbe.newDispatch(); focused.outerContent = it; restoreInLayoutPass() }
             .testTag(if (pinned) "form_dialog_pinned" else "form_dialog_column").padding(24.dp)) {
             Box(Modifier.padding(bottom = 16.dp).onSizeChanged { titleHeight = it.height }) {
                 CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor,
@@ -470,6 +506,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                                     // 46049891318). The outer placement, earlier in the pass, already observed them.
                                     val density = this@layout
                                     imeInset.getBottom(density); imeSource.getBottom(density); imeTarget.getBottom(density)
+                                    androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { KeepProbe.log("SCROLL pass=inner key=$key pinned=$pinned outer=${outer.value}/${outer.maxValue} inner=${inner.value}/${inner.maxValue}") }
                                     restoreInPlacement(forPinned = true, inner, placeable.height)
                                     placeable.place(0, 0)
                                 }
@@ -1037,6 +1074,22 @@ private class FocusedChild {
         val anchorTop = caret ?: field
         val anchorHeight = caret?.let { caretIn(inside, box)!!.height } ?: box.height
         val seen = Seen(child, field, caret, anchorTop + anchorHeight > 0f && anchorTop < height)
+        val valueOffset = if (pinned) box.top - (KeepProbe.inner?.value ?: 0)
+            else (outerContent?.takeIf { it.isAttached }?.localPositionOf(inside, androidx.compose.ui.geometry.Offset.Zero)?.y ?: Float.NaN) +
+                box.top - (KeepProbe.outer?.value ?: 0)
+        val stale = kotlin.math.abs(field - valueOffset) > 0.5f
+        val labelBox = labelIn(inside)
+        val labelTop = labelBox?.let { frame.localPositionOf(inside, it.topLeft).y }
+        val labelBottom = labelBox?.let { frame.localPositionOf(inside, androidx.compose.ui.geometry.Offset(0f, it.bottom)).y }
+        val labelState = when {
+            labelTop == null || labelBottom == null -> "none"
+            labelBottom <= 0.5f -> "out"
+            labelTop >= KeepProbe.margin - 0.5f -> "whole"
+            else -> "HALF"
+        }
+        KeepProbe.meta[seen] = "rec(d=${KeepProbe.dispatch} pinned=$pinned outer=${KeepProbe.outer?.value} inner=${KeepProbe.inner?.value} stale=$stale field=$field caret=$caret)"
+        KeepProbe.log("REC key=$key pinned=$pinned field=$field valueOffset=$valueOffset stale=$stale caret=$caret visible=${seen.visible} " +
+            "outer=${KeepProbe.outer?.value} inner=${KeepProbe.inner?.value} label=$labelTop..$labelBottom labelState=$labelState height=$height")
         if (key != lastKey) { previous = last; lastKey = key }
         last = seen
     }
