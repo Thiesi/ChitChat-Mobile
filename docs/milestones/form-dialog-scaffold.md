@@ -38,27 +38,28 @@ app window's bounds, not whether the keyboard covers a node.
   field keeps its node and the keyboard stays up. When the space changes, an `onFocusedBoundsChanged` observer scrolls
   the active scroller to the focused field. That's a scroll, never a focus request. Typing then keeps the caret in view
   as usual.
-- **The inner value is 0 in one column (#372, TL and PL, 2026-11-28).**
-  - **The defect:** one column drops the body's `verticalScroll(inner)`. Yet the root and window position path
-    (`positionInRoot`, `positionInWindow`) still applied the inner state's current value at the body's children, while
-    `localPositionOf` and `boundsInWindow` didn't. Compose's accessibility SHOW_ON_SCREEN builds its target from
-    `positionInRoot`, so a TalkBack user focusing an already visible field was scrolled away by the skew: about 1,040 px
-    on the report form at 200%, 46 to 134 px on step-up (diag runs 46156251647 and 46159151874).
-  - **What's measured, and what isn't:** in every one-column state, skew = `inner.value`. The Compose internal that
-    still reads it isn't named.
-  - **The fix depends on that measured relation:** the outer scroller's placement step zeroes the inner value
-    (`dispatchRawDelta`, which skips nested scroll) in a pass laid out in one column. It's one write per stay, a no-op once
-    0, and nothing drawn moves, because there's no inner scroll node in this mode. The modifier chain and the semantics
-    are unchanged. A first attempt kept a disabled inner `verticalScroll`, but its scroll semantics would have added an
-    accessibility node in one column.
-  - **Who reads the inner state:** `heightStep`, the caret effect and the deferred step take `inner` only while pinned.
-    So does the #384 held spec (`inUse` = pinned), and so do the dividers, the pinned placement restore and the scroll
-    node. On the return to pinned, the restore sets the inner value from the recorded field and caret places in
-    viewport coordinates, never from its old value.
-  - **No recorded place:** the return to pinned without a focused field is the only case where the old value would have
-    shown. The one-column mode needs the keyboard, which needs the focused field (or a short window). A window that
-    grows in this app comes from a rotation or a resize, and MainActivity declares no `configChanges`, so both recreate
-    the activity and the dialog's inner state starts at 0 on main too (diag: innerValue 0 after the rotation).
+- **A kept layout modifier refreshes the cached positions in one column (#372, TL and PL, 2026-11-28).**
+  - **The defect:** one column drops the body's `verticalScroll(inner)`. Yet `positionInRoot` and `positionInWindow`
+    still placed the body's children by the last pinned scroll value, while `localPositionOf` and `boundsInWindow`
+    didn't. Compose's accessibility SHOW_ON_SCREEN builds its target from `positionInRoot`, so a TalkBack user focusing an
+    already visible field was scrolled away: about 1,040 px on the report form at 200%, 46 to 134 px on step-up (diag
+    runs 46156251647 and 46159151874).
+  - **The mechanism (Compose ui 1.11.4, read from its bytecode, then measured):** `localToRoot` takes a fast path that
+    reads RectManager's cached rect for the node. A child's cached rect is the parent's rect plus the parent's cached
+    `LayoutNode.outerToInnerOffset`, which is recomputed only while `outerToInnerOffsetDirty` is set. That flag is set
+    only in the LayoutNode constructor and when a NON-outer coordinator of the node changes position. The switch to one
+    column removed every layout coordinator of the body Column (the scroll and the pinned restore), so none was left to
+    report a change: the cached offset kept the last pinned `-inner.value`, frozen. Writing the scroll state afterwards
+    changed nothing; a first fix that zeroed it was refuted (re-run 46165514229).
+  - **The fix:** one empty layout modifier (measure, place at 0) on the body Column, ahead of the pinned-only chain, in
+    both modes. On the switch it places the inner coordinator at 0, where the scroll had left it at `-value`: a non-outer
+    position change, so the cache is refreshed. It adds no semantics and draws nothing different. **It must stay**; it
+    looks empty, and removing it brings the defect back. `FormDialogA11yTest` fails without it.
+  - **Evidence (diag run 46170413483, both levels, report and step-up at 200%):** re-placing the body's first child
+    (D1) left it and the field skewed (1182 / 203 px), which ruled out a missed child recalculation; a positional layer
+    above the body (D2, slow walk) and this modifier (D5) each removed the skew and the SHOW jump. D5's accessibility dumps
+    were node for node identical to main's in the pinned, one-column and back-to-pinned states, bounds included. A kept
+    disabled `verticalScroll` (D4) also worked but added one container node in one column.
   - **Guarded by** `FormDialogA11yTest`: in one column after a pinned inner scroll, the window position equals the drawn
     top, and SHOW_ON_SCREEN on the visible field and counter moves nothing, for the report form and step-up.
   - **SHOW on a partly visible node** is Compose's own minimum scroll, not this dialog's label rule (PL, #372). The label
