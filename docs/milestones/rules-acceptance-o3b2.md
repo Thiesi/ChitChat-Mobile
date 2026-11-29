@@ -78,8 +78,8 @@ https://ChitChat.NetWorkXXIII.de/app/privacy (a constant, never a server value),
   privacy policy" in About and privacy, always shown, to the fixed https://NetWorkXXIII.de/impressum/ through
   `ExternalLinkChoice` naming that host, with the same row style and 48dp target. There's no separate Datenschutz row:
   the app's privacy policy is it.
-- **Not merged until the page is live:** the link ships only once ops confirms the page (P-174 publishes it after its
-  own approval). Play needs it before distribution.
+- **Live before merge:** the link shipped only once the page was confirmed live (TL, 2026-11-29: /app/privacy and
+  /app/delete-account answer 200 at exactly those paths, no trailing slash). Play needs it before distribution.
 
 ## Verification
 
