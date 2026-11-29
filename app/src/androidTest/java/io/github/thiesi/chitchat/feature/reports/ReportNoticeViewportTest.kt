@@ -220,14 +220,14 @@ class ReportNoticeViewportTest {
             fun diagClipped(tag: String) = runCatching { compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow.top }.getOrNull()
             fun delta(a: Float?, b: Float?) = if (a != null && b != null) b - a else null
             val fieldBefore = diagY("report_details"); val sendBefore = diagY("report_send")
-            val fieldClippedBefore = diagClipped("report_details")
+            val fieldClippedBefore = diagClipped("report_details"); val sendClippedBefore = diagClipped("report_send")
             compose.onNodeWithTag("report_send").performScrollTo()
             val fieldAfter = diagY("report_details"); val sendAfter = diagY("report_send")
-            val fieldClippedAfter = diagClipped("report_details")
+            val fieldClippedAfter = diagClipped("report_details"); val sendClippedAfter = diagClipped("report_send")
             val fieldBy = delta(fieldBefore, fieldAfter); val sendBy = delta(sendBefore, sendAfter)
             android.util.Log.i("CCMNoticeDiag", "case=notice-$case send-scroll fieldY=$fieldBefore->$fieldAfter fieldBy=$fieldBy " +
                 "sendY=$sendBefore->$sendAfter sendBy=$sendBy moved=${(fieldBy ?: 0f) != 0f || (sendBy ?: 0f) != 0f} " +
-                "fieldTopClipped=$fieldClippedBefore->$fieldClippedAfter")
+                "fieldTopClipped=$fieldClippedBefore->$fieldClippedAfter sendTopClipped=$sendClippedBefore->$sendClippedAfter")
             compose.onNodeWithTag("report_send").performNativeTap()
             if (!instant) {
                 compose.waitUntil(5_000) { reports.state.value?.phase == ReportPhase.Sending }
