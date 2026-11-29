@@ -215,18 +215,34 @@ class ReportNoticeViewportTest {
         })
         fun send() {
             // #396 step 2 diag (log only, never merged): did Send's scroll-to move the column, and by how much.
-            // Unclipped positionInWindow (#372's D5 keeps it right in one column); boundsInWindow is clipped (out of view reads 0).
+            // Primary: the tagged viewport container's own layout coordinates (labelInViewport's method, #378/#384): unclipped,
+            // and not the window-position cache (#371/#372; this file's KDoc at :67 and :129). positionInWindow and the clipped
+            // boundsInWindow tops are logged as cross-checks only.
+            fun diagViewport() = if (present("form_dialog_pinned")) "form_dialog_body_viewport" else "form_dialog_viewport"
+            fun diagLocal(tag: String) = runCatching {
+                val viewport = compose.onNodeWithTag(diagViewport(), useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates
+                val node = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates
+                viewport.localPositionOf(node, androidx.compose.ui.geometry.Offset.Zero).y
+            }.getOrNull()
             fun diagY(tag: String) = runCatching { compose.onNodeWithTag(tag).fetchSemanticsNode().positionInWindow.y }.getOrNull()
             fun diagClipped(tag: String) = runCatching { compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow.top }.getOrNull()
             fun delta(a: Float?, b: Float?) = if (a != null && b != null) b - a else null
-            val fieldBefore = diagY("report_details"); val sendBefore = diagY("report_send")
+            compose.waitForIdle()
+            val viewportBefore = diagViewport()
+            val fieldBefore = diagLocal("report_details"); val sendBefore = diagLocal("report_send")
+            val fieldWinBefore = diagY("report_details"); val sendWinBefore = diagY("report_send")
             val fieldClippedBefore = diagClipped("report_details"); val sendClippedBefore = diagClipped("report_send")
             compose.onNodeWithTag("report_send").performScrollTo()
-            val fieldAfter = diagY("report_details"); val sendAfter = diagY("report_send")
+            compose.waitForIdle()
+            val viewportAfter = diagViewport()
+            val fieldAfter = diagLocal("report_details"); val sendAfter = diagLocal("report_send")
+            val fieldWinAfter = diagY("report_details"); val sendWinAfter = diagY("report_send")
             val fieldClippedAfter = diagClipped("report_details"); val sendClippedAfter = diagClipped("report_send")
             val fieldBy = delta(fieldBefore, fieldAfter); val sendBy = delta(sendBefore, sendAfter)
-            android.util.Log.i("CCMNoticeDiag", "case=notice-$case send-scroll fieldY=$fieldBefore->$fieldAfter fieldBy=$fieldBy " +
-                "sendY=$sendBefore->$sendAfter sendBy=$sendBy moved=${(fieldBy ?: 0f) != 0f || (sendBy ?: 0f) != 0f} " +
+            android.util.Log.i("CCMNoticeDiag", "case=notice-$case send-scroll viewport=$viewportBefore->$viewportAfter " +
+                "fieldLocal=$fieldBefore->$fieldAfter fieldBy=$fieldBy sendLocal=$sendBefore->$sendAfter sendBy=$sendBy " +
+                "moved=${if (fieldBy == null && sendBy == null) "unknown" else ((fieldBy ?: 0f) != 0f || (sendBy ?: 0f) != 0f).toString()} " +
+                "xcheck fieldWin=$fieldWinBefore->$fieldWinAfter sendWin=$sendWinBefore->$sendWinAfter " +
                 "fieldTopClipped=$fieldClippedBefore->$fieldClippedAfter sendTopClipped=$sendClippedBefore->$sendClippedAfter")
             compose.onNodeWithTag("report_send").performNativeTap()
             if (!instant) {
