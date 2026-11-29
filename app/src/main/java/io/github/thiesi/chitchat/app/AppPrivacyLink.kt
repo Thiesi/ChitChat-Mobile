@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,7 +55,10 @@ internal fun AppImpressumRow(modifier: Modifier = Modifier) =
 @Composable
 private fun AppDocumentRow(url: String, title: String, tag: String, choiceTag: String, modifier: Modifier) {
     var choosing by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { choosing = true }, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
+    // PL J 2026-11-29: a 24dp corner, not the full pill. At one line and 48dp it's the same pill; a label wrapped at
+    // 200% keeps its glyphs inside the corners (the pill's height/2 radius cut the "T" and "(" of the legal notice).
+    TextButton(onClick = { choosing = true }, shape = RoundedCornerShape(24.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false))
             Icon(painterResource(R.drawable.ic_open_external), contentDescription = null)
