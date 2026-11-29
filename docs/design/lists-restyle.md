@@ -156,7 +156,7 @@ A `LazyColumn`:
 ### Target
 
 - **Header:**
-  - the not-end-to-end-encrypted line with "What this means" (opens the existing
+  - the not-end-to-end-encrypted line with "Messaging details" (opens the existing
     privacy details) stays at the top;
   - the no-push note becomes a caption under it while it applies;
   - person search moves behind the top-bar search action as a full-screen picker with the
