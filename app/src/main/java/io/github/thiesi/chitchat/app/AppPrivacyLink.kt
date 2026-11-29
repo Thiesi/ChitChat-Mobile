@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.Lantern
 import io.github.thiesi.chitchat.core.ui.ExternalLinkChoice
 
 /**
@@ -57,7 +57,7 @@ private fun AppDocumentRow(url: String, title: String, tag: String, choiceTag: S
     var choosing by rememberSaveable { mutableStateOf(false) }
     // PL J 2026-11-29: a 24dp corner, not the full pill. At one line and 48dp it's the same pill; a label wrapped at
     // 200% keeps its glyphs inside the corners (the pill's height/2 radius cut the "T" and "(" of the legal notice).
-    TextButton(onClick = { choosing = true }, shape = RoundedCornerShape(24.dp),
+    TextButton(onClick = { choosing = true }, shape = Lantern.wrapButton,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false))
