@@ -120,6 +120,14 @@ class AppPrivacyPresentationTest {
                 assertTrue("The app's row before the server's privacy policy ($app, $server)", app < server)
                 assertTrue("After Open-source licences", top("licences_open") < app)
                 assertHeight("app_privacy_row")
+                // The app's legal notice (owner, PL 2026-11-28): directly after the privacy policy, before the server's.
+                val impressum = top("app_impressum_row")
+                assertTrue("The legal notice right after the app's privacy policy ($app, $impressum, $server)",
+                    app < impressum && impressum < server)
+                assertEquals(context.getString(R.string.app_legal_notice), text("app_impressum_row"))
+                assertHeight("app_impressum_row")
+                assertTrue("No separate Datenschutz row", compose.onAllNodes(
+                    androidx.compose.ui.test.hasText("Datenschutz", substring = true, ignoreCase = true)).fetchSemanticsNodes().isEmpty())
             }
         }
     }
@@ -206,6 +214,33 @@ class AppPrivacyPresentationTest {
                 assertTrue("Nothing opened by itself: the same activity is still resumed", resumedBefore === resumedAfter)
                 assertTrue("Shown without any server documents (this session publishes none)",
                     compose.onAllNodesWithTag("you_privacy_policy").fetchSemanticsNodes().isEmpty())
+            }
+        }
+    }
+
+    /** The legal notice row (owner, PL 2026-11-28): shown without server documents; a tap opens only its choice. */
+    @Test fun theLegalNoticeTapOpensOnlyTheChoiceNamingItsHost() {
+        assertEquals("https://NetWorkXXIII.de/impressum/", APP_IMPRESSUM_URL)
+        for ((name, fontScale) in scales) {
+            val current = session(withDocuments = false)
+            val auth = AuthViewModel(TestSessions()) // Outside composition (lint).
+            launch(fontScale) {
+                ChitChatTheme(dark = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
+                    YouScreen(current, auth, server.value, pushAvailable = false, onNotifications = {},
+                        onAppearance = {}, onAccount = {}, onChangeServer = {}, onLicences = {}, onPolicy = {})
+                } }
+            }.use { scenario ->
+                var resumedBefore: Any? = null
+                scenario.onActivity { resumedBefore = it }
+                compose.onNodeWithTag("app_impressum_row").performScrollTo().performNativeTap()
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("app_impressum_dialog").fetchSemanticsNodes().isNotEmpty() }
+                captureDialog("app-privacy-impressum-choice-light-$name")
+                val words = compose.onAllNodes(hasAnyAncestor(hasTestTag("app_impressum_body")), useUnmergedTree = true)
+                    .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.joinToString(" ") { it.text }
+                assertTrue("The choice names the fixed host: $words", "networkxxiii.de" in words.lowercase())
+                var resumedAfter: Any? = null
+                scenario.onActivity { resumedAfter = it }
+                assertTrue("Nothing opened by itself: the same activity is still resumed", resumedBefore === resumedAfter)
             }
         }
     }

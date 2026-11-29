@@ -616,6 +616,8 @@
     <!-- The app's own privacy policy (P-174, PL): never "ChitChat's", an installation can be named ChitChat. -->
     <string name="app_privacy_policy">The app\'s privacy policy</string>
     <string name="app_privacy_policy_short">Privacy policy</string>
+    <!-- The app maker's legal notice (owner, PL 2026-11-28): "The app's", so it can't be taken for the server's notice. -->
+    <string name="app_legal_notice">The app\'s legal notice (Impressum)</string>
     <string name="oss_licences_title">Open-source licences</string>
     <string name="nav_direct">Direct</string>
     <string name="nav_activity">Activity</string>

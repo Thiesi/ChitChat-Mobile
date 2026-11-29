@@ -34,18 +34,33 @@ import io.github.thiesi.chitchat.core.ui.ExternalLinkChoice
  */
 internal const val APP_PRIVACY_URL = "https://ChitChat.NetWorkXXIII.de/app/privacy"
 
+/**
+ * The app maker's legal notice (owner, 2026-11-28; PL): a fixed page, never a server value, opened only through the
+ * explicit [ExternalLinkChoice] naming its host. Labelled "The app's legal notice (Impressum)" so it can't be taken for
+ * the server's legal notice row below it.
+ */
+internal const val APP_IMPRESSUM_URL = "https://NetWorkXXIII.de/impressum/"
+
 /** About and privacy (PL): a row with the open-external icon, after the app's own items and before the server's. */
 @Composable
-internal fun AppPrivacyRow(modifier: Modifier = Modifier) {
+internal fun AppPrivacyRow(modifier: Modifier = Modifier) =
+    AppDocumentRow(APP_PRIVACY_URL, stringResource(R.string.app_privacy_policy), "app_privacy_row", "app_privacy", modifier)
+
+/** About and privacy (PL): directly after [AppPrivacyRow], always shown, the same row style and 48dp target. */
+@Composable
+internal fun AppImpressumRow(modifier: Modifier = Modifier) =
+    AppDocumentRow(APP_IMPRESSUM_URL, stringResource(R.string.app_legal_notice), "app_impressum_row", "app_impressum", modifier)
+
+@Composable
+private fun AppDocumentRow(url: String, title: String, tag: String, choiceTag: String, modifier: Modifier) {
     var choosing by rememberSaveable { mutableStateOf(false) }
-    val title = stringResource(R.string.app_privacy_policy)
-    TextButton(onClick = { choosing = true }, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("app_privacy_row")) {
+    TextButton(onClick = { choosing = true }, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false))
             Icon(painterResource(R.drawable.ic_open_external), contentDescription = null)
         }
     }
-    if (choosing) ExternalLinkChoice(APP_PRIVACY_URL, title, "app_privacy") { choosing = false }
+    if (choosing) ExternalLinkChoice(url, title, choiceTag) { choosing = false }
 }
 
 /**

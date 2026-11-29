@@ -74,6 +74,10 @@ https://ChitChat.NetWorkXXIII.de/app/privacy (a constant, never a server value),
 - **"Before you chat":** a separate text link after the operator line, shown with or without the server's documents.
 - **Welcome:** "Privacy policy" at its foot (no accessibility-feedback footer there).
 - The label is never "ChitChat's": an installation can be named ChitChat.
+- **The app's legal notice (owner, PL 2026-11-28):** "The app's legal notice (Impressum)", directly after "The app's
+  privacy policy" in About and privacy, always shown, to the fixed https://NetWorkXXIII.de/impressum/ through
+  `ExternalLinkChoice` naming that host, with the same row style and 48dp target. There's no separate Datenschutz row:
+  the app's privacy policy is it.
 - **Not merged until the page is live:** the link ships only once ops confirms the page (P-174 publishes it after its
   own approval). Play needs it before distribution.
 
