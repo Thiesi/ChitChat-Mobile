@@ -57,7 +57,7 @@ private fun AppDocumentRow(url: String, title: String, tag: String, choiceTag: S
     var choosing by rememberSaveable { mutableStateOf(false) }
     // PL J 2026-11-29: a 24dp corner, not the full pill. At one line and 48dp it's the same pill; a label wrapped at
     // 200% keeps its glyphs inside the corners (the pill's height/2 radius cut the "T" and "(" of the legal notice).
-    TextButton(onClick = { choosing = true }, shape = Lantern.wrapButton,
+    TextButton(onClick = { choosing = true }, shape = Lantern.wrappingButton,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false))
