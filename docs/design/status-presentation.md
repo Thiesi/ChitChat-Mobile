@@ -137,6 +137,34 @@ delay is **display-only**: it never starts an automatic resend, replay or retry.
 - **When the time is up,** the line disappears on the next render, and the action stays as the
   person left it. Nothing is sent, uploaded or retried until the person acts again.
 
+### Per-policy waits (#323, PL rulings 2026-11-23 to 2026-11-25)
+
+A `429 rate_limited` from a call site with its own server policy is local to that policy: it
+sets no session-wide wait, and nothing appears in the status slot. The screen that was refused
+shows its own muted line, with `{wait}` phrased as above:
+
+| Policy | Line | Unknown wait |
+|---|---|---|
+| Room send, `/ping`, DM send | "You've sent a lot of messages recently. Try again in {wait}. Your message is kept." | "…Try again later. Your message is kept." |
+| `@room` / `@here` | "You've used @room or @here a lot recently. You can send without it now, or try again in {wait}. Your message is kept." | "…or try again later. Your message is kept." |
+| Edit, delete, reactions | "You've changed a lot of messages and reactions recently. Try again in {wait}." | "…Try again later." |
+| Message search, people search | "You've searched a lot recently. Try again in {wait}." | "…Try again later." |
+
+- **Where:**
+  - the send lines sit on the composer, full, short or hidden by the space left;
+  - the mutation line sits in the edit or delete dialog, or above the picker's emoji rows;
+  - the search line sits outside the result list, above it.
+- **The line carries the announcement:** one persistent polite carrier per screen, never a
+  second live region.
+- **Silent cases:**
+  - @-completion goes quiet, with no line;
+  - typing stays silent.
+- **Details:** the placement rules, the full/short/hidden order, the announcement counting and
+  the captures are in [rate-budgets.md](../milestones/rate-budgets.md). Its PL rulings are this
+  section's source.
+- **What still uses the session-wide wait:** a proxy's 429, an unbudgeted call site and every
+  other failure keep status row 7.
+
 ## Announcements
 
 Server and room announcements (`state.broadcasts`) are not status. They are messages from

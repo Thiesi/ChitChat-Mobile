@@ -227,6 +227,23 @@ Implementation and evidence: `docs/milestones/form-dialog-scaffold.md`.
   field on open still does. The reason is #70 and #284. In the author dialog, Review turned the
   focused read-only body editable, the keyboard came up unasked, and Save moved under the next
   tap. Implementation: [shared-author-dialog.md](../milestones/shared-author-dialog.md).
+- **The label rule: whole or out, never half (PL and TL, #371 to #388, 2026-11-25 to 2026-11-28).**
+  Whenever the scaffold places a focused field (keeping it in view, restoring it after a height
+  or mode change, a held notice's bring-into-view, the scroll range's end), the field's label is
+  either whole, with 8dp between its top and the viewport's top edge, or entirely out of view.
+  It's never half in view.
+  - **Priority:** the caret's line wins when both can't fit.
+  - **Separate labels:** a label drawn as its own Text above the field (the report form's) is
+    measured as itself, wrapped lines included.
+  - **The span below:** a span brought in from below ends 8dp above the viewport's bottom. That
+    8dp margin gives first.
+  - **Scope: only the scaffold's own placements.** A whole line that the person's own scroll, or
+    the page, moves out of view is ordinary P-220 clipping, not a breach. Neither is Compose's
+    minimum scroll for accessibility's SHOW or a test's scroll-to. The rule for those, floating
+    labels included, is #391 (after Play).
+  - **Mechanics and evidence:** the order of the floors, the held-notice keep (32/36/32/32) and the
+    per-case proofs are in
+    [form-dialog-scaffold.md](../milestones/form-dialog-scaffold.md).
 
 ## Form dialogs (restyle only)
 
