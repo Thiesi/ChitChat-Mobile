@@ -63,6 +63,12 @@ internal object Lantern {
     val pill = CircleShape
     /** Composer field corners: min(height / 2, 24dp), so a tall field never turns into a circle (P-216). */
     val field = RoundedCornerShape(24.dp) // Compose clamps each corner to half the shorter side.
+    /**
+     * Buttons whose label can wrap: min(height / 2, 24dp), so it's the full pill at one 48dp line and a rounded rectangle
+     * when wrapped. M3 buttons clip their content to this shape, so the corner must not reach the label (P-78). With
+     * TextButton's 12dp/8dp content padding that holds up to about 34dp.
+     */
+    val wrappingButton = RoundedCornerShape(24.dp)
     val target = 48.dp
     /** Received image frames and file cards: 14dp inner corners (files-media.md). */
     val frame = RoundedCornerShape(14.dp)
