@@ -215,13 +215,19 @@ class ReportNoticeViewportTest {
         })
         fun send() {
             // #396 step 2 diag (log only, never merged): did Send's scroll-to move the column, and by how much.
-            fun diagTop(tag: String) = runCatching { compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow.top }.getOrNull()
-            val fieldBefore = diagTop("report_details"); val sendBefore = diagTop("report_send")
+            // Unclipped positionInWindow (#372's D5 keeps it right in one column); boundsInWindow is clipped (out of view reads 0).
+            fun diagY(tag: String) = runCatching { compose.onNodeWithTag(tag).fetchSemanticsNode().positionInWindow.y }.getOrNull()
+            fun diagClipped(tag: String) = runCatching { compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow.top }.getOrNull()
+            fun delta(a: Float?, b: Float?) = if (a != null && b != null) b - a else null
+            val fieldBefore = diagY("report_details"); val sendBefore = diagY("report_send")
+            val fieldClippedBefore = diagClipped("report_details")
             compose.onNodeWithTag("report_send").performScrollTo()
-            val fieldAfter = diagTop("report_details"); val sendAfter = diagTop("report_send")
-            android.util.Log.i("CCMNoticeDiag", "case=notice-$case send-scroll fieldTop=$fieldBefore->$fieldAfter " +
-                "sendTop=$sendBefore->$sendAfter moved=${fieldBefore != fieldAfter} by=" +
-                (if (fieldBefore != null && fieldAfter != null) fieldAfter - fieldBefore else null))
+            val fieldAfter = diagY("report_details"); val sendAfter = diagY("report_send")
+            val fieldClippedAfter = diagClipped("report_details")
+            val fieldBy = delta(fieldBefore, fieldAfter); val sendBy = delta(sendBefore, sendAfter)
+            android.util.Log.i("CCMNoticeDiag", "case=notice-$case send-scroll fieldY=$fieldBefore->$fieldAfter fieldBy=$fieldBy " +
+                "sendY=$sendBefore->$sendAfter sendBy=$sendBy moved=${(fieldBy ?: 0f) != 0f || (sendBy ?: 0f) != 0f} " +
+                "fieldTopClipped=$fieldClippedBefore->$fieldClippedAfter")
             compose.onNodeWithTag("report_send").performNativeTap()
             if (!instant) {
                 compose.waitUntil(5_000) { reports.state.value?.phase == ReportPhase.Sending }
