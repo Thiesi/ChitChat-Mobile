@@ -390,7 +390,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             heldBringSpec(fallbackSpec, { pinnedNow }, inner, { focused.innerFrame }, { focused.innerContent }, focused.caret, margin)
         }
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outerSpec) {
-        Column(Modifier.onFocusedBoundsChanged { focused.coordinates = it; focused.record(key, pinned); focused.recordBody() }
+        Column(Modifier.onFocusedBoundsChanged { focused.diagFocus(it); focused.coordinates = it; focused.record(key, pinned); focused.recordBody() }
             .onSizeChanged { focused.outerViewport = it.height }
             .onGloballyPositioned { focused.outerFrame = it }
             .scrollEdgeDividers(outer, MaterialTheme.colorScheme.outline)
@@ -924,12 +924,24 @@ private class FocusedChild {
      * pass ([layoutKey], [layoutPinned]) once it has set them, not from the calling lambda, which can be a composition
      * behind; and a frame taller than the dialog's viewport (impossible for the scroller in use) is refused (A3, TL).
      */
+    // #396 diag (log only, never merged).
+    private var diagLastRecord: String? = null
+    private fun diagLog(line: String) = android.util.Log.i("CCMKeepDiag", line + " uptime=" + android.os.SystemClock.uptimeMillis())
+    private fun diagRecord(line: String) { if (line != diagLastRecord) { diagLastRecord = line; diagLog(line) } }
+    fun diagSeen(seen: Seen?): String = if (seen == null) "null" else
+        "{child=" + System.identityHashCode(seen.child) + " field=" + seen.field + " caret=" + seen.caret + " visible=" + seen.visible + "}"
+    fun diagFocus(next: LayoutCoordinates?) {
+        if ((next == null) != (coordinates == null) || (next != null && next !== coordinates))
+            diagLog("focus coords=" + (next?.let { System.identityHashCode(it) } ?: "null") + " holding=" + keyboard.holding +
+                " held=" + diagSeen(keyboard.baseline()) + " last=" + diagSeen(last) + " lastKey=" + lastKey)
+    }
+
     fun record(capturedKey: Any, capturedPinned: Boolean) {
         val (key, pinned) = recordAttribution(layoutKey, layoutPinned, capturedKey, capturedPinned)
-        val child = coordinates?.takeIf { it.isAttached } ?: return
-        val frame = (if (pinned) innerFrame else outerFrame)?.takeIf { it.isAttached } ?: return
-        if (!acceptsFrame(frame.size.height, outerViewport)) return
-        val inside = innerContent?.takeIf { it.isAttached } ?: return
+        val child = coordinates?.takeIf { it.isAttached } ?: return diagRecord("record skip=noFocus key=$key")
+        val frame = (if (pinned) innerFrame else outerFrame)?.takeIf { it.isAttached } ?: return diagRecord("record skip=noFrame key=$key")
+        if (!acceptsFrame(frame.size.height, outerViewport)) return diagRecord("record skip=frame key=$key")
+        val inside = innerContent?.takeIf { it.isAttached } ?: return diagRecord("record skip=noInner key=$key")
         // Relative to the viewport's own coordinates, never through a window conversion: in this dialog localToWindow
         // measured off by the inner scroller's value, which changes across a mode switch (#371, #372, TL).
         val box = inside.localBoundingBoxOf(child, clipBounds = false)
@@ -941,6 +953,7 @@ private class FocusedChild {
         val seen = Seen(child, field, caret, anchorTop + anchorHeight > 0f && anchorTop < height)
         if (key != lastKey) { previous = last; lastKey = key }
         last = seen
+        diagRecord("record key=$key pinned=$pinned seen=" + diagSeen(seen))
     }
 
     /**
@@ -954,10 +967,13 @@ private class FocusedChild {
         // #378 (b): during a keyboard transition, and at its final layout, every change reads the place from before it.
         if (keyboard.applies(key)) {
             val held = keyboard.baseline()
-            if (held != null && held.child === child) return held
+            if (held != null && held.child === child) return held.also {
+                diagLog("before path=keyboardHeld key=$key holding=" + keyboard.holding + " seen=" + diagSeen(it)) }
+            diagLog("before release key=$key held=" + diagSeen(held) + " childMatch=false")
             keyboard.release() // The field changed, or nothing was recorded before the transition: today's path.
         }
-        return baseline.get(key) { if (key == lastKey) previous else last }?.takeIf { it.child === child }
+        return baseline.get(key) { if (key == lastKey) previous else last }?.takeIf { it.child === child }.also {
+            diagLog("before path=perChange key=$key lastKey=$lastKey seen=" + diagSeen(it)) }
     }
 
     /** #378 (b): one baseline per keyboard transition (see [KeyboardTransitionBaseline]). Released with this holder. */
@@ -965,7 +981,12 @@ private class FocusedChild {
 
     /** Each outer placement, before its restores: the dialog window's IME inset, source and target bottoms. */
     fun observeKeyboard(ime: Int, source: Int, target: Int, key: Any, navBottom: Int = 0) {
+        val wasHolding = keyboard.holding
+        val wasApplies = keyboard.applies(key)
         keyboard.observe(ime, source, target, key) { last }
+        if (wasHolding != keyboard.holding || wasApplies != keyboard.applies(key))
+            diagLog("keyboard ime=$ime source=$source target=$target key=$key holding=$wasHolding->" + keyboard.holding +
+                " applies=$wasApplies->" + keyboard.applies(key) + " held=" + diagSeen(keyboard.baseline()) + " last=" + diagSeen(last))
         slideIme = ime; slideSource = source; slideTarget = target; slideNav = navBottom
         if (!keyboard.holding) slideClamp.reset()
     }
