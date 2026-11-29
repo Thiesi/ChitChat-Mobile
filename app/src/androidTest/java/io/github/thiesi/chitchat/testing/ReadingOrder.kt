@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.testing
 
 import android.graphics.Rect
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 
@@ -11,8 +12,31 @@ import androidx.test.platform.app.InstrumentationRegistry
  */
 data class ReadingNode(val label: String, val action: Boolean, val bounds: Rect)
 
-fun readingOrder(): List<ReadingNode> {
-    val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: return emptyList()
+/**
+ * The cold-UiAutomation precondition (#401, TL and PL 2026-11-29). The first UiAutomation use in a process connects it,
+ * and the app's accessibility tree isn't there yet. Run alone in a cold process, RateMutationPresentationTest#editDialogs
+ * read an empty tree in 16 of 20 iterations ("the line isn't in the real node tree: []"), while it passed 20 of 20 inside
+ * its class, where earlier native taps had connected UiAutomation (sima01, ccm-api35, diag cf00991). So [readingOrder]
+ * first waits, bounded at [timeoutMillis] on this condition only, until the active window's root belongs to the app
+ * under test and lists at least one node, then walks once.
+ *
+ * Don't turn this into a wait on the asserted line: a line that's really missing must still fail at once, exactly as
+ * before. The timeout fails with its own message, so it can't be read as "line not in the tree".
+ */
+private fun appTree(timeoutMillis: Long): AccessibilityNodeInfo {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val app = instrumentation.targetContext.packageName
+    val deadline = SystemClock.uptimeMillis() + timeoutMillis
+    while (true) {
+        val root = instrumentation.uiAutomation.rootInActiveWindow
+        if (root != null && root.packageName?.toString() == app && listed(root).isNotEmpty()) return root
+        check(SystemClock.uptimeMillis() < deadline) {
+            "no accessibility tree from $app after ${timeoutMillis / 1000} s (active root: ${root?.packageName ?: "none"})" }
+        SystemClock.sleep(50)
+    }
+}
+
+private fun listed(root: AccessibilityNodeInfo): List<ReadingNode> {
     val found = mutableListOf<ReadingNode>()
     fun walk(node: AccessibilityNodeInfo) {
         val label = (node.contentDescription ?: node.text)?.toString().orEmpty()
@@ -25,6 +49,8 @@ fun readingOrder(): List<ReadingNode> {
     walk(root)
     return found
 }
+
+fun readingOrder(timeoutMillis: Long = 5_000): List<ReadingNode> = listed(appTree(timeoutMillis))
 
 /**
  * The wait line [line] comes before every action of the dialog in the reading order, and isn't visually below any of
