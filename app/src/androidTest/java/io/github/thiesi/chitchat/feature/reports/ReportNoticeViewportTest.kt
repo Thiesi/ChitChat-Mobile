@@ -214,7 +214,15 @@ class ReportNoticeViewportTest {
             override suspend fun personFacts(expected: SessionState, target: ReportTarget.Person): ReportFacts? = facts
         })
         fun send() {
-            compose.onNodeWithTag("report_send").performScrollTo().performNativeTap()
+            // #396 step 2 diag (log only, never merged): did Send's scroll-to move the column, and by how much.
+            fun diagTop(tag: String) = runCatching { compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow.top }.getOrNull()
+            val fieldBefore = diagTop("report_details"); val sendBefore = diagTop("report_send")
+            compose.onNodeWithTag("report_send").performScrollTo()
+            val fieldAfter = diagTop("report_details"); val sendAfter = diagTop("report_send")
+            android.util.Log.i("CCMNoticeDiag", "case=notice-$case send-scroll fieldTop=$fieldBefore->$fieldAfter " +
+                "sendTop=$sendBefore->$sendAfter moved=${fieldBefore != fieldAfter} by=" +
+                (if (fieldBefore != null && fieldAfter != null) fieldAfter - fieldBefore else null))
+            compose.onNodeWithTag("report_send").performNativeTap()
             if (!instant) {
                 compose.waitUntil(5_000) { reports.state.value?.phase == ReportPhase.Sending }
                 compose.waitForIdle()

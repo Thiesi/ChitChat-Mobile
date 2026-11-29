@@ -926,11 +926,15 @@ private class FocusedChild {
      */
     // #396 diag (log only, never merged).
     private var diagLastRecord: String? = null
+    // Step 2: record() and before() lines only in a short window after each focus gain (the tap), so the probe stays light.
+    private var diagRecordsLeft = 0
+    private var diagBeforesLeft = 0
     private fun diagLog(line: String) = android.util.Log.i("CCMKeepDiag", line + " uptime=" + android.os.SystemClock.uptimeMillis())
     private fun diagRecord(line: String) { if (line != diagLastRecord) { diagLastRecord = line; diagLog(line) } }
     fun diagSeen(seen: Seen?): String = if (seen == null) "null" else
         "{child=" + System.identityHashCode(seen.child) + " field=" + seen.field + " caret=" + seen.caret + " visible=" + seen.visible + "}"
     fun diagFocus(next: LayoutCoordinates?) {
+        if (next != null && coordinates == null) { diagRecordsLeft = 2; diagBeforesLeft = 4 }
         if ((next == null) != (coordinates == null) || (next != null && next !== coordinates))
             diagLog("focus coords=" + (next?.let { System.identityHashCode(it) } ?: "null") + " holding=" + keyboard.holding +
                 " held=" + diagSeen(keyboard.baseline()) + " last=" + diagSeen(last) + " lastKey=" + lastKey)
@@ -953,7 +957,7 @@ private class FocusedChild {
         val seen = Seen(child, field, caret, anchorTop + anchorHeight > 0f && anchorTop < height)
         if (key != lastKey) { previous = last; lastKey = key }
         last = seen
-        diagRecord("record key=$key pinned=$pinned seen=" + diagSeen(seen))
+        if (diagRecordsLeft > 0) { diagRecordsLeft--; diagLog("record key=$key pinned=$pinned seen=" + diagSeen(seen)) }
     }
 
     /**
@@ -968,12 +972,12 @@ private class FocusedChild {
         if (keyboard.applies(key)) {
             val held = keyboard.baseline()
             if (held != null && held.child === child) return held.also {
-                diagLog("before path=keyboardHeld key=$key holding=" + keyboard.holding + " seen=" + diagSeen(it)) }
+                if (diagBeforesLeft > 0) { diagBeforesLeft--; diagLog("before path=keyboardHeld key=$key holding=" + keyboard.holding + " seen=" + diagSeen(it)) } }
             diagLog("before release key=$key held=" + diagSeen(held) + " childMatch=false")
             keyboard.release() // The field changed, or nothing was recorded before the transition: today's path.
         }
         return baseline.get(key) { if (key == lastKey) previous else last }?.takeIf { it.child === child }.also {
-            diagLog("before path=perChange key=$key lastKey=$lastKey seen=" + diagSeen(it)) }
+            if (diagBeforesLeft > 0) { diagBeforesLeft--; diagLog("before path=perChange key=$key lastKey=$lastKey seen=" + diagSeen(it)) } }
     }
 
     /** #378 (b): one baseline per keyboard transition (see [KeyboardTransitionBaseline]). Released with this holder. */
