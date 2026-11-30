@@ -60,7 +60,8 @@ M7 and is out of scope here.
 - The public session carries `policies: {rules, privacy, legal_notice}`. Each is an object or
   `null`. `rules` has `{url, version, updated_at}`, `privacy` has `{url, updated_at}` and
   `legal_notice` has `{url}`.
-- **Terms of service** (ChitChat#429, merged in ChitChat main `596169b`, ships in v3.17.0):
+- **Terms of service** (ChitChat#429, merged in ChitChat main `596169b`, not yet released;
+  ChitChat's changelog lists it under Unreleased, after v3.16.0):
   `policies.terms` is `null` or `{url, updated_at}`. Terms have no version, and a hosted
   document's `version` of 0 reads as none. Like the others it's presence-gated: when the key
   is missing, `null` or malformed, nothing about terms shows, and the minimum backend stays
