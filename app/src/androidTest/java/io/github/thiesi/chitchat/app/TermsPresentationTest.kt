@@ -88,7 +88,7 @@ class TermsPresentationTest {
     private val fixtures = mapOf("termsprivacy" to PolicyDiscovery(null, privacy, legal, terms), "all" to PolicyDiscovery(rules, privacy, legal, terms))
     private val scales = listOf("default" to 1f, "font200" to 2f)
 
-    private val hostedTerms = PolicyDocument.Hosted("""
+    private val termsMarkdown = """
         # Terms of service
 
         By using **The Common Room** you accept these terms.
@@ -98,7 +98,18 @@ class TermsPresentationTest {
         - One account per person.
 
         Questions go to the [help desk](https://chat.example.test/help).
-    """.trimIndent(), null, "2026-11-30T12:00:00+00:00", null)
+    """.trimIndent()
+
+    /**
+     * The hosted terms as the merged show.php sends them (policies.md at ChitChat 596169b): version 0, `lang` and a
+     * non-null `translation`, decoded by the production `policyDocumentReply`, so the captures render a real version-0
+     * decode (TL ruling on the PL's finding). This slice shows neither the language nor the translation.
+     */
+    private val hostedTerms = io.github.thiesi.chitchat.core.network.policyDocumentReply("""{"document":{"source":"hosted",
+        "url":"https://chat.example.test/terms.php","html":"<h2>Terms of service</h2>\n",
+        "markdown":${kotlinx.serialization.json.JsonPrimitive(termsMarkdown)},"lang":"de",
+        "translation":{"lang":"en","html":"<h3>Terms of service</h3>\n","markdown":"# Terms of service"},
+        "version":0,"updated_at":"2026-11-30T12:00:00+00:00","change_summary":null}}""")
 
     private val asked = mutableListOf<PolicyDocumentName>()
     private fun documents(document: PolicyDocument = PolicyDocument.NotPublished) = PolicyDocumentViewModel(object : PolicyReads {
@@ -239,6 +250,8 @@ class TermsPresentationTest {
     @Test fun hostedTermsShowTheirBarTitleAndTheUpdatedCaptionOnly() {
         val signedOut = SessionState(server = server, generation = 1, phase = SessionPhase.ANONYMOUS, installationName = "The Common Room",
             public = PublicSession(true, emptyList(), Lockdown(false), policies = fixtures.getValue("termsprivacy")))
+        // The fixture is the version-0 decode: Hosted, with no version and the main Markdown only.
+        assertEquals(PolicyDocument.Hosted(termsMarkdown, null, "2026-11-30T12:00:00+00:00", null), hostedTerms)
         for ((name, fontScale) in scales) {
             val documents = documents(hostedTerms)
             launch(fontScale) { ChitChatTheme(dark = false) {
