@@ -47,11 +47,10 @@ import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
+import io.github.thiesi.chitchat.core.ui.noBreakDate
 import io.github.thiesi.chitchat.feature.policies.PolicyDocumentViewModel
 import io.github.thiesi.chitchat.feature.policies.RulesUpdateViewModel
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * "{installation} updated its rules" (play-readiness.md §1, mockup `RulesUpdated`, O3b3a): a full-screen dialog over the
@@ -146,5 +145,5 @@ private fun installationName(session: SessionState, server: String?): String = s
 
 @Composable
 private fun updatedOn(updatedAt: String?): String? = updatedAt
-    ?.let { runCatching { OffsetDateTime.parse(it).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrNull() }
+    ?.let { runCatching { noBreakDate(OffsetDateTime.parse(it)) }.getOrNull() }
     ?.let { stringResource(R.string.policy_updated, it) }

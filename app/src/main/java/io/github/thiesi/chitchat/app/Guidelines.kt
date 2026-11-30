@@ -50,11 +50,10 @@ import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
+import io.github.thiesi.chitchat.core.ui.noBreakDate
 import io.github.thiesi.chitchat.feature.policies.GuidelinesViewModel
 import io.github.thiesi.chitchat.feature.policies.PolicyDocumentViewModel
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * "Before you chat" (play-readiness.md §1, mockups `Guidelines` and `GuidelinesServer`): full screen between sign-in
@@ -140,7 +139,7 @@ internal fun DocumentRow(label: String, caption: String?, tag: String, enabled: 
 /** "Updated {date}" in the device's medium date format, as on the document screen; nothing when the date is unreadable. */
 @Composable
 private fun updatedCaption(updatedAt: String?): String? = updatedAt
-    ?.let { runCatching { OffsetDateTime.parse(it).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrNull() }
+    ?.let { runCatching { noBreakDate(OffsetDateTime.parse(it)) }.getOrNull() }
     ?.let { stringResource(R.string.policy_updated, it) }
 
 /** The existing status ladder for a refused or unconfirmed accept, and a failed local save. The screen stays. */
