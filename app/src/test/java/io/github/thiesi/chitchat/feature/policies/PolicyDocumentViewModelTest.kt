@@ -31,9 +31,13 @@ class PolicyDocumentViewModelTest {
     @Before fun main() { Dispatchers.setMain(UnconfinedTestDispatcher()); model = PolicyDocumentViewModel(reads) }
     @After fun reset() { Dispatchers.resetMain() }
 
-    private suspend fun settled(): PolicyDocumentStatus {
-        repeat(200) { val status = model.state.value?.status; if (status != null && status !is PolicyDocumentStatus.Loading) return status
-            kotlinx.coroutines.delay(5) }
+    /**
+     * Waits in real time (up to 5 s): a hosted document is parsed on Dispatchers.Default (PolicyDocumentViewModel), a real
+     * thread, while runTest's delay() is virtual and would end the wait at once (#407: CI read Loading at :90).
+     */
+    private fun settled(): PolicyDocumentStatus {
+        repeat(1_000) { val status = model.state.value?.status; if (status != null && status !is PolicyDocumentStatus.Loading) return status
+            Thread.sleep(5) }
         return model.state.value!!.status
     }
 
