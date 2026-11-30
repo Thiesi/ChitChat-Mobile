@@ -61,7 +61,7 @@ the caption, the route, the discovery entry), so a new name can't fall into anot
 ## Terms of service (#429)
 
 ChitChat#429 adds a fourth installation document, merged in ChitChat main at
-[596169b](https://github.com/Thiesi/ChitChat/blob/596169b0ea8dab3870714c84809242842c38238c/docs/api/policies.md), not yet released (it ships in v3.17.0). The minimum backend stays v3.10.0: `terms` is presence-gated, so
+[596169b](https://github.com/Thiesi/ChitChat/blob/596169b0ea8dab3870714c84809242842c38238c/docs/api/policies.md), not yet released (ChitChat's changelog lists it under Unreleased, after v3.16.0). The minimum backend stays v3.10.0: `terms` is presence-gated, so
 an older server simply publishes no terms.
 - **Discovery:** `policies.terms` is `null` or `{url, updated_at}`, decoded like the other entries (`PolicyLink`, no
   version). Missing, null and malformed all mean no terms; only the `policies` object itself being absent means unknown.
