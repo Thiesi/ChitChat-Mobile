@@ -53,7 +53,7 @@ fun PolicyDocumentScreen(model: PolicyDocumentViewModel, name: PolicyDocumentNam
     val ui by model.state.collectAsStateWithLifecycle()
     var choice by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().testTag("policy_document"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(if (name == PolicyDocumentName.RULES) R.string.policy_rules_title else R.string.policy_privacy_title, installation),
+        Text(stringResource(policyTitle(name), installation),
             Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
         when (val status = ui?.takeIf { it.name == name }?.status ?: PolicyDocumentStatus.Loading) {
             PolicyDocumentStatus.Loading -> Text(stringResource(R.string.policy_loading), Modifier.testTag("policy_loading"))
@@ -112,8 +112,12 @@ private fun groupLists(blocks: List<DocumentBlock>): List<List<DocumentBlock>> {
 private fun caption(name: PolicyDocumentName, version: Int?, updatedAt: String?): String? {
     val date = updatedAt?.let { runCatching { OffsetDateTime.parse(it).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrNull() }
         ?: return null
-    return if (name == PolicyDocumentName.RULES && version != null) stringResource(R.string.policy_version_updated, version, date)
-        else stringResource(R.string.policy_updated, date)
+    // Only rules have versions; privacy and terms show "Updated {date}" alone (hosted terms send version 0, read as null).
+    return when (name) {
+        PolicyDocumentName.RULES ->
+            if (version != null) stringResource(R.string.policy_version_updated, version, date) else stringResource(R.string.policy_updated, date)
+        PolicyDocumentName.PRIVACY, PolicyDocumentName.TERMS -> stringResource(R.string.policy_updated, date)
+    }
 }
 
 @Composable

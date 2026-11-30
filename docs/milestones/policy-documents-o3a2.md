@@ -3,7 +3,7 @@
 Native consumers for [O3a1](policy-documents-o3a1.md), following
 [play-readiness.md](../design/play-readiness.md) §1 "Document screen" and "Legal notice" (P-176, P-173). Released ChitChat
 v3.10.0 [docs/api/policies.md](https://github.com/Thiesi/ChitChat/blob/b2791a0/docs/api/policies.md). Rules acceptance
-and the Create-account consent line are O3b.
+and the Create-account consent line are O3b. Terms of service (ChitChat#429) follow [below](#terms-of-service-429).
 
 ## Reading
 
@@ -20,9 +20,10 @@ newer screen has just opened.
 
 ## The document screen
 
-It's a pushed screen with Back. The title is "{installation}'s rules" or "{installation}'s privacy policy"; the
-installation is the application name, else the host with the display-only dot break.
-- **Hosted:** the caption "Version {n} · Updated {date}" (rules) or "Updated {date}" (privacy). The body is the
+It's a pushed screen with Back. The title is "{installation}'s rules", "{installation}'s privacy policy" or
+"{installation}'s terms of service"; the installation is the application name, else the host with the display-only dot
+break.
+- **Hosted:** the caption "Version {n} · Updated {date}" (rules) or "Updated {date}" (privacy and terms). The body is the
   Markdown through `PolicyDocumentFormatting`: headings in the Lantern Title role (level 2, Bricolage Bold) or the Label
   role (level 3 and below, system sans SemiBold, sentence case) with 8dp more space above them, body text,
   lists with markers, nesting (16dp per level) and 8dp between items, code as plain text, and no server HTML or WebView.
@@ -43,13 +44,39 @@ installation is the application name, else the host with the display-only dot br
 ## Entry points
 
 Each row appears only when `policies` discovery publishes that document; missing (unknown) or None shows nothing.
-- **Server found** (onboarding step 3): "{installation}'s privacy policy" and "{installation}'s rules", below the
-  privacy line (the link O2a deferred). They're hidden while the server-update state shows.
-- **You → About and privacy:** the same two rows (also hidden while the update state shows), plus "**{installation}'s legal notice**" with the open-external
-  icon. The legal notice is a link only, with no document screen, and opens through the explicit choice.
+- **Server found** (onboarding step 3): "{installation}'s privacy policy", "{installation}'s rules" and
+  "{installation}'s terms of service", in that order, below the privacy line (the link O2a deferred). They're hidden
+  while the server-update state shows.
+- **You → About and privacy:** the same rows in the same order (also hidden while the update state shows), then
+  "**{installation}'s legal notice**" with the open-external icon. The legal notice is a link only, with no document
+  screen, and opens through the explicit choice.
+- Every row (and the legal notice) wraps with `Lantern.wrappingButton`, the 24dp corner cap (P-78), so a label on three
+  lines at 200% keeps its glyphs.
 
-Signed out, the screens are onboarding destinations (`policy/rules`, `policy/privacy`). Signed in, they're shell
-destinations under You (`you/policy/…`), so neither path crosses the other graph.
+Signed out, the screens are onboarding destinations (`policy/rules`, `policy/privacy`, `policy/terms`). Signed in,
+they're shell destinations under You (`you/policy/…`), so neither path crosses the other graph. Both sets are registered
+from `PolicyDocumentName.entries`, and every split on a document name is an exhaustive `when` (the bar title, the title,
+the caption, the route, the discovery entry), so a new name can't fall into another document's branch.
+
+## Terms of service (#429)
+
+ChitChat#429 adds a fourth installation document, merged in ChitChat main at
+[596169b](https://github.com/Thiesi/ChitChat/blob/596169b0ea8dab3870714c84809242842c38238c/docs/api/policies.md), not yet released (it ships in v3.17.0). The minimum backend stays v3.10.0: `terms` is presence-gated, so
+an older server simply publishes no terms.
+- **Discovery:** `policies.terms` is `null` or `{url, updated_at}`, decoded like the other entries (`PolicyLink`, no
+  version). Missing, null and malformed all mean no terms; only the `policies` object itself being absent means unknown.
+  `terms` sits inside `policies`, so it never changes the [server-update](server-update-check.md) decision.
+- **Reading:** `PolicyDocumentName.TERMS` reads `policies/show.php?document=terms` through the same fenced `PolicyReads`.
+  Hosted terms send `version: 0`, which decodes to none (the existing ≥ 1 rule): the document is Hosted, with the caption
+  "Updated {date}" only, never NotPublished or an error. `404 policy_document_not_found` is NotPublished.
+- **Languages:** `lang` and `translation` (`{lang, html, markdown}` or null) are not decoded in this slice (TL ruling);
+  the main `markdown` is the binding text. Showing a translation or marking the language for TalkBack is a later slice.
+- **Bar and title:** "Terms of service" and "{installation}'s terms of service" (PL).
+- **Rows:** on Server found and You → About, after privacy and rules (above). None on "Before you chat", the
+  re-acceptance screens, or for guests.
+- **The Create form's consent line** also shows when terms are published, with or without rules: see
+  [O3b2's Create form](rules-acceptance-o3b2.md#create-form-onboarding-step-4b). Terms have no acceptance and no
+  version: registration still sends only `accepted_rules_version`, and only with rules.
 
 ## Verification
 
@@ -72,3 +99,20 @@ destinations under You (`you/policy/…`), so neither path crosses the other gra
 - `PolicyDocumentPresentationTest`, light and dark: a hosted document with every element (H2, H3, a nested list,
   inline links including an http one, escaped HTML, a code span), external and not published at default and 200%;
   the http link's dialog, loading and failure at 200%. 18 captures (`ccm-policy-presentation`).
+- #429 (terms):
+  - `PolicyProtocolTest` (JVM): terms as an object, null, missing and malformed; version 0 read as none; hosted terms
+    with `lang` and a non-null `translation` decode to the main Markdown only; external and NotPublished terms.
+    `ServerUpdateTest`: terms inside `policies` never change the update decision. `PolicyReadsTest`: TERMS read and
+    fenced like the others. `PolicyDocumentViewModelTest`: hosted terms without a version are Hosted.
+    `SessionRepositoryTest`: terms without rules send no `accepted_rules_version` and nothing about terms.
+  - `TermsPresentationTest`: the row order and separate 48dp rows on Server found and About, the terms row opening
+    the terms document, "Before you chat" without terms, and the hosted terms dialog (bar, title, "Updated" caption
+    only). Captures `onboarding-*-found-{termsprivacy,all}`, `you-*-about-{termsprivacy,all}` and
+    `policy-light-{default,font200}-terms-hosted`.
+  - `ConsentLineTest` (JVM): the six sentences and the two cases without a line, link ranges from argument positions
+    (an installation name containing the terms' words can't move a link), and a change of terms alone resetting the
+    review key. `TermsConsentJourneyTest`: the same eight cases on screen with each link on its own words, each link
+    opening its own document, terms without rules (with and without privacy) following #390's first-tap rule and then
+    submitting, all three documents, and the terms alone resetting the review. Captures
+    `auth-*-create-termsprivacy-block`, `auth-light-font200-create-all-block` and
+    `auth-light-font200-consent-{termsprivacy,all}-before-first-tap`.

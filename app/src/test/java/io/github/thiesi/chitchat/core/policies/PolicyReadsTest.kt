@@ -80,6 +80,20 @@ class PolicyReadsTest {
         assertEquals("No read was sent", before, server.requestCount)
     }
 
+    /** #429's terms go through the same public, server- and generation-fenced read. */
+    @Test fun termsAreReadAndFencedLikeTheOtherDocuments() = runTest {
+        val state = connect()
+        server.enqueue(json("""{"document":{"source":"hosted","url":"https://x/terms.php","html":"<p>x</p>","markdown":"# Terms",
+            "lang":"en","translation":null,"version":0,"updated_at":"2026-11-30T12:00:00+00:00","change_summary":null}}"""))
+        assertEquals(PolicyDocument.Hosted("# Terms", null, "2026-11-30T12:00:00+00:00", null),
+            sessions.policyDocument(PolicyDocumentName.TERMS, state))
+        assertEquals("/api/v1/policies/show.php?document=terms", take().target)
+        val before = server.requestCount
+        val older = failure { sessions.policyDocument(PolicyDocumentName.TERMS, state.copy(generation = state.generation - 1)) }
+        assertEquals(FailureKind.EXPIRED, older?.kind)
+        assertEquals("No read was sent", before, server.requestCount)
+    }
+
     /** Nothing new starts while the server-update state shows (server-update.md). */
     @Test fun theUpdateStateRefusesTheReadWithoutARequest() = runTest {
         val state = connect(version = "3.9.0")

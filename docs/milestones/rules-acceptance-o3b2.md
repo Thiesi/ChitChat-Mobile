@@ -42,12 +42,29 @@ it comes before Find your people.
 
 ## Create form (onboarding step 4b)
 
-When the session publishes `policies.rules`, a line sits above Create my account: "By creating an account, you agree
-to {installation}'s rules." With `policies.privacy`, it continues "and acknowledge its privacy policy". The linked
-words open the document as a full-screen dialog over the form (`PolicyDocumentDialog`: the O3a bar with icon Back and
-"Rules" or "Privacy policy", announced by that title as its pane title, on the shell background). The form stays
+When the session publishes `policies.rules` or (#429) `policies.terms`, a line sits above Create my account: one full
+sentence per combination, in the order rules · terms · privacy (PL 1a, owner-approved for both clients, recorded on
+[issue #1](https://github.com/Thiesi/ChitChat-Mobile/issues/1#issuecomment-7266040313); `ConsentCase`):
+
+| Published | Sentence (linked words in brackets) |
+|---|---|
+| rules | By creating an account, you agree to [{X}'s rules]. |
+| rules, privacy | By creating an account, you agree to [{X}'s rules] and acknowledge its [privacy policy]. |
+| rules, terms | By creating an account, you agree to [{X}'s rules] and [terms of service]. |
+| rules, terms, privacy | By creating an account, you agree to [{X}'s rules] and [terms of service], and acknowledge its [privacy policy]. |
+| terms | By creating an account, you agree to [{X}'s terms of service]. |
+| terms, privacy | By creating an account, you agree to [{X}'s terms of service] and acknowledge its [privacy policy]. |
+
+Privacy alone, or nothing, shows no line. The first two rows are the strings shipped before #429, unchanged. Each link's
+range comes from its argument's position in the template (`consentSentence`, PL 1d), never from searching the sentence
+for its words, which an installation name containing them could have moved. The linked words open the document as a
+full-screen dialog over the form (`PolicyDocumentDialog`: the O3a bar with icon Back and "Rules", "Privacy policy" or
+"Terms of service", announced by that title as its pane title, on the shell background). #275's pinned or in-flow block
+and #390's review mark apply to every line; the review key (`ConsentReviewKey`) also holds the published terms' URL and
+update time, so a change of terms alone resets the mark. The form stays
 composed, so it keeps the typed password and birth date without saving them anywhere (PR #273 review). A document
-opened from the guidelines screen uses the same bar. Registration sends the rendered version (O3b1).
+opened from the guidelines screen uses the same bar. Registration sends the rendered rules version (O3b1); terms send
+nothing.
 - **`409 rules_version_outdated`:** "{installation} updated its rules while you were signing up. Look at them, then
   create your account again." The notice now survives O3b1's automatic session re-read; the repository restores it
   unless something newer replaced it.

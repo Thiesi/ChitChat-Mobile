@@ -53,6 +53,19 @@ class ServerUpdateTest {
         assertNull("Not an object: no facts, no verdict", serverDiscovery("[1]"))
     }
 
+    @Test fun termsInsidePoliciesNeverChangeTheUpdateDecision() {
+        // #429: `terms` sits inside `policies`; only the presence of `policies` itself is a fact (server-update.md).
+        val bodies = listOf(
+            """{"capabilities":{"schema_version":1},"policies":{"rules":null}}""",
+            """{"capabilities":{"schema_version":1},"policies":{"rules":null,"terms":{"url":"https://chat.example/terms.php"}}}""",
+            """{"capabilities":{"schema_version":1},"policies":{"rules":null,"terms":null}}""",
+            """{"capabilities":{"schema_version":1},"policies":{"rules":null,"terms":"odd"}}""",
+        )
+        val facts = bodies.map { serverDiscovery(it)!! }
+        assertEquals(1, facts.toSet().size)
+        for (member in listOf(false, true)) assertEquals(false, needsServerUpdate(facts.first(), member))
+    }
+
     @Test fun theDisplayedVersionIsBoundedAndPrintable() {
         assertEquals("3.9.0", displayedServerVersion(" 3.9.0 "))
         assertNull(displayedServerVersion(null)); assertNull(displayedServerVersion("")); assertNull(displayedServerVersion("3.9\u0007"))

@@ -103,8 +103,9 @@ internal val OnboardingEmphasis = SemanticsPropertyKey<String>("OnboardingEmphas
 private var SemanticsPropertyReceiver.emphasis by OnboardingEmphasis
 
 /**
- * The server's privacy policy and rules rows, each only when `policies` discovery publishes it (missing or None shows
- * nothing). They open the document screen.
+ * The server's privacy policy, rules and terms rows, in that order (PL, #429), each only when `policies` discovery
+ * publishes it (missing or None shows nothing). They open the document screen. Each wraps with the 24dp corner cap
+ * (P-78, the wrapping-button rule), so a label on three lines keeps its glyphs.
  */
 @Composable
 internal fun PolicyRows(session: SessionState, server: String?,
@@ -112,12 +113,19 @@ internal fun PolicyRows(session: SessionState, server: String?,
     val installation = session.installationName ?: breakableHost(server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty())
     val policies = session.public?.policies ?: return
     if (policies.privacy != null) TextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.PRIVACY) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_privacy_policy")) {
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_privacy_policy"),
+        shape = io.github.thiesi.chitchat.core.theme.Lantern.wrappingButton) {
         Text(stringResource(R.string.policy_privacy_title, installation))
     }
     if (policies.rules != null) TextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.RULES) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_rules")) {
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_rules"),
+        shape = io.github.thiesi.chitchat.core.theme.Lantern.wrappingButton) {
         Text(stringResource(R.string.policy_rules_title, installation))
+    }
+    if (policies.terms != null) TextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.TERMS) },
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_terms"),
+        shape = io.github.thiesi.chitchat.core.theme.Lantern.wrappingButton) {
+        Text(stringResource(R.string.policy_terms_title, installation))
     }
 }
 
