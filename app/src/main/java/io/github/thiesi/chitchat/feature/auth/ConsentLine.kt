@@ -44,7 +44,8 @@ internal data class ConsentLink(val name: PolicyDocumentName, val start: Int, va
 
 internal data class ConsentSentence(val text: String, val links: List<ConsentLink>)
 
-private val ARGUMENT = Regex("%(\\d+)\\$s")
+// The regex %(\d+)\$s: the dollar is escaped twice, for the regex and for the Kotlin string (never a template).
+private val ARGUMENT = Regex("%(\\d+)\\\$s")
 
 /**
  * Fills [template]'s `%n$s` arguments with [phrases] and records where each one landed (PL 1d), so a link never depends
