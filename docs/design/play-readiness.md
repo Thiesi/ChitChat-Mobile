@@ -60,10 +60,18 @@ M7 and is out of scope here.
 - The public session carries `policies: {rules, privacy, legal_notice}`. Each is an object or
   `null`. `rules` has `{url, version, updated_at}`, `privacy` has `{url, updated_at}` and
   `legal_notice` has `{url}`.
+- **Terms of service** (ChitChat#429, merged in ChitChat main `596169b`, not yet released;
+  ChitChat's changelog lists it under Unreleased, after v3.16.0):
+  `policies.terms` is `null` or `{url, updated_at}`. Terms have no version, and a hosted
+  document's `version` of 0 reads as none. Like the others it's presence-gated: when the key
+  is missing, `null` or malformed, nothing about terms shows, and the minimum backend stays
+  v3.10.0. `show.php?document=terms` also carries `lang` and `translation`. CCM reads neither
+  yet and shows the main text. Translation display and TalkBack language marking are a later
+  slice.
 - The account's session (and login and register) carries `user.rules: {accepted_version,
   accepted_at, acceptance_required}`. Versions are positive integers that only increase.
 - **Feature check:** the presence of `policies` in `session.php`. When it's missing, or all
-  three entries are `null`, nothing is gated and the screens below show only the app's own
+  entries are `null`, nothing is gated and the screens below show only the app's own
   parts. A missing `policies` is **not** a server-update trigger (server-update.md decides
   that from `capabilities.schema_version` alone).
 - **`rules: null`:** only the app guidelines apply, exactly as in "Today" above.
@@ -103,10 +111,28 @@ while `user.rules.acceptance_required` is true (the last bullet covers the other
 
 **At sign-up** (onboarding step 4b)
 
-- When `policies.rules` is present, the Create account form shows a line above **Create my
-  account**: "By creating an account, you agree to **{installation}'s rules**." The linked
-  words open the document screen. With `policies.privacy`, the line continues "and
-  acknowledge its **privacy policy**."
+- When `policies.rules` or `policies.terms` is present, the Create account form shows a line
+  above **Create my account**. Each published combination has its own full sentence, never
+  assembled from fragments. The order is rules · terms · privacy, the same as the web. Terms
+  are agreed to, like the rules; the privacy policy is acknowledged. Owner approval for both
+  clients is recorded on issue #1, comment 7266040313. Linked words are in bold:
+  - rules: "By creating an account, you agree to **{installation}'s rules**."
+  - rules + privacy: "By creating an account, you agree to **{installation}'s rules** and
+    acknowledge its **privacy policy**."
+  - rules + terms: "By creating an account, you agree to **{installation}'s rules** and
+    **terms of service**."
+  - rules + terms + privacy: "By creating an account, you agree to **{installation}'s
+    rules** and **terms of service**, and acknowledge its **privacy policy**."
+  - terms: "By creating an account, you agree to **{installation}'s terms of service**."
+  - terms + privacy: "By creating an account, you agree to **{installation}'s terms of
+    service** and acknowledge its **privacy policy**."
+  - neither rules nor terms: no line. A privacy policy alone adds none.
+- The linked words open the document screen. Each link's range comes from its argument's
+  position in the sentence, never from searching for its words, so an installation name
+  that contains "terms of service" or "privacy policy" can't move a link.
+- The placement below applies whenever the line shows, including terms only. #390's review
+  mark resets when the sentence, the rules document's URL or version, the privacy link, or
+  the terms' URL or `updated_at` changes.
 - **Placement (#275; technical lead's consent requirement, 2026-11-16):** the consent line is
   visible whenever Create my account can be tapped.
   - **Keyboard hidden:** the line and Create form one block pinned at the bottom (the screen
@@ -122,7 +148,8 @@ while `user.rules.acceptance_required` is true (the last bullet covers the other
   - Sign in has no consent line. Its button is pinned above the IME at all times, and IME Go on
     the password submits.
 - Registration (and OIDC registration) sends `accepted_rules_version` with the version from
-  the session the form rendered with.
+  the session the form rendered with, and only when that session publishes rules. Terms have
+  no acceptance record, so a terms-only line sends none.
   - `409 rules_version_outdated`: the account wasn't created. Re-read the session and show the
     level-2 notice "{installation} updated its rules while you were signing up. Look at them,
     then create your account again." The form keeps its fields (the password fields follow
@@ -190,8 +217,10 @@ while `user.rules.acceptance_required` is true (the last bullet covers the other
 
 **Document screen** (mockup `PolicyDocument`; full screen, top bar with Back)
 
-- Title: "{installation}'s rules" or "{installation}'s privacy policy". The caption under it
-  reads "Version {n} · Updated {date}" for rules and "Updated {date}" for privacy.
+- Title: "{installation}'s rules", "{installation}'s privacy policy" or "{installation}'s
+  terms of service", under the bar "Rules", "Privacy policy" or "Terms of service". The
+  caption under the title reads "Version {n} · Updated {date}" for rules and "Updated
+  {date}" for privacy and terms.
 - **Hosted documents** (`source: hosted`) render the **`markdown`** field through the bounded
   formatter, extended to the server's display subset, and never as server HTML. No WebView.
   - The subset is CommonMark core. Raw HTML is shown escaped as literal text.
@@ -223,7 +252,16 @@ while `user.rules.acceptance_required` is true (the last bullet covers the other
   document couldn't be loaded." with **Try again** (a GET). Nothing is
   cached on disk. The document lives in memory while the screen is open.
 - The screen opens from the guidelines and re-acceptance screens, the Create account line,
-  onboarding step 3 and About and privacy.
+  onboarding step 3 and About and privacy. Terms open from the Create account line, step 3
+  and About and privacy only.
+
+**Policy rows** (onboarding step 3 "Server found" and You → **About and privacy**): each
+published document gets a row, in the order privacy, rules, terms. About then shows the legal
+notice last. The rows hide while the update state shows. They use the wrapping-button corner
+cap (24dp, P-78), so a label that wraps to three lines at 200% keeps its glyphs; at one 48dp
+line it's the same pill. "Before you chat" and the re-acceptance screen show no terms row or
+sentence. Terms aren't agreed there, and with no acceptance record a row would suggest an
+agreement that doesn't exist.
 
 **Legal notice:** when `policies.legal_notice` is present, You → **About and privacy** gets a
 row "**{installation}'s legal notice**" with the `open-external` icon. It opens the URL with the
@@ -630,7 +668,7 @@ re-verify them at release. How they map to the form's answers is the maintainer'
 | P-212 | The Choose a new username screen shows the moderators' `reason` as plain text (newlines kept, no markup or links, up to 500 characters in full, with Save reachable at 2.0 font on 360×640dp) and generic copy when it's missing or empty. It shows the placeholder, the previous-name sign-in line only when `sign_in_with_previous_username` is true, and never the previous name. One field and Save: a local format check makes no request; `invalid_username`, `username_taken` (one copy for taken, reserved and placeholder-pattern names), `429`, `username_change_not_required` and Unknown each show their copy. Unknown checks with one session GET, and Save is never resent automatically. | U, C |
 | P-213 | On a server without ChitChat#164 (a missing `user.username_change`), nothing in this section shows and the update notice isn't triggered. Server signals (the 403, `user_renamed`, the notification) are honored whatever the capability flag says; after a 403, a re-read that still shows no required change keeps the draft with the generic line "Choose a new username to write." and never loops. A `403 username_change_required` is a definite refusal, as in P-175: the draft, reply, file or edit text is kept, no unknown state is set, the session is re-read and the chooser opens, and nothing resends after Save. When rules acceptance is also required, re-acceptance comes first and the chooser follows. Ungated actions (reading, search, reporting, block, ignore, removals, settings, export, closure) never show the chooser. | U, C |
 | P-214 | The `username_change_required` notification is tolerated in Activity, opens the chooser through the guarded link flow (or the "already chosen" line), and its lock-screen public version is "New notification". `user_renamed` updates every rendered occurrence of that user ID without a visual cue, and the viewer's own ID re-reads the session. No surface shows a name the session has replaced. | U, C |
-| P-176 | Hosted policy documents render `markdown` through the bounded formatter's display subset (escaped HTML, http(s) and mailto links only, no images, headings level 2 and below, flattened quotes, plain code) with literal fallback, never server HTML or a WebView. External documents and the legal notice open only `https` URLs, through an explicit Open in browser. | U, C |
+| P-176 | Hosted policy documents (rules, privacy and terms) render `markdown` through the bounded formatter's display subset (escaped HTML, http(s) and mailto links only, no images, headings level 2 and below, flattened quotes, plain code) with literal fallback, never server HTML or a WebView. External documents and the legal notice open only `https` URLs, through an explicit Open in browser. | U, C |
 | P-177 | `privacy_policy_updated` notifications are tolerated in Activity and never fail parsing. `change_summary` shows as plain text. | U |
 | P-172 | Delete account is reachable from You → Privacy and security. It discloses the per-server scope, the 14-day restoration, finalization and what is kept, shows the destructive decision dialog before the request, uses step-up only on 403 step_up_required, checks unknown results with a session GET, and never resends automatically. | C |
 | P-173 | Privacy links and disclosures appear at every surface in the table, with wording consistent with the existing DM disclosures. | R, S |
