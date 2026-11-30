@@ -15,9 +15,10 @@ android {
         applicationId = "de.networkxxiii.chitchat"
         minSdk = 26
         targetSdk = 36
-        // The first Play release: versionCode 2, versionName 1.0.0 (owner, 2026-11-29). versionCode 1 belonged to the earlier
-        // 0.1.0 builds; a code is never reused. Debug builds say "-dev".
-        versionCode = 2
+        // versionName 1.0.0 (owner, 2026-11-29). versionCode 3 is the first public Play build, carrying the terms slice (TL,
+        // 2026-11-30); versionCode 2 stays in internal testing and versionCode 1 belonged to the earlier 0.1.0 builds. A code
+        // is never reused. Debug builds say "-dev".
+        versionCode = 3
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
