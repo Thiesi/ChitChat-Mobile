@@ -45,6 +45,7 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.policies.PolicyDocumentName
+import io.github.thiesi.chitchat.core.policies.link
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.ui.InlineError
@@ -70,7 +71,7 @@ internal fun GuidelinesScreen(session: SessionState, server: String?, model: Gui
     val policies = session.public?.policies
     val mine = ui.takeIf { it.account == session.user?.id && it.generation == session.generation }
     Surface(Modifier.fillMaxSize().testTag("guidelines_screen"), color = MaterialTheme.colorScheme.background) {
-        val open = document?.takeIf { documents != null && (if (it == PolicyDocumentName.RULES) policies?.rules else policies?.privacy) != null }
+        val open = document?.takeIf { documents != null && policies?.link(it) != null }
         if (open != null && documents != null) {
             BackHandler { document = null }
             DocumentPane(documents, open, session, server, "guidelines_document_back") { document = null }
@@ -171,15 +172,15 @@ internal fun PolicyDocumentDialog(documents: PolicyDocumentViewModel, name: Poli
     }
 }
 
-/** The O3a document screen's bar (icon Back, then "Rules" or "Privacy policy", as in the shell) over the document. */
+/** The O3a document screen's bar (icon Back, then "Rules", "Privacy policy" or "Terms of service", as in the shell). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun DocumentPane(documents: PolicyDocumentViewModel, name: PolicyDocumentName, session: SessionState, server: String?,
     backTag: String, onBack: () -> Unit) {
-    val title = stringResource(if (name == PolicyDocumentName.RULES) R.string.policy_rules_bar else R.string.policy_privacy_bar)
+    val title = stringResource(io.github.thiesi.chitchat.feature.policies.policyBarTitle(name))
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
-        androidx.compose.material3.TopAppBar(title = { BarTitle(if (name == PolicyDocumentName.RULES) R.string.policy_rules_bar
-            else R.string.policy_privacy_bar) }, navigationIcon = {
+        androidx.compose.material3.TopAppBar(title = { BarTitle(io.github.thiesi.chitchat.feature.policies.policyBarTitle(name)) },
+            navigationIcon = {
             IconButton(onClick = onBack, Modifier.testTag(backTag)) {
                 Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
             }

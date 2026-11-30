@@ -99,6 +99,13 @@ once after deployment, app logins included; that is expected, not a client defec
 identifies itself with User-Agent `ChitChat-Mobile/<versionName> (Android <release>)` on every
 `SessionHttp` request, including the event stream, and sends no device model.
 
+ChitChat#429 (terms of service and policy languages) is merged in ChitChat main
+([596169b](https://github.com/Thiesi/ChitChat/blob/596169b0ea8dab3870714c84809242842c38238c/docs/api/policies.md)) and ships in v3.17.0, not yet released. The client reads
+`policies.terms` (`null` or `{url, updated_at}`, no version) and `show.php?document=terms` only by presence: an older
+server publishes no terms, so the minimum stays v3.10.0 and the update decision is unchanged. `lang` and `translation`
+are not decoded yet (ignored as unknown keys); the main text is the binding one. Registration still sends only
+`accepted_rules_version` ([terms](milestones/policy-documents-o3a2.md#terms-of-service-429)).
+
 The setup/revalidation check and server-update state remain pending with
 [onboarding/server-update](design/server-update.md). The newer baseline decision above
 supersedes the brief's earlier version-informational-only wording: compare numeric

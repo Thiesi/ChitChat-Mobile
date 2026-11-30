@@ -546,6 +546,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                         LICENCES_ROUTE, LICENCE_ROUTE -> R.string.oss_licences_title
                         POLICY_RULES_ROUTE, SHELL_POLICY_RULES_ROUTE -> R.string.policy_rules_bar
                         POLICY_PRIVACY_ROUTE, SHELL_POLICY_PRIVACY_ROUTE -> R.string.policy_privacy_bar
+                        POLICY_TERMS_ROUTE, SHELL_POLICY_TERMS_ROUTE -> R.string.policy_terms_bar
                         ROOMS_ROUTE -> R.string.rooms_title
                         YOU_ROUTE -> R.string.nav_you
                         else -> R.string.app_name
@@ -728,8 +729,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 }
                             }
                         }
-                        for ((route, name) in listOf(POLICY_RULES_ROUTE to io.github.thiesi.chitchat.core.policies.PolicyDocumentName.RULES,
-                            POLICY_PRIVACY_ROUTE to io.github.thiesi.chitchat.core.policies.PolicyDocumentName.PRIVACY)) composable(route) {
+                        for (name in io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries) composable(policyRoute(name, shell = false)) {
                             if (session.phase != SessionPhase.AUTHENTICATED && policies != null) ScreenContent {
                                 PolicyRoute(policies, name, session, state.settings.server?.value)
                             }
@@ -796,8 +796,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     onCancel = { nav.popBackStack() })
                             }
                         }
-                        for ((route, name) in listOf(SHELL_POLICY_RULES_ROUTE to io.github.thiesi.chitchat.core.policies.PolicyDocumentName.RULES,
-                            SHELL_POLICY_PRIVACY_ROUTE to io.github.thiesi.chitchat.core.policies.PolicyDocumentName.PRIVACY)) composable(route) {
+                        for (name in io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries) composable(policyRoute(name, shell = true)) {
                             if (session.phase == SessionPhase.AUTHENTICATED && policies != null) ScreenContent {
                                 PolicyRoute(policies, name, session, state.settings.server?.value)
                             }
@@ -1068,10 +1067,13 @@ private const val POLICY_RULES_ROUTE = "policy/rules"
 private const val POLICY_PRIVACY_ROUTE = "policy/privacy"
 private const val SHELL_POLICY_RULES_ROUTE = "you/policy/rules"
 private const val SHELL_POLICY_PRIVACY_ROUTE = "you/policy/privacy"
+private const val POLICY_TERMS_ROUTE = "policy/terms"
+private const val SHELL_POLICY_TERMS_ROUTE = "you/policy/terms"
 
 private fun policyRoute(name: io.github.thiesi.chitchat.core.policies.PolicyDocumentName, shell: Boolean) = when (name) {
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.RULES -> if (shell) SHELL_POLICY_RULES_ROUTE else POLICY_RULES_ROUTE
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.PRIVACY -> if (shell) SHELL_POLICY_PRIVACY_ROUTE else POLICY_PRIVACY_ROUTE
+    io.github.thiesi.chitchat.core.policies.PolicyDocumentName.TERMS -> if (shell) SHELL_POLICY_TERMS_ROUTE else POLICY_TERMS_ROUTE
 }
 
 /**

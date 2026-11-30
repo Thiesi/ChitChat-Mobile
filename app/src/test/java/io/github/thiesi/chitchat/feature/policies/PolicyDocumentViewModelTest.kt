@@ -81,6 +81,16 @@ class PolicyDocumentViewModelTest {
         assertEquals(2, reads.calls)
     }
 
+    /** Hosted terms (version 0 on the wire, none here) are an ordinary hosted document, never NotPublished or Failed. */
+    @Test fun hostedTermsWithoutAVersionShowAsAHostedDocument() = runTest {
+        reads.document = PolicyDocument.Hosted("# Terms of service", null, "2026-11-30T12:00:00+00:00", null)
+        model.open(PolicyDocumentName.TERMS, session)
+        val status = settled()
+        assertEquals(PolicyDocumentName.TERMS, model.state.value?.name)
+        assertTrue(status is PolicyDocumentStatus.Hosted)
+        assertEquals(PolicyDocumentName.TERMS, reads.asked)
+    }
+
     /** A cancellation that isn't this job's own (e.g. thrown by the read) shows Try again, never a dead spinner. */
     @Test fun aStrayCancellationFromTheReadBecomesFailedWithRetry() = runTest {
         reads.cancel = true
@@ -98,12 +108,15 @@ class PolicyDocumentViewModelTest {
         var gate: CompletableDeferred<PolicyDocument>? = null
         var fail: ApiFailure? = null
         var cancel = false
+        var document: PolicyDocument = PolicyDocument.NotPublished
+        var asked: PolicyDocumentName? = null
         override suspend fun policyDocument(name: PolicyDocumentName, expected: SessionState): PolicyDocument {
             calls++
+            asked = name
             gate?.let { gate = null; return it.await() }
             fail?.let { throw it }
             if (cancel) throw CancellationException("Session changed")
-            return PolicyDocument.NotPublished
+            return document
         }
     }
 }

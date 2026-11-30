@@ -680,8 +680,10 @@
     <string name="external_link_insecure">This link to %1$s isn\'t secure, so the app won\'t open it.</string>
     <string name="policy_rules_bar">Rules</string>
     <string name="policy_privacy_bar">Privacy policy</string>
+    <string name="policy_terms_bar">Terms of service</string>
     <string name="policy_rules_title">%1$s\'s rules</string>
     <string name="policy_privacy_title">%1$s\'s privacy policy</string>
+    <string name="policy_terms_title">%1$s\'s terms of service</string>
     <string name="policy_legal_notice">%1$s\'s legal notice</string>
     <string name="policy_version_updated">Version %1$d · Updated %2$s</string>
     <string name="policy_updated">Updated %1$s</string>
@@ -707,6 +709,13 @@
     <string name="registration_rules_privacy_consent">By creating an account, you agree to %1$s and acknowledge its %2$s.</string>
     <string name="registration_rules_link">%1$s\'s rules</string>
     <string name="registration_privacy_link">privacy policy</string>
+    <!-- #429 (PL 1a, owner-approved): one full sentence per combination, in the order rules · terms · privacy. -->
+    <string name="registration_rules_terms_consent">By creating an account, you agree to %1$s and %2$s.</string>
+    <string name="registration_rules_terms_privacy_consent">By creating an account, you agree to %1$s and %2$s, and acknowledge its %3$s.</string>
+    <string name="registration_terms_consent">By creating an account, you agree to %1$s.</string>
+    <string name="registration_terms_privacy_consent">By creating an account, you agree to %1$s and acknowledge its %2$s.</string>
+    <string name="registration_terms_link_first">%1$s\'s terms of service</string>
+    <string name="registration_terms_link">terms of service</string>
     <string name="registration_rules_outdated">%1$s updated its rules while you were signing up. Look at them, then create your account again.</string>
     <string name="registration_review_agreement">Review the agreement, then tap Create my account.</string>
     <string name="registration_rules_required">Something went wrong creating your account. Your details are kept; try again.</string>

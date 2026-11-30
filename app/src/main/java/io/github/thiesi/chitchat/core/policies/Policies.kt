@@ -8,17 +8,26 @@ import kotlinx.serialization.json.intOrNull
 /*
  * Installation policies (ChitChat v3.10.0 docs/api/policies.md; play-readiness.md §1, P-176). Discovery is public and
  * presence-gated: a missing `policies` key means unknown (older server), an entry's `null` means None (not published).
- * Documents are informational here; rules acceptance is O3b. Nothing is cached on disk.
+ * Documents are informational here; rules acceptance is O3b. Nothing is cached on disk. `terms` (ChitChat#429, merged
+ * in 596169b, not yet released) has no version and no acceptance; a server without it simply publishes no terms.
  */
 
 /** One published document as discovery names it. [url] is absolute and only ever opened through an explicit choice. */
 data class PolicyLink(val url: String, val version: Int?, val updatedAt: String?)
 
 /** `session.php` `policies`; each document null when None (or malformed: no row, never a guess). */
-data class PolicyDiscovery(val rules: PolicyLink?, val privacy: PolicyLink?, val legalNotice: PolicyLink?)
+data class PolicyDiscovery(
+    val rules: PolicyLink?,
+    val privacy: PolicyLink?,
+    val legalNotice: PolicyLink?,
+    val terms: PolicyLink? = null,
+)
 
-/** The documents `policies/show.php` serves. The legal notice is a link only, with no document read. */
-enum class PolicyDocumentName(val wire: String) { RULES("rules"), PRIVACY("privacy") }
+/**
+ * The documents the app reads through `policies/show.php`. The legal notice stays a link only, with no document read.
+ * Every split on a name is an exhaustive `when`, so a new name can never fall into another document's branch.
+ */
+enum class PolicyDocumentName(val wire: String) { RULES("rules"), PRIVACY("privacy"), TERMS("terms") }
 
 /** A `policies/show.php` read. Server HTML is never decoded or shown; hosted documents render their Markdown. */
 sealed interface PolicyDocument {
@@ -31,7 +40,12 @@ sealed interface PolicyDocument {
 /** Null when the server sent no `policies` object (unknown); otherwise each entry decoded leniently. */
 internal fun policyDiscovery(field: JsonElement?): PolicyDiscovery? {
     val root = field as? JsonObject ?: return null
-    return PolicyDiscovery(policyLink(root["rules"]), policyLink(root["privacy"]), policyLink(root["legal_notice"]))
+    return PolicyDiscovery(
+        rules = policyLink(root["rules"]),
+        privacy = policyLink(root["privacy"]),
+        legalNotice = policyLink(root["legal_notice"]),
+        terms = policyLink(root["terms"]),
+    )
 }
 
 private fun policyLink(field: JsonElement?): PolicyLink? {
@@ -46,3 +60,10 @@ private fun policyLink(field: JsonElement?): PolicyLink? {
 internal fun policyUrl(field: JsonElement?): String? =
     (field as? JsonPrimitive)?.takeIf { it.isString }?.content
         ?.takeIf { it.isNotEmpty() && it.length <= 2048 && it.none { c -> c.isWhitespace() || c.isISOControl() } }
+
+/** The discovery entry for [name]; exhaustive, so terms never read the privacy entry. */
+fun PolicyDiscovery.link(name: PolicyDocumentName): PolicyLink? = when (name) {
+    PolicyDocumentName.RULES -> rules
+    PolicyDocumentName.PRIVACY -> privacy
+    PolicyDocumentName.TERMS -> terms
+}

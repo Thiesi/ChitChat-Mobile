@@ -815,6 +815,20 @@ class SessionRepositoryTest {
         assertFalse(server.takeRequest(5, TimeUnit.SECONDS)!!.body!!.utf8().contains("accepted_rules_version"))
     }
 
+    /** #429: terms have no version and no acceptance; with terms but no rules, nothing about them is sent. */
+    @Test fun registrationWithTermsButNoRulesSendsNoRulesVersionAndNothingAboutTerms() = runTest {
+        val termsOnly = ""","policies":{"rules":null,"privacy":null,"legal_notice":null,"terms":{"url":"https://x.example/terms.php","updated_at":"2026-11-30T12:00:00+00:00"}}}"""
+        server.enqueue(json(bootstrapBody().dropLast(1) + termsOnly, cookie = "SITE=anon; Secure; HttpOnly; Path=/"))
+        sessions.connect(address()); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals("https://x.example/terms.php", sessions.state.value.public?.policies?.terms?.url)
+        registrationReady()
+        server.enqueue(json("""{"csrf_token":"$b","user":$user}""", 201, "SITE=registered; Secure; HttpOnly; Path=/"))
+        sessions.register("Alice", "fixture-password", null)
+        val body = server.takeRequest(5, TimeUnit.SECONDS)!!.body!!.utf8()
+        assertFalse(body.contains("accepted_rules_version"))
+        assertFalse(body.contains("terms"))
+    }
+
     /** 409: the account wasn't created; the session is re-read (no resubmission) and nothing is marked as possibly created. */
     @Test fun anOutdatedRulesVersionAtRegistrationReReadsTheSessionAndNeverResubmits() = runTest {
         server.enqueue(json(bootstrapBody().dropLast(1) + publishedRules, cookie = "SITE=anon; Secure; HttpOnly; Path=/"))

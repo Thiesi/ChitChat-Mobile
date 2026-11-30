@@ -53,7 +53,7 @@ A11Y_NODES_TEXT = re.compile(r"[A-Za-z0-9 .,:;!?'()/@*\u2018\u2019\u201c\u201d\u
 CLEANUP_MAX_BYTES = 256
 FIND_PEOPLE_DESTINATION = ROOT / "app/build/reports/androidTests/find-people-presentation"
 POLICY_DESTINATION = ROOT / "app/build/reports/androidTests/policy-presentation"
-POLICY_NAME = re.compile(r"policy-(light|dark)-(default|font200)-(hosted|external|unpublished|httpdialog|loading|failed)[.]png")
+POLICY_NAME = re.compile(r"policy-(light|dark)-(default|font200)-(hosted|external|unpublished|httpdialog|loading|failed|terms-hosted)[.]png")
 RECOVERY_DESTINATION = ROOT / "app/build/reports/androidTests/recovery-presentation"
 STEP_UP_DESTINATION = ROOT / "app/build/reports/androidTests/step-up-presentation"
 DELETION_DESTINATION = ROOT / "app/build/reports/androidTests/deletion-presentation"
@@ -106,13 +106,15 @@ AUTHOR_NAME = re.compile(r"author-edit-(?:room-(?:light|dark)-(?:default|font200
     r"room-light-font200-editing-landscape|dm-light-default-reviewed)[.]png")
 RESET_NAME = re.compile(r"reset-(light|dark)-(default|font200)-(signin-forgot|form|mfa|stop|cancelled|passkey|failed|unknown|cancel-unknown)[.]png")
 AUTH_DESTINATION = ROOT / "app/build/reports/androidTests/auth-presentation"
-AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-keyboard|font200-create-block|font200-consent-(before-first-tap|after-first-tap|scrolled-to-create|submitted-find-your-people))[.]png")
+AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-keyboard|font200-create-block|"
+    r"font200-consent-(before-first-tap|after-first-tap|scrolled-to-create|submitted-find-your-people)|"
+    r"(default|font200)-create-termsprivacy-block|font200-create-all-block|font200-consent-(termsprivacy|all)-before-first-tap)[.]png")
 RULES_DESTINATION = ROOT / "app/build/reports/androidTests/rules-presentation"
 RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png")
 GUIDELINES_DESTINATION = ROOT / "app/build/reports/androidTests/guidelines-presentation"
 GUIDELINES_NAME = re.compile(r"guidelines-(light|dark)-(default|font200)-((plain|rules|outdated)(-actions)?|create(-dialog)?)[.]png")
 FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|joined|failed|uncertain)[.]png")
-ONBOARDING_NAME = re.compile(r"onboarding-(light|dark)-(default|font200)-(welcome|address|foundtop|found|failure)[.]png")
+ONBOARDING_NAME = re.compile(r"onboarding-(light|dark)-(default|font200)-(welcome|address|foundtop|found|failure|found-termsprivacy|found-all)[.]png")
 UPDATE_DESTINATION = ROOT / "app/build/reports/androidTests/update-presentation"
 UPDATE_NAME = re.compile(r"update-(light|dark)-(default|font200)-(setup|session)(-actions)?[.]png")
 A11Y_DESTINATION = ROOT / "app/build/reports/androidTests/a11y-presentation"
@@ -133,7 +135,7 @@ FILES_NAME = re.compile(r"files-(?:(?:light|dark)-(?:default|font200)-"
     r"black-default-(?:normal|notloaded))[.]png")
 A11Y_NAME = re.compile(r"a11y-(light|dark)-(default|font200)-(signin|you|dialog)[.]png")
 YOU_DESTINATION = ROOT / "app/build/reports/androidTests/you-presentation"
-YOU_NAME = re.compile(r"you-(light|dark)-(default|font200)-(session|about|header|rootbar|pushedbar)[.]png")
+YOU_NAME = re.compile(r"you-(light|dark)-(default|font200)-(session|about|header|rootbar|pushedbar|about-termsprivacy|about-all)[.]png")
 NAV_NAME = re.compile(r"nav-((light|dark)-(default|font200)|black-default)\.png")
 DIALOG_DESTINATION = ROOT / "app/build/reports/androidTests/dialog-presentation"
 DIALOG_NAME = re.compile(r"dialog-(light|dark)-(default|font200)-"
@@ -212,14 +214,15 @@ def collect_search():
 
 def collect_you():
     # The You hub: both top bars, the header, the session group and About and privacy, default and 2.0, light and dark.
-    files = list(islice(SOURCE.rglob("ccm-you-presentation/*"), 21))
-    if (not files or len(files) > 20 or len({p.name for p in files}) != len(files)
+    # #429: About with terms and privacy (4) and with all three documents at light 2.0 (1).
+    files = list(islice(SOURCE.rglob("ccm-you-presentation/*"), 26))
+    if (not files or len(files) > 25 or len({p.name for p in files}) != len(files)
         or any(YOU_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous You presentation output")
     YOU_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, YOU_DESTINATION / path.name)
-    print(f"You presentation captures collected: {len(files)} of 20.")
+    print(f"You presentation captures collected: {len(files)} of 25.")
 
 
 def collect_a11y():
@@ -355,14 +358,15 @@ def collect_a11y_nodes():
 
 def collect_policy():
     # Policy documents (O3a2): hosted, external, not published at both sizes; the http dialog, loading and failure at 2.0.
-    files = list(islice(SOURCE.rglob("ccm-policy-presentation/*"), 19))
-    if (not files or len(files) > 18 or len({p.name for p in files}) != len(files)
+    # #429: the hosted terms in their dialog, light, at both sizes (2).
+    files = list(islice(SOURCE.rglob("ccm-policy-presentation/*"), 21))
+    if (not files or len(files) > 20 or len({p.name for p in files}) != len(files)
         or any(POLICY_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous policy presentation output")
     POLICY_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, POLICY_DESTINATION / path.name)
-    print(f"Policy presentation captures collected: {len(files)} of 18.")
+    print(f"Policy presentation captures collected: {len(files)} of 20.")
 
 
 def collect_find_people():
@@ -406,14 +410,16 @@ def collect_rules():
 def collect_auth():
     # #275: Sign in and Create with the keyboard up (default and 2.0) and Create's pinned block at 2.0; light and dark.
     # #390: the consent line taller than its viewport at 2.0 in a short window (4, light).
-    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 15))
-    if (not files or len(files) > 14 or len({p.name for p in files}) != len(files)
+    # #429: Create's block with terms and privacy (4) and all three at light 2.0 (1); the short window before the first
+    # tap with terms and privacy and with all three (2, light).
+    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 22))
+    if (not files or len(files) > 21 or len({p.name for p in files}) != len(files)
         or any(AUTH_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous auth presentation output")
     AUTH_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, AUTH_DESTINATION / path.name)
-    print(f"Auth presentation captures collected: {len(files)} of 14.")
+    print(f"Auth presentation captures collected: {len(files)} of 21.")
 
 
 def collect_recovery():
@@ -594,15 +600,15 @@ def collect_rate():
 
 def collect_onboarding():
     # Onboarding O2a: Welcome, Where do you chat?, Server found (top and scrolled), default and 2.0 font, light and dark,
-    # plus a step 2 failure notice at 2.0.
-    files = list(islice(SOURCE.rglob("ccm-onboarding-presentation/*"), 19))
-    if (not files or len(files) > 18 or len({p.name for p in files}) != len(files)
+    # plus a step 2 failure notice at 2.0. #429: Server found with terms and privacy (4) and all three at light 2.0 (1).
+    files = list(islice(SOURCE.rglob("ccm-onboarding-presentation/*"), 24))
+    if (not files or len(files) > 23 or len({p.name for p in files}) != len(files)
         or any(ONBOARDING_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous onboarding presentation output")
     ONBOARDING_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, ONBOARDING_DESTINATION / path.name)
-    print(f"Onboarding presentation captures collected: {len(files)} of 18.")
+    print(f"Onboarding presentation captures collected: {len(files)} of 23.")
 
 
 def collect_nav():
