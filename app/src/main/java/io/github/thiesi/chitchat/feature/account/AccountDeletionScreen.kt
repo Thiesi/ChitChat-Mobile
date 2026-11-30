@@ -52,11 +52,12 @@ import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PinnedAction
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.WarningNotice
+import io.github.thiesi.chitchat.core.ui.noBreakDate
+import io.github.thiesi.chitchat.core.ui.noBreakDateTime
 import io.github.thiesi.chitchat.feature.auth.StepUpDialog
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 
@@ -90,11 +91,7 @@ private fun Block(lead: String, body: AnnotatedString, tag: String) {
  * time each stay together (no-break spaces, including before AM/PM); the line may break only between them (J2).
  */
 internal fun closureDeadline(finalizesAt: String, zone: ZoneId = ZoneId.systemDefault()): String? = runCatching {
-    val at = OffsetDateTime.parse(finalizesAt).atZoneSameInstant(zone)
-    val whole = at.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
-    val date = at.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
-    val time = at.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-    if (date in whole && time in whole) whole.replace(date, date.noBreak()).replace(time, time.noBreak()) else whole
+    noBreakDateTime(OffsetDateTime.parse(finalizesAt).atZoneSameInstant(zone), FormatStyle.MEDIUM, FormatStyle.SHORT)
 }.getOrNull()
 
 /**
@@ -107,9 +104,7 @@ internal val LocalWallClock = staticCompositionLocalOf { WallClock() }
 
 /** The hedged "about" date: the device clock plus 14 days, date only (§2; only on the signed-out line). */
 internal fun approximateDeadline(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String =
-    now.plus(14, ChronoUnit.DAYS).atZone(zone).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)).noBreak()
-
-private fun String.noBreak() = replace(' ', ' ').replace(' ', ' ')
+    noBreakDate(now.plus(14, ChronoUnit.DAYS).atZone(zone))
 
 /**
  * The explanation screen (play-readiness.md §2, D2): §2's copy, Export my data first, and Continue (error text) and

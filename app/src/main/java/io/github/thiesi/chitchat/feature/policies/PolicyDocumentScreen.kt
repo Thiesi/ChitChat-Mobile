@@ -39,9 +39,8 @@ import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.ui.ExternalLinkChoice
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
+import io.github.thiesi.chitchat.core.ui.noBreakDate
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * The document screen (play-readiness.md §1, P-176): a hosted document's Markdown through the bounded formatter (never
@@ -110,7 +109,7 @@ private fun groupLists(blocks: List<DocumentBlock>): List<List<DocumentBlock>> {
 
 @Composable
 private fun caption(name: PolicyDocumentName, version: Int?, updatedAt: String?): String? {
-    val date = updatedAt?.let { runCatching { OffsetDateTime.parse(it).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrNull() }
+    val date = updatedAt?.let { runCatching { noBreakDate(OffsetDateTime.parse(it)) }.getOrNull() }
         ?: return null
     // Only rules have versions; privacy and terms show "Updated {date}" alone (hosted terms send version 0, read as null).
     return when (name) {

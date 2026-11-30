@@ -51,6 +51,9 @@ import io.github.thiesi.chitchat.feature.conversation.ConversationViewModel
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -131,6 +134,12 @@ class ReceivedTransfersPresentationTest {
 
     private var hold = false
 
+    /**
+     * The viewer's sender time as production computes it (ReceivedViewerHost gets messageTime's text, built by messageTimeText),
+     * from this fixture's fixed instant, zone, locale and 12-hour cycle; never a hand-written string (#400, TL/PL on #407).
+     */
+    private val viewerTime = messageTimeText(ZonedDateTime.of(2026, 10, 20, 12, 0, 0, 0, ZoneOffset.UTC), Locale.US, twentyFour = false)
+
     @Test fun presentationLight() = presentation(dark = false, scales = listOf("default" to 1f, "font200" to 2f), only = null)
     @Test fun presentationDark() = presentation(dark = true, scales = listOf("default" to 1f), only = setOf("transfer-cards"))
 
@@ -166,7 +175,7 @@ class ReceivedTransfersPresentationTest {
                                 val viewer = shot.viewer
                                 if (viewer == null) ConversationScreen(room, 42, {}, images = images)
                                 else ReceivedImageViewer(ViewerState(AttachmentRef(photo(70), false), viewerKey, "entry", null, viewer, animationUnavailable = false), null,
-                                    longSender, "10/20/26 12:00 PM", null, "Photo from Bob", onClose = {}, onLoadFull = {})
+                                    longSender, viewerTime, null, "Photo from Bob", onClose = {}, onLoadFull = {})
                             }
                         } } }
                     }

@@ -28,9 +28,8 @@ import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 import io.github.thiesi.chitchat.core.ui.InlineError
+import io.github.thiesi.chitchat.core.ui.noBreakDate
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** You → Notifications: this phone's Turn on and status, then the account's push choices and devices. */
 @Composable
@@ -169,8 +168,8 @@ private fun HourChoice(label: String, hour: Int, enabled: Boolean, tag: String, 
     }
 }
 
-private fun pushDate(value: String): String = runCatching {
-    OffsetDateTime.parse(value).toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+internal fun pushDate(value: String): String = runCatching {
+    noBreakDate(OffsetDateTime.parse(value).toLocalDate())
 }.getOrDefault(value)
 
 private fun pushWriteError(failure: ApiFailure) = when {
