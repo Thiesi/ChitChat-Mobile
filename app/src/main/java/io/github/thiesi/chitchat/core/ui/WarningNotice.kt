@@ -71,8 +71,9 @@ internal val HeldLead = androidx.compose.ui.semantics.SemanticsPropertyKey<Float
 /**
  * The glyph and a bold lead followed by its body, merged for TalkBack. The glyph's ink centre sits on the centre of the
  * first line's capitals, read from the laid-out text in the same measure (#389, PL spec issuecomment-7300034237): the
- * text's FirstBaseline alignment line (its layout's first baseline) minus half the capitals' height. No state and no
- * second pass, so the first drawn frame already has the glyph where it settles. [onTextLayout] still reaches the caller.
+ * text's FirstBaseline alignment line (its layout's first baseline) minus half the capitals' height. FirstBaseline is set
+ * on every measure, so nothing is captured or held between passes (TL, #412). No state and no second pass, so the first
+ * drawn frame already has the glyph where it settles. [onTextLayout] still reaches the caller.
  */
 @Composable
 internal fun WarningLine(lead: String, body: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyLarge,
