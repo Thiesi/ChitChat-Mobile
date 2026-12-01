@@ -192,6 +192,10 @@ class FormDialogShowOnScreenTest {
      */
     private fun floatingLabelFieldCutAtTheTop(case: String, shape: ShowField, oneColumn: Boolean) {
         launch(shape, oneColumn)
+        // The wrapped label overhangs the field's node by 34 px (65ac95c's run), so with the default 16 px lead its top sits
+        // above the pinned body's content and no scroll can give it air (diag run 46601942982: outcome=nofit). A 64dp lead
+        // leaves room for the overhang and the 8dp, as a field below other content has.
+        if (shape == ShowField.WRAPPED_FLOATING) set(lead, (64 * density).roundToInt())
         val v = viewport().height
         val field0 = rel("sos_field")
         set(tail, (v - field0.height / 2f - margin).roundToInt()) // The tail's spacer above it is 8dp too.
@@ -254,17 +258,22 @@ class FormDialogShowOnScreenTest {
     }
 
     /**
-     * The accessibility service's scroll forward and backward on the one column's scroller move by Compose's page, the
-     * scroller's own height (clamped to the range), in a state where no field edge lands flush.
+     * The accessibility service's scroll forward and backward on the one column's scroller move by Compose's page, in a
+     * state where no field edge lands flush. Compose's page for a scroller without its own viewport length is
+     * `layoutInfo.coordinates.boundsInParent()` (AndroidComposeViewAccessibilityDelegateCompat.android.kt:1540): the
+     * layout node's inner coordinator (LayoutNode.kt:980), inside FormDialog's 24dp content padding, clipped to the scroller
+     * (LayoutCoordinates.kt:257). From the top that's the viewport less the top padding still in view, 592 - 24 = 568 in
+     * 65ac95c's run; backward from there the padding is scrolled away, so a whole viewport, clamped at 0.
      */
     @Test fun t4ScrollForwardAndBackwardInOneColumnMoveByComposesPage() {
         launch(ShowField.SEPARATE, oneColumn = true)
         val v = viewport().height
-        val page = scroller().size.height.toFloat()
+        val page = v - 24 * density
         val value0 = value(); val max = maxValue()
         val field0 = rel("sos_field")
         val expected = minOf(page, max - value0)
         val setup = "viewport=${fmt(v)} page=${fmt(page)} value=$value0 max=$max field=$field0"
+        assertEquals("setup: at the top, so the 24dp padding is in view", 0f, value0, 0.5f)
         assertTrue("setup: room for a whole page ($setup)", max - value0 >= page)
         assertTrue("setup: no field edge lands flush after the page ($setup)",
             abs(field0.top - expected) > 1f && abs(field0.bottom - expected - v) > 1f)
