@@ -107,8 +107,11 @@ private class WarningLinePolicy(private val gap: Dp, private val style: TextStyl
         val textWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth - glyph.width - gapPx).coerceAtLeast(0) else Constraints.Infinity
         val text = measurables[1].measure(Constraints(maxWidth = textWidth, maxHeight = constraints.maxHeight))
         val baseline = text[FirstBaseline]
-        val glyphY = if (baseline == AlignmentLine.Unspecified || style.fontSize.isUnspecified) 0
+        val centred = if (baseline == AlignmentLine.Unspecified || style.fontSize.isUnspecified) 0
             else (baseline - style.fontSize.toPx() * CAP_HEIGHT_RATIO / 2 - glyph.height * GLYPH_INK_CENTRE).roundToInt().coerceAtLeast(0)
+        // Never below the text's bottom (PL/TL, #412): the height stays max(text, glyph), as the Row's and the intrinsics.
+        // The clamp costs at most the rounding pixel.
+        val glyphY = minOf(centred, maxOf(0, text.height - glyph.height))
         val width = (glyph.width + gapPx + text.width).coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = maxOf(text.height, glyphY + glyph.height).coerceIn(constraints.minHeight, constraints.maxHeight)
         return layout(width, height) {
