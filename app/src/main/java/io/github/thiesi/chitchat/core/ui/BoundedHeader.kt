@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -23,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.Lantern
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import kotlinx.coroutines.launch
 
 /** A conversation header bounded to [maxHeight] so the composer always stays visible (A-04).
@@ -54,7 +54,7 @@ internal fun BoundedHeader(maxHeight: Dp, modifier: Modifier = Modifier, onConte
         }
         if (overflow) Row(Modifier.fillMaxWidth().height(Lantern.target), horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { scope.launch {
+            LanternTextButton(onClick = { scope.launch {
                 if (atEnd) scroll.animateScrollTo(0)
                 else scroll.animateScrollTo((scroll.value + scroll.viewportSize).coerceAtMost(scroll.maxValue))
             } }, modifier = Modifier.heightIn(min = Lantern.target).testTag("header_more")) {

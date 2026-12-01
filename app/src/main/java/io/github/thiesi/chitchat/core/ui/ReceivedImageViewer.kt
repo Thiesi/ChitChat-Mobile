@@ -56,7 +56,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -108,6 +107,7 @@ import io.github.thiesi.chitchat.core.media.ViewerImage
 import io.github.thiesi.chitchat.core.media.ViewerState
 import io.github.thiesi.chitchat.core.media.attachmentSizeText
 import io.github.thiesi.chitchat.core.status.Wait
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.feature.status.waitText
 import io.github.thiesi.chitchat.core.theme.Lantern
 import kotlinx.coroutines.delay
@@ -394,7 +394,7 @@ private fun Modifier.keepsTaps() = pointerInput(Unit) { awaitPointerEventScope {
 /** Viewer text buttons are overlay-coloured, never persimmon (3.71:1 on black; PL J3); disabled at 38%. */
 @Composable
 private fun OverlayButton(text: String, tag: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
-    TextButton(onClick = onClick, enabled = enabled, modifier = modifier.keepsTaps().heightIn(min = Lantern.target).testTag(tag),
+    LanternTextButton(onClick = onClick, enabled = enabled, modifier = modifier.keepsTaps().heightIn(min = Lantern.target).testTag(tag),
         colors = ButtonDefaults.textButtonColors(contentColor = Lantern.overlayText,
             disabledContentColor = Lantern.overlayText.copy(alpha = 0.38f))) { Text(text) }
 

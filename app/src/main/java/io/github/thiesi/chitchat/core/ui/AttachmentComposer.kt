@@ -35,6 +35,7 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.media.*
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.Lantern
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 /** Presentation only. Features own authorization, original selections, jobs and every action. */
@@ -88,7 +89,7 @@ internal fun AttachUnavailableNotice(availability: AttachAvailability, installat
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            if (availability == AttachAvailability.SETTINGS_UNREADABLE) TextButton(onClick = onCheckAgain, enabled = canCheckAgain,
+            if (availability == AttachAvailability.SETTINGS_UNREADABLE) LanternTextButton(onClick = onCheckAgain, enabled = canCheckAgain,
                 modifier = Modifier.heightIn(min = Lantern.target).testTag("attach_check_again")) {
                 Text(stringResource(R.string.attach_check_again))
             }
@@ -132,13 +133,13 @@ private fun CappedText(maxHeight: androidx.compose.ui.unit.Dp, background: Color
         if (overflow) Row(Modifier.align(Alignment.BottomEnd), verticalAlignment = Alignment.CenterVertically) {
             // A short leading fade so a long line meets the backing softly instead of being cut mid-letter.
             Box(Modifier.size(16.dp, Lantern.target).background(Brush.horizontalGradient(listOf(Color.Transparent, background))))
-            TextButton(onClick = { full = true }, modifier = Modifier.background(background).heightIn(min = Lantern.target)
+            LanternTextButton(onClick = { full = true }, modifier = Modifier.background(background).heightIn(min = Lantern.target)
                 .testTag("${tag}_more")) { Text(stringResource(R.string.attach_more)) }
         }
     }
     if (full) AlertDialog(onDismissRequest = { full = false }, modifier = Modifier.testTag("${tag}_dialog").lanternDialogEdge(),
         text = { Column(Modifier.verticalScroll(rememberScrollState()), content = content) },
-        confirmButton = { TextButton(onClick = { full = false }) { Text(stringResource(R.string.rooms_close)) } })
+        confirmButton = { LanternTextButton(onClick = { full = false }) { Text(stringResource(R.string.rooms_close)) } })
 }
 
 /** Two rows: Photo (system Photo Picker) and File (system document picker). Nothing is read,
@@ -150,11 +151,11 @@ internal fun AttachChoiceSheet(filters: AttachmentPickFilters, rateLimit: Upload
     AlertDialog(onDismissRequest = onDismiss, modifier = Modifier.testTag("attach_sheet").lanternDialogEdge(),
         title = { Text(stringResource(R.string.attach_label)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (filters.photo != null) TextButton(onClick = onPhoto,
+            if (filters.photo != null) LanternTextButton(onClick = onPhoto,
                 modifier = Modifier.fillMaxWidth().heightIn(min = Lantern.target).testTag("attach_photo")) {
                 Text(stringResource(R.string.attach_photo), Modifier.fillMaxWidth())
             }
-            TextButton(onClick = onFile, modifier = Modifier.fillMaxWidth().heightIn(min = Lantern.target).testTag("attach_file")) {
+            LanternTextButton(onClick = onFile, modifier = Modifier.fillMaxWidth().heightIn(min = Lantern.target).testTag("attach_file")) {
                 Text(stringResource(R.string.attach_file), Modifier.fillMaxWidth())
             }
             rateLimit?.takeIf { it.maximumAttempts > 0 && it.windowSeconds > 0 }?.let { limit ->
@@ -171,16 +172,16 @@ internal fun AttachChoiceSheet(filters: AttachmentPickFilters, rateLimit: Upload
                     color = ChitChatTheme.colors.textMuted, modifier = Modifier.padding(top = 8.dp).testTag("attach_rate"))
             }
         } },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+        confirmButton = { LanternTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable
 internal fun ReplaceAttachmentDialog(onReplace: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, modifier = Modifier.testTag("attach_replace_dialog").lanternDialogEdge(),
         title = { Text(stringResource(R.string.attach_replace_title)) },
-        confirmButton = { TextButton(onClick = onReplace, modifier = Modifier.testTag("attach_replace_confirm")) {
+        confirmButton = { LanternTextButton(onClick = onReplace, modifier = Modifier.testTag("attach_replace_confirm")) {
             Text(stringResource(R.string.attach_replace)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+        dismissButton = { LanternTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }
 
 internal enum class AttachmentCardPhase { PREPARING, READY, PRIVACY_CHOICE, FAILED, UPLOADING, FINISHING, CANCELLING, UNKNOWN, CONFIRMED }
@@ -382,15 +383,15 @@ internal fun AttachmentCard(facts: AttachmentCardFacts, enabled: Boolean, onRemo
             }
             if (facts.phase == AttachmentCardPhase.UPLOADING && onCancel != null)
                 Row(Modifier.fillMaxWidth().padding(end = 4.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onCancel, enabled = enabled, modifier = Modifier.heightIn(min = Lantern.target)
+                    LanternTextButton(onClick = onCancel, enabled = enabled, modifier = Modifier.heightIn(min = Lantern.target)
                         .testTag("attachment_card_cancel")) { Text(stringResource(R.string.attach_cancel_send)) }
                 }
             if (facts.phase == AttachmentCardPhase.UNKNOWN) unknownActions?.invoke()
             if (facts.phase == AttachmentCardPhase.PRIVACY_CHOICE && (onSendAnyway != null || onRemove != null))
                 Row(Modifier.fillMaxWidth().padding(end = 4.dp), horizontalArrangement = Arrangement.End) {
-                    onRemove?.let { TextButton(onClick = it, enabled = enabled, modifier = Modifier.heightIn(min = Lantern.target)
+                    onRemove?.let { LanternTextButton(onClick = it, enabled = enabled, modifier = Modifier.heightIn(min = Lantern.target)
                         .testTag("attachment_card_privacy_remove")) { Text(stringResource(R.string.attach_remove)) } }
-                    onSendAnyway?.let { TextButton(onClick = it, enabled = enabled, modifier = Modifier.heightIn(min = Lantern.target)
+                    onSendAnyway?.let { LanternTextButton(onClick = it, enabled = enabled, modifier = Modifier.heightIn(min = Lantern.target)
                         .testTag("attachment_card_send_anyway")) { Text(stringResource(R.string.attach_send_anyway)) } }
                 }
         }
@@ -422,7 +423,7 @@ internal fun AttachmentReviewDialog(phase: AttachmentReviewPhase, evidence: List
                 }
                 AttachmentReviewPhase.EVIDENCE -> evidence.forEach { row ->
                     Text(stringResource(R.string.attach_review_found, row.filename, row.time))
-                    TextButton(onClick = { onConfirm(row.key) }, enabled = canAct, modifier = Modifier.fillMaxWidth()
+                    LanternTextButton(onClick = { onConfirm(row.key) }, enabled = canAct, modifier = Modifier.fillMaxWidth()
                         .heightIn(min = Lantern.target).testTag("attach_review_confirm")) {
                         Text(stringResource(R.string.attach_review_confirm), Modifier.fillMaxWidth())
                     }
@@ -435,15 +436,15 @@ internal fun AttachmentReviewDialog(phase: AttachmentReviewPhase, evidence: List
             }
         } },
         confirmButton = { when (phase) {
-            AttachmentReviewPhase.EVIDENCE -> TextButton(onClick = onReject, enabled = canAct,
+            AttachmentReviewPhase.EVIDENCE -> LanternTextButton(onClick = onReject, enabled = canAct,
                 modifier = Modifier.testTag("attach_review_reject")) { Text(stringResource(R.string.attach_review_reject)) }
-            AttachmentReviewPhase.DUPLICATE_RISK -> TextButton(onClick = onAccept, enabled = canAct,
+            AttachmentReviewPhase.DUPLICATE_RISK -> LanternTextButton(onClick = onAccept, enabled = canAct,
                 modifier = Modifier.testTag("attach_review_accept")) { Text(stringResource(R.string.attach_review_accept)) }
-            AttachmentReviewPhase.FAILED -> TextButton(onClick = onCheckAgain, enabled = canAct,
+            AttachmentReviewPhase.FAILED -> LanternTextButton(onClick = onCheckAgain, enabled = canAct,
                 modifier = Modifier.testTag("attach_review_retry")) { Text(stringResource(R.string.attach_check_history)) }
             AttachmentReviewPhase.CHECKING -> Unit
         } },
-        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.testTag("attach_review_close")) {
+        dismissButton = { LanternTextButton(onClick = onClose, modifier = Modifier.testTag("attach_review_close")) {
             Text(stringResource(if (phase == AttachmentReviewPhase.DUPLICATE_RISK || phase == AttachmentReviewPhase.EVIDENCE)
                 R.string.attach_review_keep else R.string.cancel))
         } })

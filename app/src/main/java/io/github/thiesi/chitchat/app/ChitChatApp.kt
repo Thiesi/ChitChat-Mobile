@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.isImeVisible
 
 import androidx.compose.ui.draw.drawBehind
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.collapsedWhile
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.ui.layout.layout
@@ -57,7 +58,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import androidx.compose.runtime.Composable
@@ -558,7 +558,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                     },
                     actions = {
                         if (tabRoot && (tab == ShellTab.ROOMS || tab == ShellTab.DIRECT) && search != null &&
-                            searchRoute(displayedSession) != null) TextButton(onClick = {
+                            searchRoute(displayedSession) != null) LanternTextButton(onClick = {
                             val source = entry
                             if (source != null && nav.currentBackStackEntry === source && matchesSearchScope(auth.state.value,
                                 displayedSession.generation, displayedSession.user?.id ?: -1,
@@ -566,7 +566,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 searchRoute(displayedSession)?.let { route -> focus.clearFocus(); nav.navigate(route) { launchSingleTop = true } }
                         }, modifier = Modifier.testTag("message_search_open")) { Text(stringResource(R.string.message_search_title)) }
                         if (atHome && state.hasLoadedSettings && closure !is io.github.thiesi.chitchat.core.account.ClosureState.Waiting)
-                            TextButton(onClick = { nav.navigate("settings") { launchSingleTop = true } }) {
+                            LanternTextButton(onClick = { nav.navigate("settings") { launchSingleTop = true } }) {
                             Text(stringResource(R.string.settings))
                         }
                     },
@@ -646,7 +646,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             color = MaterialTheme.colorScheme.error,
                         )
-                        TextButton(onClick = model::reload) { Text(stringResource(R.string.retry)) }
+                        LanternTextButton(onClick = model::reload) { Text(stringResource(R.string.retry)) }
                     }
                     if (state.settings.serverError != null) Text(stringResource(R.string.saved_server_invalid),
                         Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
@@ -830,7 +830,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                         }
                         composable("rooms") { destination ->
                             if (session.phase == SessionPhase.AUTHENTICATED) Column(Modifier.fillMaxSize()) {
-                                if (roomDraftCount > 0) TextButton(onClick = { conversations.showDrafts(displayedSession) },
+                                if (roomDraftCount > 0) LanternTextButton(onClick = { conversations.showDrafts(displayedSession) },
                                     modifier = Modifier.fillMaxWidth().testTag("room_directory_drafts")) {
                                     Text(stringResource(R.string.room_drafts_count, roomDraftCount))
                                 }
@@ -1288,7 +1288,7 @@ private fun SignedInLinkDialog(linkHost: String, savedHost: String, onClose: () 
         modifier = Modifier.testTag("prefill_signed_in"),
         title = { Text(stringResource(R.string.prefill_signed_in_title)) },
         text = { io.github.thiesi.chitchat.core.ui.DialogScrollBody { Text(stringResource(R.string.prefill_signed_in_body, linkHost, savedHost)) } },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onClose, modifier = Modifier.testTag("prefill_signed_in_ok")) {
+        confirmButton = { LanternTextButton(onClick = onClose, modifier = Modifier.testTag("prefill_signed_in_ok")) {
             Text(stringResource(R.string.prefill_ok)) } })
 }
 

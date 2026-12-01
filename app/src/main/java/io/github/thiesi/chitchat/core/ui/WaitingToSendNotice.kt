@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 
 /**
  * Send when back online: the line above the composer while a draft waits, with Cancel (48dp).
@@ -43,7 +43,7 @@ internal fun WaitingToSendNotice(text: String, onCancel: () -> Unit) {
         val inlineWidth = (constraints.maxWidth - cancelWidth).coerceAtLeast(0)
         val inline = inlineWidth > 0 && measurer.measure(text, style, constraints = Constraints(maxWidth = inlineWidth)).lineCount <= 2
         val cancel = @Composable {
-            TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp).testTag("waiting_cancel")) { Text(label) }
+            LanternTextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp).testTag("waiting_cancel")) { Text(label) }
         }
         if (inline) Row(Modifier.fillMaxWidth().testTag("waiting_inline"), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f), style = style)
