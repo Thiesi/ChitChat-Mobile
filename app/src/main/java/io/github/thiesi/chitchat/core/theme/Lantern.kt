@@ -3,6 +3,7 @@ package io.github.thiesi.chitchat.core.theme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -74,6 +75,12 @@ internal object Lantern {
      */
     val wrappingButtonCorner = 28.dp
     val wrappingButton = RoundedCornerShape(wrappingButtonCorner)
+    /**
+     * Container-less text buttons whose label starts flush with the text beside it (zero start content padding): any corner
+     * radius reaches such a label once it wraps, so the clip is a rectangle (#397, PL ruling on #411; P-78). Only for
+     * buttons without a container or border; the press ripple is rectangular too, which suits an inline link.
+     */
+    val inlineButton = RectangleShape
     val target = 48.dp
     /** Received image frames and file cards: 14dp inner corners (files-media.md). */
     val frame = RoundedCornerShape(14.dp)

@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.push.PushDistributor
+import io.github.thiesi.chitchat.core.theme.Lantern
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.core.ui.DialogScrollBody
@@ -71,7 +72,8 @@ internal fun PushUseGoogleDialog(busy: Boolean, onGuide: () -> Unit, onUseGoogle
             Text(stringResource(R.string.push_google_body))
             // The label lines up with the body and sits close to it; the 48dp target stays, and the
             // dialog's own spacing comes before the buttons (PR219 J review).
-            LanternTextButton(onClick = onGuide, contentPadding = PaddingValues(start = 0.dp, top = 0.dp, end = 12.dp, bottom = 0.dp),
+            LanternTextButton(onClick = onGuide, shape = Lantern.inlineButton,
+                contentPadding = PaddingValues(start = 0.dp, top = 0.dp, end = 12.dp, bottom = 0.dp),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("push_google_guide")) { Text(stringResource(R.string.push_google_link)) }
         } },
         confirmButton = { LanternTextButton(onClick = onUseGoogle, enabled = !busy,

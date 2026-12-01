@@ -48,6 +48,11 @@ class WrappingButtonGeometryTest {
         assertTrue(clear(ButtonDefaults.ContentPadding))
     }
 
+    @Test fun zeroStartPaddingButtonsClipToARectangle() {
+        // No radius clears a wrapped label that starts at 0dp, so those two sites take inlineButton (PL ruling on #411).
+        assertTrue(!inside(0.dp, 0.dp) && Lantern.inlineButton == androidx.compose.ui.graphics.RectangleShape)
+    }
+
     @Test fun theInequalityCatchesAPaddingThatWouldClip() {
         // PushDialogs' start 0 / top 0 and PushPhoneCard's start 0 / top 8 fail it, which is why those sites are checked one by one.
         assertTrue(!inside(0.dp, 0.dp) && !inside(0.dp, 8.dp))
