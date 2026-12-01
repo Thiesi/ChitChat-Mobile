@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.core.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.onFocusedBoundsChanged
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -258,6 +261,37 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                 state.scroll(androidx.compose.foundation.MutatePriority.Default) { }
             }
         }
+        // #391 (TL, PL): SHOW_ON_SCREEN (TalkBack's scroll to a node) and ui-test's scroll-to call the scroller's ScrollBy
+        // with Compose's minimum delta for the target's own bounds, which knows nothing of the label rule. FormDialog's own
+        // ScrollBy on each scroller lands that delta unless it puts the published field flush and leaves its label half
+        // (showOnScreenTarget); every other call (another node, a page scroll) lands Compose's place. Inputs are read live,
+        // in the scroller's content, whose coordinates don't move with the scroll.
+        fun showPlace(value: Float, composed: Float, content: LayoutCoordinates?, viewport: Float, maxValue: Int): Float {
+            val inside = content?.takeIf { it.isAttached } ?: return composed
+            val fieldAt = focused.caret.showField?.takeIf { it.isAttached } ?: return composed
+            val labelAt = focused.caret.floatingLabel?.takeIf { it.isAttached } ?: focused.caret.label?.takeIf { it.isAttached }
+                ?: return composed
+            val field = inside.localBoundingBoxOf(fieldAt, clipBounds = false)
+            val label = inside.localBoundingBoxOf(labelAt, clipBounds = false)
+            return showOnScreenTarget(value, composed, field.top, field.bottom, label.top, label.bottom, viewport,
+                maxValue.toFloat(), margin)
+        }
+        // The same animation as verticalScroll's own ScrollBy (semanticsScrollBy: a default spring of the delta, at Default
+        // priority). It runs through the state, not ScrollingLogic, so a delta past the range's end shows no overscroll
+        // stretch while it animates; where it settles is the same.
+        // DIAG (#391 candidate list, never merged): Compose's delta is landed unchanged (pass-through); a call the fix would
+        // adjust writes one scalar line with its test, the field, the label, the viewport and the fix's place.
+        fun showScrollBy(name: String, state: androidx.compose.foundation.ScrollState, content: () -> LayoutCoordinates?,
+            viewport: () -> Int): (Float, Float) -> Boolean = { _, y ->
+            val value = state.value.toFloat()
+            val v = viewport().toFloat()
+            val target = showPlace(value, value + y, content(), v, state.maxValue)
+            if (y != 0f) showDiag(name, value, y, target, content(), v, state.maxValue, focused.caret, margin)
+            scope.launch { state.animateScrollBy(y) }
+            true
+        }
+        val outerShow = remember(margin) { showScrollBy("outer", outer, { focused.outerContent }, { focused.outerViewport }) }
+        val innerShow = remember(margin) { showScrollBy("inner", inner, { focused.innerContent }, { focused.innerViewport }) }
         // #378 (TL ruling): the restore in the placement pass, from a layout modifier directly before the scroller in use's
         // verticalScroll, after it measured the scroll node (this pass's maxValue and viewport) and before it places it
         // (the node reads the value in its own placement, so the content is placed at the restored offset in this pass).
@@ -404,7 +438,9 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                     placeable.place(0, 0)
                 }
             }
-            .verticalScroll(outer)
+            // #391: replaces verticalScroll's own ScrollBy (the head-most semantics wins), under the same condition.
+            .semantics { if (FormDialogUserScroll) scrollBy(action = outerShow) }
+            .verticalScroll(outer, enabled = FormDialogUserScroll, reverseScrolling = FormDialogReverseScrolling)
             .onGloballyPositioned { focused.outerContent = it; restoreInLayoutPass() }
             .testTag(if (pinned) "form_dialog_pinned" else "form_dialog_column").padding(24.dp)) {
             Box(Modifier.padding(bottom = 16.dp).onSizeChanged { titleHeight = it.height }) {
@@ -452,7 +488,9 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                                     placeable.place(0, 0)
                                 }
                             }
-                            .verticalScroll(inner) else Modifier).onGloballyPositioned {
+                            .semantics { if (FormDialogUserScroll) scrollBy(action = innerShow) } // #391, as the outer's.
+                            .verticalScroll(inner, enabled = FormDialogUserScroll, reverseScrolling = FormDialogReverseScrolling)
+                            else Modifier).onGloballyPositioned {
                             focused.innerContent = it
                             focused.record(key, pinned)
                             focused.recordBody()
@@ -555,6 +593,86 @@ internal fun rangeEndTarget(target: Float, maxValue: Int, label: ClosedFloatingP
 
 internal fun labelHalf(t: Float, labelTop: Float, labelBottom: Float, margin: Float): Boolean =
     labelBottom - t > 0f && labelTop - t < margin
+
+/** DIAG (#391 candidate list, never merged): the test running now, from the instrumentation thread's stack. */
+private fun showDiagTest(): String {
+    for ((_, frames) in Thread.getAllStackTraces()) for (frame in frames) {
+        val owner = frame.className.substringBefore('$')
+        if (owner.startsWith("io.github.thiesi.chitchat.") && owner.endsWith("Test"))
+            return owner.substringAfterLast('.') + "." + frame.methodName.substringBefore('$')
+    }
+    return "unknown"
+}
+
+/**
+ * DIAG (#391 candidate list, never merged): one case=sos-diag line in form-dialog-metrics.txt (the instrumentation's output
+ * folder, read by reflection; nothing outside an instrumented run writes). Scalars only, in the collector's line format.
+ */
+private fun showDiag(name: String, value: Float, dy: Float, target: Float, content: LayoutCoordinates?, v: Float,
+    maxValue: Int, caret: FormDialogCaret, margin: Float) {
+    runCatching {
+        val inside = content?.takeIf { it.isAttached } ?: return
+        val field = caret.showField?.takeIf { it.isAttached }?.let { inside.localBoundingBoxOf(it, clipBounds = false) } ?: return
+        val floating = caret.floatingLabel?.takeIf { it.isAttached } != null
+        val labelAt = caret.floatingLabel?.takeIf { it.isAttached } ?: caret.label?.takeIf { it.isAttached } ?: return
+        val label = inside.localBoundingBoxOf(labelAt, clipBounds = false)
+        val registry = Class.forName("androidx.test.platform.app.InstrumentationRegistry")
+        val arguments = registry.getMethod("getArguments").invoke(null) as android.os.Bundle
+        val output = arguments.getString("additionalTestOutputDir") ?: return
+        val folder = java.io.File(output, "ccm-form-dialog-presentation")
+        if (!folder.isDirectory && !folder.mkdirs()) return
+        val composed = value + dy
+        // Only the field's own targets whose place leaves its label half (PL point 3): adjust when the fix moves it, nofit when
+        // no place keeps the field and the label rule (the fix keeps Compose's place).
+        val flush = kotlin.math.abs(composed - field.top) <= 1f || kotlin.math.abs(composed + v - field.bottom) <= 1f
+        if (!flush || !labelHalf(composed, label.top, label.bottom, margin)) return
+        val outcome = if (target != composed) "adjust" else "nofit"
+        // The collector rejects a file over 128 lines (native_presentation.py:36): 90 lines are the suite's own, so at most
+        // 36 diag lines, then one overflow marker.
+        val file = java.io.File(folder, "form-dialog-metrics.txt")
+        val written = if (file.exists()) file.readLines().count { it.startsWith("case=sos-diag") } else 0
+        if (written == 36) file.appendText("case=sos-diag-overflow\n")
+        if (written >= 36) return
+        file.appendText("case=sos-diag test=${showDiagTest()} outcome=$outcome scroller=$name " +
+            "value=$value dy=$dy composed=$composed target=$target move=${target - composed} v=$v max=$maxValue " +
+            "fieldTop=${field.top - composed} fieldBottom=${field.bottom - composed} labelTop=${label.top - composed} " +
+            "labelBottom=${label.bottom - composed} floating=$floating\n")
+    }
+}
+
+/**
+ * #391 (TL condition 1): FormDialog's scrollers' user-scroll and reverse settings, read by both their verticalScroll calls
+ * and the ScrollBy that replaces verticalScroll's own. Foundation 1.11.4 publishes verticalScroll's ScrollBy only while
+ * the scroller is enabled (ScrollableNode.applySemantics, Scrollable.kt:595-601: set while enabled; an enabled change
+ * clears it, :455-458 and :486-488), and reverseScrolling decides the delta's direction. The override publishes under the
+ * same flag, so the action list is the same in every state. It scrolls the unreversed way; these scrollers never reverse.
+ */
+internal const val FormDialogUserScroll = true
+internal const val FormDialogReverseScrolling = false
+
+/**
+ * #391 (TL, PL): where a ScrollBy from SHOW_ON_SCREEN or a scroll-to lands, all in the scroller's content (the viewport
+ * spans [value]..[value] + [v]): [composed] is Compose's place (the value plus its delta), [fieldTop]..[fieldBottom] the
+ * published field's whole node, [labelTop]..[labelBottom] its label (separate or floating).
+ *
+ * Compose's place, unless the delta moves ([composed] != [value]), it is the field's (its node top- or bottom-flush within
+ * 1 px: the only sign of the target a ScrollBy carries, so a page scroll that happens to land the field flush counts too)
+ * and it leaves the label half ([labelHalf]: within [margin] of the top edge, or cut). Then the nearer of the label
+ * entirely out (its bottom on the edge) and whole with [margin] above it, a tie going to whole, among the places that keep
+ * the field fully visible (or, taller than the viewport, still covering it) inside 0..[maxValue]. So Compose's next delta
+ * for the field is 0 and ui-test's scroll-to ends. Neither place: Compose's (a known limit, as rangeEndTarget's).
+ */
+internal fun showOnScreenTarget(value: Float, composed: Float, fieldTop: Float, fieldBottom: Float, labelTop: Float?,
+    labelBottom: Float?, v: Float, maxValue: Float, margin: Float): Float {
+    if (composed == value || labelTop == null || labelBottom == null) return composed
+    val flush = kotlin.math.abs(composed - fieldTop) <= 1f || kotlin.math.abs(composed + v - fieldBottom) <= 1f
+    if (!flush || !labelHalf(composed, labelTop, labelBottom, margin)) return composed
+    val fits = fieldBottom - fieldTop <= v
+    val low = if (fits) fieldBottom - v else fieldTop
+    val high = if (fits) fieldTop else fieldBottom - v
+    fun keeps(t: Float) = t >= low - 0.5f && t <= high + 0.5f && t >= -0.5f && t <= maxValue + 0.5f
+    return listOf(labelTop - margin, labelBottom).filter(::keeps).minByOrNull { kotlin.math.abs(it - composed) } ?: composed
+}
 
 /**
  * #378 failure 3: the frames before a mode switch: the per-frame target, moving only with the slide within one mode
