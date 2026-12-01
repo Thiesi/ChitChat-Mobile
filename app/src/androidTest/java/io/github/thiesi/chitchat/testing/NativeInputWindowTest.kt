@@ -7,7 +7,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -89,7 +89,7 @@ class NativeInputWindowTest {
             Text("Underlying native fixture")
             if (dialog) AlertDialog(onDismissRequest = { dialog = false },
                 title = { Text("Diagnostic fixture") },
-                confirmButton = { TextButton(onClick = { dialog = false }) { Text("Close diagnostic dialog") } })
+                confirmButton = { LanternTextButton(onClick = { dialog = false }) { Text("Close diagnostic dialog") } })
         } }
         compose.onNodeWithText("Close diagnostic dialog").assertIsDisplayed()
         compose.waitUntil(5_000) { nativeInputWindow().windowFocused == false }
