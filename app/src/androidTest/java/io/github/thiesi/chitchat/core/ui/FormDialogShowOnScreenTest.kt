@@ -163,7 +163,7 @@ class FormDialogShowOnScreenTest {
         show()
         val label = rel("sos_label"); val fieldAfter = rel("sos_field"); val valueAfter = value()
         val detail = "label=$label field=$fieldAfter value=$valueAfter; before: $setup"
-        recordFormDialogMetrics("case=$case viewport=${v}px value=$valueBefore->$valueAfter labelTop=${label.top}px " +
+        recordFormDialogMetrics("case=$case viewport=${v}px valueBefore=$valueBefore valueAfter=$valueAfter labelTop=${label.top}px " +
             "labelBottom=${label.bottom}px labelHeight=${label.height}px fieldTop=${fieldAfter.top}px fieldBottom=${fieldAfter.bottom}px " +
             "margin=${margin}px")
         assertFieldVisible(case, fieldAfter, v, detail)
@@ -210,7 +210,7 @@ class FormDialogShowOnScreenTest {
         val label = rel("sos_floating_label"); val fieldAfter = rel("sos_field"); val valueAfter = value()
         val overhang = fieldAfter.top - label.top
         val detail = "label=$label field=$fieldAfter overhang=${fmt(overhang)} value=$valueAfter; before: $setup"
-        recordFormDialogMetrics("case=$case viewport=${v}px value=$valueBefore->$valueAfter labelTop=${label.top}px " +
+        recordFormDialogMetrics("case=$case viewport=${v}px valueBefore=$valueBefore valueAfter=$valueAfter labelTop=${label.top}px " +
             "labelBottom=${label.bottom}px labelHeight=${label.height}px fieldTop=${fieldAfter.top}px fieldBottom=${fieldAfter.bottom}px " +
             "overhang=${overhang}px lineHeight=${lineHeight}px margin=${margin}px")
         assertFieldVisible(case, fieldAfter, v, detail)
@@ -246,7 +246,7 @@ class FormDialogShowOnScreenTest {
         assertTrue("setup: the label cut at the bottom ($setup)", labelBefore.top < v - 1f && labelBefore.bottom > v + 1f)
         perform("the label", AccessibilityAction.ACTION_SHOW_ON_SCREEN) { it.text?.toString() == ShowLongLabel }
         val label = rel("sos_label"); val valueAfter = value()
-        recordFormDialogMetrics("case=sos-t4-label-show viewport=${v}px value=$valueBefore->$valueAfter labelTop=${label.top}px " +
+        recordFormDialogMetrics("case=sos-t4-label-show viewport=${v}px valueBefore=$valueBefore valueAfter=$valueAfter labelTop=${label.top}px " +
             "labelBottom=${label.bottom}px")
         val detail = "label=$label value=$valueAfter; before: $setup"
         assertEquals("T4: the label's bottom on the viewport's bottom ($detail)", v, label.bottom, 1f)
@@ -272,7 +272,7 @@ class FormDialogShowOnScreenTest {
         val value1 = value()
         perform("the scroller", AccessibilityAction.ACTION_SCROLL_BACKWARD) { it.isScrollable }
         val value2 = value()
-        recordFormDialogMetrics("case=sos-t4-column-page viewport=${v}px page=${page}px value=$value0->$value1->$value2")
+        recordFormDialogMetrics("case=sos-t4-column-page viewport=${v}px page=${page}px value0=$value0 value1=$value1 value2=$value2")
         assertEquals("T4: forward moves by Compose's page ($setup; after: $value1)", expected, value1 - value0, 0.5f)
         assertEquals("T4: backward moves back by it ($setup; after: $value1 -> $value2)", value0, value2, 0.5f)
     }
