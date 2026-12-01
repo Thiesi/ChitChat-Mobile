@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -43,7 +44,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.DatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -133,14 +133,14 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
         LanternOutlinedButton(onClick = { focus.clearFocus(); keyboard?.hide(); pickerOpen = true }, enabled = enabled) {
             Text(birthDate?.let { stringResource(R.string.selected_birth_date, it.toString()) } ?: stringResource(R.string.add_birth_date))
         }
-        if (birthDate != null) TextButton(onClick = { birthDate = null }, enabled = enabled) { Text(stringResource(R.string.remove_birth_date)) }
+        if (birthDate != null) LanternTextButton(onClick = { birthDate = null }, enabled = enabled) { Text(stringResource(R.string.remove_birth_date)) }
         when (state.registration) {
             RegistrationPreparation.PREPARING -> {
                 CircularProgressIndicator()
                 Text(stringResource(R.string.preparing_registration))
             }
             RegistrationPreparation.READY -> Text(stringResource(R.string.registration_ready))
-            RegistrationPreparation.IDLE, RegistrationPreparation.FAILED -> TextButton(onClick = model::prepareRegistration, enabled = enabled) {
+            RegistrationPreparation.IDLE, RegistrationPreparation.FAILED -> LanternTextButton(onClick = model::prepareRegistration, enabled = enabled) {
                 Text(stringResource(R.string.refresh_registration_check))
             }
         }
@@ -160,11 +160,11 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
             },
         ) }
         DatePickerDialog(onDismissRequest = { pickerOpen = false }, confirmButton = {
-            TextButton(onClick = {
+            LanternTextButton(onClick = {
                 birthDate = picker.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
                 pickerOpen = false
             }, enabled = picker.selectedDateMillis != null) { Text(stringResource(R.string.use_birth_date)) }
-        }, dismissButton = { TextButton(onClick = { pickerOpen = false }) { Text(stringResource(android.R.string.cancel)) } }) {
+        }, dismissButton = { LanternTextButton(onClick = { pickerOpen = false }) { Text(stringResource(android.R.string.cancel)) } }) {
             // Date-input children can be saveable internally even when the outer state is not.
             CompositionLocalProvider(LocalSaveableStateRegistry provides null) { DatePicker(picker) }
         }

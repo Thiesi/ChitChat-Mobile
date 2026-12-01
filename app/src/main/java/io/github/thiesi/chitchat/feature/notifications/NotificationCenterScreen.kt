@@ -3,6 +3,7 @@ package io.github.thiesi.chitchat.feature.notifications
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
 import androidx.compose.material3.MaterialTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
 
@@ -93,7 +94,7 @@ internal fun NotificationCenterScreen(model: NotificationCenterViewModel, expect
                 if (!value.latestWindow || value.incompleteRange) LanternOutlinedButton(onClick = {
                     if (isCurrentEntry()) model.latest(expected)
                 }, enabled = canGet, modifier = Modifier.fillMaxWidth().testTag("notifications_latest")) { Text(stringResource(R.string.notifications_latest)) }
-                TextButton(onClick = { if (isCurrentEntry()) model.requestAll(expected) },
+                LanternTextButton(onClick = { if (isCurrentEntry()) model.requestAll(expected) },
                     enabled = canRead && (value.unreadCount ?: 0) > 0,
                     modifier = Modifier.fillMaxWidth().testTag("notifications_all")) { Text(stringResource(R.string.notifications_mark_all)) }
                 if (value.loaded && value.notifications.isEmpty()) Text(stringResource(
@@ -114,7 +115,7 @@ internal fun NotificationCenterScreen(model: NotificationCenterViewModel, expect
                     val supported = destination != null && destination != NotificationDestination.Registration &&
                         (destination !is NotificationDestination.Direct || destination.peerId != expected.user?.id)
                     if (item.link != null) {
-                        if (supported && onOpen != null) TextButton(onClick = {
+                        if (supported && onOpen != null) LanternTextButton(onClick = {
                             if (isCurrentEntry() && model.belongsTo(expected) && model.state.value.notifications.any { it === item })
                                 onOpen(item, checkNotNull(destination))
                         }, enabled = canGet, modifier = Modifier.testTag("notification_view:${item.id}")) {
@@ -122,7 +123,7 @@ internal fun NotificationCenterScreen(model: NotificationCenterViewModel, expect
                         } else Text(stringResource(if (onOpen == null) R.string.notifications_link_pending else
                             R.string.notifications_link_unsupported), style = MaterialTheme.typography.bodySmall)
                     }
-                    if (!read) TextButton(onClick = { if (isCurrentEntry()) model.markRead(expected, item.id) },
+                    if (!read) LanternTextButton(onClick = { if (isCurrentEntry()) model.markRead(expected, item.id) },
                         enabled = canRead, modifier = Modifier.testTag("notification_read:${item.id}")) {
                         Text(stringResource(R.string.notifications_mark_read))
                     }
@@ -147,9 +148,9 @@ internal fun NotificationCenterScreen(model: NotificationCenterViewModel, expect
         AlertDialog(onDismissRequest = { if (isCurrentEntry()) model.cancelAll(choice) },
             title = { Text(stringResource(R.string.notifications_all_title)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(stringResource(R.string.notifications_all_body)) } },
-            confirmButton = { TextButton(onClick = { if (isCurrentEntry()) model.confirmAll(choice) },
+            confirmButton = { LanternTextButton(onClick = { if (isCurrentEntry()) model.confirmAll(choice) },
                 enabled = canRead, modifier = Modifier.testTag("notifications_all_confirm")) { Text(stringResource(R.string.notifications_mark_all)) } },
-            dismissButton = { TextButton(onClick = { if (isCurrentEntry()) model.cancelAll(choice) }) { Text(stringResource(R.string.cancel)) } }, modifier = Modifier.lanternDialogEdge())
+            dismissButton = { LanternTextButton(onClick = { if (isCurrentEntry()) model.cancelAll(choice) }) { Text(stringResource(R.string.cancel)) } }, modifier = Modifier.lanternDialogEdge())
     }
 }
 

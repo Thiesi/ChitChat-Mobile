@@ -23,6 +23,8 @@ class ThemeSourceContractTest {
             if(file.name!="CountBadge.kt") assertFalse(file.path,Regex("\\bBadge\\s*[({]").containsMatchIn(text))
             if(file.name!="PrimaryButton.kt") assertFalse(file.path,Regex("\\bButton\\s*\\(").containsMatchIn(text))
             if(file.name!="SurfaceEdges.kt") assertFalse(file.path,Regex("\\bOutlinedButton\\s*\\(").containsMatchIn(text))
+            // #397: every TextButton gets the capped wrapping corner through the one wrapper.
+            if(file.name!="LanternTextButton.kt") assertFalse(file.path,Regex("\\bTextButton\\s*\\(").containsMatchIn(text))
         }
     }
     @Test fun systemAppearanceHasOneResolverRatherThanReadingAnAppOverride() {

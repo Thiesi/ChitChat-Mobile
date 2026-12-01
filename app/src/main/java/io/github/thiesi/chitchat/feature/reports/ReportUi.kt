@@ -3,6 +3,7 @@ package io.github.thiesi.chitchat.feature.reports
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.FormDialog
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
@@ -31,7 +32,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -174,7 +174,7 @@ internal fun ReportNotices(origin: ReportOrigin, place: ReportPlace, modifier: M
             is ReportPhase.Done -> NoticeLine(outcomeLine(phase.outcome, current, place), "report_outcome")
             is ReportPhase.Unknown -> if (!current.presented) WarningNotice(stringResource(R.string.report_unknown), "",
                 Modifier.testTag("report_unknown_notice")) {
-                TextButton(onClick = reports::review, modifier = Modifier.heightIn(min = 48.dp).testTag("report_review")) {
+                LanternTextButton(onClick = reports::review, modifier = Modifier.heightIn(min = 48.dp).testTag("report_review")) {
                     Text(stringResource(R.string.report_review))
                 }
             }
@@ -280,15 +280,15 @@ private fun ReportDialog(reports: ReportViewModel, state: ReportState, place: Re
         confirmButton = {
             when {
                 // A person's Unknown offers Check, one profile GET, never a POST (P-167); a message's offers Send again.
-                unknown && person != null -> TextButton(onClick = reports::check, modifier = Modifier.testTag("report_check")) {
+                unknown && person != null -> LanternTextButton(onClick = reports::check, modifier = Modifier.testTag("report_check")) {
                     Text(stringResource(R.string.report_check))
                 }
-                unknown -> TextButton(onClick = reports::sendAgain, enabled = !waiting, modifier = Modifier.testTag("report_send_again")) {
+                unknown -> LanternTextButton(onClick = reports::sendAgain, enabled = !waiting, modifier = Modifier.testTag("report_send_again")) {
                     Text(stringResource(R.string.report_send_again))
                 }
                 phase == ReportPhase.Checking -> {
                     val spoken = stringResource(R.string.report_checking_spoken)
-                    TextButton(onClick = {}, enabled = false, modifier = Modifier.testTag("report_check")
+                    LanternTextButton(onClick = {}, enabled = false, modifier = Modifier.testTag("report_check")
                         .clearAndSetSemantics { contentDescription = spoken; testTag = "report_check" }) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -298,7 +298,7 @@ private fun ReportDialog(reports: ReportViewModel, state: ReportState, place: Re
                 }
                 sending -> {
                     val spoken = stringResource(R.string.report_sending_spoken)
-                    TextButton(onClick = {}, enabled = false, modifier = Modifier.testTag("report_send")
+                    LanternTextButton(onClick = {}, enabled = false, modifier = Modifier.testTag("report_send")
                         .clearAndSetSemantics { contentDescription = spoken; testTag = "report_send" }) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -306,13 +306,13 @@ private fun ReportDialog(reports: ReportViewModel, state: ReportState, place: Re
                         }
                     }
                 }
-                else -> TextButton(onClick = reports::send, enabled = state.canSend && !waiting, modifier = Modifier.testTag("report_send")) {
+                else -> LanternTextButton(onClick = reports::send, enabled = state.canSend && !waiting, modifier = Modifier.testTag("report_send")) {
                     Text(stringResource(R.string.report_send))
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = reports::close, enabled = !sending, modifier = Modifier.testTag("report_cancel")) {
+            LanternTextButton(onClick = reports::close, enabled = !sending, modifier = Modifier.testTag("report_cancel")) {
                 Text(stringResource(if (unknown) R.string.report_close else R.string.cancel))
             }
         })
@@ -607,6 +607,6 @@ private fun FollowUpSheet(action: ReportFollowUp, onDone: () -> Unit) {
             }
         },
         dismissButton = {
-            TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp).testTag("report_sheet_done")) { Text(stringResource(R.string.report_sheet_done)) }
+            LanternTextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp).testTag("report_sheet_done")) { Text(stringResource(R.string.report_sheet_done)) }
         })
 }

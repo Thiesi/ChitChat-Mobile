@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.feature.search
 
 import androidx.compose.material3.MaterialTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
 
 import androidx.activity.compose.LocalActivity
@@ -121,7 +122,7 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_search_scope_${scope.name}"))
                         } }
                         if (privacy == null) Text(stringResource(R.string.message_search_privacy_missing))
-                        TextButton(onClick = { if (isCurrentEntry() && entry.matches(model.session.value)) refreshSession() },
+                        LanternTextButton(onClick = { if (isCurrentEntry() && entry.matches(model.session.value)) refreshSession() },
                             enabled = !expected.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_refresh")) {
                             Text(stringResource(R.string.refresh_session))
                         }
@@ -168,7 +169,7 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
                         if (failed != null) key(failed) {
                             Text(stringResource(R.string.message_search_results_for, failed.request.query, scopeName(failed.request.scope)),
                                 maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            TextButton(onClick = { if (permitted(failed.request.scope)) model.retry(failed) },
+                            LanternTextButton(onClick = { if (permitted(failed.request.scope)) model.retry(failed) },
                                 enabled = ready && !value.busy && privacyReady(failed.request.scope, expected) && !value.inputTooLong,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_retry")) { Text(stringResource(R.string.retry)) }
                         }
@@ -190,7 +191,7 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
                     }) { row ->
                         Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, border = lanternSurfaceBorder()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             SearchResultText(row, messageTime(row.createdAt, expected.chatPolicy?.display))
-                            if (onOpen != null) TextButton(onClick = {
+                            if (onOpen != null) LanternTextButton(onClick = {
                                 if (permitted(visible.attempt.request.scope)) onOpen(entry, visible, row)
                             }, enabled = ready && !value.busy && value.targetBinding == null,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_open:${if (row is MessageSearchHit.Room) "room" else "direct"}:${row.messageId}")) {

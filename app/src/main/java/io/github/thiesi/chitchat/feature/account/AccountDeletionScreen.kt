@@ -14,7 +14,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +46,7 @@ import io.github.thiesi.chitchat.core.account.ClosureState
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.DialogScrollBody
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PinnedAction
@@ -157,15 +157,15 @@ fun DeleteAccountScreen(model: AccountDeletionViewModel, session: SessionState, 
         Block(stringResource(R.string.delete_account_stays_lead), AnnotatedString(stringResource(R.string.delete_account_stays)), "delete_account_stays")
         state.refusal?.let { Refusal(it) }
         if (!idle) CircularProgressIndicator(Modifier.testTag("delete_account_busy"))
-        TextButton(onClick = onExportFirst, enabled = idle, modifier = Modifier.heightIn(min = 48.dp).testTag("delete_account_export_first")) {
+        LanternTextButton(onClick = onExportFirst, enabled = idle, modifier = Modifier.heightIn(min = 48.dp).testTag("delete_account_export_first")) {
             Text(stringResource(R.string.delete_account_export_first))
         }
         if (!unknown) {
-            TextButton(onClick = { confirming = true }, enabled = enabled,
+            LanternTextButton(onClick = { confirming = true }, enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("delete_account_continue")) {
                 Text(stringResource(R.string.delete_account_continue), color = if (enabled) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified)
             }
-            TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp).testTag("delete_account_cancel")) {
+            LanternTextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp).testTag("delete_account_cancel")) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -178,10 +178,10 @@ fun DeleteAccountScreen(model: AccountDeletionViewModel, session: SessionState, 
         text = { DialogScrollBody(Modifier.testTag("delete_account_dialog_body")) {
             Text(stringResource(R.string.delete_account_dialog_body))
         } },
-        dismissButton = { TextButton(onClick = { confirming = false }, Modifier.testTag("delete_account_dialog_cancel")) {
+        dismissButton = { LanternTextButton(onClick = { confirming = false }, Modifier.testTag("delete_account_dialog_cancel")) {
             Text(stringResource(R.string.cancel))
         } },
-        confirmButton = { TextButton(onClick = { confirming = false; model.delete() }, Modifier.testTag("delete_account_dialog_confirm")) {
+        confirmButton = { LanternTextButton(onClick = { confirming = false; model.delete() }, Modifier.testTag("delete_account_dialog_confirm")) {
             Text(stringResource(R.string.delete_account_confirm), color = MaterialTheme.colorScheme.error)
         } },
         modifier = Modifier.testTag("delete_account_dialog"))
