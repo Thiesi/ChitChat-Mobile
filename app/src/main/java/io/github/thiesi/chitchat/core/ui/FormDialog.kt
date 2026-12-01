@@ -781,6 +781,21 @@ internal class FormDialogCaret {
     }
 
     /**
+     * #391: what SHOW_ON_SCREEN (TalkBack's scroll to a node) and a scroll-to place: the field's whole node, published at
+     * the head of its modifier chain so it equals the node's merged semantics bounds (an outlined field's top padding
+     * included), and an outlined field's floating label. SHOW-only inputs: not a restore input, so no version change,
+     * and the label rule's other paths keep their band. Cleared when they leave composition; read only while attached.
+     */
+    var showField: LayoutCoordinates? = null
+        private set
+    var floatingLabel: LayoutCoordinates? = null
+        private set
+
+    fun publishShowField(coordinates: LayoutCoordinates?) { showField = coordinates }
+
+    fun publishFloatingLabel(coordinates: LayoutCoordinates?) { floatingLabel = coordinates }
+
+    /**
      * #384: the held keep, the in-form notice a held view shows (published while it exists, cleared on dispose), and its
      * lead's height from its top (the glyph line's first line; 0 when the whole notice is its lead). Only a bring-into-view
      * request inside it is adjusted ([heldBringDistance]). Not a restore input: no version change.

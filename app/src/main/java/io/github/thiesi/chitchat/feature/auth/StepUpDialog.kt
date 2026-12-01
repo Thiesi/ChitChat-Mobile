@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalFocusManager
@@ -76,9 +77,16 @@ internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boo
                 } else if (methods.hasPassword) Text(stringResource(R.string.step_up_password_explanation))
                 else Text(stringResource(R.string.step_up_provider_unavailable))
                 errorMessage?.let { InlineError(it) }
-                if (canEnter) OutlinedTextField(secret, { secret = it }, Modifier.fillMaxWidth().testTag("step_up_secret").semantics {
+                // #391: the field's whole node and its floating label, for SHOW_ON_SCREEN's label rule.
+                val showInputs = io.github.thiesi.chitchat.core.ui.LocalFormDialogCaret.current
+                androidx.compose.runtime.DisposableEffect(showInputs) {
+                    onDispose { showInputs?.publishShowField(null); showInputs?.publishFloatingLabel(null) }
+                }
+                if (canEnter) OutlinedTextField(secret, { secret = it }, Modifier
+                    .onGloballyPositioned { showInputs?.publishShowField(it) }.fillMaxWidth().testTag("step_up_secret").semantics {
                     if (!recovery) contentType = ContentType.Password
-                }, label = { Text(stringResource(if (recovery) R.string.recovery_code else R.string.current_password)) },
+                }, label = { Text(stringResource(if (recovery) R.string.recovery_code else R.string.current_password),
+                    Modifier.onGloballyPositioned { showInputs?.publishFloatingLabel(it) }) },
                     singleLine = true, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }), shape = MaterialTheme.shapes.medium)
