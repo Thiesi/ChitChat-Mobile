@@ -199,8 +199,7 @@ private fun LegalNoticeRow(session: SessionState, server: String?) {
     val installation = session.installationName ?: breakableHost(server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty())
     var choosing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val title = stringResource(R.string.policy_legal_notice, installation)
-    LanternTextButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("you_legal_notice"),
-        shape = Lantern.wrappingButton) {
+    LanternTextButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("you_legal_notice")) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false))
             androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_open_external), contentDescription = null)

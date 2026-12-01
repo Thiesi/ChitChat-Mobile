@@ -113,18 +113,15 @@ internal fun PolicyRows(session: SessionState, server: String?,
     val installation = session.installationName ?: breakableHost(server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty())
     val policies = session.public?.policies ?: return
     if (policies.privacy != null) LanternTextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.PRIVACY) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_privacy_policy"),
-        shape = io.github.thiesi.chitchat.core.theme.Lantern.wrappingButton) {
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_privacy_policy")) {
         Text(stringResource(R.string.policy_privacy_title, installation))
     }
     if (policies.rules != null) LanternTextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.RULES) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_rules"),
-        shape = io.github.thiesi.chitchat.core.theme.Lantern.wrappingButton) {
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_rules")) {
         Text(stringResource(R.string.policy_rules_title, installation))
     }
     if (policies.terms != null) LanternTextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.TERMS) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_terms"),
-        shape = io.github.thiesi.chitchat.core.theme.Lantern.wrappingButton) {
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_terms")) {
         Text(stringResource(R.string.policy_terms_title, installation))
     }
 }
