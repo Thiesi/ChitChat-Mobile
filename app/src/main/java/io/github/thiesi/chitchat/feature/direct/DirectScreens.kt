@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.direct
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.mutationNotice
 import io.github.thiesi.chitchat.core.ui.rateFitTimeline
 import androidx.compose.foundation.layout.heightIn
@@ -131,7 +132,7 @@ fun DirectInboxScreen(model: DirectInboxViewModel, thread: DirectThreadViewModel
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.dm_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = model::refresh, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_refresh)) }
+                    LanternTextButton(onClick = model::refresh, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_refresh)) }
                 }
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.error?.let { InlineError(directError(it)) }
@@ -168,10 +169,10 @@ fun DirectInboxScreen(model: DirectInboxViewModel, thread: DirectThreadViewModel
             if (drafts.isNotEmpty()) item { Text(stringResource(R.string.dm_drafts), style = MaterialTheme.typography.titleMedium) }
             items(drafts.values.toList(), key = { "draft:${it.peer}" }) { draft ->
                 Column {
-                    TextButton(onClick = { onSelect(draft.peer) }, enabled = ready) { Text(draft.name ?: stringResource(R.string.dm_draft_peer, draft.peer)) }
+                    LanternTextButton(onClick = { onSelect(draft.peer) }, enabled = ready) { Text(draft.name ?: stringResource(R.string.dm_draft_peer, draft.peer)) }
                     if (draft.uncertain) Text(stringResource(R.string.dm_unknown))
                     draft.composerReply?.let { Text(stringResource(R.string.composer_reply_id, it.messageId)) }
-                    TextButton(onClick = { if (isCurrentEntry()) discard = draft }) { Text(stringResource(R.string.dm_discard_draft)) }
+                    LanternTextButton(onClick = { if (isCurrentEntry()) discard = draft }) { Text(stringResource(R.string.dm_discard_draft)) }
                 }
             }
             item { Text(stringResource(R.string.dm_inbox_cap), style = MaterialTheme.typography.bodySmall) }
@@ -373,7 +374,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                         actions == null && replyOptions == null) model.prepareOriginalPhoto(displayedSession, peer, it, isCurrentEntry) } },
                     modifier = Modifier.padding(horizontal = 12.dp),
                     unknownActions = original.takeIf { it.phase == DirectAttachmentPhase.UNKNOWN }?.let { unknown -> {
-                        TextButton(onClick = { if (interactive() && actions == null && replyOptions == null)
+                        LanternTextButton(onClick = { if (interactive() && actions == null && replyOptions == null)
                             model.checkAttachmentHistory(displayedSession, peer, completionEntryId, unknown, isCurrentEntry) },
                             enabled = ready && !state.busy && !obscured && state.attachmentReview == null,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("attachment_card_check_history")) {
@@ -482,7 +483,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                     Column(Modifier.weight(1f).fillMaxWidth().heightIn(min = 1.dp)) {
                     LazyColumn(Modifier.weight(1f).fillMaxWidth().rateFitTimeline(rateFit, rateWindow).testTag("dm_timeline"), timeline,
                         contentPadding = PaddingValues(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        item("older") { if (state.mayHaveOlder) TextButton(onClick = model::older, enabled = !state.busy && !state.stale) {
+                        item("older") { if (state.mayHaveOlder) LanternTextButton(onClick = model::older, enabled = !state.busy && !state.stale) {
                             Text(stringResource(R.string.conversation_older))
                         } }
                         if (state.loaded && state.messages.isEmpty()) item("empty") {
@@ -587,7 +588,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                                     })
                                 }
                                 ThreadFeedback(model, state, attention[peer], ready, true, dismiss, checkAuthorHistory, checkReactionHistory)
-                                if (onProfile != null && context != null) TextButton(onClick = {
+                                if (onProfile != null && context != null) LanternTextButton(onClick = {
                                     val current = model.state.value
                                     // Details is the producer modal. Keep it until the root accepts the exact peer.
                                     if (detailsOpen && profileSource != null && profileDetailsToken === profileSource &&
@@ -601,7 +602,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                                     modifier = Modifier.heightIn(min = 48.dp).testTag("dm_profile")) {
                                     Text(stringResource(R.string.profile_open))
                                 }
-                                if (context != null) TextButton(onClick = { dismiss(); blockConfirm = true }, enabled = ready && !state.busy && !state.uncertainBlock) {
+                                if (context != null) LanternTextButton(onClick = { dismiss(); blockConfirm = true }, enabled = ready && !state.busy && !state.uncertainBlock) {
                                     Text(stringResource(if (context.relationship.blockedByMe) R.string.dm_unblock else R.string.dm_block))
                                 }
                             }
@@ -782,21 +783,21 @@ private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadStat
     if (state.confirmedSendId != null && (state.error != null || state.stale)) Text(stringResource(R.string.dm_confirmed))
     if (state.uncertainSend) {
         Text(stringResource(R.string.dm_unknown))
-        TextButton(onClick = { dismiss(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_check_latest)) }
-        if (state.checkedUnknown) TextButton(onClick = { dismiss(); model.allowDuplicateRisk() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_allow_duplicate)) }
+        LanternTextButton(onClick = { dismiss(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_check_latest)) }
+        if (state.checkedUnknown) LanternTextButton(onClick = { dismiss(); model.allowDuplicateRisk() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_allow_duplicate)) }
     }
     if (state.readError != null || state.uncertainRead) {
         Text(stringResource(R.string.dm_read_failed))
-        TextButton(onClick = { dismiss(); model.retryRead() }, enabled = ready && !state.busy && state.latestWindow) { Text(stringResource(R.string.dm_retry_read)) }
+        LanternTextButton(onClick = { dismiss(); model.retryRead() }, enabled = ready && !state.busy && state.latestWindow) { Text(stringResource(R.string.dm_retry_read)) }
     }
     attention?.let { LocalAttention(it)
-        if (it.additionalMayBeRead) TextButton(onClick = model::acknowledgeAdditionalRead) { Text(stringResource(R.string.dm_checked_additional)) }
+        if (it.additionalMayBeRead) LanternTextButton(onClick = model::acknowledgeAdditionalRead) { Text(stringResource(R.string.dm_checked_additional)) }
     }
     if (state.uncertainBlock) Text(stringResource(R.string.dm_block_unknown))
     if (state.authorLimit || model.authorCapacityFull()) Text(stringResource(R.string.author_limit))
     state.authorUnknown?.let { original ->
         Text(stringResource(R.string.author_unconfirmed, original.messageId.toString()))
-        if (state.authorDialog == null) TextButton(onClick = { dismiss(); onAuthorCheck(original) },
+        if (state.authorDialog == null) LanternTextButton(onClick = { dismiss(); onAuthorCheck(original) },
             enabled = ready && !state.busy, modifier = Modifier.testTag("author_check_history")) {
             Text(stringResource(R.string.author_check_history))
         }
@@ -809,7 +810,7 @@ private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadStat
     if (state.reactionLimit || model.reactionCapacityFull()) Text(stringResource(R.string.dm_reaction_limit))
     state.reactionUnknown?.let { original ->
         Text(stringResource(R.string.reaction_unconfirmed, original.messageId.toString()))
-        if (state.reactionDialog == null) TextButton(onClick = { dismiss(); onReactionCheck(original) },
+        if (state.reactionDialog == null) LanternTextButton(onClick = { dismiss(); onReactionCheck(original) },
             enabled = ready && !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reaction_check_history")) {
             Text(stringResource(R.string.reaction_check_history))
         }
@@ -822,8 +823,8 @@ private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadStat
         context.mutedEverywhere?.let { Text(stringResource(R.string.conversation_muted, it.reason,
             it.expiresAt?.let { expires -> messageTime(expires, context.display) } ?: stringResource(R.string.conversation_indefinite))) }
     }
-    if (alwaysRefresh || state.stale || state.error != null) TextButton(onClick = { dismiss(); model.refresh() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_refresh)) }
-    if (alwaysRefresh || state.newerAvailable || !state.latestWindow) TextButton(onClick = { dismiss(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_latest)) }
+    if (alwaysRefresh || state.stale || state.error != null) LanternTextButton(onClick = { dismiss(); model.refresh() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_refresh)) }
+    if (alwaysRefresh || state.newerAvailable || !state.latestWindow) LanternTextButton(onClick = { dismiss(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_latest)) }
     if (state.draftLimit || !model.canEditDraft()) Text(stringResource(R.string.dm_draft_limit))
 }
 
@@ -891,7 +892,7 @@ internal fun DirectPrivacyNotice(privacy: MessagePrivacy?, title: Int = R.string
     val label = stringResource(title)
     val status = stringResource(attentionDescription(attentionKind(uncertain, failed), R.string.dm_details_attention))
     BadgedBox(badge = { if (needsAttention) AttentionBadge(uncertain=uncertain,failed=failed) }) {
-        if (!compact) TextButton(onClick = { onExpandedChange(true) }, modifier = Modifier.semantics {
+        if (!compact) LanternTextButton(onClick = { onExpandedChange(true) }, modifier = Modifier.semantics {
             if (needsAttention) stateDescription = status
         }) { Text(label) }
         else {
@@ -920,7 +921,7 @@ internal fun DirectPrivacyNotice(privacy: MessagePrivacy?, title: Int = R.string
             Text(stringResource(R.string.dm_no_push))
             actions { onExpandedChange(false) }
         }
-    }, confirmButton = { TextButton(onClick = { onExpandedChange(false) }) { Text(stringResource(R.string.dm_close)) } }, modifier = Modifier.lanternDialogEdge())
+    }, confirmButton = { LanternTextButton(onClick = { onExpandedChange(false) }) { Text(stringResource(R.string.dm_close)) } }, modifier = Modifier.lanternDialogEdge())
 }
 
 @Composable

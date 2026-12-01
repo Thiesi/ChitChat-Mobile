@@ -2,12 +2,12 @@ package io.github.thiesi.chitchat.feature.direct
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.core.ui.DialogScrollBody
 
@@ -18,15 +18,15 @@ internal fun DirectDiscardDraftDialog(onDiscard: () -> Unit, onCancel: () -> Uni
     AlertDialog(onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.dm_discard_draft)) },
         text = { DialogScrollBody(Modifier.testTag("dm_discard_body")) { Text(stringResource(R.string.dm_discard_warning)) } },
-        confirmButton = { TextButton(onClick = onDiscard) { Text(stringResource(R.string.dm_discard_draft)) } },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } }, modifier = Modifier.lanternDialogEdge())
+        confirmButton = { LanternTextButton(onClick = onDiscard) { Text(stringResource(R.string.dm_discard_draft)) } },
+        dismissButton = { LanternTextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } }, modifier = Modifier.lanternDialogEdge())
 }
 
 @Composable
 internal fun DirectBlockDialog(blocked: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(onDismissRequest = onCancel, title = { Text(stringResource(if (blocked) R.string.dm_unblock else R.string.dm_block)) },
         text = { DialogScrollBody(Modifier.testTag("dm_block_body")) { Text(stringResource(R.string.dm_block_help)) } },
-        confirmButton = { TextButton(onClick = onConfirm, Modifier.testTag("dm_confirm_block")) {
+        confirmButton = { LanternTextButton(onClick = onConfirm, Modifier.testTag("dm_confirm_block")) {
             Text(stringResource(if (blocked) R.string.dm_unblock else R.string.dm_block)) } },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } }, modifier = Modifier.lanternDialogEdge())
+        dismissButton = { LanternTextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } }, modifier = Modifier.lanternDialogEdge())
 }

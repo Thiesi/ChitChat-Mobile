@@ -10,12 +10,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,7 +87,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
         if (state.storageWarning) {
             Text(stringResource(if (state.phase == SessionPhase.SIGNED_OUT || state.phase == SessionPhase.INVALIDATED)
                 R.string.session_clear_warning else R.string.session_storage_warning), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = if (state.phase == SessionPhase.AUTHENTICATED) model::refresh else model::signOut) {
+            LanternTextButton(onClick = if (state.phase == SessionPhase.AUTHENTICATED) model::refresh else model::signOut) {
                 Text(stringResource(R.string.retry_secure_storage))
             }
         }
@@ -107,7 +107,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                     it.message?.takeIf(String::isNotBlank)?.let { message -> Text(message) }
                 }
                 if (state.refreshRequired) {
-                    TextButton(onClick = model::refresh, enabled = !state.busy && !waiting) { Text(stringResource(R.string.refresh_session)) }
+                    LanternTextButton(onClick = model::refresh, enabled = !state.busy && !waiting) { Text(stringResource(R.string.refresh_session)) }
                 }
                 val enabled = !state.busy && !state.refreshRequired && !waiting
                 if (state.authFlow == AuthFlow.REGISTER) {
@@ -126,7 +126,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 if (state.public?.providers?.isNotEmpty() == true && state.authFlow != AuthFlow.RESET) Text(stringResource(R.string.providers_unavailable))
                 // Flow selection moved to Server found; Back returns there (onboarding-restyle.md). The reset form has its
                 // own Back to sign in.
-                if (onBack != null && state.authFlow != AuthFlow.RESET) TextButton(onClick = onBack, enabled = !state.busy, modifier = Modifier.testTag("onboarding_back")) {
+                if (onBack != null && state.authFlow != AuthFlow.RESET) LanternTextButton(onClick = onBack, enabled = !state.busy, modifier = Modifier.testTag("onboarding_back")) {
                     Text(stringResource(R.string.back))
                 }
                 // P-221: below every action on Sign in and Create account only (no other screen gains it).
@@ -139,7 +139,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 Text(stringResource(R.string.mfa_recovery_explanation))
                 if (state.refreshRequired) Text(stringResource(R.string.mfa_restart_needed))
                 RecoveryForm(model, !state.busy && !waiting && !state.refreshRequired)
-                TextButton(onClick = model::signOut) { Text(stringResource(R.string.cancel_sign_in)) }
+                LanternTextButton(onClick = model::signOut) { Text(stringResource(R.string.cancel_sign_in)) }
             }
             SessionPhase.AUTHENTICATED -> {
                 Text(stringResource(R.string.signed_in_as, state.user?.username.orEmpty()), style = MaterialTheme.typography.titleLarge)
@@ -160,7 +160,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 // A deletion refused after the session ended for another reason (PL, D2): a caption under the title.
                 io.github.thiesi.chitchat.feature.account.EndedRefusalCaption(state.closure)
                 PrimaryButton(onClick = model::reconnect, enabled = !waiting) { Text(stringResource(R.string.reconnect)) }
-                TextButton(onClick = model::signOut) { Text(stringResource(R.string.clear_local_session)) }
+                LanternTextButton(onClick = model::signOut) { Text(stringResource(R.string.clear_local_session)) }
             }
             SessionPhase.SIGNED_OUT -> {
                 Text(stringResource(if (state.storageWarning) R.string.sign_out_needs_attention else R.string.signed_out), style = MaterialTheme.typography.titleLarge)
@@ -230,7 +230,7 @@ private fun ForgotPasswordRow(state: SessionState, model: AuthViewModel, usernam
     }
     val observed = Modifier.semantics { this[ResetVisitState] = visit.scalars() }
     when (state.reset.support) {
-        io.github.thiesi.chitchat.core.session.ResetSupport.SUPPORTED -> TextButton(onClick = { model.startReset(username) },
+        io.github.thiesi.chitchat.core.session.ResetSupport.SUPPORTED -> LanternTextButton(onClick = { model.startReset(username) },
             enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("forgot_password").then(observed)) {
             Text(stringResource(R.string.forgot_password))
         }

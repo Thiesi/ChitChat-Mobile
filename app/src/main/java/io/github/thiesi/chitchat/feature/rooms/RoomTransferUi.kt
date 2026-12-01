@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +38,7 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.rooms.RoomTransferMember
 import io.github.thiesi.chitchat.core.theme.Lantern
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.DialogScrollBody
@@ -76,13 +76,13 @@ internal fun RoomTransferSection(transfer: RoomTransferUi?, ownerViewer: Boolean
         TransferLoad.LOADING, TransferLoad.HIDDEN -> Unit
         TransferLoad.FAILED -> {
             Text(stringResource(R.string.rooms_transfer_check_failed))
-            TextButton(onClick = onRetry, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("rooms_transfer_retry")) {
+            LanternTextButton(onClick = onRetry, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("rooms_transfer_retry")) {
                 Text(stringResource(R.string.retry))
             }
         }
         TransferLoad.LOADED -> if (transfer.candidates.isEmpty()) {
             if (transfer.ownerActing) Text(stringResource(R.string.rooms_transfer_none), Modifier.testTag("rooms_transfer_none"))
-        } else TextButton(onClick = onOpen, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("rooms_transfer_open")) {
+        } else LanternTextButton(onClick = onOpen, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("rooms_transfer_open")) {
             Text(stringResource(R.string.rooms_transfer_row))
         }
     }
@@ -126,7 +126,7 @@ internal fun RoomTransferPicker(transfer: RoomTransferUi, enabled: Boolean, onFi
                         }
                     }
                 }
-                TextButton(onClick = onClose, enabled = !locked, modifier = Modifier.heightIn(min = 48.dp).align(Alignment.End)) {
+                LanternTextButton(onClick = onClose, enabled = !locked, modifier = Modifier.heightIn(min = 48.dp).align(Alignment.End)) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -150,7 +150,7 @@ internal fun TransferOutcomeLine(transfer: RoomTransferUi, onCheckRoom: () -> Un
     }
     if (line != null) Text(line, Modifier.testTag("rooms_transfer_outcome"))
     if (transfer.outcome == TransferOutcome.CHANGED || transfer.outcome == TransferOutcome.UNKNOWN)
-        TextButton(onClick = onCheckRoom, enabled = !transfer.checking, modifier = Modifier.heightIn(min = 48.dp).testTag("rooms_transfer_check")) {
+        LanternTextButton(onClick = onCheckRoom, enabled = !transfer.checking, modifier = Modifier.heightIn(min = 48.dp).testTag("rooms_transfer_check")) {
             Text(stringResource(R.string.rooms_transfer_check))
         }
 }
@@ -170,10 +170,10 @@ internal fun RoomTransferConfirm(transfer: RoomTransferUi, onConfirm: () -> Unit
                     transfer.owner?.username ?: stringResource(R.string.rooms_transfer_current_owner)),
                 Modifier.testTag("rooms_transfer_confirm_body"))
         } },
-        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.testTag("rooms_transfer_make_owner")) {
+        confirmButton = { LanternTextButton(onClick = onConfirm, modifier = Modifier.testTag("rooms_transfer_make_owner")) {
             Text(stringResource(R.string.rooms_transfer_make_owner), color = io.github.thiesi.chitchat.core.theme.ChitChatTheme.colors.signatureText)
         } },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { LanternTextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
         modifier = Modifier.lanternDialogEdge().testTag("rooms_transfer_confirm"))
 }
 

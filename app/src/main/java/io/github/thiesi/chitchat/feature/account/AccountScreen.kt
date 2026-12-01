@@ -7,11 +7,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -80,7 +80,7 @@ private fun AccountContent(model: AccountViewModel, session: SessionState, onRef
         if (state.recoveryMayBeSpent) Text(stringResource(R.string.recovery_may_be_spent))
         if (session.refreshRequired || session.storageWarning) {
             Text(stringResource(R.string.session_refresh_needed))
-            TextButton(onClick = onRefresh, enabled = !session.busy && now >= session.retryAtMillis) {
+            LanternTextButton(onClick = onRefresh, enabled = !session.busy && now >= session.retryAtMillis) {
                 Text(stringResource(R.string.refresh_session))
             }
         }
@@ -104,7 +104,7 @@ private fun AccountContent(model: AccountViewModel, session: SessionState, onRef
             modifier = Modifier.fillMaxWidth().testTag("export_personal_data").bringIntoViewRequester(exportInView)) {
             Text(stringResource(R.string.export_personal_data))
         }
-        if (state.stage in setOf(ExportStage.CHOOSING, ExportStage.RUNNING)) TextButton(onClick = model::cancel) {
+        if (state.stage in setOf(ExportStage.CHOOSING, ExportStage.RUNNING)) LanternTextButton(onClick = model::cancel) {
             Text(stringResource(R.string.cancel))
         }
     }

@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.feature.profile
 
 import androidx.compose.material3.MaterialTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.layout.*
@@ -47,7 +48,7 @@ fun ProfileDialog(state: ProfileState, canRefresh: Boolean, onRefresh: () -> Uni
                     Text(stringResource(R.string.profile_read_only))
                     // Reporting is a safety action, never destructive: a plain text row, not error-coloured (reporting.md).
                     if (!state.loading && state.error == null) {
-                        if (onReport != null) TextButton(onClick = onReport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        if (onReport != null) LanternTextButton(onClick = onReport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .testTag("profile_report")) {
                             Text(stringResource(R.string.report_person_action, person.username), modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.onSurface)
@@ -59,10 +60,10 @@ fun ProfileDialog(state: ProfileState, canRefresh: Boolean, onRefresh: () -> Uni
                 state.error?.let { Text(profileError(it), color = MaterialTheme.colorScheme.error) }
             }
         }, confirmButton = {
-            TextButton(onClick = onRefresh, enabled = canRefresh && !state.loading,
+            LanternTextButton(onClick = onRefresh, enabled = canRefresh && !state.loading,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("profile_refresh")) { Text(stringResource(R.string.profile_refresh)) }
         }, dismissButton = {
-            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("profile_close")) { Text(stringResource(R.string.dm_close)) }
+            LanternTextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("profile_close")) { Text(stringResource(R.string.dm_close)) }
         })
 }
 
