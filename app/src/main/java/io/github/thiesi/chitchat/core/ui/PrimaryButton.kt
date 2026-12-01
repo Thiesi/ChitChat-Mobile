@@ -15,7 +15,7 @@ import io.github.thiesi.chitchat.core.theme.Lantern
 internal fun PrimaryButton(onClick: () -> Unit,modifier: Modifier=Modifier,enabled: Boolean=true,
     content: @Composable RowScope.() -> Unit) {
     val colors=ChitChatTheme.colors
-    Button(onClick=onClick,enabled=enabled,modifier=modifier.defaultMinSize(minHeight=52.dp),shape=Lantern.pill,
+    Button(onClick=onClick,enabled=enabled,modifier=modifier.defaultMinSize(minHeight=52.dp),shape=Lantern.wrappingButton,
         colors=ButtonDefaults.buttonColors(containerColor=colors.signature,contentColor=colors.onSignature,
             disabledContainerColor=colors.raised,disabledContentColor=colors.textMuted),content=content)
 }
