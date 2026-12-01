@@ -30,6 +30,7 @@ import io.github.thiesi.chitchat.core.push.PushPhoneStatus
 import io.github.thiesi.chitchat.core.push.PushSubscribeRefusal
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.Lantern
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
@@ -92,6 +93,9 @@ internal fun PushPhoneCard(phone: PushPhoneViewModel, session: SessionState, dir
                     // Alone, the label lines up with the status text; the 48dp target stays.
                     contentPadding = if (showTurnOn) ButtonDefaults.TextButtonContentPadding
                         else PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+                    // Flush with the status text (zero start padding), the clip is a rectangle; with the default padding the
+                    // wrapping corner clears the label (#397).
+                    shape = if (showTurnOn) Lantern.wrappingButton else Lantern.inlineButton,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("push_phone_off")) { Text(stringResource(R.string.push_turn_off)) }
             }
             Text(stringResource(R.string.push_lock_screen), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
