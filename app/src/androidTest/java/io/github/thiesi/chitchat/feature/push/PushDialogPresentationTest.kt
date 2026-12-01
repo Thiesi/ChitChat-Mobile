@@ -74,6 +74,8 @@ class PushDialogPresentationTest {
                     } catch (failure: AssertionError) { throw AssertionError("$where: the last choice is not reachable by scrolling", failure) }
                     if (each == "push-google") try { compose.onNodeWithTag("push_google_guide").performScrollTo().assertIsDisplayed() }
                         catch (failure: AssertionError) { throw AssertionError("$where: the guide link is not reachable by scrolling", failure) }
+                    // #397 (PL on #410): the guide link (start 0 / top 0 padding) in view at 200%, so its wrap is seen.
+                    if (each == "push-google" && name == "font200") capture("dialog-$label-$name-push-google-guide")
                 }
             }
         }

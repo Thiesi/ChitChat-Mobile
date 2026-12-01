@@ -16,7 +16,8 @@ DESTINATION = ROOT / "app/build/reports/androidTests/completion-presentation"
 THEME_DESTINATION = ROOT / "app/build/reports/androidTests/theme-foundation"
 SOURCE = ROOT / "app/build/outputs/connected_android_test_additional_output"
 PUSH_DESTINATION = ROOT / "app/build/reports/androidTests/push-presentation"
-PUSH_NAME = re.compile(r"push-(light|dark)-(off|waiting|on|refused|needs-setup|explain|google|google-instead)\.png")
+PUSH_NAME = re.compile(r"push-(light|dark)-(off|waiting|on|refused|needs-setup|explain|google|google-instead|"
+    r"font200-card-turnoff-alone)\.png")
 STATUS_DESTINATION = ROOT / "app/build/reports/androidTests/status-presentation"
 STATUS_NAME = re.compile(r"status-(light|dark)-(?:(?:default|font200)-"
     r"(?:storage|offline|tls|incompatible|stopped|refresh|rate|rate-unknown|offline-edge|waiting-room|waiting-dm)|default-details)\.png")
@@ -139,7 +140,7 @@ YOU_NAME = re.compile(r"you-(light|dark)-(default|font200)-(session|about|header
 NAV_NAME = re.compile(r"nav-((light|dark)-(default|font200)|black-default)\.png")
 DIALOG_DESTINATION = ROOT / "app/build/reports/androidTests/dialog-presentation"
 DIALOG_NAME = re.compile(r"dialog-(light|dark)-(default|font200)-"
-    r"(push-explain|push-choose|push-google|push-none|push-phone-off|push-remove|"
+    r"(push-explain|push-choose|push-google|push-google-guide|push-none|push-phone-off|push-remove|"
     r"forget-server|dm-discard|dm-block|rooms-leave)\.png")
 TRANSFER_DESTINATION = ROOT / "app/build/reports/androidTests/transfer-presentation"
 TRANSFER_NAME = re.compile(r"transfer-(light|dark)-(default|font200)-(row|none|failed|picker|confirm|success)\.png")
@@ -164,15 +165,15 @@ def collect_theme():
 
 
 def collect_push():
-    # Two presentation cases (light, dark): six notification-card scenes each.
-    files = list(islice(SOURCE.rglob("ccm-push-presentation/*"), 17))
-    if (not files or len(files) > 16 or len({p.name for p in files}) != len(files)
+    # Two presentation cases (light, dark): eight card and dialog scenes each, plus #397's 200% "Turn off" card.
+    files = list(islice(SOURCE.rglob("ccm-push-presentation/*"), 19))
+    if (not files or len(files) > 18 or len({p.name for p in files}) != len(files)
         or any(PUSH_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous push presentation output")
     PUSH_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, PUSH_DESTINATION / path.name)
-    print(f"Push presentation captures collected: {len(files)} of 16.")
+    print(f"Push presentation captures collected: {len(files)} of 18.")
 
 
 def collect_status():
@@ -624,15 +625,15 @@ def collect_nav():
 
 
 def collect_dialogs():
-    # P-220 sweep: each converted dialog at default and 2.0 font, light and dark.
-    files = list(islice(SOURCE.rglob("ccm-dialog-presentation/*"), 41))
-    if (not files or len(files) > 40 or len({p.name for p in files}) != len(files)
+    # P-220 sweep: each converted dialog at default and 2.0 font, light and dark; #397's 200% guide link view.
+    files = list(islice(SOURCE.rglob("ccm-dialog-presentation/*"), 43))
+    if (not files or len(files) > 42 or len({p.name for p in files}) != len(files)
         or any(DIALOG_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous dialog presentation output")
     DIALOG_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, DIALOG_DESTINATION / path.name)
-    print(f"Dialog presentation captures collected: {len(files)} of 40.")
+    print(f"Dialog presentation captures collected: {len(files)} of 42.")
 
 
 def collect_transfer():
