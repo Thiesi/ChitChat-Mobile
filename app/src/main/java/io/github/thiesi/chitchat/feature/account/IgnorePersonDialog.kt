@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.account
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -39,16 +39,16 @@ internal fun IgnorePersonDialog(model: IgnorePersonViewModel, state: IgnorePerso
             state.error?.let { InlineError(ignoreError(it)) }
             if (state.unconfirmed || session.refreshRequired) Text(stringResource(R.string.ignore_unconfirmed))
             if (now < session.retryAtMillis) Text(stringResource(R.string.rate_limited))
-            if (ignored != null) TextButton(onClick = { model.change(target, !ignored) }, enabled = ready,
+            if (ignored != null) LanternTextButton(onClick = { model.change(target, !ignored) }, enabled = ready,
                 modifier = Modifier.testTag("room_ignore_change")) {
                 Text(stringResource(if (ignored) R.string.ignore_stop else R.string.ignore_start))
             }
-            TextButton(onClick = onRefresh, enabled = !state.busy && !session.busy && now >= session.retryAtMillis) {
+            LanternTextButton(onClick = onRefresh, enabled = !state.busy && !session.busy && now >= session.retryAtMillis) {
                 Text(stringResource(R.string.refresh_session))
             }
             if (state.busy) Text(stringResource(R.string.ignore_cancel_warning))
         } },
-        confirmButton = { TextButton(onClick = { model.close(target) }) {
+        confirmButton = { LanternTextButton(onClick = { model.close(target) }) {
             Text(stringResource(if (state.busy) R.string.cancel else R.string.rooms_close))
         } })
 }

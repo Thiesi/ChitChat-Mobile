@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +37,7 @@ import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.session.operatorNote
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 
 /** `{address}`: always the raw host, never the display name (server-update.md copy rules). */
@@ -52,7 +52,7 @@ internal fun ServerUpdateNotice(session: SessionState, server: String?, onDiffer
     val host = hostOf(server)
     UpdateContent(session, host, title = stringResource(R.string.server_update_title),
         body = stringResource(R.string.server_update_setup_body, session.installationName ?: host)) {
-        TextButton(onClick = onDifferentServer, Modifier.testTag("server_update_other")) { Text(stringResource(R.string.server_update_other_server)) }
+        LanternTextButton(onClick = onDifferentServer, Modifier.testTag("server_update_other")) { Text(stringResource(R.string.server_update_other_server)) }
     }
 }
 
@@ -73,7 +73,7 @@ internal fun ServerUpdateScreen(session: SessionState, server: String?, onCheckA
                 LanternOutlinedButton(onClick = onCheckAgain, enabled = !session.busy, modifier = Modifier.testTag("server_update_check")) {
                     Text(stringResource(R.string.server_update_check_again))
                 }
-                TextButton(onClick = onSignOut, Modifier.testTag("server_update_sign_out")) { Text(stringResource(R.string.sign_out)) }
+                LanternTextButton(onClick = onSignOut, Modifier.testTag("server_update_sign_out")) { Text(stringResource(R.string.sign_out)) }
             }
         }
     }

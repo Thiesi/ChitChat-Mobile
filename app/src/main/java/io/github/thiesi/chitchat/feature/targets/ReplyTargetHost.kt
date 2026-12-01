@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.targets
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.activity.compose.LocalActivity
@@ -101,14 +102,14 @@ internal fun ReplyTargetHost(model: MessageTargetViewModel, value: MessageTarget
             Text(stringResource(label))
         } },
         confirmButton = {
-            if (session.refreshRequired || session.storageWarning) TextButton(onClick = {
+            if (session.refreshRequired || session.storageWarning) LanternTextButton(onClick = {
                 if (request.matches(model.session.value)) refreshSession()
             }, enabled = !session.busy) { Text(stringResource(R.string.refresh_session)) }
-            else if (!value.loading && (!available || value.error != null)) TextButton(onClick = { model.retry(request) },
+            else if (!value.loading && (!available || value.error != null)) LanternTextButton(onClick = { model.retry(request) },
                 enabled = ready) { Text(stringResource(R.string.retry)) }
-            else if (available) TextButton(onClick = { model.adopt(request, onAccept) }, enabled = ready && canAdopt) {
+            else if (available) LanternTextButton(onClick = { model.adopt(request, onAccept) }, enabled = ready && canAdopt) {
                 Text(stringResource(if (request.target is MessageTarget.RoomPing) R.string.ping_target_open else R.string.message_target_open_quote))
             }
         },
-        dismissButton = { TextButton(onClick = { model.cancel(request) }) { Text(stringResource(R.string.cancel)) } })
+        dismissButton = { LanternTextButton(onClick = { model.cancel(request) }) { Text(stringResource(R.string.cancel)) } })
 }

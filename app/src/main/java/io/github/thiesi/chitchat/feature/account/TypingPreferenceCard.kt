@@ -2,6 +2,7 @@ package io.github.thiesi.chitchat.feature.account
 
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
 
 import androidx.activity.compose.LocalActivity
@@ -17,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,7 +72,7 @@ fun TypingPreferenceCard(model: TypingPreferenceViewModel, session: SessionState
                 LanternOutlinedButton(onClick = { model.change(false) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.typing_disable))
                 }
-                TextButton(onClick = { model.change(true) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                LanternTextButton(onClick = { model.change(true) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.typing_enable))
                 }
             }
@@ -80,7 +80,7 @@ fun TypingPreferenceCard(model: TypingPreferenceViewModel, session: SessionState
             state.error?.let { InlineError(typingError(it)) }
             if (state.unconfirmed) Text(stringResource(R.string.typing_unconfirmed))
             if (now < session.retryAtMillis) Text(stringResource(R.string.rate_limited))
-            TextButton(onClick = onRefresh, enabled = !state.busy && !session.busy && now >= session.retryAtMillis) {
+            LanternTextButton(onClick = onRefresh, enabled = !state.busy && !session.busy && now >= session.retryAtMillis) {
                 Text(stringResource(R.string.refresh_session))
             }
         }

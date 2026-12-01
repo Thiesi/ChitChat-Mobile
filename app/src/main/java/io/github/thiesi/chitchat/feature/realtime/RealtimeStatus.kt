@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.realtime
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.background
@@ -19,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,9 +55,9 @@ fun AnnouncementCard(state: RealtimeState, dismiss: (Long) -> Unit, modifier: Mo
                 style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
             Text(notice.text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             Row {
-                TextButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                LanternTextButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.realtime_view_notice)) }
-                TextButton(onClick = { dismiss(notice.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                LanternTextButton(onClick = { dismiss(notice.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.realtime_dismiss_notice)) }
             }
         }
@@ -69,6 +69,6 @@ fun AnnouncementCard(state: RealtimeState, dismiss: (Long) -> Unit, modifier: Mo
                 Text(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(notice.createdAt))
                 Text(notice.text)
             }
-        }, confirmButton = { TextButton(onClick = { dismiss(notice.id) }) { Text(stringResource(R.string.realtime_dismiss_notice)) } },
-        dismissButton = { TextButton(onClick = { expanded = false }) { Text(stringResource(R.string.back)) } }, modifier = Modifier.lanternDialogEdge())
+        }, confirmButton = { LanternTextButton(onClick = { dismiss(notice.id) }) { Text(stringResource(R.string.realtime_dismiss_notice)) } },
+        dismissButton = { LanternTextButton(onClick = { expanded = false }) { Text(stringResource(R.string.back)) } }, modifier = Modifier.lanternDialogEdge())
 }

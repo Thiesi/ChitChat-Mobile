@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.feature.conversation
 
 import androidx.compose.material3.MaterialTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.layout.*
@@ -44,14 +45,14 @@ fun RoomDraftsDialog(model: ConversationViewModel, session: SessionState, onOpen
                     Text(draft.body.take(100), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     draft.composerReply?.let { Text(stringResource(R.string.composer_reply_id, it.messageId)) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
+                        LanternTextButton(onClick = {
                             if (draft.matches(original) && draft.matches(model.session.value)) {
                                 model.hideDrafts(original); onOpenRoom(draft.roomId)
                             }
                         }, enabled = !state.sending, modifier = Modifier.weight(1f).testTag("room_draft_open:${draft.roomId}")) {
                             Text(stringResource(R.string.room_draft_open))
                         }
-                        TextButton(onClick = { model.discardDraft(draft) }, enabled = !state.sending,
+                        LanternTextButton(onClick = { model.discardDraft(draft) }, enabled = !state.sending,
                             modifier = Modifier.weight(1f).testTag("room_draft_discard:${draft.roomId}")) {
                             Text(stringResource(R.string.room_draft_discard))
                         }
@@ -59,5 +60,5 @@ fun RoomDraftsDialog(model: ConversationViewModel, session: SessionState, onOpen
                     HorizontalDivider()
                 }
             }
-        } }, confirmButton = { TextButton(onClick = { model.hideDrafts(original) }) { Text(stringResource(R.string.rooms_close)) } })
+        } }, confirmButton = { LanternTextButton(onClick = { model.hideDrafts(original) }) { Text(stringResource(R.string.rooms_close)) } })
 }

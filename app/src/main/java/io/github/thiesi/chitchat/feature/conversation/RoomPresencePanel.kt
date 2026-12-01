@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.conversation
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.layout.*
@@ -7,7 +8,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -55,13 +55,13 @@ internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnte
         }), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (eligible && phase == PresencePhase.WARNING) Text(pluralStringResource(R.plurals.presence_remaining, remaining, remaining))
         if (eligible && phase == PresencePhase.WARNING) {
-            TextButton(onClick = enter, enabled = canEnter) {
+            LanternTextButton(onClick = enter, enabled = canEnter) {
                 Text(stringResource(R.string.presence_stay))
             }
         }
         if (phase in setOf(PresencePhase.ACTIVE, PresencePhase.WARNING) && state != null) {
             if (state.presenceStale) Text(stringResource(R.string.presence_list_stale))
-            else TextButton(onClick = { usersOpen = true }) {
+            else LanternTextButton(onClick = { usersOpen = true }) {
                 Text(pluralStringResource(R.plurals.presence_people, state.users.size, state.users.size))
             }
         }
@@ -75,5 +75,5 @@ internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnte
                     Text(if (user.guest) stringResource(R.string.presence_guest, user.username) else user.username)
                 }
             }
-        }, confirmButton = { TextButton(onClick = { usersOpen = false }) { Text(stringResource(R.string.rooms_close)) } }, modifier = Modifier.lanternDialogEdge())
+        }, confirmButton = { LanternTextButton(onClick = { usersOpen = false }) { Text(stringResource(R.string.rooms_close)) } }, modifier = Modifier.lanternDialogEdge())
 }
