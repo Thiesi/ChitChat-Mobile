@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +34,7 @@ import io.github.thiesi.chitchat.core.server.ServerAddress
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.feature.realtime.AnnouncementCard
 import java.time.Instant
 import org.junit.Assert.*
@@ -243,7 +243,7 @@ class StatusSlotTest {
                 ChitChatTheme(dark = dark) { Surface { Column(Modifier.width(360.dp)) {
                     if (details) AlertDialog(onDismissRequest = {}, title = { Text(text(R.string.conversation_details)) },
                         text = { Column { StatusSlot(session, realtime, {}, {}, {}, nowMillis = { now }) } },
-                        confirmButton = { TextButton(onClick = {}) { Text(text(R.string.rooms_close)) } })
+                        confirmButton = { LanternTextButton(onClick = {}) { Text(text(R.string.rooms_close)) } })
                     else if (waitingNotice != 0) WaitingComposer(waitingNotice)
                     else if (edge) OfflineLiveEdgeCaption(true)
                     else StatusSlot(session, realtime, {}, {}, {}, nowMillis = { now })

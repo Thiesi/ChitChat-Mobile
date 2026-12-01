@@ -18,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +59,7 @@ import io.github.thiesi.chitchat.core.media.attachmentFrameSize
 import io.github.thiesi.chitchat.core.media.attachmentSizeText
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.Lantern
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 
@@ -184,7 +184,7 @@ private fun FrameBox(text: String, action: String? = null, enabled: Boolean = tr
             Text(text, style = MaterialTheme.typography.bodySmall, color = colors.textMuted, textAlign = TextAlign.Center,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             // Its own 48dp button: it takes the tap itself and never also opens message actions (TL/PL, F3).
-            if (action != null) TextButton(onClick = onAction, enabled = enabled,
+            if (action != null) LanternTextButton(onClick = onAction, enabled = enabled,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.heightIn(min = Lantern.target).then(if (tag != null) Modifier.testTag(tag) else Modifier)) {
                 Text(action, maxLines = 1)
@@ -252,9 +252,9 @@ private fun ReceivedFileCard(attachment: MessageAttachment, direct: Boolean, mod
                 // screen (PL), and the status slot shows the wait.
                 val usable = rememberTransfersUsable(transfers)
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!apk) TextButton(onClick = { transfers.hand(ref, io.github.thiesi.chitchat.core.media.TransferPurpose.OPEN) },
+                    if (!apk) LanternTextButton(onClick = { transfers.hand(ref, io.github.thiesi.chitchat.core.media.TransferPurpose.OPEN) },
                         enabled = usable, modifier = Modifier.heightIn(min = Lantern.target).testTag("attachment_open:${attachment.id}")) { Text(openLabel) }
-                    TextButton(onClick = { transfers.save(ref) }, enabled = usable,
+                    LanternTextButton(onClick = { transfers.save(ref) }, enabled = usable,
                         modifier = Modifier.heightIn(min = Lantern.target).testTag("attachment_save:${attachment.id}")) { Text(saveLabel) }
                 }
             }

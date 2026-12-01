@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.core.ui
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -98,7 +98,7 @@ internal fun MessageAuthorChangeDialog(dialog: AuthorDialogPresentation, targetC
                     FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) }
+                        LanternTextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) }
                         AuthorConfirm(dialog, canConfirm && !busy, onConfirm, compact)
                     }
                     }
@@ -117,7 +117,7 @@ internal fun MessageAuthorChangeDialog(dialog: AuthorDialogPresentation, targetC
                 }
             } },
             confirmButton = { AuthorConfirm(dialog, canConfirm && !busy, onConfirm) },
-            dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) } })
+            dismissButton = { LanternTextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) } })
     }
 }
 
@@ -191,7 +191,7 @@ private fun AuthorChangeText(dialog: AuthorDialogPresentation, targetCurrent: Bo
 @Composable
 private fun AuthorConfirm(dialog: AuthorDialogPresentation, enabled: Boolean, onConfirm: () -> Unit, compact: Boolean = false) {
     val pending = dialog.pendingMessageId
-    TextButton(onClick = onConfirm, enabled = enabled,
+    LanternTextButton(onClick = onConfirm, enabled = enabled,
         modifier = Modifier.testTag(if (pending != null) "author_check_history" else "author_change_confirm")) {
         val label = stringResource(when {
             pending != null -> R.string.author_check_history

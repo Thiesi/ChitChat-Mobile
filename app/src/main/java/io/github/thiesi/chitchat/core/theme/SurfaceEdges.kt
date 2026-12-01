@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 internal fun LanternOutlinedButton(onClick: () -> Unit, modifier: Modifier=Modifier, enabled: Boolean=true,
     content: @Composable RowScope.() -> Unit) {
     val colors=ChitChatTheme.colors
-    OutlinedButton(onClick=onClick,modifier=modifier,enabled=enabled,
+    OutlinedButton(onClick=onClick,modifier=modifier,enabled=enabled,shape=Lantern.wrappingButton,
         colors=ButtonDefaults.outlinedButtonColors(contentColor=colors.text),
         border=if(enabled) BorderStroke(1.dp,colors.fieldLine) else ButtonDefaults.outlinedButtonBorder(false),
         content=content)

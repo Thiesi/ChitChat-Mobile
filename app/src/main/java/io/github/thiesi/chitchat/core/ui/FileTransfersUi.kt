@@ -19,7 +19,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +62,7 @@ import io.github.thiesi.chitchat.core.media.TransferState
 import io.github.thiesi.chitchat.core.media.TransferStop
 import io.github.thiesi.chitchat.core.status.Wait
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.feature.status.waitText
 import kotlinx.coroutines.flow.first
@@ -217,9 +217,9 @@ internal fun TransferNotice(modifier: Modifier = Modifier, overlay: Boolean = fa
     if (withNote) ui.noteFor?.let {
         AlertDialog(onDismissRequest = ui::cancelNote, modifier = Modifier.testTag("transfer_note").lanternDialogEdge(),
             text = { DialogScrollBody { Text(stringResource(R.string.transfer_first_use)) } },
-            confirmButton = { TextButton(onClick = ui::continueNote, modifier = Modifier.testTag("transfer_note_continue")) {
+            confirmButton = { LanternTextButton(onClick = ui::continueNote, modifier = Modifier.testTag("transfer_note_continue")) {
                 Text(stringResource(R.string.transfer_continue)) } },
-            dismissButton = { TextButton(onClick = ui::cancelNote, modifier = Modifier.testTag("transfer_note_cancel")) {
+            dismissButton = { LanternTextButton(onClick = ui::cancelNote, modifier = Modifier.testTag("transfer_note_cancel")) {
                 Text(stringResource(R.string.cancel)) } })
     }
     val current = state ?: return
@@ -264,7 +264,7 @@ internal fun TransferNotice(modifier: Modifier = Modifier, overlay: Boolean = fa
                         progressBarRangeInfo = if (percent != null) ProgressBarRangeInfo(percent / 100f, 0f..1f) else ProgressBarRangeInfo.Indeterminate
                     })
                 }
-                TextButton(onClick = ui.transfers::cancel, modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_cancel")) {
+                LanternTextButton(onClick = ui.transfers::cancel, modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_cancel")) {
                     if (overlay) Text(stringResource(R.string.cancel), color = text) else Text(stringResource(R.string.cancel))
                 }
             }
@@ -274,7 +274,7 @@ internal fun TransferNotice(modifier: Modifier = Modifier, overlay: Boolean = fa
                 val line = stopLine(current) ?: return@Column
                 val retry: @Composable () -> Unit = {
                     if (current.purpose != TransferPurpose.SAVE && current.reason == TransferStop.FAILED)
-                        TextButton(onClick = { ui.transfers.dismiss(); ui.hand(current.ref, current.purpose) },
+                        LanternTextButton(onClick = { ui.transfers.dismiss(); ui.hand(current.ref, current.purpose) },
                             modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_retry")) {
                             // PL J4: the ordinary primary text button in the conversation; overlay text only in the viewer.
                             if (overlay) Text(stringResource(R.string.retry), color = text) else Text(stringResource(R.string.retry))

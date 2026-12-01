@@ -32,6 +32,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.account.VerificationMethods
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.feature.auth.StepUpDialog
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
 import io.github.thiesi.chitchat.testing.tapNativeInput
@@ -203,7 +204,7 @@ class FormDialogGeometryTest {
         var keyboard: androidx.compose.ui.platform.SoftwareKeyboardController? = null
         host(2f, landscape = false, {
             FormDialog(onDismissRequest = {}, title = { androidx.compose.material3.Text("Hold") },
-                confirmButton = { androidx.compose.material3.TextButton(onClick = {}) { androidx.compose.material3.Text("OK") } },
+                confirmButton = { LanternTextButton(onClick = {}) { androidx.compose.material3.Text("OK") } },
                 holdFocusedInView = hold) {
                 // The dialog's own controller: the activity's would target the activity window, not the dialog's field
                 // (run 45075992645).
