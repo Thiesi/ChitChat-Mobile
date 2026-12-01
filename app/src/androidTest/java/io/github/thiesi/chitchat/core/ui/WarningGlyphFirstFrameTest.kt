@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.core.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
+import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,15 +20,16 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * #389 (PL J5): the warning glyph is placed in the same layout pass as its text, so the first drawn frame at a real 2.0
- * font scale already shows the notice exactly as it settles: no stale glyph position for a frame (#351's lesson).
+ * #389 (PL J1 and J5), at a real 2.0 font scale: the warning glyph's ink centre sits within 1 px of the centre of line 1's
+ * capitals, and it's placed in the same layout pass as its text, so the first drawn frame already equals the settled one
+ * (no stale glyph position for a frame, #351's lesson).
  */
 class WarningGlyphFirstFrameTest {
     init { FontScaleTestActivity.requestedFontScale = 2f } // Read once as the rule's activity attaches.
     @get:Rule val compose = createAndroidComposeRule<FontScaleTestActivity>()
     @After fun reset() { FontScaleTestActivity.requestedFontScale = 1f }
 
-    @Test fun theFirstFrameShowsTheGlyphWhereItSettlesAt200Percent() {
+    @Test fun theGlyphCentresOnLineOnesCapitalsFromTheFirstFrameAt200Percent() {
         assertEquals("A real Configuration font scale", 2f, compose.activity.resources.configuration.fontScale)
         compose.mainClock.autoAdvance = false
         compose.setContent { ChitChatTheme(dark = false) {
@@ -41,5 +44,32 @@ class WarningGlyphFirstFrameTest {
         val settled = compose.onNodeWithTag("notice_host").captureToImage().asAndroidBitmap()
         assertTrue("The first frame has a laid-out notice", first.width > 0 && first.height > 0)
         assertTrue("The first drawn frame equals the settled one (glyph included)", first.sameAs(settled))
+        val (glyph, capitals) = centres(settled)
+        assertTrue("Glyph ink centre $glyph within 1 px of line 1's cap-band centre $capitals", abs(glyph - capitals) <= 1f)
+    }
+
+    /**
+     * The glyph's ink-row centre and the cap-band centre of line 1's first character (the lead's capital), in px. Glyph ink
+     * is the honey/amber hue (red above green above blue, little blue), which the text, the wash and the page never have.
+     */
+    private fun centres(b: Bitmap): Pair<Float, Float> {
+        fun r(c: Int) = (c shr 16) and 0xFF
+        fun g(c: Int) = (c shr 8) and 0xFF
+        fun bl(c: Int) = c and 0xFF
+        fun amber(c: Int) = r(c) - bl(c) > 60 && g(c) - bl(c) > 30 && r(c) > g(c)
+        val bg = b.getPixel(0, 0) // the notice's wash
+        fun ink(c: Int) = !amber(c) && abs(r(c) - r(bg)) + abs(g(c) - g(bg)) + abs(bl(c) - bl(bg)) > 150
+        val glyph = (0 until b.height).flatMap { y -> (0 until minOf(b.width, 160)).filter { x -> amber(b.getPixel(x, y)) }.map { x -> x to y } }
+        assertTrue("The glyph is drawn (${glyph.size} px)", glyph.size >= 25)
+        val gx1 = glyph.maxOf { it.first }; val gy0 = glyph.minOf { it.second }; val gy1 = glyph.maxOf { it.second }
+        val rows = (maxOf(0, gy0 - 20) until minOf(b.height, gy1 + 21)).toList()
+        val start = (gx1 + 2 until b.width).first { x -> rows.any { ink(b.getPixel(x, it)) } }
+        val cols = generateSequence(start) { it + 1 }.takeWhile { x -> x < b.width && rows.any { ink(b.getPixel(x, it)) } }.toList()
+        val ys = rows.filter { y -> cols.any { ink(b.getPixel(it, y)) } }
+        // Line 1 only: the run of rows (gaps of 3+ separate lines) that overlaps the glyph's rows the most.
+        val runs = mutableListOf<IntArray>()
+        for (y in ys) if (runs.isNotEmpty() && y - runs.last()[1] <= 2) runs.last()[1] = y else runs += intArrayOf(y, y)
+        val line = runs.maxBy { maxOf(0, minOf(it[1], gy1) - maxOf(it[0], gy0) + 1) }
+        return (gy0 + gy1 + 1) / 2f to (line[0] + line[1] + 1) / 2f
     }
 }
