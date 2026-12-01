@@ -67,8 +67,36 @@ app window's bounds, not whether the keyboard covers a node.
     that scroll, is unchanged. 268 is where the field actually lands.
   - **Guarded by** `FormDialogA11yTest`: in one column after a pinned inner scroll, the window position equals the drawn
     top, and SHOW_ON_SCREEN on the visible field and counter moves nothing, for the report form and step-up.
-  - **SHOW on a partly visible node** is Compose's own minimum scroll, not this dialog's label rule (PL, #372). The label
-    rule for it is #391, after Play.
+  - **SHOW on a partly visible node** was Compose's own minimum scroll, not this dialog's label rule (PL, #372); #391 adds
+    the label rule for it (below).
+- **SHOW_ON_SCREEN and scroll-to keep the label rule (#391; TL and PL, 2026-12-01).**
+  - **The cause (Compose UI 1.11.4, foundation 1.11.4):** the accessibility service's SHOW_ON_SCREEN
+    (`scrollOntoScreen`) and ui-test's `performScrollTo` compute the minimum delta that makes the target node's own bounds
+    fully visible, then call each scrollable ancestor's `ScrollBy`. A separate label is its own node above the field, so
+    bottom-flush could leave it half; an outlined field's minimized floating label straddles the outline, at
+    (lineHeight - labelHeight) / 2 from the node's top (Material3 1.4.0's top padding of half a bodySmall line), so
+    top-flush cut a wrapped label by its overhang and left a one-line label flush with 0 air.
+  - **The rule:** both scrollers carry FormDialog's own `ScrollBy`, published under the same condition as
+    verticalScroll's own (`FormDialogUserScroll`, `FormDialogReverseScrolling`). When Compose's delta puts the published
+    field (`FormDialogCaret.showField`, its whole node) flush and leaves its label half (separate, or
+    `floatingLabel`), it lands the nearer of the label entirely out and whole with 8dp of air, among the places keeping
+    the field fully visible (covering, if taller); otherwise Compose's place (`showOnScreenTarget`). A zero delta never
+    moves, so a fully visible field whose label the person's own scroll left cut stays put (PL, #372).
+  - **Known limits (written as limits, not guarantees):**
+    - The handler can't see SHOW's target: it infers "the target is the field" only from Compose's delta landing that
+      field's node flush within 1 px. A page scroll (scroll forward/backward) or another node's SHOW that happens to land
+      the field flush gets the label adjustment too, at most the label's height plus 8dp, with the field still fully
+      visible.
+    - When no place keeps both the field and the label rule (the label, its air and the field taller than the viewport;
+      the content's top or the range's end), Compose's place stands, as rangeEndTarget's fallback does.
+    - The scroll runs through `ScrollState.animateScrollBy` (the same default spring as verticalScroll's semantics
+      scroll) rather than ScrollingLogic, so a delta past the range's end shows no overscroll stretch while it animates.
+      It settles in the same place.
+  - **Floating labels are a SHOW-only input:** heightTarget's floating-label band and rangeEndTarget are unchanged.
+    Whether that band sits half a line low (#391 §6) is measured by `FormDialogShowOnScreenTest`'s band lines and goes to
+    its own issue if it's real.
+  - **Guarded by** `FormDialogShowOnScreenTest` (real SHOW through UiAutomation and scroll-to at 200%: the separate label,
+    wrapped and one-line floating labels, pinned and one column, and the pass-through cases) and `ShowOnScreenTargetTest`.
 - **What was in view stays in view (#369; TL and PL, 2026-11-25 and 2026-11-26).**
   - **The defects:**
     - A switch swaps scrollers, which lost the scroll position. The old rule then sent a field taller than the view to
