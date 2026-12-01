@@ -82,6 +82,9 @@ app window's bounds, not whether the keyboard covers a node.
     `floatingLabel`), it lands the nearer of the label entirely out and whole with 8dp of air, among the places keeping
     the field fully visible (covering, if taller); otherwise Compose's place (`showOnScreenTarget`). A zero delta never
     moves, so a fully visible field whose label the person's own scroll left cut stays put (PL, #372).
+  - **No tie rule:** once the field must stay fully visible (or covering), at most one of the two places is ever allowed,
+    so "the nearer" never compares two. `ShowOnScreenTargetTest` sweeps every Compose place instead of testing a tie; don't
+    add a tie-break (TL, 2026-12-01).
   - **Known limits (written as limits, not guarantees):**
     - The handler can't see SHOW's target: it infers "the target is the field" only from Compose's delta landing that
       field's node flush within 1 px. A page scroll (scroll forward/backward) or another node's SHOW that happens to land

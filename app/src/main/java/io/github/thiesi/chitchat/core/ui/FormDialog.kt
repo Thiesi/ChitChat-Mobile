@@ -608,9 +608,10 @@ internal const val FormDialogReverseScrolling = false
  * Compose's place, unless the delta moves ([composed] != [value]), it is the field's (its node top- or bottom-flush within
  * 1 px: the only sign of the target a ScrollBy carries, so a page scroll that happens to land the field flush counts too)
  * and it leaves the label half ([labelHalf]: within [margin] of the top edge, or cut). Then the nearer of the label
- * entirely out (its bottom on the edge) and whole with [margin] above it, a tie going to whole, among the places that keep
- * the field fully visible (or, taller than the viewport, still covering it) inside 0..[maxValue]. So Compose's next delta
- * for the field is 0 and ui-test's scroll-to ends. Neither place: Compose's (a known limit, as rangeEndTarget's).
+ * entirely out (its bottom on the edge) and whole with [margin] above it, among the places that keep the field fully
+ * visible (or, taller than the viewport, still covering it) inside 0..[maxValue]. At most one of the two is ever allowed
+ * there, so there is no tie rule (TL). So Compose's next delta for the field is 0 and ui-test's scroll-to ends. Neither
+ * place: Compose's (a known limit, as rangeEndTarget's).
  */
 internal fun showOnScreenTarget(value: Float, composed: Float, fieldTop: Float, fieldBottom: Float, labelTop: Float?,
     labelBottom: Float?, v: Float, maxValue: Float, margin: Float): Float {
