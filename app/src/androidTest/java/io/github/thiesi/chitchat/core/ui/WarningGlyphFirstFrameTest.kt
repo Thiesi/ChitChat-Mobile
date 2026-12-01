@@ -2,9 +2,14 @@ package io.github.thiesi.chitchat.core.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -25,6 +30,10 @@ import org.junit.Test
  * (no stale glyph position for a frame, #351's lesson).
  */
 class WarningGlyphFirstFrameTest {
+    private companion object {
+        const val LEAD = "Didn't arrive."
+        const val BODY = "Your report may not have been sent. Check again before sending it a second time."
+    }
     init { FontScaleTestActivity.requestedFontScale = 2f } // Read once as the rule's activity attaches.
     @get:Rule val compose = createAndroidComposeRule<FontScaleTestActivity>()
     @After fun reset() { FontScaleTestActivity.requestedFontScale = 1f }
@@ -34,7 +43,7 @@ class WarningGlyphFirstFrameTest {
         compose.mainClock.autoAdvance = false
         compose.setContent { ChitChatTheme(dark = false) {
             Box(Modifier.width(320.dp).testTag("notice_host")) {
-                WarningNotice("Didn't arrive.", "Your report may not have been sent. Check again before sending it a second time.")
+                WarningNotice(LEAD, BODY)
             }
         } }
         compose.mainClock.advanceTimeByFrame()
@@ -49,6 +58,35 @@ class WarningGlyphFirstFrameTest {
     }
 
     /**
+     * TL on #412: under an IntrinsicSize.Min parent the line keeps its full height and its whole glyph, as the Row it
+     * replaced did (WarningLinePolicy's intrinsics). The same line laid out freely is the reference.
+     */
+    @Test fun underAnIntrinsicMinHeightRowTheLineKeepsItsHeightAndWholeGlyphAt200Percent() {
+        var free = 0
+        compose.setContent { ChitChatTheme(dark = false) {
+            Column(Modifier.width(320.dp)) {
+                Box(Modifier.testTag("free_line")) { WarningLine(LEAD, BODY, Modifier.onSizeChanged { free = it.height }) }
+                Row(Modifier.width(320.dp).height(IntrinsicSize.Min).testTag("intrinsic_row")) { WarningLine(LEAD, BODY) }
+            }
+        } }
+        compose.waitForIdle()
+        val row = compose.onNodeWithTag("intrinsic_row").fetchSemanticsNode().size.height
+        assertTrue("The free line is laid out ($free px)", free > 0)
+        assertTrue("The IntrinsicSize.Min row ($row px) is at least the line's own height ($free px)", row >= free)
+        val freeGlyph = amberPixels(compose.onNodeWithTag("free_line").captureToImage().asAndroidBitmap())
+        val rowGlyph = amberPixels(compose.onNodeWithTag("intrinsic_row").captureToImage().asAndroidBitmap())
+        assertTrue("The glyph is drawn ($freeGlyph px)", freeGlyph >= 25)
+        assertEquals("The whole glyph is inside the row", freeGlyph, rowGlyph)
+    }
+
+    private fun amberPixels(b: Bitmap) = (0 until b.height).sumOf { y -> (0 until b.width).count { x -> amber(b.getPixel(x, y)) } }
+
+    private fun amber(c: Int): Boolean {
+        val r = (c shr 16) and 0xFF; val g = (c shr 8) and 0xFF; val b = c and 0xFF
+        return r - b > 60 && g - b > 30 && r > g
+    }
+
+    /**
      * The glyph's ink-row centre and the cap-band centre of line 1's first character (the lead's capital), in px. Glyph ink
      * is the honey/amber hue (red above green above blue, little blue), which the text, the wash and the page never have.
      */
@@ -56,7 +94,6 @@ class WarningGlyphFirstFrameTest {
         fun r(c: Int) = (c shr 16) and 0xFF
         fun g(c: Int) = (c shr 8) and 0xFF
         fun bl(c: Int) = c and 0xFF
-        fun amber(c: Int) = r(c) - bl(c) > 60 && g(c) - bl(c) > 30 && r(c) > g(c)
         val bg = b.getPixel(0, 0) // the notice's wash
         fun ink(c: Int) = !amber(c) && abs(r(c) - r(bg)) + abs(g(c) - g(bg)) + abs(bl(c) - bl(bg)) > 150
         val glyph = (0 until b.height).flatMap { y -> (0 until minOf(b.width, 160)).filter { x -> amber(b.getPixel(x, y)) }.map { x -> x to y } }

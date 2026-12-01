@@ -11,10 +11,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -73,7 +80,8 @@ internal val HeldLead = androidx.compose.ui.semantics.SemanticsPropertyKey<Float
  * first line's capitals, read from the laid-out text in the same measure (#389, PL spec issuecomment-7300034237): the
  * text's FirstBaseline alignment line (its layout's first baseline) minus half the capitals' height. FirstBaseline is set
  * on every measure, so nothing is captured or held between passes (TL, #412). No state and no second pass, so the first
- * drawn frame already has the glyph where it settles. [onTextLayout] still reaches the caller.
+ * drawn frame already has the glyph where it settles. [onTextLayout] still reaches the caller. Intrinsic sizes match the
+ * Row it replaced (see [WarningLinePolicy]).
  */
 @Composable
 internal fun WarningLine(lead: String, body: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyLarge,
@@ -83,8 +91,17 @@ internal fun WarningLine(lead: String, body: String, modifier: Modifier = Modifi
         WarningGlyph()
         Text(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(lead) }; if (body.isNotEmpty()) { append(" "); append(body) } },
             style = style, color = color, onTextLayout = onTextLayout)
-    }, modifier.semantics(mergeDescendants = true) {}) { measurables, constraints ->
-        // As the Row it replaces: the glyph at its own size, then the text in the width left after the gap.
+    }, modifier.semantics(mergeDescendants = true) {}, remember(gap, style) { WarningLinePolicy(gap, style) })
+}
+
+/**
+ * [WarningLine]'s measure: as the Row it replaced, the glyph at its own size, then the text in the width left after the
+ * gap; the glyph's place comes from the text's FirstBaseline (#389). Its intrinsic sizes are the Row's too, written out
+ * rather than left to Compose's defaults: the line's height is the taller of the glyph and the text at the width left,
+ * its width the glyph, the gap and the text (TL, #412; an IntrinsicSize parent keeps the whole line and glyph).
+ */
+private class WarningLinePolicy(private val gap: Dp, private val style: TextStyle) : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val gapPx = gap.roundToPx()
         val glyph = measurables[0].measure(Constraints())
         val textWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth - glyph.width - gapPx).coerceAtLeast(0) else Constraints.Infinity
@@ -94,11 +111,30 @@ internal fun WarningLine(lead: String, body: String, modifier: Modifier = Modifi
             else (baseline - style.fontSize.toPx() * CAP_HEIGHT_RATIO / 2 - glyph.height * GLYPH_INK_CENTRE).roundToInt().coerceAtLeast(0)
         val width = (glyph.width + gapPx + text.width).coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = maxOf(text.height, glyphY + glyph.height).coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(width, height) {
+        return layout(width, height) {
             glyph.placeRelative(0, glyphY)
             text.placeRelative(glyph.width + gapPx, 0)
         }
     }
+
+    private fun IntrinsicMeasureScope.height(measurables: List<IntrinsicMeasurable>, width: Int,
+        of: (IntrinsicMeasurable, Int) -> Int): Int {
+        val glyphWidth = measurables[0].maxIntrinsicWidth(Constraints.Infinity)
+        val textWidth = if (width == Constraints.Infinity) Constraints.Infinity else (width - glyphWidth - gap.roundToPx()).coerceAtLeast(0)
+        return maxOf(of(measurables[0], Constraints.Infinity), of(measurables[1], textWidth))
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
+        height(measurables, width) { m, w -> m.minIntrinsicHeight(w) }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
+        height(measurables, width) { m, w -> m.maxIntrinsicHeight(w) }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) =
+        measurables[0].minIntrinsicWidth(height) + gap.roundToPx() + measurables[1].minIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) =
+        measurables[0].maxIntrinsicWidth(height) + gap.roundToPx() + measurables[1].maxIntrinsicWidth(height)
 }
 
 /**
