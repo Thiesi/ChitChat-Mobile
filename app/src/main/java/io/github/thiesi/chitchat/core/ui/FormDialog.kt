@@ -218,6 +218,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         fun slideTarget(raw: Int, state: androidx.compose.foundation.ScrollState, box: androidx.compose.ui.geometry.Rect,
             caret: androidx.compose.ui.geometry.Rect?, trailing: androidx.compose.ui.geometry.Rect?,
             before: FocusedChild.Seen?, v: Float, label: androidx.compose.ui.geometry.Rect?): Int =
+            SlideProbe.restore(raw, v, pinned, box.top, box.bottom, state.value, state.maxValue, focused.keyboardSlide()) {
             slideFrameTarget(raw, focused.keyboardSlide(), focused.body, pinned, { slide, place ->
                 val chrome = with(density) { (48.dp + 16.dp + 24.dp).toPx() }
                 endLayout(with(density) { maxHeight.toPx() }, slide.navBottom, slide.ime, slide.target, chrome,
@@ -226,7 +227,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             }, { end -> heightTarget(state, box, caret, trailing, before, end.viewport, label) }, focused.slideClamp,
                 caret?.top, caret?.bottom, v, protectedLabelExtent(box, label, labelBand, labelHalf(box), v, margin), margin,
                 state.maxValue, currentFrameTime(), { at -> protectedLabelExtent(box, label, labelBand, labelHalf(box), at, margin) },
-                if (label == null && labelHalf(box) > 0f) box.top..box.bottom else null)
+                if (label == null && labelHalf(box) > 0f) box.top..box.bottom else null) }
         // Label-gap PR (PL's fallback order): every target that meets the scroll range goes through rangeEndTarget, so the
         // range's end never leaves a published separate label half in view (a band-label field keeps today's clamp).
         fun rangeEnd(target: Int, state: androidx.compose.foundation.ScrollState, label: androidx.compose.ui.geometry.Rect?,
@@ -445,7 +446,11 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                     val density = this@layout
                     focused.observeKeyboard(imeInset.getBottom(density), imeSource.getBottom(density),
                         imeTarget.getBottom(density), key, navInset.getBottom(density))
+                    SlideProbe.log("PASS ime=${imeInset.getBottom(density)} src=${imeSource.getBottom(density)} " +
+                        "tgt=${imeTarget.getBottom(density)} pinned=$pinned")
                     restoreInPlacement(forPinned = false, outer, placeable.height)
+                    androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+                        SlideProbe.log("PLACED pass=outer pinned=$pinned outer=${outer.value}/${outer.maxValue} inner=${inner.value}/${inner.maxValue}") }
                     placeable.place(0, 0)
                 }
             }
@@ -496,6 +501,8 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                                     val density = this@layout
                                     imeInset.getBottom(density); imeSource.getBottom(density); imeTarget.getBottom(density)
                                     restoreInPlacement(forPinned = true, inner, placeable.height)
+                                    androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+                                        SlideProbe.log("PLACED pass=inner pinned=$pinned outer=${outer.value}/${outer.maxValue} inner=${inner.value}/${inner.maxValue}") }
                                     placeable.place(0, 0)
                                 }
                             }
