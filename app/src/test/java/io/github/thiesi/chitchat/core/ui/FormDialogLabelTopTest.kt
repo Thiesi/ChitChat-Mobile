@@ -64,6 +64,12 @@ class FormDialogLabelTopTest {
             assertEquals("beforeField $before", 996f, 1004f - keptFieldOffset(before, margin, 48f, 82f, 179f), 0f)
     }
 
+    /** StepUp at 200% landscape after the keyboard hides: the border kept at 12 moves to 24, the label whole with 8 (TL). */
+    @Test fun afterTheKeyboardHidesTheLandscapeLabelGetsItsMargin() {
+        assertEquals(24f, keptFieldOffset(12f, margin, 16f, 272f, 70f), 0f)
+        assertEquals("today's", 12f, keptFieldOffset(12f, margin, 0f, 272f, 70f), 0f)
+    }
+
     /** The portrait cases: an earlier offset that already leaves the label its margin is kept (no change). */
     @Test fun anEarlierOffsetThatAlreadyGivesTheLabelItsMarginIsKept() {
         assertEquals(195f, 460f - keptFieldOffset(265f, margin, 16f, 357f, 71f), 0f) // stepup-font200-portrait
@@ -213,7 +219,7 @@ class FormDialogLabelTopTest {
     private fun newFrame(box: Rect, half: Float, raw: Int, clamp: SlideClamp, v: Float, pinned: Boolean, endPinned: Boolean,
         endV: Float, tEnd: Int, maxValue: Int, slide: KeyboardSlide = arrival) = slideFrameTarget(raw, slide, place(box), pinned,
         { _, _ -> EndLayout(endPinned, endV) }, { tEnd }, clamp, null, null, v, protectedLabelExtent(box, null, band, half, v, margin),
-        margin, maxValue) { at -> protectedLabelExtent(box, null, band, half, at, margin) }
+        margin, maxValue, NoFrame, { at -> protectedLabelExtent(box, null, band, half, at, margin) }, box.top..box.bottom)
 
     /** d12ed1a's input: no published text, so today's band. */
     private fun oldFrame(box: Rect, raw: Int, clamp: SlideClamp, v: Float, pinned: Boolean, endPinned: Boolean, endV: Float,
@@ -247,12 +253,41 @@ class FormDialogLabelTopTest {
     @Test fun theSweepIsEqualToD12ed1aInEveryFrame() {
         val diffs = sweep("landscape same-mode arrival", landscape, 16f, 272, 82, 262, 448, false, false, 82f, 448, 616) +
             sweep("landscape mode-switch arrival", landscape, 16f, 272, 82, 262, 448, true, false, 82f, 448, 616) +
-            // The hide with the same end target on both (436, the new settle): the floors alone.
-            sweep("landscape same-mode hide", landscape, 16f, 82, 272, 448, 436, false, false, 272f, 436, 616, hide) +
             sweep("portrait same-mode arrival", portrait, 16f, 600, 357, 0, 195, false, false, 357f, 195, 342) +
             sweep("portrait mode-switch arrival", portrait, 16f, 288, 100, 0, 195, true, false, 357f, 195, 342) +
             sweep("portrait mode-switch hide", portrait, 16f, 357, 600, 195, 0, false, true, 288f, 195, 342, hide)
+        // The arrivals include the field-whole floor (TL): a no-op there, since 448 + v >= 530 for every v >= 82.
         assertTrue("every frame equals d12ed1a's: ${diffs.take(5)} (${diffs.size} differ)", diffs.isEmpty())
+    }
+
+    /**
+     * PL ruling (B): StepUp at 200% landscape hiding the keyboard (end 436, the label whole with 8 at the settle). In every
+     * frame the field stays whole: t = max(436, its bottom - v), riding the keyboard's edge down to 436 at v 94.
+     */
+    @Test fun aHideKeepsTheFieldWholeInEveryFrameAndRevealsTheLabel() {
+        val clamp = SlideClamp()
+        for (v in 82..272) {
+            val t = newFrame(landscape, 16f, 436, clamp, v.toFloat(), false, false, 272f, 436, 616, hide)
+            assertEquals("v $v", maxOf(436, 530 - v), t)
+        }
+    }
+
+    /** Red before: 68857c4's frames (no field-whole floor) applied the end target 436 from the first frame, cutting 12. */
+    @Test fun sixtyEightEightFivesHideCutTheFieldWhileTheKeyboardWasUp() {
+        for (v in 82..272) {
+            val t = slideFrameTarget(436, hide, place(landscape), false, { _, _ -> EndLayout(false, 272f) }, { 436 }, SlideClamp(),
+                null, null, v.toFloat(), protectedLabelExtent(landscape, null, band, 16f, v.toFloat(), margin), margin, 616,
+                NoFrame, { at -> protectedLabelExtent(landscape, null, band, 16f, at, margin) })
+            assertEquals("v $v", 436, t)
+            if (v < 94) assertTrue("v $v: the field's bottom cut ${530 - v - 436} px", 530 - t > v)
+        }
+    }
+
+    @Test fun theFieldWholeFloorIsOffWithoutPublishedText() {
+        for (t in listOf(0f, 436f, 448f, 600f)) for (v in listOf(30f, 82f, 272f)) {
+            assertEquals(t, fieldWholeFloor(t, null, v), 0f)
+        }
+        assertEquals("a field taller than v: unchanged", 300f, fieldWholeFloor(300f, 100f..400f, 82f), 0f)
     }
 
     /** Red before (56db8e3's call, protection at this frame's v only): the same-mode arrival takes the label out at v >= 94. */

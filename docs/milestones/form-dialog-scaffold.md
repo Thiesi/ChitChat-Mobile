@@ -110,6 +110,9 @@ app window's bounds, not whether the keyboard covers a node.
   - **When the label and the field don't both fit,** the field wins, independent of the earlier offset: whole and
     bottom-flush (v − h) when h ≤ v, else the border at the margin (PL). Today's StepUp at 200% landscape keeps 448 (the
     label's line box cut 4 px, the field whole).
+  - **After the keyboard hides,** StepUp at 200% landscape moves from 448 to 436: the border kept at 12 goes to 24, so the
+    label gets its 8dp once there's room. Neither the geometry test (keyboard up) nor any StepUp capture covers this
+    post-hide settle; `FormDialogLabelTopTest` does.
   - **Known limit (PL):** a label taller than the room above a field taller than the viewport is cut there (the
     report-shaped fixture's three-line label in 200% landscape: 96 px against an 82 px viewport). No product field has
     that shape.
@@ -122,9 +125,18 @@ app window's bounds, not whether the keyboard covers a node.
     landscape: 448 in every frame. 46f593d's unprotected extent gave 476, and 56db8e3's protection at the frame's own
     viewport still gave 476 while v ≥ 94. A protected floating label's top allows half a pixel, because restore targets
     are whole pixels, so the settle's own label (at the margin, then rounded) never reads as half in a later frame.
-    `FormDialogLabelTopTest`'s sweep drives the real `slideFrameTarget`, 1 px at a time through arrivals and hides, same
-    mode and mode switches, for StepUp's landscape and portrait geometries. It's equal to d12ed1a's input (no published
-    text) in every frame.
+    The rounding slack is a tolerance, not a new placement: a frame's floor reads a protected floating label as whole at
+    ≥ margin − 0.5 px (at most 0.2dp at 2.625–3x). Separate labels and the no-text band are unchanged, and at density 1
+    the settle is whole pixels (§6 reads 8.0 exactly).
+  - **The field wins in every slide frame too (PL ruling (B)):** in a frame where a field with published floating label
+    text fits that frame's viewport, the target is at least its bottom less the viewport (`fieldWholeFloor`). On StepUp's
+    200% landscape hide, the end gives the label its margin (436). The field rides the keyboard's edge down (448 → 436
+    while v goes 82 → 94) and the hide reveals the label, instead of the end target cutting the field's bottom by up to
+    12 px while the keyboard is still up. Fields without published text are unchanged.
+  - `FormDialogLabelTopTest`'s sweep drives the real `slideFrameTarget`, 1 px at a time through arrivals and hides, same
+    mode and mode switches, for StepUp's landscape and portrait geometries. Every arrival frame equals d12ed1a's input
+    (no published text); the landscape hide follows `max(436, bottom − v)`. A drawn-frame proof covers the landscape
+    arrival and hide.
   - **No published text:** every clause is today's, bit for bit (the report form, with its separate label). The geometry
     tests' report-shaped fixture publishes none either, so it doesn't exercise the labelled path; the labelled cases are
     StepUp and #391's floating fixtures, and the taller-than-the-viewport limit is covered by the JVM test only.

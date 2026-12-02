@@ -225,7 +225,8 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                     place.bodyTop + place.bodyHeight + place.belowBody)
             }, { end -> heightTarget(state, box, caret, trailing, before, end.viewport, label) }, focused.slideClamp,
                 caret?.top, caret?.bottom, v, protectedLabelExtent(box, label, labelBand, labelHalf(box), v, margin), margin,
-                state.maxValue, currentFrameTime()) { at -> protectedLabelExtent(box, label, labelBand, labelHalf(box), at, margin) }
+                state.maxValue, currentFrameTime(), { at -> protectedLabelExtent(box, label, labelBand, labelHalf(box), at, margin) },
+                if (label == null && labelHalf(box) > 0f) box.top..box.bottom else null)
         // Label-gap PR (PL's fallback order): every target that meets the scroll range goes through rangeEndTarget, so the
         // range's end never leaves a published separate label half in view (a band-label field keeps today's clamp).
         fun rangeEnd(target: Int, state: androidx.compose.foundation.ScrollState, label: androidx.compose.ui.geometry.Rect?,
@@ -559,7 +560,8 @@ internal inline fun holdNow(composed: Boolean, live: () -> Boolean): Boolean = c
 internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?, pinned: Boolean,
     end: (KeyboardSlide, BodyPlace) -> EndLayout, endTarget: (EndLayout) -> Int, clamp: SlideClamp, caretTop: Float?,
     caretBottom: Float?, v: Float, extent: ClosedFloatingPointRange<Float>, margin: Float, maxValue: Int,
-    frame: Long = NoFrame, extentAt: ((Float) -> ClosedFloatingPointRange<Float>)? = null): Int {
+    frame: Long = NoFrame, extentAt: ((Float) -> ClosedFloatingPointRange<Float>)? = null,
+    wholeField: ClosedFloatingPointRange<Float>? = null): Int {
     if (slide == null) return clamp.settle(raw.toFloat(), pinned, caretTop, caretBottom, v, maxValue, frame).roundToInt()
     if (place == null) return raw
     val layout = end(slide, place)
@@ -575,16 +577,29 @@ internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?
         val tEnd = endTarget(layout)
         val t = sameModeFrameTarget(tEnd.toFloat(), caretTop, caretBottom, v, extent.start, extent.endInclusive, margin,
             maxValue)
-        clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive, margin, maxValue,
-            pinned).roundToInt()
+        fieldWholeFloor(clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive,
+            margin, maxValue, pinned), wholeField, v).roundToInt()
     } else {
         val t = clamp.apply(raw.toFloat(), pinned, slide.arriving, caretTop, caretBottom, v,
             extent.start, extent.endInclusive, margin)
-        val carried = clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive,
-            margin, maxValue, pinned)
+        val carried = fieldWholeFloor(clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start,
+            extent.endInclusive, margin, maxValue, pinned), wholeField, v)
         clamp.seed(carried, pinned, slide.arriving)
         carried.roundToInt()
     }
+}
+
+/**
+ * #415 (PL ruling (B)): in a slide frame, a field with published floating label text ([wholeField], its box; null for every
+ * other field) that fits this frame's [v] is never cut at its bottom: the target is at least its bottom less [v]. The field
+ * wins in every frame, as at the settle: during a hide whose end gives the label its margin (StepUp at 200% landscape, 448
+ * to 436), the field rides the keyboard's edge down and the hide reveals the label, instead of the end target cutting the
+ * field's bottom by up to 12 px while the keyboard is still up.
+ */
+internal fun fieldWholeFloor(t: Float, wholeField: ClosedFloatingPointRange<Float>?, v: Float): Float {
+    val field = wholeField ?: return t
+    if (field.endInclusive - field.start > v) return t
+    return if (field.endInclusive - t > v) field.endInclusive - v else t
 }
 
 /** #383: no frame known (a caller that passes none). */
