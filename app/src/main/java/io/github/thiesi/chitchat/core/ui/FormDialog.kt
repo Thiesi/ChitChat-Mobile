@@ -218,7 +218,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         fun slideTarget(raw: Int, state: androidx.compose.foundation.ScrollState, box: androidx.compose.ui.geometry.Rect,
             caret: androidx.compose.ui.geometry.Rect?, trailing: androidx.compose.ui.geometry.Rect?,
             before: FocusedChild.Seen?, v: Float, label: androidx.compose.ui.geometry.Rect?): Int =
-            SlideProbe.restore(raw, v, pinned, box.top, box.bottom, state.value, state.maxValue, focused.keyboardSlide()) {
+            SlideProbe.restore(raw, v, pinned, box.top, box.bottom, state, { focused.keyboardSlide() }) {
             slideFrameTarget(raw, focused.keyboardSlide(), focused.body, pinned, { slide, place ->
                 val chrome = with(density) { (48.dp + 16.dp + 24.dp).toPx() }
                 endLayout(with(density) { maxHeight.toPx() }, slide.navBottom, slide.ime, slide.target, chrome,
