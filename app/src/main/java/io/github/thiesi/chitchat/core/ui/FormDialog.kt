@@ -204,7 +204,10 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             }
             if (caret != null) {
                 target = lastLineSpan(target, box, caret, trailing, v, margin)
+                val diagPre = target
                 target = labelRule(target, labelExtent(box, label, labelBand), keptRange(box, caret, trailing, v, margin), v, margin)
+                FormDialogBandDiag.note("height", pinned, state.value, state.maxValue, v, box, caret, diagPre,
+                    keptRange(box, caret, trailing, v, margin), labelExtent(box, label, labelBand), target, label != null, margin)
             }
             return target.roundToInt()
         }
@@ -241,8 +244,8 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val label = focused.labelIn(inside)
             val before = focused.before(key, child)
             val raw = heightTarget(state, box, caret, trailing, before, viewport.toFloat(), label)
-            return state to rangeEnd(slideTarget(raw, state, box, caret, trailing, before, viewport.toFloat(), label), state,
-                label, caret, viewport.toFloat())
+            return (state to rangeEnd(slideTarget(raw, state, box, caret, trailing, before, viewport.toFloat(), label), state,
+                label, caret, viewport.toFloat())).also { FormDialogBandDiag.final("step", raw, it.second) }
         }
         val sameFrame = remember { FormDialogSameFrameRestore() }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -344,6 +347,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val raw = heightTarget(state, box, liveCaret, trailing, before, viewportHeight.toFloat(), label)
             val target = rangeEnd(slideTarget(raw, state, box, liveCaret, trailing, before, viewportHeight.toFloat(), label),
                 state, label, liveCaret, viewportHeight.toFloat())
+            FormDialogBandDiag.final("place", raw, target)
             applySameFrame(placementDelta(target, state.value, state.maxValue), apply = state::dispatchRawDelta) {
                 cancelRunning(state)
             }
@@ -405,8 +409,12 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val trailing = focused.trailingIn(inside)
             target = lastLineSpan(target, box, caret, trailing, v, margin)
             val labelNow = focused.labelIn(inside)
+            val diagPre = target
             target = labelRule(target, labelExtent(box, labelNow, labelBand), keptRange(box, caret, trailing, v, margin), v, margin)
+            FormDialogBandDiag.note("caret", pinned, state.value, state.maxValue, v, box, caret, diagPre,
+                keptRange(box, caret, trailing, v, margin), labelExtent(box, labelNow, labelBand), target, labelNow != null, margin)
             val next = rangeEnd(target.roundToInt(), state, labelNow, caret, v).coerceIn(0, state.maxValue)
+            FormDialogBandDiag.final("caret", target.roundToInt(), next)
             if (next != state.value) state.scrollTo(next)
         }
         // #378 (b): the dialog window's IME inset and Compose's animation source and target, read in the outer placement
@@ -791,6 +799,36 @@ internal class SlideClamp {
         last = t; lastPinned = pinned; lastArriving = arriving
         return t
     }
+}
+
+/**
+ * DIAGNOSTIC (#415 table), never merged: the label rule's inputs and output per restore (heightTarget and the caret-in-view
+ * step), joined with the caller's final target. Content coordinates, px. Read and cleared by the geometry tests. Log only.
+ */
+internal object FormDialogBandDiag {
+    private val records = java.util.concurrent.CopyOnWriteArrayList<String>()
+    @Volatile private var pending: String? = null
+
+    fun note(path: String, pinned: Boolean, value: Int, maxValue: Int, v: Float, box: androidx.compose.ui.geometry.Rect,
+        caret: androidx.compose.ui.geometry.Rect, pre: Float, kept: ClosedFloatingPointRange<Float>,
+        band: ClosedFloatingPointRange<Float>, post: Float, separate: Boolean, margin: Float) {
+        fun f(x: Float) = String.format(java.util.Locale.ROOT, "%.1f", x)
+        pending = "rule=$path pinned=$pinned value=$value max=$maxValue v=${f(v)} boxTop=${f(box.top)} boxBottom=${f(box.bottom)} " +
+            "boxWidth=${f(box.width)} caretTop=${f(caret.top)} caretBottom=${f(caret.bottom)} pre=${f(pre)} " +
+            "keptTop=${f(kept.start)} keptBottom=${f(kept.endInclusive)} bandTop=${f(band.start)} bandBottom=${f(band.endInclusive)} " +
+            "post=${f(post)} separate=$separate margin=${f(margin)}"
+    }
+
+    fun final(path: String, raw: Int, target: Int) {
+        val p = pending ?: return
+        pending = null
+        records += "path=$path raw=$raw final=$target $p"
+        while (records.size > 50) records.removeAt(0)
+    }
+
+    fun clear() { records.clear(); pending = null }
+
+    fun last(n: Int): List<String> = records.takeLast(n)
 }
 
 /** #378: whether a deferred step launched for ([key], [pinned]) is still for the layout pass's current layout. */

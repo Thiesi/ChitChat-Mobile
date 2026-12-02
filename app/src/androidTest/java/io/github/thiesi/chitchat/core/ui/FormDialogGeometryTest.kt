@@ -104,9 +104,10 @@ class FormDialogGeometryTest {
      * read from the dialog window's own IME inset. Every case writes its numbers for the J record.
      */
     private fun aboveTheKeyboard(case: String, field: SemanticsNodeInteraction, fieldTag: String, send: SemanticsNodeInteraction,
-        cancel: SemanticsNodeInteraction, typed: String, fieldTopOnly: Boolean = false) {
+        cancel: SemanticsNodeInteraction, typed: String, fieldTopOnly: Boolean = false, labelText: String? = null) {
         val before = mode()
         field.scrollIfScrollable()
+        FormDialogBandDiag.clear() // DIAG (#415 table)
         compose.tapNativeInput(fieldTag, imeBottom = { focusedWindowIme().let { if (it.visible) maxOf(1, it.imeBottom) else 0 } })
         field.performTextInput(typed)
         compose.waitForIdle()
@@ -114,6 +115,14 @@ class FormDialogGeometryTest {
         val windowHeight = ime.height; val imeBottom = ime.imeBottom; val imeTop = ime.imeTop
         val fieldBox = field.fetchSemanticsNode().boundsInWindow
         val after = mode()
+        // DIAG (#415 table): the real floating label (its Text node, by its text) and the last restores' label-rule inputs.
+        if (labelText != null) {
+            val labelBox = compose.onNode(hasText(labelText) and hasAnyAncestor(isDialog()), useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInWindow
+            recordFormDialogMetrics("case=$case-diag labelTop=${labelBox.top}px labelBottom=${labelBox.bottom}px " +
+                "fieldTop=${fieldBox.top}px fieldBottom=${fieldBox.bottom}px")
+        }
+        FormDialogBandDiag.last(3).forEachIndexed { i, r -> recordFormDialogMetrics("case=$case-r${i + 1} $r") }
         send.scrollIfScrollable(); val sendBox = send.fetchSemanticsNode().boundsInWindow
         cancel.scrollIfScrollable(); val cancelBox = cancel.fetchSemanticsNode().boundsInWindow
         val density = context.resources.displayMetrics.density
@@ -141,11 +150,13 @@ class FormDialogGeometryTest {
     }) {
         aboveTheKeyboard(case, compose.onNodeWithTag("step_up_secret"), "step_up_secret",
             compose.onNode(hasText(context.getString(R.string.verify_and_continue)) and hasAnyAncestor(isDialog())),
-            compose.onNode(hasText(context.getString(R.string.cancel)) and hasAnyAncestor(isDialog())), "fixture-password")
+            compose.onNode(hasText(context.getString(R.string.cancel)) and hasAnyAncestor(isDialog())), "fixture-password",
+            labelText = context.getString(R.string.current_password))
     }
 
     private fun fixture(case: String, typed: String = "why") = aboveTheKeyboard(case, compose.onNodeWithTag("fixture_details"),
-        "fixture_details", compose.onNodeWithTag("fixture_send"), compose.onNodeWithTag("fixture_cancel"), typed, fieldTopOnly = true)
+        "fixture_details", compose.onNodeWithTag("fixture_send"), compose.onNodeWithTag("fixture_cancel"), typed, fieldTopOnly = true,
+        labelText = "Anything else moderators should know? (optional)")
 
     /**
      * PL (2026-11-22): a native tap outside StepUp's surface does nothing, with a typed password or recovery code: the

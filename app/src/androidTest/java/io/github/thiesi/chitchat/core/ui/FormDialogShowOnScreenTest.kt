@@ -302,8 +302,10 @@ class FormDialogShowOnScreenTest {
         set(tail, (v - field0.height * 0.75f - margin).roundToInt())
         compose.onNodeWithTag("sos_tail").performScrollTo()
         compose.waitForIdle()
+        FormDialogBandDiag.clear() // DIAG (#415 table)
         compose.tapNativeInput("sos_field", imeBottom = { focusedWindowIme().let { if (it.visible) maxOf(1, it.imeBottom) else 0 } })
         compose.awaitFormDialogKeyboardLayout()
+        FormDialogBandDiag.last(3).forEachIndexed { i, r -> recordFormDialogMetrics("case=$case-r${i + 1} $r") } // DIAG (#415 table)
         oneColumn = present("form_dialog_column")
         val label = rel("sos_floating_label"); val fieldAt = rel("sos_field")
         recordFormDialogMetrics("case=$case scale=$scale mode=${if (oneColumn) "column" else "pinned"} viewport=${viewport().height}px " +
