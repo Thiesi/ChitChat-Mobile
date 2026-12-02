@@ -214,24 +214,14 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         // mode. Settled, or no animation reported: [raw], unchanged.
         fun slideTarget(raw: Int, state: androidx.compose.foundation.ScrollState, box: androidx.compose.ui.geometry.Rect,
             caret: androidx.compose.ui.geometry.Rect?, trailing: androidx.compose.ui.geometry.Rect?,
-            before: FocusedChild.Seen?, v: Float, label: androidx.compose.ui.geometry.Rect?): Int {
-            val slide = focused.keyboardSlide() ?: return raw.also { focused.slideClamp.reset() }
-            val place = focused.body ?: return raw
-            val extent = labelExtent(box, label, labelBand)
-            val chrome = with(density) { (48.dp + 16.dp + 24.dp).toPx() }
-            val end = endLayout(with(density) { maxHeight.toPx() }, slide.navBottom, slide.ime, slide.target, chrome,
-                (titleHeight + buttonsHeight).toFloat(), with(density) { FormDialogMinimumBody.toPx() }, place.bodyHeight.toFloat(),
-                place.bodyTop + place.bodyHeight + place.belowBody)
-            return if (end.pinned == pinned) {
-                focused.slideClamp.reset()
-                val tEnd = heightTarget(state, box, caret, trailing, before, end.viewport, label)
-                sameModeFrameTarget(tEnd.toFloat(), caret?.top, caret?.bottom, v, extent.start, extent.endInclusive, margin,
-                    state.maxValue).roundToInt()
-            } else {
-                focused.slideClamp.apply(raw.toFloat(), pinned, slide.arriving, caret?.top, caret?.bottom, v,
-                    extent.start, extent.endInclusive, margin).roundToInt()
-            }
-        }
+            before: FocusedChild.Seen?, v: Float, label: androidx.compose.ui.geometry.Rect?): Int =
+            slideFrameTarget(raw, focused.keyboardSlide(), focused.body, pinned, { slide, place ->
+                val chrome = with(density) { (48.dp + 16.dp + 24.dp).toPx() }
+                endLayout(with(density) { maxHeight.toPx() }, slide.navBottom, slide.ime, slide.target, chrome,
+                    (titleHeight + buttonsHeight).toFloat(), with(density) { FormDialogMinimumBody.toPx() }, place.bodyHeight.toFloat(),
+                    place.bodyTop + place.bodyHeight + place.belowBody)
+            }, { end -> heightTarget(state, box, caret, trailing, before, end.viewport, label) }, focused.slideClamp,
+                caret?.top, caret?.bottom, v, labelExtent(box, label, labelBand), margin, state.maxValue)
         // Label-gap PR (PL's fallback order): every target that meets the scroll range goes through rangeEndTarget, so the
         // range's end never leaves a published separate label half in view (a band-label field keeps today's clamp).
         fun rangeEnd(target: Int, state: androidx.compose.foundation.ScrollState, label: androidx.compose.ui.geometry.Rect?,
@@ -531,6 +521,30 @@ internal inline fun claimUnlessHeld(held: Boolean, claim: () -> Boolean): Boolea
  * with no composed hold doesn't observe it.
  */
 internal inline fun holdNow(composed: Boolean, live: () -> Boolean): Boolean = composed && live()
+
+/**
+ * #378 failure 3, #383: a slide frame's target, moved out of FormDialogContent's slideTarget (each composition read is now a
+ * parameter) so the decision runs on the JVM. No running [slide]: the clamp resets and [raw] stands; no cached [place]:
+ * [raw]. Otherwise the slide's [end] layout decides: in this mode, the end's own target ([endTarget] at the end viewport)
+ * with this frame's floors ([sameModeFrameTarget]); a mode switch ahead, the per-frame rule clamped to the slide's
+ * direction ([SlideClamp]). [extent] is the label's ([labelExtent]); positions in the scroller in use's content.
+ */
+internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?, pinned: Boolean,
+    end: (KeyboardSlide, BodyPlace) -> EndLayout, endTarget: (EndLayout) -> Int, clamp: SlideClamp, caretTop: Float?,
+    caretBottom: Float?, v: Float, extent: ClosedFloatingPointRange<Float>, margin: Float, maxValue: Int): Int {
+    if (slide == null) return raw.also { clamp.reset() }
+    if (place == null) return raw
+    val layout = end(slide, place)
+    return if (layout.pinned == pinned) {
+        clamp.reset()
+        val tEnd = endTarget(layout)
+        sameModeFrameTarget(tEnd.toFloat(), caretTop, caretBottom, v, extent.start, extent.endInclusive, margin,
+            maxValue).roundToInt()
+    } else {
+        clamp.apply(raw.toFloat(), pinned, slide.arriving, caretTop, caretBottom, v,
+            extent.start, extent.endInclusive, margin).roundToInt()
+    }
+}
 
 /** #378 failure 3: a running keyboard slide: the inset now, its target, the navigation bar inset (px), and its direction. */
 internal class KeyboardSlide(val ime: Float, val target: Float, val navBottom: Float, val arriving: Boolean)
