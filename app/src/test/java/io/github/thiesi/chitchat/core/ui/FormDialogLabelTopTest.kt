@@ -142,10 +142,9 @@ class FormDialogLabelTopTest {
     /** stepup-font200-landscape, same mode: every frame equals the settle (448); 46f593d's unprotected extent gave 476. */
     @Test fun aSameModeFrameNeverTakesAFloatingLabelOutByCuttingTheField() {
         val box = Rect(0f, 460f, 272f, 530f)
-        fun frame(extent: ClosedFloatingPointRange<Float>) = slideFrameTarget(448, arrival, place(box), false,
-            { _, _ -> EndLayout(false, 82f) }, { 448 }, SlideClamp(), null, null, 82f, extent, margin, 616)
-        assertEquals("protected: the settle's 448", 448, frame(protectedLabelExtent(box, null, band, 16f, 82f, margin)))
-        assertEquals("unprotected (46f593d): the field's top cut 16", 476, frame(labelExtent(box, null, band, 16f)))
+        assertEquals("protected: the settle's 448", 448, newFrame(box, 16f, 448, SlideClamp(), 82f, false, false, 82f, 448, 616))
+        assertEquals("unprotected (46f593d): the field's top cut 16", 476, slideFrameTarget(448, arrival, place(box), false,
+            { _, _ -> EndLayout(false, 82f) }, { 448 }, SlideClamp(), null, null, 82f, labelExtent(box, null, band, 16f), margin, 616))
     }
 
     /** stepup-font200-landscape, a mode switch (clamp branch, no caret): the label never acts; the border stays in view. */
@@ -205,5 +204,79 @@ class FormDialogLabelTopTest {
                     { settle.toInt() }, SlideClamp(), null, null, v, protectedLabelExtent(box, null, band, half, v, margin), margin, 100_000)
                 assertTrue("field $top..${top + h} at $t (v $v, half $half)", top - t >= -1f && top + h - t <= v + 1f)
             }
+    }
+
+    // The sweep (PL, TL on 56db8e3): the real slideFrameTarget with the end viewport fixed at the settle's and this frame's v
+    // stepping 1 px; equal at every step to d12ed1a's input (no published text: today's band) -------------------------------
+
+    /** The new head's call (FormDialogContent.slideTarget): the protected extent, judged at min(this frame's v, the end's). */
+    private fun newFrame(box: Rect, half: Float, raw: Int, clamp: SlideClamp, v: Float, pinned: Boolean, endPinned: Boolean,
+        endV: Float, tEnd: Int, maxValue: Int, slide: KeyboardSlide = arrival) = slideFrameTarget(raw, slide, place(box), pinned,
+        { _, _ -> EndLayout(endPinned, endV) }, { tEnd }, clamp, null, null, v, protectedLabelExtent(box, null, band, half, v, margin),
+        margin, maxValue) { at -> protectedLabelExtent(box, null, band, half, at, margin) }
+
+    /** d12ed1a's input: no published text, so today's band. */
+    private fun oldFrame(box: Rect, raw: Int, clamp: SlideClamp, v: Float, pinned: Boolean, endPinned: Boolean, endV: Float,
+        tEnd: Int, maxValue: Int, slide: KeyboardSlide = arrival) = slideFrameTarget(raw, slide, place(box), pinned,
+        { _, _ -> EndLayout(endPinned, endV) }, { tEnd }, clamp, null, null, v, labelExtent(box, null, band), margin, maxValue)
+
+    /** 56db8e3's call: the extent protected at this frame's v only (no end viewport). */
+    private fun frame56(box: Rect, half: Float, raw: Int, v: Float, endV: Float, tEnd: Int, maxValue: Int) =
+        slideFrameTarget(raw, arrival, place(box), false, { _, _ -> EndLayout(false, endV) }, { tEnd }, SlideClamp(), null, null, v,
+            protectedLabelExtent(box, null, band, half, v, margin), margin, maxValue)
+
+    private fun sweep(name: String, box: Rect, half: Float, vFrom: Int, vTo: Int, rawFrom: Int, rawTo: Int, pinned: Boolean,
+        endPinned: Boolean, endV: Float, tEnd: Int, maxValue: Int, slide: KeyboardSlide = arrival): List<String> {
+        val newClamp = SlideClamp(); val oldClamp = SlideClamp()
+        val steps = kotlin.math.abs(vTo - vFrom)
+        val diffs = mutableListOf<String>()
+        for (i in 0..steps) {
+            val v = (vFrom + (if (vTo < vFrom) -i else i)).toFloat()
+            val raw = rawFrom + ((rawTo - rawFrom) * i) / maxOf(1, steps)
+            val n = newFrame(box, half, raw, newClamp, v, pinned, endPinned, endV, tEnd, maxValue, slide)
+            val o = oldFrame(box, raw, oldClamp, v, pinned, endPinned, endV, tEnd, maxValue, slide)
+            if (n != o) diffs += "$name v=$v raw=$raw old=$o new=$n"
+        }
+        return diffs
+    }
+
+    private val landscape = Rect(0f, 460f, 272f, 530f)
+    private val portrait = Rect(0f, 460f, 272f, 531f)
+    private val hide = KeyboardSlide(ime = 120f, target = 0f, navBottom = 24f, arriving = false)
+
+    @Test fun theSweepIsEqualToD12ed1aInEveryFrame() {
+        val diffs = sweep("landscape same-mode arrival", landscape, 16f, 272, 82, 262, 448, false, false, 82f, 448, 616) +
+            sweep("landscape mode-switch arrival", landscape, 16f, 272, 82, 262, 448, true, false, 82f, 448, 616) +
+            // The hide with the same end target on both (436, the new settle): the floors alone.
+            sweep("landscape same-mode hide", landscape, 16f, 82, 272, 448, 436, false, false, 272f, 436, 616, hide) +
+            sweep("portrait same-mode arrival", portrait, 16f, 600, 357, 0, 195, false, false, 357f, 195, 342) +
+            sweep("portrait mode-switch arrival", portrait, 16f, 288, 100, 0, 195, true, false, 357f, 195, 342) +
+            sweep("portrait mode-switch hide", portrait, 16f, 357, 600, 195, 0, false, true, 288f, 195, 342, hide)
+        assertTrue("every frame equals d12ed1a's: ${diffs.take(5)} (${diffs.size} differ)", diffs.isEmpty())
+    }
+
+    /** Red before (56db8e3's call, protection at this frame's v only): the same-mode arrival takes the label out at v >= 94. */
+    @Test fun fiftySixDbsCallTookTheLabelOutInEarlySameModeFrames() {
+        for (v in 272 downTo 82) {
+            val t = frame56(landscape, 16f, 448, v.toFloat(), 82f, 448, 616)
+            assertEquals("v $v", if (v >= 94) 476 else 448, t)
+        }
+    }
+
+    /** The boundary at a fractional density (2.75): one fit expression decides the settle and the floors, so no 1-ulp jump. */
+    @Test fun atTheFitBoundaryTheFrameEqualsTheSettle() {
+        val m = 8f * 2.75f; val half = 43.3f; val h = 191.4f; val boxTop = 900f
+        val edge = h + m + half
+        for (v in listOf(Math.nextDown(edge), edge, Math.nextUp(edge))) {
+            val box = Rect(0f, boxTop, 272f, boxTop + h)
+            val settle = (boxTop - keptFieldOffset(-50f, m, half, v, h)).let { kotlin.math.round(it).toInt() }
+            val t = slideFrameTarget(settle, arrival, place(box), false, { _, _ -> EndLayout(false, v) }, { settle }, SlideClamp(),
+                null, null, v, protectedLabelExtent(box, null, band, half, v, m), m, 100_000) { at ->
+                protectedLabelExtent(box, null, band, half, at, m) }
+            assertEquals("v $v", settle, t)
+            val e = protectedLabelExtent(box, null, band, half, v, m)
+            assertTrue("v $v: no half label at the settle", !labelHalf(t.toFloat(), e.start, e.endInclusive, m) ||
+                e == NoLabelExtent)
+        }
     }
 }

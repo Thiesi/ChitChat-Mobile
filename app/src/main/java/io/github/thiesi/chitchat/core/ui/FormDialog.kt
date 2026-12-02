@@ -225,7 +225,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                     place.bodyTop + place.bodyHeight + place.belowBody)
             }, { end -> heightTarget(state, box, caret, trailing, before, end.viewport, label) }, focused.slideClamp,
                 caret?.top, caret?.bottom, v, protectedLabelExtent(box, label, labelBand, labelHalf(box), v, margin), margin,
-                state.maxValue, currentFrameTime())
+                state.maxValue, currentFrameTime()) { at -> protectedLabelExtent(box, label, labelBand, labelHalf(box), at, margin) }
         // Label-gap PR (PL's fallback order): every target that meets the scroll range goes through rangeEndTarget, so the
         // range's end never leaves a published separate label half in view (a band-label field keeps today's clamp).
         fun rangeEnd(target: Int, state: androidx.compose.foundation.ScrollState, label: androidx.compose.ui.geometry.Rect?,
@@ -559,10 +559,14 @@ internal inline fun holdNow(composed: Boolean, live: () -> Boolean): Boolean = c
 internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?, pinned: Boolean,
     end: (KeyboardSlide, BodyPlace) -> EndLayout, endTarget: (EndLayout) -> Int, clamp: SlideClamp, caretTop: Float?,
     caretBottom: Float?, v: Float, extent: ClosedFloatingPointRange<Float>, margin: Float, maxValue: Int,
-    frame: Long = NoFrame): Int {
+    frame: Long = NoFrame, extentAt: ((Float) -> ClosedFloatingPointRange<Float>)? = null): Int {
     if (slide == null) return clamp.settle(raw.toFloat(), pinned, caretTop, caretBottom, v, maxValue, frame).roundToInt()
     if (place == null) return raw
     val layout = end(slide, place)
+    // #415 (TL, PL): a floating label is protected only where it and the field fit in this frame's viewport AND in the end
+    // layout's (the settle's), so no floor acts on a label the settle leaves to the field, nor where this frame can't hold
+    // both. Same-mode frames act on the end's target, which can't be judged at a larger current viewport (56db8e3).
+    @Suppress("NAME_SHADOWING") val extent = extentAt?.invoke(minOf(v, layout.viewport)) ?: extent
     // #383 (F1): the caret line's place on screen, in the outer viewport, which a mode switch doesn't move: pinned, the body's
     // top in the outer content (the outer scroller has no range there); one column, 0.
     val offset = if (pinned) place.bodyTop else 0f
@@ -955,8 +959,25 @@ internal fun labelExtent(box: androidx.compose.ui.geometry.Rect, label: androidx
  */
 internal fun protectedLabelExtent(box: androidx.compose.ui.geometry.Rect, label: androidx.compose.ui.geometry.Rect?,
     labelBand: Float, labelHalf: Float, v: Float, margin: Float): ClosedFloatingPointRange<Float> =
-    if (label == null && labelHalf > 0f && box.height + margin + labelHalf > v) NoLabelExtent
+    if (label == null && labelHalf > 0f && !labelFits(margin, labelHalf, v, box.height)) NoLabelExtent
+    else if (label == null && labelHalf > 0f) (box.top - labelHalf + TargetRoundingSlack)..(box.top + labelHalf)
     else labelExtent(box, label, labelBand, labelHalf)
+
+/**
+ * #415: restore targets are whole pixels (heightTarget rounds), so a floating label the settle puts exactly at the margin
+ * can land up to half a pixel inside it at a fractional density. The protected extent's top allows that, so no floor reads
+ * the settle's own label as half and takes it out in a later frame (2.75x: the settle 834.7 -> 835 left 21.7 of a 22 px
+ * margin, and a same-mode frame jumped to the label's bottom). Only a protected floating label; every other extent is
+ * unchanged.
+ */
+internal const val TargetRoundingSlack = 0.5f
+
+/**
+ * #415 (TL): whether a floating label (half height [labelHalf]) and a field of height [h] both fit in [v] with the margin:
+ * lower (margin + labelHalf) <= upper (v - h). The one expression the settle clauses and the protection share, so they
+ * can't disagree by an ulp at the boundary.
+ */
+internal fun labelFits(margin: Float, labelHalf: Float, v: Float, h: Float): Boolean = margin + labelHalf <= v - h
 
 /** #415: a label extent no rule acts on: [labelHalf] and [labelRule] see it as entirely out at any target. */
 internal val NoLabelExtent: ClosedFloatingPointRange<Float> = Float.NEGATIVE_INFINITY..Float.NEGATIVE_INFINITY
@@ -984,9 +1005,8 @@ internal fun floatingLabelHeight(measurer: androidx.compose.ui.text.TextMeasurer
 internal fun keptFieldOffset(beforeField: Float, margin: Float, labelHalf: Float, v: Float, h: Float): Float {
     val hi = v - h
     if (labelHalf <= 0f) return if (hi >= margin) beforeField.coerceIn(margin, hi) else beforeField.coerceIn(hi, margin)
-    val lower = margin + labelHalf
     return when {
-        lower <= hi -> beforeField.coerceIn(lower, hi)
+        labelFits(margin, labelHalf, v, h) -> beforeField.coerceIn(margin + labelHalf, hi)
         h <= v -> hi
         else -> margin
     }
@@ -1006,9 +1026,10 @@ internal fun unseenFieldTarget(boxTop: Float, boxBottom: Float, value: Float, v:
         else -> value
     }
     val withLabel = margin + labelHalf
+    val fits = labelFits(margin, labelHalf, v, h)
     return when {
-        boxTop - withLabel < value || h + withLabel > v -> when {
-            h + withLabel <= v -> boxTop - withLabel
+        boxTop - withLabel < value || !fits -> when {
+            fits -> boxTop - withLabel
             h <= v -> boxBottom - v
             else -> boxTop - margin
         }
@@ -1023,13 +1044,20 @@ internal fun unseenFieldTarget(boxTop: Float, boxBottom: Float, value: Float, v:
  */
 internal fun wholeFieldTarget(target: Float, boxTop: Float, boxBottom: Float, v: Float, margin: Float, labelHalf: Float): Float {
     val h = boxBottom - boxTop
+    if (labelHalf <= 0f) { // Today's, verbatim.
+        if (h + margin <= v) {
+            if (boxTop - margin < target) return boxTop - margin
+            if (boxBottom > target + v) return boxBottom - v
+        }
+        return target
+    }
     val withLabel = margin + labelHalf
-    if (h + withLabel <= v) {
+    if (labelFits(margin, labelHalf, v, h)) {
         if (boxTop - withLabel < target) return boxTop - withLabel
         if (boxBottom > target + v) return boxBottom - v
         return target
     }
-    if (labelHalf > 0f && h + margin <= v) return boxBottom - v
+    if (h + margin <= v) return boxBottom - v
     return target
 }
 
