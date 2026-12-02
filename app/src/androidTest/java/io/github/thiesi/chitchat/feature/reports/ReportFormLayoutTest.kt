@@ -340,7 +340,9 @@ class ReportFormLayoutTest {
             compose.onNodeWithTag("report_details").performScrollTo()
             compose.waitForIdle()
             val column = compose.onAllNodesWithTag("form_dialog_column", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-            val viewport = compose.onNodeWithTag("form_dialog_viewport", useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates
+            // The viewport that clips the field, by labelPlace()'s rule, so the field and the label share one frame in either mode.
+            val viewport = compose.onNodeWithTag(if (column) "form_dialog_viewport" else "form_dialog_body_viewport", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.coordinates
             val field = compose.onNodeWithTag("report_details", useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates
             val fieldTop = viewport.localPositionOf(field, androidx.compose.ui.geometry.Offset.Zero).y
             val fieldBottom = fieldTop + field.size.height
