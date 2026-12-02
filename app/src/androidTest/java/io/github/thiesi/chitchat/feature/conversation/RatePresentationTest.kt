@@ -167,7 +167,8 @@ class RatePresentationTest {
      * - (A) the refused Send on the laid-out screen: the notice appears;
      * - (B) back to Activity and into the same room again, the known wait standing (the VM keeps it; the screen's fit is new).
      * Each is frame-stepped on the paused clock: the frame in which the line is first composed is captured (`…-f1`), then the
-     * settled one (`…-settled`). Every wait-line probe event and fit decision is logged with its frame index in
+     * settled one (`…-settled`); (B) also captures the three frames after the first (`…-f2` to `…-f4`), with the platform's
+     * animation scales logged, to see which frame first draws the composer and in which form. Every wait-line probe event and fit decision is logged with its frame index in
      * `rate-first-frame.txt`, written before anything can fail. Predicted from code before the first run: (A) FULL in
      * frame 1; (B) SHORT in frame 1 (no timeline record under the new composition), FULL from the next.
      * Not measured: activity recreation (rotation), because this host sets its content from `onActivity`, so a recreated
@@ -241,16 +242,24 @@ class RatePresentationTest {
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("notification_list").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitForIdle()
                 firstFrames += "frame=$frameIndex before reentry sendLimit=${room.state.value.sendLimit?.budget} known=${room.state.value.sendLimit?.knownWait}"
-                stepped("reenter", { compose.onNodeWithTag("notification_view:60").performNativeTap() }) { true }
+                stepped("reenter", { compose.onNodeWithTag("notification_view:60").performNativeTap() }, framesAfter = 3) { true }
             }
         } finally {
             writeFirstFrames()
         }
     }
 
-    /** #419: one frame-stepped change. [act], then [ready] (VM state, no frame), then single frames until the line is composed. */
-    private fun stepped(case: String, act: () -> Unit, ready: () -> Boolean) {
+    /**
+     * #419: one frame-stepped change. [act], then [ready] (VM state, no frame), then single frames until the line is composed.
+     * [framesAfter] more frames are each captured too (`…-f2`, `…-f3`, …), with the platform's animation scales logged.
+     */
+    private fun stepped(case: String, act: () -> Unit, framesAfter: Int = 0, ready: () -> Boolean) {
         firstFrames += "== $case"
+        val resolver = context.contentResolver
+        fun scale(name: String) = android.provider.Settings.Global.getFloat(resolver, name, 1f)
+        firstFrames += "scales animator=${scale(android.provider.Settings.Global.ANIMATOR_DURATION_SCALE)} " +
+            "transition=${scale(android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE)} " +
+            "window=${scale(android.provider.Settings.Global.WINDOW_ANIMATION_SCALE)}"
         compose.mainClock.autoAdvance = false
         try {
             val start = firstFrames.size
@@ -271,6 +280,14 @@ class RatePresentationTest {
                 }
             }
             if (!captured) firstFrames += "frame=$frameIndex the line never composed within $stepped frames"
+            // #419 (TL, PL): the frames after the first, each captured, to see which one first draws the composer.
+            for (n in 2..(framesAfter + 1)) {
+                frameIndex++
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                firstFrames += "frame=$frameIndex captured as rate-first-frame-$case-f$n clock=${compose.mainClock.currentTime}"
+                capture("rate-first-frame-$case-f$n")
+            }
             repeat(4) { frameIndex++; compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
         } finally {
             compose.mainClock.autoAdvance = true
