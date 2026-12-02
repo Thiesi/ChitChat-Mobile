@@ -283,6 +283,25 @@ class FormDialogLabelTopTest {
         }
     }
 
+    /**
+     * TL (cdce307): a floating-label field with a caret through a hide where the floor acts. carry records the drawn target,
+     * so the carried line is caretTop - the floored target, and the line never moves up during the hide.
+     */
+    @Test fun carryRecordsTheFlooredTargetForAFieldWithACaret() {
+        val clamp = SlideClamp()
+        val caretTop = 476f; val caretBottom = 514f
+        var lastLine = Float.NEGATIVE_INFINITY
+        for (v in 82..272 step 2) {
+            val r = clamp.carry(436f, false, caretTop, caretBottom, 0f, v.toFloat(), NoLabelExtent.start, NoLabelExtent.endInclusive,
+                margin, 616, false, landscape.top..landscape.bottom)
+            assertEquals("v $v: the floored target", maxOf(436f, 530f - v), r, 0f)
+            val line = checkNotNull(clamp.carriedLine)
+            assertEquals("v $v: the carried line is the drawn one", caretTop - r, line, 0f)
+            assertTrue("v $v: the line never moves up in a hide ($lastLine -> $line)", line >= lastLine)
+            lastLine = line
+        }
+    }
+
     @Test fun theFieldWholeFloorIsOffWithoutPublishedText() {
         for (t in listOf(0f, 436f, 448f, 600f)) for (v in listOf(30f, 82f, 272f)) {
             assertEquals(t, fieldWholeFloor(t, null, v), 0f)

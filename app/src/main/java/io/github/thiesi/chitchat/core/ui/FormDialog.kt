@@ -577,13 +577,13 @@ internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?
         val tEnd = endTarget(layout)
         val t = sameModeFrameTarget(tEnd.toFloat(), caretTop, caretBottom, v, extent.start, extent.endInclusive, margin,
             maxValue)
-        fieldWholeFloor(clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive,
-            margin, maxValue, pinned), wholeField, v).roundToInt()
+        clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive, margin, maxValue,
+            pinned, wholeField).roundToInt()
     } else {
         val t = clamp.apply(raw.toFloat(), pinned, slide.arriving, caretTop, caretBottom, v,
             extent.start, extent.endInclusive, margin)
-        val carried = fieldWholeFloor(clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start,
-            extent.endInclusive, margin, maxValue, pinned), wholeField, v)
+        val carried = clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive,
+            margin, maxValue, pinned, wholeField)
         clamp.seed(carried, pinned, slide.arriving)
         carried.roundToInt()
     }
@@ -721,6 +721,9 @@ internal class SlideClamp {
     /** #383 (F1): the caret line's top on screen at the last slide frame, in the outer viewport; null with none. */
     private var carriedY: Float? = null
 
+    /** #415: the carried line position, read-only, for the JVM tests (the drawn one, after the field-whole floor). */
+    internal val carriedLine: Float? get() = carriedY
+
     /** #383: the last slide frame's target and its mode (what a settle in the inset's last frame keeps). */
     private var carriedTarget: Float? = null
     private var carriedPinned = false
@@ -779,8 +782,11 @@ internal class SlideClamp {
      * scroll range (else [t]). Records where the line lands. No caret line: [t], and nothing carried.
      */
     fun carry(t: Float, arriving: Boolean, caretTop: Float?, caretBottom: Float?, offset: Float, v: Float, labelTop: Float,
-        labelBottom: Float, margin: Float, maxValue: Int, pinned: Boolean): Float {
-        if (caretTop == null || caretBottom == null) { carriedY = null; carriedTarget = null; return t }
+        labelBottom: Float, margin: Float, maxValue: Int, pinned: Boolean,
+        wholeField: ClosedFloatingPointRange<Float>? = null): Float {
+        // #415 (TL): the field-whole floor applies before anything is recorded, so the carried line and target are the
+        // ones drawn (a floating-label field with a caret: the next frame's bound starts from where the line was).
+        if (caretTop == null || caretBottom == null) { carriedY = null; carriedTarget = null; return fieldWholeFloor(t, wholeField, v) }
         fun lineInView(x: Float) = caretTop - x >= -0.5f && caretBottom - x <= v + 0.5f
         val previous = carriedY
         var r = t
@@ -795,6 +801,7 @@ internal class SlideClamp {
                 r = if (c < -0.5f || c > maxValue + 0.5f) t else c
             }
         }
+        r = fieldWholeFloor(r, wholeField, v)
         carriedY = caretTop + offset - r
         carriedTarget = r; carriedPinned = pinned
         return r
