@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 /**
  * #415 (TL, PL rulings 2026-12-02): heightTarget's box clauses keep a published floating label's top (box.top - H/2) in
@@ -232,8 +233,13 @@ class FormDialogLabelTopTest {
             protectedLabelExtent(box, null, band, half, v, margin), margin, maxValue)
 
     /**
-     * [before] set: each frame's raw is the real restore's, heightTarget's keep-offset clause at this frame's v, in this
+     * [before] set: each frame's raw is the real restore's, heightTarget's keep-offset then fits-whole clauses at this frame's v, in this
      * scroller's coordinates (the new head's clause with the label, d12ed1a's without), as the mode-switch branch receives it.
+     * Production computes that raw in FormDialog.kt's two slideTarget callers, each at the current frame's viewport:
+     * `heightStep` (FormDialog.kt:248, `heightTarget(state, box, caret, trailing, before, viewport.toFloat(), label)`) and the
+     * placement restore (FormDialog.kt:349, the same call at `viewportHeight`). For StepUp's field (no caret, its earlier
+     * place in view) heightTarget is keptFieldOffset then wholeFieldTarget, with the same beforeField, v, h, label half and
+     * margin modelled here.
      * Unset: a ramp, for the same-mode branch, which ignores raw (it acts on the end's target).
      */
     private fun sweep(name: String, box: Rect, half: Float, vFrom: Int, vTo: Int, rawFrom: Int, rawTo: Int, pinned: Boolean,
@@ -244,13 +250,58 @@ class FormDialogLabelTopTest {
         for (i in 0..steps) {
             val v = (vFrom + (if (vTo < vFrom) -i else i)).toFloat()
             val ramp = rawFrom + ((rawTo - rawFrom) * i) / maxOf(1, steps)
-            val rawNew = before?.let { kotlin.math.round(box.top - keptFieldOffset(it, margin, half, v, box.height)).toInt() } ?: ramp
-            val rawOld = before?.let { kotlin.math.round(box.top - keptFieldOffset(it, margin, 0f, v, box.height)).toInt() } ?: ramp
+            // heightTarget's order for a field with no caret and an earlier place in view: keep-offset, then fits-whole.
+            fun restore(h: Float) = before?.let {
+                wholeFieldTarget(box.top - keptFieldOffset(it, margin, h, v, box.height), box.top, box.bottom, v, margin, h)
+                    .roundToInt() }
+            val rawNew = restore(half) ?: ramp
+            val rawOld = restore(0f) ?: ramp
             val n = newFrame(box, half, rawNew, newClamp, v, pinned, endPinned, endV, tEnd, maxValue, slide)
             val o = oldFrame(box, rawOld, oldClamp, v, pinned, endPinned, endV, tEnd, maxValue, slide)
             if (n != o) diffs += "$name v=$v raw=$rawNew/$rawOld old=$o new=$n"
         }
         return diffs
+    }
+
+    /**
+     * The floor's own behaviour (TL, lt6's finding kept): on a raw that cuts a field that fits the frame, the target is the
+     * field's bottom less v, so the frames differ from d12ed1a by design: 189 frames on gate/lt6 (5369769), e.g. v 288:
+     * d12ed1a 0, new 243. Production raws don't reach this in an arrival: heightTarget keeps a fitting field whole (keep-offset
+     * clamps to v - h, then fits-whole), and SlideClamp.apply only raises the target.
+     */
+    @Test fun onARawThatCutsAFittingFieldTheFloorKeepsItWhole() {
+        val newClamp = SlideClamp(); val oldClamp = SlideClamp()
+        for (i in 0..188) {
+            val v = (288 - i).toFloat(); val raw = (195 * i) / 188
+            val n = newFrame(portrait, 16f, raw, newClamp, v, true, false, 357f, 195, 342)
+            val o = oldFrame(portrait, raw, oldClamp, v, true, false, 357f, 195, 342)
+            assertEquals("v $v raw $raw (d12ed1a $o)", maxOf(o, 531 - v.toInt()), n)
+        }
+    }
+
+    /**
+     * The premise of the floor's no-op in arrivals (PL): with no caret and no label to protect, SlideClamp.apply only raises
+     * the target in an arrival (the larger of raw and the previous frame's), whatever the raws do.
+     */
+    @Test fun inAnArrivalApplyOnlyRaisesTheTarget() {
+        val clamp = SlideClamp(); var previous: Float? = null
+        for ((i, raw) in listOf(40f, 10f, 90f, 90f, 5f, 200f, 150f, 151f, 0f, 300f).withIndex()) {
+            val t = clamp.apply(raw, true, true, null, null, 288f, NoLabelExtent.start, NoLabelExtent.endInclusive, margin)
+            assertEquals("frame $i raw $raw", previous?.let { maxOf(raw, it) } ?: raw, t, 0f)
+            previous?.let { assertTrue("frame $i: an arrival never lowers ($it -> $t)", t >= it) }
+            previous = t
+        }
+    }
+
+    /** The same in a hide: SlideClamp.apply only lowers the target (the smaller of raw and the previous frame's). */
+    @Test fun inAHideApplyOnlyLowersTheTarget() {
+        val clamp = SlideClamp(); var previous: Float? = null
+        for ((i, raw) in listOf(300f, 320f, 250f, 250f, 400f, 100f, 180f, 99f, 342f, 0f).withIndex()) {
+            val t = clamp.apply(raw, false, false, null, null, 288f, NoLabelExtent.start, NoLabelExtent.endInclusive, margin)
+            assertEquals("frame $i raw $raw", previous?.let { minOf(raw, it) } ?: raw, t, 0f)
+            previous?.let { assertTrue("frame $i: a hide never raises ($it -> $t)", t <= it) }
+            previous = t
+        }
     }
 
     /** stepup-font200-portrait's field in the pinned body before the tap: the logged raw 0 with the field's offset 265. */
