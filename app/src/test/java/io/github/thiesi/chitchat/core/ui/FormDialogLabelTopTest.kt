@@ -325,8 +325,8 @@ class FormDialogLabelTopTest {
             val box = Rect(0f, boxTop, 272f, boxTop + h)
             val settle = (boxTop - keptFieldOffset(-50f, m, half, v, h)).let { kotlin.math.round(it).toInt() }
             val t = slideFrameTarget(settle, arrival, place(box), false, { _, _ -> EndLayout(false, v) }, { settle }, SlideClamp(),
-                null, null, v, protectedLabelExtent(box, null, band, half, v, m), m, 100_000) { at ->
-                protectedLabelExtent(box, null, band, half, at, m) }
+                null, null, v, protectedLabelExtent(box, null, band, half, v, m), m, 100_000,
+                extentAt = { at -> protectedLabelExtent(box, null, band, half, at, m) })
             assertEquals("v $v", settle, t)
             val e = protectedLabelExtent(box, null, band, half, v, m)
             assertTrue("v $v: no half label at the settle", !labelHalf(t.toFloat(), e.start, e.endInclusive, m) ||
