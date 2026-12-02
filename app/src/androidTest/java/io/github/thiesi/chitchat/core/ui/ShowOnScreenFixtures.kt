@@ -37,8 +37,14 @@ internal const val ShowOneLineLabel = "Current password"
  */
 @Composable
 internal fun ShowOnScreenDialog(field: ShowField, oneColumn: Boolean, lead: () -> Int?, fieldHeight: () -> Int?,
-    tail: () -> Int?, lineHeight: (Float) -> Unit = {}) {
+    tail: () -> Int?,
+    labelMeasure: (androidx.compose.ui.text.TextMeasurer, androidx.compose.ui.text.TextStyle) -> Unit = { _, _ -> },
+    lineHeight: (Float) -> Unit = {}) {
     val density = LocalDensity.current
+    // #415: the measurer and style FormDialog uses for a floating label's height, for the H assert.
+    val labelMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.bodySmall
+    androidx.compose.runtime.SideEffect { labelMeasure(labelMeasurer, labelStyle) }
     fun height(px: Int?, default: Dp): Dp = px?.let { with(density) { it.toDp() } } ?: default
     lineHeight(with(density) { MaterialTheme.typography.bodySmall.lineHeight.toPx() })
     FormDialog(onDismissRequest = {}, title = { Text("Show on screen") }, modifier = Modifier.testTag("sos_dialog"),
@@ -46,7 +52,8 @@ internal fun ShowOnScreenDialog(field: ShowField, oneColumn: Boolean, lead: () -
             if (oneColumn) Box(Modifier.size(120.dp, 4000.dp).testTag("sos_tall_buttons")) else Text("Done", Modifier.testTag("sos_done"))
         }) {
         val caret = LocalFormDialogCaret.current
-        DisposableEffect(caret) { onDispose { caret?.publishLabel(null); caret?.publishShowField(null); caret?.publishFloatingLabel(null) } }
+        DisposableEffect(caret) { onDispose { caret?.publishLabel(null); caret?.publishShowField(null); caret?.publishFloatingLabel(null)
+            caret?.publishFloatingLabelText(null) } }
         Box(Modifier.fillMaxWidth().height(height(lead(), 16.dp)).testTag("sos_lead"))
         when (field) {
             ShowField.SEPARATE -> {
@@ -58,6 +65,8 @@ internal fun ShowOnScreenDialog(field: ShowField, oneColumn: Boolean, lead: () -
             }
             ShowField.WRAPPED_FLOATING, ShowField.ONE_LINE_FLOATING -> {
                 val wrapped = field == ShowField.WRAPPED_FLOATING
+                // #415: the label's text, as StepUp publishes it.
+                androidx.compose.runtime.SideEffect { caret?.publishFloatingLabelText(if (wrapped) ShowLongLabel else ShowOneLineLabel) }
                 // Filled, so the label is minimized on the outline, as a focused or typed-in field's is.
                 OutlinedTextField(if (wrapped) "Posted the same link" else "secret", {},
                     Modifier.onGloballyPositioned { caret?.publishShowField(it) }.fillMaxWidth().testTag("sos_field"),

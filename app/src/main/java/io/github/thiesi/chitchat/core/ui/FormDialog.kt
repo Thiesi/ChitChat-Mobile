@@ -142,6 +142,15 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         val focused = remember { FocusedChild() }
         val margin = with(density) { FormDialogLabelMargin.toPx() }
         val labelBand = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toPx() }
+        // #415 (TL, PL): a published floating label's half height, from its own text: M3 places the minimized label
+        // (bodySmall, the field's width less its 16dp + 16dp content padding, at least 16dp) centred on the border, so its
+        // top is box.top - H/2. 0 with no published text: every clause is then today's, bit for bit.
+        val labelMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val labelStyle = MaterialTheme.typography.bodySmall
+        val labelPadding = with(density) { FloatingLabelPadding.toPx() }
+        val labelMinimum = with(density) { FloatingLabelMinimum.toPx() }
+        fun labelHalf(box: androidx.compose.ui.geometry.Rect): Float = focused.caret.floatingLabelText?.let {
+            floatingLabelHeight(labelMeasurer, it, labelStyle, box.width, labelPadding, labelMinimum) / 2f } ?: 0f
         val key = maxHeight to pinned
         // The hook (PL and TL, 2026-11-22): while the caller holds an in-form notice, a layout change doesn't scroll back to
         // the focused field; the notice keeps the view until the person's next interaction. Off by default: unchanged.
@@ -172,22 +181,18 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             caret: androidx.compose.ui.geometry.Rect?, trailing: androidx.compose.ui.geometry.Rect?, before: FocusedChild.Seen?,
             v: Float, label: androidx.compose.ui.geometry.Rect? = null): Int {
             var target: Float
+            // #415: a published floating label's half height (0 without one: today's clauses exactly).
+            val half = labelHalf(box)
             if (before != null && before.visible) {
                 // What was in view stays in view: the anchor keeps its offset from the viewport's top, clamped inside.
                 val caretBefore = before.caret
                 if (caret != null && caretBefore != null) {
                     target = keepCaretOffset(caret.top, caretBefore, caret.height, v)
                 } else {
-                    val lo = margin; val hi = v - box.height
-                    target = box.top - (if (hi >= lo) before.field.coerceIn(lo, hi) else before.field.coerceIn(hi, lo))
+                    target = box.top - keptFieldOffset(before.field, margin, half, v, box.height)
                 }
             } else {
-                val top = state.value.toFloat(); val bottom = top + v
-                target = when {
-                    box.top - margin < top || box.height + margin > v -> box.top - margin // Above, or taller: its top.
-                    box.bottom > bottom -> box.bottom - v                                   // Below: just enough.
-                    else -> state.value.toFloat()
-                }
+                target = unseenFieldTarget(box.top, box.bottom, state.value.toFloat(), v, margin, half)
             }
             // The caret's line, when known, is always inside: a field entering from unfocused (no earlier position for
             // it) or taller than the view never leaves it out (#369, TL).
@@ -198,13 +203,11 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             // A field that fits whole (with the label's margin) stays whole in view, just enough, as Compose's own
             // keep-in-view did before this step superseded it (#371's captures: a short filled field was left cut at the
             // bottom edge). Its caret is inside it, so the line stays in view; a taller field keeps the caret rule above.
-            if (box.height + margin <= v) {
-                if (box.top - margin < target) target = box.top - margin
-                else if (box.bottom > target + v) target = box.bottom - v
-            }
+            target = wholeFieldTarget(target, box.top, box.bottom, v, margin, half)
             if (caret != null) {
                 target = lastLineSpan(target, box, caret, trailing, v, margin)
-                target = labelRule(target, labelExtent(box, label, labelBand), keptRange(box, caret, trailing, v, margin), v, margin)
+                target = labelRule(target, protectedLabelExtent(box, label, labelBand, half, v, margin),
+                    keptRange(box, caret, trailing, v, margin), v, margin)
             }
             return target.roundToInt()
         }
@@ -221,7 +224,9 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                     (titleHeight + buttonsHeight).toFloat(), with(density) { FormDialogMinimumBody.toPx() }, place.bodyHeight.toFloat(),
                     place.bodyTop + place.bodyHeight + place.belowBody)
             }, { end -> heightTarget(state, box, caret, trailing, before, end.viewport, label) }, focused.slideClamp,
-                caret?.top, caret?.bottom, v, labelExtent(box, label, labelBand), margin, state.maxValue, currentFrameTime())
+                caret?.top, caret?.bottom, v, protectedLabelExtent(box, label, labelBand, labelHalf(box), v, margin), margin,
+                state.maxValue, currentFrameTime(), { at -> protectedLabelExtent(box, label, labelBand, labelHalf(box), at, margin) },
+                if (label == null && labelHalf(box) > 0f) box.top..box.bottom else null)
         // Label-gap PR (PL's fallback order): every target that meets the scroll range goes through rangeEndTarget, so the
         // range's end never leaves a published separate label half in view (a band-label field keeps today's clamp).
         fun rangeEnd(target: Int, state: androidx.compose.foundation.ScrollState, label: androidx.compose.ui.geometry.Rect?,
@@ -405,7 +410,8 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val trailing = focused.trailingIn(inside)
             target = lastLineSpan(target, box, caret, trailing, v, margin)
             val labelNow = focused.labelIn(inside)
-            target = labelRule(target, labelExtent(box, labelNow, labelBand), keptRange(box, caret, trailing, v, margin), v, margin)
+            target = labelRule(target, protectedLabelExtent(box, labelNow, labelBand, labelHalf(box), v, margin),
+                keptRange(box, caret, trailing, v, margin), v, margin)
             val next = rangeEnd(target.roundToInt(), state, labelNow, caret, v).coerceIn(0, state.maxValue)
             if (next != state.value) state.scrollTo(next)
         }
@@ -554,10 +560,15 @@ internal inline fun holdNow(composed: Boolean, live: () -> Boolean): Boolean = c
 internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?, pinned: Boolean,
     end: (KeyboardSlide, BodyPlace) -> EndLayout, endTarget: (EndLayout) -> Int, clamp: SlideClamp, caretTop: Float?,
     caretBottom: Float?, v: Float, extent: ClosedFloatingPointRange<Float>, margin: Float, maxValue: Int,
-    frame: Long = NoFrame): Int {
+    frame: Long = NoFrame, extentAt: ((Float) -> ClosedFloatingPointRange<Float>)? = null,
+    wholeField: ClosedFloatingPointRange<Float>? = null): Int {
     if (slide == null) return clamp.settle(raw.toFloat(), pinned, caretTop, caretBottom, v, maxValue, frame).roundToInt()
     if (place == null) return raw
     val layout = end(slide, place)
+    // #415 (TL, PL): a floating label is protected only where it and the field fit in this frame's viewport AND in the end
+    // layout's (the settle's), so no floor acts on a label the settle leaves to the field, nor where this frame can't hold
+    // both. Same-mode frames act on the end's target, which can't be judged at a larger current viewport (56db8e3).
+    @Suppress("NAME_SHADOWING") val extent = extentAt?.invoke(minOf(v, layout.viewport)) ?: extent
     // #383 (F1): the caret line's place on screen, in the outer viewport, which a mode switch doesn't move: pinned, the body's
     // top in the outer content (the outer scroller has no range there); one column, 0.
     val offset = if (pinned) place.bodyTop else 0f
@@ -567,15 +578,28 @@ internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?
         val t = sameModeFrameTarget(tEnd.toFloat(), caretTop, caretBottom, v, extent.start, extent.endInclusive, margin,
             maxValue)
         clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive, margin, maxValue,
-            pinned).roundToInt()
+            pinned, wholeField).roundToInt()
     } else {
         val t = clamp.apply(raw.toFloat(), pinned, slide.arriving, caretTop, caretBottom, v,
             extent.start, extent.endInclusive, margin)
         val carried = clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive,
-            margin, maxValue, pinned)
+            margin, maxValue, pinned, wholeField)
         clamp.seed(carried, pinned, slide.arriving)
         carried.roundToInt()
     }
+}
+
+/**
+ * #415 (PL ruling (B)): in a slide frame, a field with published floating label text ([wholeField], its box; null for every
+ * other field) that fits this frame's [v] is never cut at its bottom: the target is at least its bottom less [v]. The field
+ * wins in every frame, as at the settle: during a hide whose end gives the label its margin (StepUp at 200% landscape, 448
+ * to 436), the field rides the keyboard's edge down and the hide reveals the label, instead of the end target cutting the
+ * field's bottom by up to 12 px while the keyboard is still up.
+ */
+internal fun fieldWholeFloor(t: Float, wholeField: ClosedFloatingPointRange<Float>?, v: Float): Float {
+    val field = wholeField ?: return t
+    if (field.endInclusive - field.start > v) return t
+    return if (field.endInclusive - t > v) field.endInclusive - v else t
 }
 
 /** #383: no frame known (a caller that passes none). */
@@ -697,6 +721,9 @@ internal class SlideClamp {
     /** #383 (F1): the caret line's top on screen at the last slide frame, in the outer viewport; null with none. */
     private var carriedY: Float? = null
 
+    /** #415: the carried line position, read-only, for the JVM tests (the drawn one, after the field-whole floor). */
+    internal val carriedLine: Float? get() = carriedY
+
     /** #383: the last slide frame's target and its mode (what a settle in the inset's last frame keeps). */
     private var carriedTarget: Float? = null
     private var carriedPinned = false
@@ -755,8 +782,11 @@ internal class SlideClamp {
      * scroll range (else [t]). Records where the line lands. No caret line: [t], and nothing carried.
      */
     fun carry(t: Float, arriving: Boolean, caretTop: Float?, caretBottom: Float?, offset: Float, v: Float, labelTop: Float,
-        labelBottom: Float, margin: Float, maxValue: Int, pinned: Boolean): Float {
-        if (caretTop == null || caretBottom == null) { carriedY = null; carriedTarget = null; return t }
+        labelBottom: Float, margin: Float, maxValue: Int, pinned: Boolean,
+        wholeField: ClosedFloatingPointRange<Float>? = null): Float {
+        // #415 (TL): the field-whole floor applies before anything is recorded, so the carried line and target are the
+        // ones drawn (a floating-label field with a caret: the next frame's bound starts from where the line was).
+        if (caretTop == null || caretBottom == null) { carriedY = null; carriedTarget = null; return fieldWholeFloor(t, wholeField, v) }
         fun lineInView(x: Float) = caretTop - x >= -0.5f && caretBottom - x <= v + 0.5f
         val previous = carriedY
         var r = t
@@ -771,6 +801,7 @@ internal class SlideClamp {
                 r = if (c < -0.5f || c > maxValue + 0.5f) t else c
             }
         }
+        r = fieldWholeFloor(r, wholeField, v)
         carriedY = caretTop + offset - r
         carriedTarget = r; carriedPinned = pinned
         return r
@@ -931,12 +962,126 @@ internal fun labelRule(target: Float, box: androidx.compose.ui.geometry.Rect, ke
     v: Float, margin: Float, labelBand: Float): Float = labelRule(target, labelExtent(box, null, labelBand), kept, v, margin)
 
 /**
- * The label's extent in content coordinates: a published separate label's whole node (every wrapped line), else the
- * floating-label band at the field's top edge (#378: the report form's label is a Text above the field, which the band
- * didn't cover; the band stays for fields with a floating label).
+ * The label's extent in content coordinates: a published separate label's whole node (every wrapped line); else a
+ * published floating label, centred on the border ([labelHalf], half its measured height: #415, M3 places the minimized
+ * label at -height/2 from the decoration's top); else the band at the field's top edge (#378), today's for a field that
+ * publishes neither.
  */
-internal fun labelExtent(box: androidx.compose.ui.geometry.Rect, label: androidx.compose.ui.geometry.Rect?, labelBand: Float):
-    ClosedFloatingPointRange<Float> = label?.let { it.top..it.bottom } ?: box.top..(box.top + labelBand)
+internal fun labelExtent(box: androidx.compose.ui.geometry.Rect, label: androidx.compose.ui.geometry.Rect?, labelBand: Float,
+    labelHalf: Float = 0f): ClosedFloatingPointRange<Float> = label?.let { it.top..it.bottom }
+    ?: if (labelHalf > 0f) (box.top - labelHalf)..(box.top + labelHalf) else box.top..(box.top + labelBand)
+
+/**
+ * #415 (TL review of 46f593d): the label extent the label rule and the slide frames' floors act on (sameModeFrameTarget,
+ * SlideClamp.apply and carry, and rangeEndTarget through sameModeFrameTarget): one rule for all of them. A floating label
+ * only where it and the field both fit in [v] (h + margin + [labelHalf] <= v), where the settled rule protects it; where
+ * they don't, the field wins (PL) and nothing may act on the label, so the floors get [NoLabelExtent], which no floor reads
+ * as half. Without it the floors took a half floating label out by cutting the field's top (StepUp at 200% landscape: 476
+ * in every same-mode frame against the settle's 448). A separate label, or no published text: [labelExtent] unchanged.
+ */
+internal fun protectedLabelExtent(box: androidx.compose.ui.geometry.Rect, label: androidx.compose.ui.geometry.Rect?,
+    labelBand: Float, labelHalf: Float, v: Float, margin: Float): ClosedFloatingPointRange<Float> =
+    if (label == null && labelHalf > 0f && !labelFits(margin, labelHalf, v, box.height)) NoLabelExtent
+    else if (label == null && labelHalf > 0f) (box.top - labelHalf + TargetRoundingSlack)..(box.top + labelHalf)
+    else labelExtent(box, label, labelBand, labelHalf)
+
+/**
+ * #415: restore targets are whole pixels (heightTarget rounds), so a floating label the settle puts exactly at the margin
+ * can land up to half a pixel inside it at a fractional density. The protected extent's top allows that, so no floor reads
+ * the settle's own label as half and takes it out in a later frame (2.75x: the settle 834.7 -> 835 left 21.7 of a 22 px
+ * margin, and a same-mode frame jumped to the label's bottom). Only a protected floating label; every other extent is
+ * unchanged.
+ */
+internal const val TargetRoundingSlack = 0.5f
+
+/**
+ * #415 (TL): whether a floating label (half height [labelHalf]) and a field of height [h] both fit in [v] with the margin:
+ * lower (margin + labelHalf) <= upper (v - h). The one expression the settle clauses and the protection share, so they
+ * can't disagree by an ulp at the boundary.
+ */
+internal fun labelFits(margin: Float, labelHalf: Float, v: Float, h: Float): Boolean = margin + labelHalf <= v - h
+
+/** #415: a label extent no rule acts on: [labelHalf] and [labelRule] see it as entirely out at any target. */
+internal val NoLabelExtent: ClosedFloatingPointRange<Float> = Float.NEGATIVE_INFINITY..Float.NEGATIVE_INFINITY
+
+/** #415: M3's outlined content padding, start plus end, which the minimized label's width leaves out. */
+internal val FloatingLabelPadding: Dp = 32.dp
+
+/** #415: M3's minimized label's minimum height (MinFocusedLabelLineHeight). */
+internal val FloatingLabelMinimum: Dp = 16.dp
+
+/** #415: a minimized floating label's height: [text] in [style] at the field's width less [padding], at least [minimum]. */
+internal fun floatingLabelHeight(measurer: androidx.compose.ui.text.TextMeasurer, text: String,
+    style: androidx.compose.ui.text.TextStyle, fieldWidth: Float, padding: Float, minimum: Float): Float = maxOf(minimum,
+    measurer.measure(androidx.compose.ui.text.AnnotatedString(text), style,
+        constraints = Constraints(maxWidth = (fieldWidth - padding).roundToInt().coerceAtLeast(1))).size.height.toFloat())
+
+/**
+ * #415 (PL ruling): the field border's offset from the viewport's top when the field keeps its earlier offset
+ * ([beforeField]). With a floating label ([labelHalf] > 0) the label's top keeps the margin: lower = margin + labelHalf,
+ * upper = v - h. Inside that range the earlier offset, clamped. When the label and the field don't both fit, the field wins
+ * and the result doesn't depend on [beforeField]: whole and bottom-flush (v - h) when h <= v, else the border at [margin].
+ * Known limit (PL): a label alone taller than the room above a field taller than [v] is cut there (fixture-font200-landscape
+ * on run 46961100859: label 96 px, v 82). No label: today's clamp, bit for bit.
+ */
+internal fun keptFieldOffset(beforeField: Float, margin: Float, labelHalf: Float, v: Float, h: Float): Float {
+    val hi = v - h
+    if (labelHalf <= 0f) return if (hi >= margin) beforeField.coerceIn(margin, hi) else beforeField.coerceIn(hi, margin)
+    return when {
+        labelFits(margin, labelHalf, v, h) -> beforeField.coerceIn(margin + labelHalf, hi)
+        h <= v -> hi
+        else -> margin
+    }
+}
+
+/**
+ * #415 (TL, PL): the target for a field with no earlier place in view. Above (or taller) with a floating label: its label's
+ * top at the margin when label and field fit; whole and bottom-flush when only the field fits; the border at [margin] when
+ * the field is taller than [v]. Below: just enough. Otherwise unchanged. No label: today's, bit for bit.
+ */
+internal fun unseenFieldTarget(boxTop: Float, boxBottom: Float, value: Float, v: Float, margin: Float, labelHalf: Float): Float {
+    val h = boxBottom - boxTop
+    val bottom = value + v
+    if (labelHalf <= 0f) return when {
+        boxTop - margin < value || h + margin > v -> boxTop - margin // Above, or taller: its top.
+        boxBottom > bottom -> boxBottom - v                           // Below: just enough.
+        else -> value
+    }
+    val withLabel = margin + labelHalf
+    val fits = labelFits(margin, labelHalf, v, h)
+    return when {
+        boxTop - withLabel < value || !fits -> when {
+            fits -> boxTop - withLabel
+            h <= v -> boxBottom - v
+            else -> boxTop - margin
+        }
+        boxBottom > bottom -> boxBottom - v
+        else -> value
+    }
+}
+
+/**
+ * #415 (TL, PL): a field that fits whole stays whole, just enough. With a floating label it fits only with its label's
+ * margin (h + margin + labelHalf <= v); a field that fits only without it goes whole and bottom-flush. No label: today's.
+ */
+internal fun wholeFieldTarget(target: Float, boxTop: Float, boxBottom: Float, v: Float, margin: Float, labelHalf: Float): Float {
+    val h = boxBottom - boxTop
+    if (labelHalf <= 0f) { // Today's, verbatim.
+        if (h + margin <= v) {
+            if (boxTop - margin < target) return boxTop - margin
+            if (boxBottom > target + v) return boxBottom - v
+        }
+        return target
+    }
+    val withLabel = margin + labelHalf
+    if (labelFits(margin, labelHalf, v, h)) {
+        if (boxTop - withLabel < target) return boxTop - withLabel
+        if (boxBottom > target + v) return boxBottom - v
+        return target
+    }
+    if (h + margin <= v) return boxBottom - v
+    return target
+}
 
 /**
  * Where a focused form-dialog field's caret is (#369, TL): its line in [coordinates] (the field's text area), from the
@@ -1001,6 +1146,15 @@ internal class FormDialogCaret {
     fun publishShowField(coordinates: LayoutCoordinates?) { showField = coordinates }
 
     fun publishFloatingLabel(coordinates: LayoutCoordinates?) { floatingLabel = coordinates }
+
+    /**
+     * #415: an outlined field's floating label text, so the box clauses keep its top (box.top - H/2, H measured from this
+     * text) and not only the border in view. Not a restore input (no version change); cleared when it leaves composition.
+     */
+    var floatingLabelText: String? = null
+        private set
+
+    fun publishFloatingLabelText(text: String?) { floatingLabelText = text }
 
     /**
      * #384: the held keep, the in-form notice a held view shows (published while it exists, cleared on dispose), and its

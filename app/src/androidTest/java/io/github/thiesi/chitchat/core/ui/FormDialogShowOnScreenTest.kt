@@ -54,6 +54,8 @@ class FormDialogShowOnScreenTest {
     private val fieldHeight = mutableStateOf<Int?>(null)
     private val tail = mutableStateOf<Int?>(null)
     @Volatile private var lineHeight = 0f
+    @Volatile private var labelMeasurer: androidx.compose.ui.text.TextMeasurer? = null
+    @Volatile private var labelStyle: androidx.compose.ui.text.TextStyle? = null
     private var oneColumn = false
     private var scenario: ActivityScenario<FontScaleTestActivity>? = null
 
@@ -73,7 +75,8 @@ class FormDialogShowOnScreenTest {
         FontScaleTestActivity.requestedFontScale = scale
         scenario = ActivityScenario.launch(FontScaleTestActivity::class.java).also { s ->
             s.onActivity { it.setContent { ChitChatTheme(dark = false) {
-                ShowOnScreenDialog(field, oneColumn, { lead.value }, { fieldHeight.value }, { tail.value }) { lineHeight = it }
+                ShowOnScreenDialog(field, oneColumn, { lead.value }, { fieldHeight.value }, { tail.value },
+                    { m, s -> labelMeasurer = m; labelStyle = s }) { lineHeight = it }
             } } }
         }
         compose.waitForIdle()
@@ -286,7 +289,7 @@ class FormDialogShowOnScreenTest {
         assertEquals("T4: backward moves back by it ($setup; after: $value1 -> $value2)", value0, value2, 0.5f)
     }
 
-    // #391 §6, measurement only (TL, PL): no assert on the band ----------------------------------------------------------
+    // #391 §6, then #415's assert (TL, PL): the floating label after the keyboard restore ---------------------------------
 
     /**
      * Where a one-line floating label lands after the keyboard's restore, against heightTarget's band (the box's top, which
@@ -309,7 +312,37 @@ class FormDialogShowOnScreenTest {
         recordFormDialogMetrics("case=$case scale=$scale mode=${if (oneColumn) "column" else "pinned"} viewport=${viewport().height}px " +
             "labelTop=${label.top}px labelBottom=${label.bottom}px nodeTop=${fieldAt.top}px bandTop=${fieldAt.top + lineHeight / 2f}px " +
             "lineHeight=${lineHeight}px margin=${margin}px imeVisible=${focusedWindowIme().visible}")
+        // #415 (TL, PL): after the restore the floating label is whole with its 8dp, or entirely out (was 0 and -8 px).
+        assertTrue("$case: the label whole with ${margin}px above it, or out (label $label, field $fieldAt)",
+            label.top >= margin - 0.5f || label.bottom <= 0.5f)
     }
+
+    // #415: the H assert (TL, PL) ----------------------------------------------------------------------------------------
+
+    /**
+     * The floating label's height FormDialog measures (its published text, bodySmall, the field's width less 32dp, at
+     * least 16dp) equals the real minimized label's (the label Text's unclipped height), one-line and wrapped.
+     */
+    private fun measuredLabelHeightMatches(field: ShowField, scale: Float, case: String) {
+        launch(field, oneColumn = false, scale = scale)
+        val fieldWidth = compose.onNodeWithTag("sos_field").fetchSemanticsNode().size.width.toFloat()
+        val real = compose.onNodeWithTag("sos_floating_label", useUnmergedTree = true).fetchSemanticsNode().size.height.toFloat()
+        val text = if (field == ShowField.WRAPPED_FLOATING) ShowLongLabel else ShowOneLineLabel
+        var measured = 0f
+        compose.runOnIdle {
+            measured = floatingLabelHeight(checkNotNull(labelMeasurer), text, checkNotNull(labelStyle), fieldWidth,
+                32 * density, 16 * density)
+        }
+        recordFormDialogMetrics("case=$case scale=$scale fieldWidth=${fieldWidth}px real=${real}px measured=${measured}px")
+        assertEquals("$case: FormDialog's label height equals the real label's", real, measured, 0.5f)
+    }
+
+    @Test fun labelHeightOneLineAt100Percent() = measuredLabelHeightMatches(ShowField.ONE_LINE_FLOATING, 1f, "sos-label-h-one-100")
+    @Test fun labelHeightOneLineAt150Percent() = measuredLabelHeightMatches(ShowField.ONE_LINE_FLOATING, 1.5f, "sos-label-h-one-150")
+    @Test fun labelHeightOneLineAt200Percent() = measuredLabelHeightMatches(ShowField.ONE_LINE_FLOATING, 2f, "sos-label-h-one-200")
+    @Test fun labelHeightWrappedAt100Percent() = measuredLabelHeightMatches(ShowField.WRAPPED_FLOATING, 1f, "sos-label-h-wrapped-100")
+    @Test fun labelHeightWrappedAt150Percent() = measuredLabelHeightMatches(ShowField.WRAPPED_FLOATING, 1.5f, "sos-label-h-wrapped-150")
+    @Test fun labelHeightWrappedAt200Percent() = measuredLabelHeightMatches(ShowField.WRAPPED_FLOATING, 2f, "sos-label-h-wrapped-200")
 
     @Test fun bandFloatingLabelAfterTheKeyboardRestoreAt100Percent() = floatingLabelAfterTheKeyboardRestore("sos-band-100", 1f)
 

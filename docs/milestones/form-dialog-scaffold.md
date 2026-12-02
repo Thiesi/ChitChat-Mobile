@@ -95,9 +95,66 @@ app window's bounds, not whether the keyboard covers a node.
     - The scroll runs through `ScrollState.animateScrollBy` (the same default spring as verticalScroll's semantics
       scroll) rather than ScrollingLogic, so a delta past the range's end shows no overscroll stretch while it animates.
       It settles in the same place.
-  - **Floating labels are a SHOW-only input:** heightTarget's floating-label band and rangeEndTarget are unchanged.
-    Whether that band sits half a line low (#391 §6) is measured by `FormDialogShowOnScreenTest`'s band lines and goes to
-    its own issue if it's real.
+  - **Floating labels are a SHOW-only input here:** heightTarget's floating-label band and rangeEndTarget are unchanged.
+    The §6 lines measured the restore's floating label at 0 px (100%) and −8 px (200%); that's #415, below.
+- **A restore keeps a floating label's top, not only the border (#415; TL and PL, 2026-12-02).**
+  - **Cause:** heightTarget's box clauses (keep the field's earlier offset, the not-visible clause, and fits-whole) kept
+    the field's focus box (its outlined border, `box.top`) at the 8dp margin. M3 centres the minimized label on that border
+    (`-height/2`, OutlinedTextField.kt:1298–1301), so the label got margin − H/2 of air. The label rule's band
+    (`labelExtent`) wasn't the cause: the label rule runs only for a field that publishes a caret, and no floating-label
+    field does (diagnostics #422 and #423, runs 46950027972 and 46961100859).
+  - **Rule:** a field that publishes its floating label text (`FormDialogCaret.publishFloatingLabelText`: StepUp) has
+    H = max(16dp, the text in bodySmall at the field's width less 32dp), measured once per configuration and text. In
+    all three clauses the field's top is the label's top: lower = margin + H/2, upper = v − h.
+  - **When both fit,** the earlier offset is clamped into [lower, upper], or the label's top goes to the margin.
+  - **When the label and the field don't both fit,** the field wins, independent of the earlier offset: whole and
+    bottom-flush (v − h) when h ≤ v, else the border at the margin (PL). Today's StepUp at 200% landscape keeps 448 (the
+    label's line box cut 4 px, the field whole).
+  - **After the keyboard hides,** the restore's target for StepUp at 200% landscape is 436 (the border kept at 12 would go
+    to 24), but the scroll range ends at 426 there, so both this rule and d12ed1a draw 426: the border at 34, the label's
+    air 18 (proof run 46982750366). The 436 is a target fact, asserted by `FormDialogLabelTopTest`, not a drawn settle.
+  - **Known limit (PL):** a label taller than the room above a field taller than the viewport is cut there (the
+    report-shaped fixture's three-line label in 200% landscape: 96 px against an 82 px viewport). No product field has
+    that shape.
+  - **The band** in `labelExtent` is centred the same way (box.top ± H/2). Everything that acts on a label goes through one
+    rule, `protectedLabelExtent`: heightTarget's label rule, the caret-in-view step's, and the slide frames' floors
+    (`sameModeFrameTarget`, `SlideClamp.apply`, `carry`, and `rangeEndTarget` through `sameModeFrameTarget`). It gives a
+    floating label only where label and field fit (`labelFits`, the same expression the settle clauses use), and otherwise
+    an extent nothing acts on, so no frame takes the label out by cutting the field. In a slide, fitting is judged at the
+    smaller of the frame's viewport and the end layout's, because same-mode frames act on the end's target. StepUp at 200%
+    landscape: 448 in every frame. 46f593d's unprotected extent gave 476, and 56db8e3's protection at the frame's own
+    viewport still gave 476 while v ≥ 94. A protected floating label's top allows half a pixel, because restore targets
+    are whole pixels, so the settle's own label (at the margin, then rounded) never reads as half in a later frame.
+    The rounding slack is a tolerance, not a new placement: a frame's floor reads a protected floating label as whole at
+    ≥ margin − 0.5 px (at most 0.2dp at 2.625–3x). Separate labels and the no-text band are unchanged, and at density 1
+    the settle is whole pixels (§6 reads 8.0 exactly).
+  - **The field wins in every slide frame too (PL ruling (B)):** in a frame where a field with published floating label
+    text fits that frame's viewport, the target is at least its bottom less the viewport (`fieldWholeFloor`; `carry` applies
+    it before it records). Fields without published text are unchanged. Drawn (proof run 46982750366, StepUp at 200%):
+    - **Landscape hide:** the field rides the keyboard's edge down (448 → 438 at v 92, then 436 while the range allows,
+      then the range end 432, 426), where d12ed1a holds 448 until the range forces it. The end is the same on both (426).
+    - **Portrait hide (column → pinned):** d12ed1a's pinned frames take the end's target, 106, in every frame, so at
+      v 213 the field sits below the pinned body's viewport and the text line isn't drawn for about four frames
+      (~85 ms). With the floor the target is max(106, bottom − v): the field stays whole and bottom-flush in every frame.
+      The end is the same on both (106). Fields that publish neither a caret nor floating label text keep d12ed1a's
+      frames (#425).
+  - `FormDialogLabelTopTest`'s sweep drives the real `slideFrameTarget`, 1 px at a time, with each frame's raw as
+    heightTarget gives it (FormDialog.kt:248 and :349), through StepUp's landscape and portrait arrivals (same mode and
+    mode switches): every arrival frame equals d12ed1a's. The landscape hide's target follows `max(436, bottom − v)`;
+    the portrait hide's pinned frames, from the proof's probe log, follow `max(106, 442 − v)` against d12ed1a's 106.
+  - **Drawn-frame proof** (run 46982750366, diag/415-proof and diag/415-base, API35 and API36; the PL's reading of every
+    frame): the landscape hide passes P1–P4 (the field's text line and box above the keyboard's drawn edge in every
+    frame; the label never out, its air growing without reversing; content moving only down, from the keyboard's first
+    move; the end equal to the settle and to d12ed1a, measured from pixels, with the label whole and air ≥ 8, as the PL
+    restated P4 before reading). The arrivals equal d12ed1a's per inset phase, landscape and portrait. The portrait hide
+    changes as above and passes P1–P4. With animations off (CI's setting) the end states equal d12ed1a's.
+  - **No published text:** every clause is today's, bit for bit (the report form, with its separate label). The geometry
+    tests' report-shaped fixture publishes none either, so it doesn't exercise the labelled path; the labelled cases are
+    StepUp and #391's floating fixtures, and the taller-than-the-viewport limit is covered by the JVM test only.
+  - **The caret comes first:** the caret clamp and the last-line span still follow and win. A field that fits stays
+    whole, so a caret inside it stays in view.
+  - **Guarded by** `FormDialogLabelTopTest` (JVM) and `FormDialogShowOnScreenTest`'s §6 assert (the label whole with 8dp
+    or out) and its H assert (H equals the real label's height, one-line and wrapped, at 100%, 150% and 200%).
   - **Guarded by** `FormDialogShowOnScreenTest` (real SHOW through UiAutomation and scroll-to at 200%: the separate label,
     wrapped and one-line floating labels, pinned and one column, and the pass-through cases) and `ShowOnScreenTargetTest`.
 - **What was in view stays in view (#369; TL and PL, 2026-11-25 and 2026-11-26).**
