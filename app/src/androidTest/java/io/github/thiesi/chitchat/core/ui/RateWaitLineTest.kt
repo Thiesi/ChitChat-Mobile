@@ -55,9 +55,40 @@ import org.junit.Test
  */
 class RateWaitLineTest {
     @get:Rule val compose = createComposeRule()
+    @get:Rule val testName = org.junit.rules.TestName()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val base = 1_000_000L
     private var shown: Pair<Boolean, String>? = null
+
+    /**
+     * #419 (TL, PL): observation only. Every fit decision (the existing LocalRateLineFitProbe record) and, after each frame
+     * the test already advances, the slot's inputs and outputs, each with that frame's index and the test clock. Written
+     * to `rate-wait-probe.txt` in @After, so a failing test keeps its record. No wait, frame or assert is added.
+     */
+    private val probe = mutableListOf<String>()
+    private var probeFrame = 0
+
+    private fun sample() {
+        val f = fit
+        val timeline = f?.timeline
+        val slot = f?.lineSlot
+        val absent = if (f != null && timeline != null && slot != null) timeline.second + slot - f.headerGiven else null
+        val row48 = with(androidx.compose.ui.unit.Density(context)) { 48.dp.roundToPx() }
+        probe += "test=${testName.methodName} frame=$probeFrame clock=${compose.mainClock.currentTime} " +
+            "notice=${notice?.budget}/${notice?.knownWait} window=$window column=${columnHeight.value} " +
+            "composer=${composerHeight.value} keyboardUp=$keyboardUp timeline=${timeline?.let { "${it.first}/${it.second}" }} " +
+            "lineSlot=$slot headerGiven=${f?.headerGiven} absent=$absent row48=$row48 form=${f?.form} settled=${f?.settled} " +
+            "shownShort=${shown?.first}"
+    }
+
+    @org.junit.After fun writeProbe() {
+        if (probe.isEmpty()) return
+        val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { java.io.File(it) }
+            ?: checkNotNull(context.getExternalFilesDir(null))
+        val folder = java.io.File(output, "ccm-rate-presentation")
+        check(folder.isDirectory || folder.mkdirs())
+        java.io.File(folder, "rate-wait-probe.txt").appendText(probe.joinToString("\n", postfix = "\n"))
+    }
 
     private fun session(deadline: Long?) = SessionState(generation = 3, phase = SessionPhase.AUTHENTICATED,
         user = SessionUser(7, "Viewer", listOf("member"), 1, false),
@@ -67,12 +98,14 @@ class RateWaitLineTest {
         compose.mainClock.autoAdvance = !paused
         compose.setContent {
             CompositionLocalProvider(LocalMonotonicClock provides { base + compose.mainClock.currentTime },
-                LocalRateLineProbe provides { short, visible -> shown = short to visible }) {
+                LocalRateLineProbe provides { short, visible -> shown = short to visible },
+                LocalRateLineFitProbe provides { record -> probe += "test=${testName.methodName} frame=$probeFrame fit $record" }) {
                 ChitChatTheme(dark = false) { content() }
             }
         }
         if (paused) compose.mainClock.advanceTimeByFrame()
         compose.waitForIdle()
+        probeFrame++; sample()
     }
 
     private fun show(session: SessionState, notice: RateLimitNotice, short: Boolean = false) = host {
@@ -186,7 +219,7 @@ class RateWaitLineTest {
         }
     }
 
-    private fun settle() { repeat(2) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() } }
+    private fun settle() { repeat(2) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle(); probeFrame++; sample() } }
     private fun known5() = base + compose.mainClock.currentTime + 5 * 60_000
     private fun drawn() = line().size.height > 2 * context.resources.displayMetrics.density // The strip is 1dp.
     private fun oneDp() = kotlin.math.round(context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
