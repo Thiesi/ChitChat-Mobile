@@ -168,18 +168,24 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         // The rule (A, A2, the label rule), from its inputs: the field's box, its caret line and trailing line in the
         // scroller's content, the baseline before the change, and the viewport. Unchanged by #378; only where the inputs
         // come from moved (see heightStep and restoreInPlacement).
+        // DIAG (#415 table): the scroller in use's viewport top, in the window.
+        fun diagViewportTop(): Float? = (if (pinned) focused.innerFrame else focused.outerFrame)?.takeIf { it.isAttached }
+            ?.localToWindow(androidx.compose.ui.geometry.Offset.Zero)?.y
         fun heightTarget(state: androidx.compose.foundation.ScrollState, box: androidx.compose.ui.geometry.Rect,
             caret: androidx.compose.ui.geometry.Rect?, trailing: androidx.compose.ui.geometry.Rect?, before: FocusedChild.Seen?,
             v: Float, label: androidx.compose.ui.geometry.Rect? = null): Int {
             var target: Float
+            var diagClause: String // DIAG (#415 table)
             if (before != null && before.visible) {
                 // What was in view stays in view: the anchor keeps its offset from the viewport's top, clamped inside.
                 val caretBefore = before.caret
                 if (caret != null && caretBefore != null) {
                     target = keepCaretOffset(caret.top, caretBefore, caret.height, v)
+                    diagClause = "keepCaret"
                 } else {
                     val lo = margin; val hi = v - box.height
                     target = box.top - (if (hi >= lo) before.field.coerceIn(lo, hi) else before.field.coerceIn(hi, lo))
+                    diagClause = "keepField"
                 }
             } else {
                 val top = state.value.toFloat(); val bottom = top + v
@@ -188,13 +194,18 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                     box.bottom > bottom -> box.bottom - v                                   // Below: just enough.
                     else -> state.value.toFloat()
                 }
+                diagClause = if (box.top - margin < top || box.height + margin > v) "aboveOrTaller"
+                    else if (box.bottom > bottom) "below" else "stay"
             }
+            val diagInitial = target
             // The caret's line, when known, is always inside: a field entering from unfocused (no earlier position for
             // it) or taller than the view never leaves it out (#369, TL).
             if (caret != null) {
                 if (caret.top - target < 0f) target = caret.top
                 else if (caret.top + caret.height - target > v) target = caret.top + caret.height - v
             }
+            if (target != diagInitial) diagClause += ";caretClamp"
+            val diagBeforeFits = target
             // A field that fits whole (with the label's margin) stays whole in view, just enough, as Compose's own
             // keep-in-view did before this step superseded it (#371's captures: a short filled field was left cut at the
             // bottom edge). Its caret is inside it, so the line stays in view; a taller field keeps the caret rule above.
@@ -202,6 +213,9 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                 if (box.top - margin < target) target = box.top - margin
                 else if (box.bottom > target + v) target = box.bottom - v
             }
+            if (target != diagBeforeFits) diagClause += if (target < diagBeforeFits) ";fitsTop" else ";fitsBottom"
+            FormDialogBandDiag.noteBox(diagClause, pinned, state.value, state.maxValue, v, box, before?.visible, before?.field,
+                before?.caret, caret != null, diagInitial, target)
             if (caret != null) {
                 target = lastLineSpan(target, box, caret, trailing, v, margin)
                 val diagPre = target
@@ -245,7 +259,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val before = focused.before(key, child)
             val raw = heightTarget(state, box, caret, trailing, before, viewport.toFloat(), label)
             return (state to rangeEnd(slideTarget(raw, state, box, caret, trailing, before, viewport.toFloat(), label), state,
-                label, caret, viewport.toFloat())).also { FormDialogBandDiag.final("step", raw, it.second) }
+                label, caret, viewport.toFloat())).also { FormDialogBandDiag.final("step", raw, it.second, diagViewportTop()) }
         }
         val sameFrame = remember { FormDialogSameFrameRestore() }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -347,7 +361,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val raw = heightTarget(state, box, liveCaret, trailing, before, viewportHeight.toFloat(), label)
             val target = rangeEnd(slideTarget(raw, state, box, liveCaret, trailing, before, viewportHeight.toFloat(), label),
                 state, label, liveCaret, viewportHeight.toFloat())
-            FormDialogBandDiag.final("place", raw, target)
+            FormDialogBandDiag.final("place", raw, target, diagViewportTop())
             applySameFrame(placementDelta(target, state.value, state.maxValue), apply = state::dispatchRawDelta) {
                 cancelRunning(state)
             }
@@ -414,7 +428,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             FormDialogBandDiag.note("caret", pinned, state.value, state.maxValue, v, box, caret, diagPre,
                 keptRange(box, caret, trailing, v, margin), labelExtent(box, labelNow, labelBand), target, labelNow != null, margin)
             val next = rangeEnd(target.roundToInt(), state, labelNow, caret, v).coerceIn(0, state.maxValue)
-            FormDialogBandDiag.final("caret", target.roundToInt(), next)
+            FormDialogBandDiag.final("caret", target.roundToInt(), next, diagViewportTop())
             if (next != state.value) state.scrollTo(next)
         }
         // #378 (b): the dialog window's IME inset and Compose's animation source and target, read in the outer placement
@@ -808,6 +822,16 @@ internal class SlideClamp {
 internal object FormDialogBandDiag {
     private val records = java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile private var pending: String? = null
+    @Volatile private var boxPart: String? = null
+
+    fun noteBox(clause: String, pinned: Boolean, value: Int, maxValue: Int, v: Float, box: androidx.compose.ui.geometry.Rect,
+        beforeVisible: Boolean?, beforeField: Float?, beforeCaret: Float?, hasCaret: Boolean, initial: Float, target: Float) {
+        fun f(x: Float?) = x?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "none"
+        boxPart = "clause=$clause pinned=$pinned value=$value max=$maxValue v=${f(v)} boxTop=${f(box.top)} " +
+            "boxBottom=${f(box.bottom)} boxWidth=${f(box.width)} beforeVisible=$beforeVisible beforeField=${f(beforeField)} " +
+            "beforeCaret=${f(beforeCaret)} caret=$hasCaret initial=${f(initial)} boxTarget=${f(target)}"
+        pending = null
+    }
 
     fun note(path: String, pinned: Boolean, value: Int, maxValue: Int, v: Float, box: androidx.compose.ui.geometry.Rect,
         caret: androidx.compose.ui.geometry.Rect, pre: Float, kept: ClosedFloatingPointRange<Float>,
@@ -819,14 +843,16 @@ internal object FormDialogBandDiag {
             "post=${f(post)} separate=$separate margin=${f(margin)}"
     }
 
-    fun final(path: String, raw: Int, target: Int) {
-        val p = pending ?: return
-        pending = null
-        records += "path=$path raw=$raw final=$target $p"
+    fun final(path: String, raw: Int, target: Int, viewportTop: Float? = null) {
+        val b = boxPart ?: return
+        val p = pending
+        boxPart = null; pending = null
+        val vt = viewportTop?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "none"
+        records += "path=$path raw=$raw final=$target viewportTop=$vt $b" + (p?.let { " label: $it" } ?: "")
         while (records.size > 50) records.removeAt(0)
     }
 
-    fun clear() { records.clear(); pending = null }
+    fun clear() { records.clear(); pending = null; boxPart = null }
 
     fun last(n: Int): List<String> = records.takeLast(n)
 }
