@@ -110,9 +110,9 @@ app window's bounds, not whether the keyboard covers a node.
   - **When the label and the field don't both fit,** the field wins, independent of the earlier offset: whole and
     bottom-flush (v − h) when h ≤ v, else the border at the margin (PL). Today's StepUp at 200% landscape keeps 448 (the
     label's line box cut 4 px, the field whole).
-  - **After the keyboard hides,** StepUp at 200% landscape moves from 448 to 436: the border kept at 12 goes to 24, so the
-    label gets its 8dp once there's room. Neither the geometry test (keyboard up) nor any StepUp capture covers this
-    post-hide settle; `FormDialogLabelTopTest` does.
+  - **After the keyboard hides,** the restore's target for StepUp at 200% landscape is 436 (the border kept at 12 would go
+    to 24), but the scroll range ends at 426 there, so both this rule and d12ed1a draw 426: the border at 34, the label's
+    air 18 (proof run 46982750366). The 436 is a target fact, asserted by `FormDialogLabelTopTest`, not a drawn settle.
   - **Known limit (PL):** a label taller than the room above a field taller than the viewport is cut there (the
     report-shaped fixture's three-line label in 200% landscape: 96 px against an 82 px viewport). No product field has
     that shape.
@@ -129,14 +129,25 @@ app window's bounds, not whether the keyboard covers a node.
     ≥ margin − 0.5 px (at most 0.2dp at 2.625–3x). Separate labels and the no-text band are unchanged, and at density 1
     the settle is whole pixels (§6 reads 8.0 exactly).
   - **The field wins in every slide frame too (PL ruling (B)):** in a frame where a field with published floating label
-    text fits that frame's viewport, the target is at least its bottom less the viewport (`fieldWholeFloor`). On StepUp's
-    200% landscape hide, the end gives the label its margin (436). The field rides the keyboard's edge down (448 → 436
-    while v goes 82 → 94) and the hide reveals the label, instead of the end target cutting the field's bottom by up to
-    12 px while the keyboard is still up. Fields without published text are unchanged.
-  - `FormDialogLabelTopTest`'s sweep drives the real `slideFrameTarget`, 1 px at a time through arrivals and hides, same
-    mode and mode switches, for StepUp's landscape and portrait geometries. Every arrival frame equals d12ed1a's input
-    (no published text); the landscape hide follows `max(436, bottom − v)`. A drawn-frame proof covers the landscape
-    arrival and hide.
+    text fits that frame's viewport, the target is at least its bottom less the viewport (`fieldWholeFloor`; `carry` applies
+    it before it records). Fields without published text are unchanged. Drawn (proof run 46982750366, StepUp at 200%):
+    - **Landscape hide:** the field rides the keyboard's edge down (448 → 438 at v 92, then 436 while the range allows,
+      then the range end 432, 426), where d12ed1a holds 448 until the range forces it. The end is the same on both (426).
+    - **Portrait hide (column → pinned):** d12ed1a's pinned frames take the end's target, 106, in every frame, so at
+      v 213 the field sits below the pinned body's viewport and the text line isn't drawn for about four frames
+      (~85 ms). With the floor the target is max(106, bottom − v): the field stays whole and bottom-flush in every frame.
+      The end is the same on both (106). Fields that publish neither a caret nor floating label text keep d12ed1a's
+      frames (#425).
+  - `FormDialogLabelTopTest`'s sweep drives the real `slideFrameTarget`, 1 px at a time, with each frame's raw as
+    heightTarget gives it (FormDialog.kt:248 and :349), through StepUp's landscape and portrait arrivals (same mode and
+    mode switches): every arrival frame equals d12ed1a's. The landscape hide's target follows `max(436, bottom − v)`;
+    the portrait hide's pinned frames, from the proof's probe log, follow `max(106, 442 − v)` against d12ed1a's 106.
+  - **Drawn-frame proof** (run 46982750366, diag/415-proof and diag/415-base, API35 and API36; the PL's reading of every
+    frame): the landscape hide passes P1–P4 (the field's text line and box above the keyboard's drawn edge in every
+    frame; the label never out, its air growing without reversing; content moving only down, from the keyboard's first
+    move; the end equal to the settle and to d12ed1a, measured from pixels, with the label whole and air ≥ 8, as the PL
+    restated P4 before reading). The arrivals equal d12ed1a's per inset phase, landscape and portrait. The portrait hide
+    changes as above and passes P1–P4. With animations off (CI's setting) the end states equal d12ed1a's.
   - **No published text:** every clause is today's, bit for bit (the report form, with its separate label). The geometry
     tests' report-shaped fixture publishes none either, so it doesn't exercise the labelled path; the labelled cases are
     StepUp and #391's floating fixtures, and the taller-than-the-viewport limit is covered by the JVM test only.

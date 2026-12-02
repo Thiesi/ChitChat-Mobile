@@ -311,13 +311,49 @@ class FormDialogLabelTopTest {
     private val portrait = Rect(0f, 460f, 272f, 531f)
     private val hide = KeyboardSlide(ime = 120f, target = 0f, navBottom = 24f, arriving = false)
 
+    /**
+     * PL (proof run 46982750366): StepUp at 200% portrait, the keyboard's hide goes column -> pinned. Each frame from the
+     * probe log, per level: the column frames (box 460..530, raw 194) and then the pinned frames (box 372..442 in the pinned
+     * body, raw = the logged range end), the end pinned with viewport 336 and tEnd 106.
+     * - d12ed1a: the pinned frames are same-mode frames on tEnd, 106 in every one. At v 213 the field (top 372 - 106 = 266)
+     *   is below the viewport: the PL's drawn frames show no text line for about four frames (~85 ms), on both levels.
+     * - This head: the field-whole floor gives max(106, 442 - v), the field whole and bottom-flush (the logged targets).
+     * - The column frames are equal on both heads (194).
+     * This replaces the sweep's earlier "portrait mode-switch hide" case, which modelled the hide in column coordinates
+     * only and said the frames were equal; the drawn frames refuted it.
+     */
+    @Test fun portraitsColumnToPinnedHideKeepsTheFieldWhole() {
+        val column = Rect(0f, 460f, 272f, 530f); val pinnedBox = Rect(0f, 372f, 272f, 442f)
+        val levels = mapOf(
+            "API35" to (listOf(367 to 331) to listOf(276 to 166, 311 to 131, 336 to 106)),
+            "API35 base" to (listOf(369 to 329) to listOf(213 to 229, 276 to 166, 296 to 146, 333 to 109, 336 to 106)),
+            "API36" to (listOf(369 to 329) to listOf(213 to 229, 278 to 164, 312 to 130, 336 to 106)),
+            "API36 base" to (listOf(369 to 329) to listOf(213 to 229, 296 to 146, 333 to 109, 336 to 106)))
+        for ((level, frames) in levels) {
+            val newClamp = SlideClamp(); val oldClamp = SlideClamp()
+            for ((v, max) in frames.first) {
+                val n = newFrame(column, 16f, 194, newClamp, v.toFloat(), false, true, 336f, 106, max, hide)
+                val o = oldFrame(column, 194, oldClamp, v.toFloat(), false, true, 336f, 106, max, hide)
+                assertEquals("$level column v $v: equal on both heads", 194, o)
+                assertEquals("$level column v $v: equal on both heads", 194, n)
+            }
+            for ((v, raw) in frames.second) {
+                val n = newFrame(pinnedBox, 16f, raw, newClamp, v.toFloat(), true, true, 336f, 106, raw, hide)
+                val o = oldFrame(pinnedBox, raw, oldClamp, v.toFloat(), true, true, 336f, 106, raw, hide)
+                assertEquals("$level pinned v $v: d12ed1a's frame is tEnd (the red-before)", 106, o)
+                assertEquals("$level pinned v $v: the field whole, bottom-flush", maxOf(106, 442 - v), n)
+                assertTrue("$level pinned v $v: the field's bottom is in view", 442 - n <= v)
+            }
+        }
+    }
+
     @Test fun theSweepIsEqualToD12ed1aInEveryFrame() {
         val diffs = sweep("landscape same-mode arrival", landscape, 16f, 272, 82, 262, 448, false, false, 82f, 448, 616) +
             sweep("landscape mode-switch arrival", landscape, 16f, 272, 82, 262, 448, true, false, 82f, 448, 616, before = 198f) +
             sweep("portrait same-mode arrival", portrait, 16f, 600, 357, 0, 195, false, false, 357f, 195, 342) +
-            sweep("portrait mode-switch arrival", portraitPinned, 16f, 357, 100, 0, 0, true, false, 357f, 195, 342, before = 265f) +
-            sweep("portrait mode-switch hide", portrait, 16f, 357, 600, 195, 195, false, true, 288f, 195, 342, hide, before = 265f)
-        // The arrivals include the field-whole floor (TL): a no-op there, since 448 + v >= 530 for every v >= 82.
+            sweep("portrait mode-switch arrival", portraitPinned, 16f, 357, 100, 0, 0, true, false, 357f, 195, 342, before = 265f)
+        // The arrivals include the field-whole floor (TL): a no-op there, since 448 + v >= 530 for every v >= 82. The portrait
+        // hide is not equal (proof run 46982750366): see portraitsColumnToPinnedHideKeepsTheFieldWhole.
         assertTrue("every frame equals d12ed1a's: ${diffs.take(5)} (${diffs.size} differ)", diffs.isEmpty())
     }
 
