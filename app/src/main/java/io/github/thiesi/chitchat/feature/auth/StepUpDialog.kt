@@ -80,13 +80,15 @@ internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boo
                 // #391: the field's whole node and its floating label, for SHOW_ON_SCREEN's label rule.
                 val showInputs = io.github.thiesi.chitchat.core.ui.LocalFormDialogCaret.current
                 androidx.compose.runtime.DisposableEffect(showInputs) {
-                    onDispose { showInputs?.publishShowField(null); showInputs?.publishFloatingLabel(null) }
+                    onDispose { showInputs?.publishShowField(null); showInputs?.publishFloatingLabel(null); showInputs?.publishFloatingLabelText(null) }
                 }
+                // #415: the label's text, so the dialog keeps the floating label's top in view, not only the border.
+                val labelText = stringResource(if (recovery) R.string.recovery_code else R.string.current_password)
+                androidx.compose.runtime.SideEffect { showInputs?.publishFloatingLabelText(if (canEnter) labelText else null) }
                 if (canEnter) OutlinedTextField(secret, { secret = it }, Modifier
                     .onGloballyPositioned { showInputs?.publishShowField(it) }.fillMaxWidth().testTag("step_up_secret").semantics {
                     if (!recovery) contentType = ContentType.Password
-                }, label = { Text(stringResource(if (recovery) R.string.recovery_code else R.string.current_password),
-                    Modifier.onGloballyPositioned { showInputs?.publishFloatingLabel(it) }) },
+                }, label = { Text(labelText, Modifier.onGloballyPositioned { showInputs?.publishFloatingLabel(it) }) },
                     singleLine = true, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }), shape = MaterialTheme.shapes.medium)

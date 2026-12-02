@@ -95,9 +95,30 @@ app window's bounds, not whether the keyboard covers a node.
     - The scroll runs through `ScrollState.animateScrollBy` (the same default spring as verticalScroll's semantics
       scroll) rather than ScrollingLogic, so a delta past the range's end shows no overscroll stretch while it animates.
       It settles in the same place.
-  - **Floating labels are a SHOW-only input:** heightTarget's floating-label band and rangeEndTarget are unchanged.
-    Whether that band sits half a line low (#391 §6) is measured by `FormDialogShowOnScreenTest`'s band lines and goes to
-    its own issue if it's real.
+  - **Floating labels are a SHOW-only input here:** heightTarget's floating-label band and rangeEndTarget are unchanged.
+    The §6 lines measured the restore's floating label at 0 px (100%) and −8 px (200%); that's #415, below.
+- **A restore keeps a floating label's top, not only the border (#415; TL and PL, 2026-12-02).**
+  - **Cause:** heightTarget's box clauses (keep the field's earlier offset, the not-visible clause, and fits-whole) kept
+    the field's focus box (its outlined border, `box.top`) at the 8dp margin. M3 centres the minimized label on that border
+    (`-height/2`, OutlinedTextField.kt:1298–1301), so the label got margin − H/2 of air. The label rule's band
+    (`labelExtent`) wasn't the cause: the label rule runs only for a field that publishes a caret, and no floating-label
+    field does (diagnostics #422 and #423, runs 46950027972 and 46961100859).
+  - **Rule:** a field that publishes its floating label text (`FormDialogCaret.publishFloatingLabelText`: StepUp) has
+    H = max(16dp, the text in bodySmall at the field's width less 32dp), measured once per configuration and text. In
+    all three clauses the field's top is the label's top: lower = margin + H/2, upper = v − h.
+  - **When both fit,** the earlier offset is clamped into [lower, upper], or the label's top goes to the margin.
+  - **When the label and the field don't both fit,** the field wins, independent of the earlier offset: whole and
+    bottom-flush (v − h) when h ≤ v, else the border at the margin (PL). Today's StepUp at 200% landscape keeps 448 (the
+    label's line box cut 4 px, the field whole).
+  - **Known limit (PL):** a label taller than the room above a field taller than the viewport is cut there (the
+    report-shaped fixture's three-line label in 200% landscape: 96 px against an 82 px viewport). No product field has
+    that shape.
+  - **The band** in `labelExtent` (the label rule and the slide path's extent) is centred the same way (box.top ± H/2).
+  - **No published text:** every clause is today's, bit for bit (the report form, with its separate label).
+  - **The caret comes first:** the caret clamp and the last-line span still follow and win. A field that fits stays
+    whole, so a caret inside it stays in view.
+  - **Guarded by** `FormDialogLabelTopTest` (JVM) and `FormDialogShowOnScreenTest`'s §6 assert (the label whole with 8dp
+    or out) and its H assert (H equals the real label's height, one-line and wrapped, at 100%, 150% and 200%).
   - **Guarded by** `FormDialogShowOnScreenTest` (real SHOW through UiAutomation and scroll-to at 200%: the separate label,
     wrapped and one-line floating labels, pinned and one column, and the pass-through cases) and `ShowOnScreenTargetTest`.
 - **What was in view stays in view (#369; TL and PL, 2026-11-25 and 2026-11-26).**
