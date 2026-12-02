@@ -231,20 +231,30 @@ class FormDialogLabelTopTest {
         slideFrameTarget(raw, arrival, place(box), false, { _, _ -> EndLayout(false, endV) }, { tEnd }, SlideClamp(), null, null, v,
             protectedLabelExtent(box, null, band, half, v, margin), margin, maxValue)
 
+    /**
+     * [before] set: each frame's raw is the real restore's, heightTarget's keep-offset clause at this frame's v, in this
+     * scroller's coordinates (the new head's clause with the label, d12ed1a's without), as the mode-switch branch receives it.
+     * Unset: a ramp, for the same-mode branch, which ignores raw (it acts on the end's target).
+     */
     private fun sweep(name: String, box: Rect, half: Float, vFrom: Int, vTo: Int, rawFrom: Int, rawTo: Int, pinned: Boolean,
-        endPinned: Boolean, endV: Float, tEnd: Int, maxValue: Int, slide: KeyboardSlide = arrival): List<String> {
+        endPinned: Boolean, endV: Float, tEnd: Int, maxValue: Int, slide: KeyboardSlide = arrival, before: Float? = null): List<String> {
         val newClamp = SlideClamp(); val oldClamp = SlideClamp()
         val steps = kotlin.math.abs(vTo - vFrom)
         val diffs = mutableListOf<String>()
         for (i in 0..steps) {
             val v = (vFrom + (if (vTo < vFrom) -i else i)).toFloat()
-            val raw = rawFrom + ((rawTo - rawFrom) * i) / maxOf(1, steps)
-            val n = newFrame(box, half, raw, newClamp, v, pinned, endPinned, endV, tEnd, maxValue, slide)
-            val o = oldFrame(box, raw, oldClamp, v, pinned, endPinned, endV, tEnd, maxValue, slide)
-            if (n != o) diffs += "$name v=$v raw=$raw old=$o new=$n"
+            val ramp = rawFrom + ((rawTo - rawFrom) * i) / maxOf(1, steps)
+            val rawNew = before?.let { kotlin.math.round(box.top - keptFieldOffset(it, margin, half, v, box.height)).toInt() } ?: ramp
+            val rawOld = before?.let { kotlin.math.round(box.top - keptFieldOffset(it, margin, 0f, v, box.height)).toInt() } ?: ramp
+            val n = newFrame(box, half, rawNew, newClamp, v, pinned, endPinned, endV, tEnd, maxValue, slide)
+            val o = oldFrame(box, rawOld, oldClamp, v, pinned, endPinned, endV, tEnd, maxValue, slide)
+            if (n != o) diffs += "$name v=$v raw=$rawNew/$rawOld old=$o new=$n"
         }
         return diffs
     }
+
+    /** stepup-font200-portrait's field in the pinned body before the tap: the logged raw 0 with the field's offset 265. */
+    private val portraitPinned = Rect(0f, 265f, 272f, 336f)
 
     private val landscape = Rect(0f, 460f, 272f, 530f)
     private val portrait = Rect(0f, 460f, 272f, 531f)
@@ -252,10 +262,10 @@ class FormDialogLabelTopTest {
 
     @Test fun theSweepIsEqualToD12ed1aInEveryFrame() {
         val diffs = sweep("landscape same-mode arrival", landscape, 16f, 272, 82, 262, 448, false, false, 82f, 448, 616) +
-            sweep("landscape mode-switch arrival", landscape, 16f, 272, 82, 262, 448, true, false, 82f, 448, 616) +
+            sweep("landscape mode-switch arrival", landscape, 16f, 272, 82, 262, 448, true, false, 82f, 448, 616, before = 198f) +
             sweep("portrait same-mode arrival", portrait, 16f, 600, 357, 0, 195, false, false, 357f, 195, 342) +
-            sweep("portrait mode-switch arrival", portrait, 16f, 288, 100, 0, 195, true, false, 357f, 195, 342) +
-            sweep("portrait mode-switch hide", portrait, 16f, 357, 600, 195, 0, false, true, 288f, 195, 342, hide)
+            sweep("portrait mode-switch arrival", portraitPinned, 16f, 357, 100, 0, 0, true, false, 357f, 195, 342, before = 265f) +
+            sweep("portrait mode-switch hide", portrait, 16f, 357, 600, 195, 195, false, true, 288f, 195, 342, hide, before = 265f)
         // The arrivals include the field-whole floor (TL): a no-op there, since 448 + v >= 530 for every v >= 82.
         assertTrue("every frame equals d12ed1a's: ${diffs.take(5)} (${diffs.size} differ)", diffs.isEmpty())
     }
