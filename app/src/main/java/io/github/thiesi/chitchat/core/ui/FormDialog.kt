@@ -528,6 +528,8 @@ internal inline fun holdNow(composed: Boolean, live: () -> Boolean): Boolean = c
  * [raw]. Otherwise the slide's [end] layout decides: in this mode, the end's own target ([endTarget] at the end viewport)
  * with this frame's floors ([sameModeFrameTarget]); a mode switch ahead, the per-frame rule clamped to the slide's
  * direction ([SlideClamp]). [extent] is the label's ([labelExtent]); positions in the scroller in use's content.
+ * #383 (F1): either way the result then goes through [SlideClamp.carry], so the caret line's place on screen moves only with
+ * the slide across a mode switch too, and a switch frame seeds the clamp instead of resetting it.
  */
 internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?, pinned: Boolean,
     end: (KeyboardSlide, BodyPlace) -> EndLayout, endTarget: (EndLayout) -> Int, clamp: SlideClamp, caretTop: Float?,
@@ -535,14 +537,23 @@ internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?
     if (slide == null) return raw.also { clamp.reset() }
     if (place == null) return raw
     val layout = end(slide, place)
+    // #383 (F1): the caret line's place on screen, in the outer viewport, which a mode switch doesn't move: pinned, the body's
+    // top in the outer content (the outer scroller has no range there); one column, 0.
+    val offset = if (pinned) place.bodyTop else 0f
     return if (layout.pinned == pinned) {
-        clamp.reset()
+        clamp.resetScroller()
         val tEnd = endTarget(layout)
-        sameModeFrameTarget(tEnd.toFloat(), caretTop, caretBottom, v, extent.start, extent.endInclusive, margin,
-            maxValue).roundToInt()
+        val t = sameModeFrameTarget(tEnd.toFloat(), caretTop, caretBottom, v, extent.start, extent.endInclusive, margin,
+            maxValue)
+        clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive, margin, maxValue)
+            .roundToInt()
     } else {
-        clamp.apply(raw.toFloat(), pinned, slide.arriving, caretTop, caretBottom, v,
-            extent.start, extent.endInclusive, margin).roundToInt()
+        val t = clamp.apply(raw.toFloat(), pinned, slide.arriving, caretTop, caretBottom, v,
+            extent.start, extent.endInclusive, margin)
+        val carried = clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive,
+            margin, maxValue)
+        clamp.seed(carried, pinned, slide.arriving)
+        carried.roundToInt()
     }
 }
 
@@ -643,14 +654,53 @@ internal fun showOnScreenTarget(value: Float, composed: Float, fieldTop: Float, 
  * #378 failure 3: the frames before a mode switch: the per-frame target, moving only with the slide within one mode
  * (arrival: never lower than this mode's last target; hide: never higher). The caret line wins (the raw target when the
  * clamp would leave it out of view); a half label moves with the slide (arrival: out; hide: whole), else the raw target.
- * Reset at a mode switch, at settle, on a direction flip and on a re-anchor; a held pass doesn't reach it.
+ * Reset at a mode switch, at settle, on a direction flip and on a re-anchor; a held pass doesn't reach it. #383: across a
+ * mode switch the caret line's place on screen is carried instead ([carry]), so the switch frame moves only with the slide.
  */
 internal class SlideClamp {
     private var last: Float? = null
     private var lastPinned = false
     private var lastArriving = false
 
-    fun reset() { last = null }
+    /** #383 (F1): the caret line's top on screen at the last slide frame, in the outer viewport; null with none. */
+    private var carriedY: Float? = null
+
+    /** Settle, an edit, a re-anchor: the clamp and the carried caret line start again. */
+    fun reset() { last = null; carriedY = null }
+
+    /** #383: a frame in the end's own mode drops only this scroller's memory; the carried caret line stays. */
+    fun resetScroller() { last = null }
+
+    /** #383 (F1): a switch frame's carried target becomes this scroller's last, instead of the raw one. */
+    fun seed(t: Float, pinned: Boolean, arriving: Boolean) { last = t; lastPinned = pinned; lastArriving = arriving }
+
+    /**
+     * #383 (F1): [t] moved so the caret line's place on screen ([offset] + its top - the target) moves only with the slide
+     * since the last slide frame, in either mode: an arrival never lower, a hide never higher, judged by this frame's
+     * direction (a reversal's frames count by theirs). The floors win, in order: the caret line wholly in view (else [t]);
+     * a label left half moves with the slide (arrival out, hide whole) while the line stays in view (else [t]); inside the
+     * scroll range (else [t]). Records where the line lands. No caret line: [t], and nothing carried.
+     */
+    fun carry(t: Float, arriving: Boolean, caretTop: Float?, caretBottom: Float?, offset: Float, v: Float, labelTop: Float,
+        labelBottom: Float, margin: Float, maxValue: Int): Float {
+        if (caretTop == null || caretBottom == null) { carriedY = null; return t }
+        fun lineInView(x: Float) = caretTop - x >= -0.5f && caretBottom - x <= v + 0.5f
+        val previous = carriedY
+        var r = t
+        if (previous != null) {
+            val bound = caretTop + offset - previous
+            var c = if (arriving) maxOf(t, bound) else minOf(t, bound)
+            if (c != t && lineInView(c)) {
+                if (labelHalf(c, labelTop, labelBottom, margin)) {
+                    val withSlide = if (arriving) labelBottom else labelTop - margin
+                    c = if (lineInView(withSlide)) withSlide else t
+                }
+                r = if (c < -0.5f || c > maxValue + 0.5f) t else c
+            }
+        }
+        carriedY = caretTop + offset - r
+        return r
+    }
 
     fun apply(raw: Float, pinned: Boolean, arriving: Boolean, caretTop: Float?, caretBottom: Float?, v: Float,
         labelTop: Float, labelBottom: Float, margin: Float): Float {
