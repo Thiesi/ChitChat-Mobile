@@ -185,7 +185,14 @@ app window's bounds, not whether the keyboard covers a node.
     a hide never higher, judged by each frame's own direction, and a switch frame seeds the new scroller's clamp with the
     carried target. The floors still win, in order: the caret line wholly in view, a half label moved with the slide, the
     scroll range. Settle targets are unchanged, so an arrival whose switch frame was carried ends with a small settle
-    move once the keyboard has stopped (3 px in keyboard-first-on at 200%; PL ruling B(i)). `FormDialogSwapFrameTest`
+    move once the keyboard has stopped (3 px in keyboard-first-on at 200%; PL ruling B(i)). That move is drawn in a frame
+    with no inset change (PL): the clamp records the frame the dialog window's IME inset last changed in, by the
+    animation clock (`AnimationUtils.currentAnimationTimeMillis`, which the Choreographer locks to the frame's time for
+    every callback of one frame, including the traversal where the restores run). A settle in that frame keeps the
+    carried place, and a settle in any later frame takes the end's target (`SlideClamp.settle`). A kept settle starts one
+    step after that frame (`withFrameNanos`), which releases it; the after-a-frame step for a new height isn't relied on,
+    since the inset's last step needn't change the dialog's height. Diagnostic run 46890340519 drew the move in the
+    inset's last frame (API35 interrupted-on f87, +2). `FormDialogSwapFrameTest`
     (JVM) runs the logged frames of diagnostic run 46096097459 through the decision (`slideFrameTarget`). The label's
     whole → out → whole on an arrival, where the pinned body shrinks below the label, its 8dp and the caret line before
     the switch, is #417 (the mode switches late), not this rule.

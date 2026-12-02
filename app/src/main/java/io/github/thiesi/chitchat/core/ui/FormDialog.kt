@@ -288,6 +288,23 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         // come from the field's place in the body column's own content, cached at the last placement ([FocusedChild.body]),
         // which a mode switch doesn't move (the body is one node in both modes); valid only while the content wasn't
         // re-measured (otherwise the callback restore below still runs, the fallback).
+        // #383 (PL): a settle kept at the carried place in the inset's last frame (SlideClamp.settle) is released by one step
+        // after that frame, as the after-a-frame step below does for a new height. That step can't be relied on here: the
+        // inset's last step needn't change the dialog's height (an inset inside the navigation bar's).
+        fun releaseSettleLater() {
+            if (!focused.slideClamp.held || focused.settleReleasing) return
+            focused.settleReleasing = true
+            scope.launch {
+                try {
+                    withFrameNanos { }
+                    if (!deferredStepCurrent(focused.layoutKey, focused.layoutPinned, key, pinned)) return@launch
+                    val (state, target) = heightStep() ?: return@launch
+                    fallbackScroll(target, state.maxValue, state::scrollTo)
+                } finally {
+                    focused.settleReleasing = false
+                }
+            }
+        }
         fun restoreInPlacement(forPinned: Boolean, state: androidx.compose.foundation.ScrollState, viewportHeight: Int) {
             if (forPinned != pinned) return
             focused.layoutKey = key
@@ -330,6 +347,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             applySameFrame(placementDelta(target, state.value, state.maxValue), apply = state::dispatchRawDelta) {
                 cancelRunning(state)
             }
+            releaseSettleLater()
         }
         // The fallback: a change the placement pass couldn't take (the content was re-measured), after the layout pass.
         fun restoreInLayoutPass() {
@@ -349,6 +367,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             applySameFrame(sameFrameDelta(target, state.value, state.maxValue), apply = state::dispatchRawDelta) {
                 cancelRunning(state)
             }
+            releaseSettleLater()
         }
         LaunchedEffect(maxHeight, pinned) {
             withFrameNanos { } // After the layout at the new height: the fallback.
@@ -529,7 +548,8 @@ internal inline fun holdNow(composed: Boolean, live: () -> Boolean): Boolean = c
  * with this frame's floors ([sameModeFrameTarget]); a mode switch ahead, the per-frame rule clamped to the slide's
  * direction ([SlideClamp]). [extent] is the label's ([labelExtent]); positions in the scroller in use's content.
  * #383 (F1): either way the result then goes through [SlideClamp.carry], so the caret line's place on screen moves only with
- * the slide across a mode switch too, and a switch frame seeds the clamp instead of resetting it.
+ * the slide across a mode switch too, and a switch frame seeds the clamp instead of resetting it. Settled ([slide] null),
+ * [SlideClamp.settle] decides by the [frame]: in the frame the inset last changed in, the carried place; later, [raw].
  */
 internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?, pinned: Boolean,
     end: (KeyboardSlide, BodyPlace) -> EndLayout, endTarget: (EndLayout) -> Int, clamp: SlideClamp, caretTop: Float?,
@@ -681,9 +701,10 @@ internal class SlideClamp {
     private var carriedTarget: Float? = null
     private var carriedPinned = false
 
-    /** #383: the IME inset last observed, and the frame it last changed in. */
+    /** #383: the IME inset last observed, the frame it last changed in, and whether a transition was frozen then. */
     private var lastIme: Int? = null
     private var insetFrame = NoFrame
+    private var lastHolding = false
 
     /** #383: whether the last settled call kept the carried place (a step must release it in a later frame). */
     var held = false
@@ -694,15 +715,28 @@ internal class SlideClamp {
 
     /**
      * #383: each outer placement, before its restores: the dialog window's IME inset, whether a keyboard transition is
-     * frozen ([holding]), and the [frame]. Records the frame the inset last changed in. Settled: the clamp starts again.
+     * frozen ([holding]), and the [frame]. Records the frame the inset last changed in. Settled, only this scroller's memory
+     * goes: the carried place stays for [settle]. A transition's start: everything starts again.
      */
     fun observeInset(ime: Int, holding: Boolean, frame: Long) {
         if (ime != lastIme) { lastIme = ime; insetFrame = frame }
-        if (!holding) reset()
+        if (!holding) resetScroller() else if (!lastHolding) reset()
+        lastHolding = holding
     }
 
-    /** #383: a settled target: [raw]; the clamp starts again. */
+    /**
+     * #383 (PL): a settled target. In the frame the inset last changed in, the last slide frame's carried place is kept
+     * ([held]), so the settle move is drawn in a later frame, one with no inset change; the caller then runs one step after
+     * this frame. Any other frame, an unknown one, nothing carried, another mode, a caret line the kept place would show out
+     * of view in [v], or a place outside the range: [raw], and the clamp starts again.
+     */
     fun settle(raw: Float, pinned: Boolean, caretTop: Float?, caretBottom: Float?, v: Float, maxValue: Int, frame: Long): Float {
+        val c = carriedTarget
+        if (c != null && c != raw && frame != NoFrame && frame == insetFrame && pinned == carriedPinned && caretTop != null &&
+            caretBottom != null && caretTop - c >= -0.5f && caretBottom - c <= v + 0.5f && c >= -0.5f && c <= maxValue + 0.5f) {
+            held = true
+            return c
+        }
         reset()
         return raw
     }
@@ -1165,6 +1199,9 @@ private class FocusedChild {
 
     /** #378 failure 3: the slide's direction clamp for the frames before a mode switch. */
     val slideClamp = SlideClamp()
+
+    /** #383: a step releasing a held settle is pending (one at a time). */
+    var settleReleasing = false
 
     /** #378 failure 3: the running keyboard slide (frozen transition), or null when settled or none is reported. */
     fun keyboardSlide(): KeyboardSlide? = if (!keyboard.holding) null else
