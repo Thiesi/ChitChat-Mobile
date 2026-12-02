@@ -132,4 +132,78 @@ class FormDialogLabelTopTest {
         assertEquals("no label: today's band", 8f..36f, labelExtent(box, null, 28f))
         assertEquals("a separate label wins", 1f..5f, labelExtent(box, Rect(0f, 1f, 1f, 5f), 28f, 16f))
     }
+
+    // Slide frames (TL review of 46f593d): the floors act only on the label the settled rule protects --------------------
+
+    private val band = 28f
+    private fun place(box: Rect) = BodyPlace(Any(), box, null, null, 0f, bodyHeight = 2000, belowBody = 0f, label = null)
+    private val arrival = KeyboardSlide(ime = 120f, target = 214f, navBottom = 24f, arriving = true)
+
+    /** stepup-font200-landscape, same mode: every frame equals the settle (448); 46f593d's unprotected extent gave 476. */
+    @Test fun aSameModeFrameNeverTakesAFloatingLabelOutByCuttingTheField() {
+        val box = Rect(0f, 460f, 272f, 530f)
+        fun frame(extent: ClosedFloatingPointRange<Float>) = slideFrameTarget(448, arrival, place(box), false,
+            { _, _ -> EndLayout(false, 82f) }, { 448 }, SlideClamp(), null, null, 82f, extent, margin, 616)
+        assertEquals("protected: the settle's 448", 448, frame(protectedLabelExtent(box, null, band, 16f, 82f, margin)))
+        assertEquals("unprotected (46f593d): the field's top cut 16", 476, frame(labelExtent(box, null, band, 16f)))
+    }
+
+    /** stepup-font200-landscape, a mode switch (clamp branch, no caret): the label never acts; the border stays in view. */
+    @Test fun aModeSwitchFrameNeverTakesAFloatingLabelOutByCuttingTheField() {
+        val box = Rect(0f, 460f, 272f, 530f)
+        for (v in listOf(60f, 82f)) {
+            val t = slideFrameTarget(448, arrival, place(box), true, { _, _ -> EndLayout(false, 82f) }, { 448 }, SlideClamp(),
+                null, null, v, protectedLabelExtent(box, null, band, 16f, v, margin), margin, 616)
+            val none = slideFrameTarget(448, arrival, place(box), true, { _, _ -> EndLayout(false, 82f) }, { 448 }, SlideClamp(),
+                null, null, v, NoLabelExtent, margin, 616)
+            assertEquals("v $v: as if no label", none, t)
+            assertTrue("v $v: the border not above the viewport ($t)", 460f - t >= 0f)
+        }
+    }
+
+    /** §6 at 200%, same mode through an arrival: the label's top 8 below the viewport's top in every frame. */
+    @Test fun sixsLabelKeepsItsMarginInEveryFrame() {
+        val box = Rect(0f, 30f, 272f, 100f)
+        for (v in listOf(300f, 260f, 220f, 183f)) {
+            val t = slideFrameTarget(6, arrival, place(box), false, { _, _ -> EndLayout(false, 183f) }, { 6 }, SlideClamp(),
+                null, null, v, protectedLabelExtent(box, null, band, 16f, v, margin), margin, 272)
+            assertEquals("v $v", 8f, (30f - 16f) - t, 0f)
+        }
+    }
+
+    /** A floating label with a caret, through carry: where label and field don't fit, the result is the no-label one. */
+    @Test fun carryNeverActsOnAFloatingLabelTheFieldWins() {
+        val box = Rect(0f, 460f, 272f, 530f)
+        fun run(extent: (Float) -> ClosedFloatingPointRange<Float>): List<Float> {
+            val clamp = SlideClamp()
+            return listOf(82f, 70f, 60f).mapIndexed { i, v ->
+                val e = extent(v)
+                clamp.carry(440f + 4 * i, true, 476f, 514f, 0f, v, e.start, e.endInclusive, margin, 616, false)
+            }
+        }
+        assertEquals(run { NoLabelExtent }, run { v -> protectedLabelExtent(box, null, band, 16f, v, margin) })
+    }
+
+    @Test fun noLabelAndASeparateLabelAreUnchanged() {
+        val box = Rect(0f, 460f, 272f, 530f)
+        for (v in listOf(30f, 82f, 183f, 357f)) {
+            assertEquals(labelExtent(box, null, band), protectedLabelExtent(box, null, band, 0f, v, margin))
+            val separate = Rect(0f, 300f, 272f, 414f)
+            assertEquals(300f..414f, protectedLabelExtent(box, separate, band, 0f, v, margin))
+            assertEquals("a separate label wins over a half", 300f..414f, protectedLabelExtent(box, separate, band, 16f, v, margin))
+        }
+    }
+
+    /** The sweep, frames: a same-mode frame from a labelled settle keeps a field that fits whole. */
+    @Test fun aSameModeFrameFromALabelledSettleKeepsAFittingFieldWhole() {
+        for (b in listOf(0f, 30f, 300f)) for (v in listOf(82f, 183f, 357f)) for (h in listOf(56f, 70f, 82f))
+            for (half in listOf(8f, 16f, 48f)) for (t0 in listOf(0f, 250f)) {
+                if (h > v) continue
+                val top = b + 400f; val box = Rect(0f, top, 272f, top + h)
+                val settle = wholeFieldTarget(unseenFieldTarget(top, top + h, t0, v, margin, half), top, top + h, v, margin, half)
+                val t = slideFrameTarget(settle.toInt(), arrival, place(box), false, { _, _ -> EndLayout(false, v) },
+                    { settle.toInt() }, SlideClamp(), null, null, v, protectedLabelExtent(box, null, band, half, v, margin), margin, 100_000)
+                assertTrue("field $top..${top + h} at $t (v $v, half $half)", top - t >= -1f && top + h - t <= v + 1f)
+            }
+    }
 }

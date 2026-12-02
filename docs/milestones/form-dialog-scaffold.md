@@ -113,8 +113,15 @@ app window's bounds, not whether the keyboard covers a node.
   - **Known limit (PL):** a label taller than the room above a field taller than the viewport is cut there (the
     report-shaped fixture's three-line label in 200% landscape: 96 px against an 82 px viewport). No product field has
     that shape.
-  - **The band** in `labelExtent` (the label rule and the slide path's extent) is centred the same way (box.top ± H/2).
-  - **No published text:** every clause is today's, bit for bit (the report form, with its separate label).
+  - **The band** in `labelExtent` is centred the same way (box.top ± H/2). Everything that acts on a label goes through one
+    rule, `protectedLabelExtent`: heightTarget's label rule, the caret-in-view step's, and the slide frames' floors
+    (`sameModeFrameTarget`, `SlideClamp.apply`, `carry`, and `rangeEndTarget` through `sameModeFrameTarget`). It gives a
+    floating label only where label and field fit in that viewport, and otherwise an extent nothing acts on, so no frame
+    takes the label out by cutting the field. A same-mode slide's frames then equal its settle (StepUp at 200% landscape:
+    448 in every frame, where 46f593d's unprotected extent gave 476 and a jump back at the settle).
+  - **No published text:** every clause is today's, bit for bit (the report form, with its separate label). The geometry
+    tests' report-shaped fixture publishes none either, so it doesn't exercise the labelled path; the labelled cases are
+    StepUp and #391's floating fixtures, and the taller-than-the-viewport limit is covered by the JVM test only.
   - **The caret comes first:** the caret clamp and the last-line span still follow and win. A field that fits stays
     whole, so a caret inside it stays in view.
   - **Guarded by** `FormDialogLabelTopTest` (JVM) and `FormDialogShowOnScreenTest`'s §6 assert (the label whole with 8dp

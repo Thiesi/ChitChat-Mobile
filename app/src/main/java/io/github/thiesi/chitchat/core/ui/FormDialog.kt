@@ -206,7 +206,8 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             target = wholeFieldTarget(target, box.top, box.bottom, v, margin, half)
             if (caret != null) {
                 target = lastLineSpan(target, box, caret, trailing, v, margin)
-                target = labelRule(target, labelExtent(box, label, labelBand, half), keptRange(box, caret, trailing, v, margin), v, margin)
+                target = labelRule(target, protectedLabelExtent(box, label, labelBand, half, v, margin),
+                    keptRange(box, caret, trailing, v, margin), v, margin)
             }
             return target.roundToInt()
         }
@@ -223,7 +224,8 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
                     (titleHeight + buttonsHeight).toFloat(), with(density) { FormDialogMinimumBody.toPx() }, place.bodyHeight.toFloat(),
                     place.bodyTop + place.bodyHeight + place.belowBody)
             }, { end -> heightTarget(state, box, caret, trailing, before, end.viewport, label) }, focused.slideClamp,
-                caret?.top, caret?.bottom, v, labelExtent(box, label, labelBand, labelHalf(box)), margin, state.maxValue, currentFrameTime())
+                caret?.top, caret?.bottom, v, protectedLabelExtent(box, label, labelBand, labelHalf(box), v, margin), margin,
+                state.maxValue, currentFrameTime())
         // Label-gap PR (PL's fallback order): every target that meets the scroll range goes through rangeEndTarget, so the
         // range's end never leaves a published separate label half in view (a band-label field keeps today's clamp).
         fun rangeEnd(target: Int, state: androidx.compose.foundation.ScrollState, label: androidx.compose.ui.geometry.Rect?,
@@ -407,7 +409,8 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             val trailing = focused.trailingIn(inside)
             target = lastLineSpan(target, box, caret, trailing, v, margin)
             val labelNow = focused.labelIn(inside)
-            target = labelRule(target, labelExtent(box, labelNow, labelBand, labelHalf(box)), keptRange(box, caret, trailing, v, margin), v, margin)
+            target = labelRule(target, protectedLabelExtent(box, labelNow, labelBand, labelHalf(box), v, margin),
+                keptRange(box, caret, trailing, v, margin), v, margin)
             val next = rangeEnd(target.roundToInt(), state, labelNow, caret, v).coerceIn(0, state.maxValue)
             if (next != state.value) state.scrollTo(next)
         }
@@ -941,6 +944,22 @@ internal fun labelRule(target: Float, box: androidx.compose.ui.geometry.Rect, ke
 internal fun labelExtent(box: androidx.compose.ui.geometry.Rect, label: androidx.compose.ui.geometry.Rect?, labelBand: Float,
     labelHalf: Float = 0f): ClosedFloatingPointRange<Float> = label?.let { it.top..it.bottom }
     ?: if (labelHalf > 0f) (box.top - labelHalf)..(box.top + labelHalf) else box.top..(box.top + labelBand)
+
+/**
+ * #415 (TL review of 46f593d): the label extent the label rule and the slide frames' floors act on (sameModeFrameTarget,
+ * SlideClamp.apply and carry, and rangeEndTarget through sameModeFrameTarget): one rule for all of them. A floating label
+ * only where it and the field both fit in [v] (h + margin + [labelHalf] <= v), where the settled rule protects it; where
+ * they don't, the field wins (PL) and nothing may act on the label, so the floors get [NoLabelExtent], which no floor reads
+ * as half. Without it the floors took a half floating label out by cutting the field's top (StepUp at 200% landscape: 476
+ * in every same-mode frame against the settle's 448). A separate label, or no published text: [labelExtent] unchanged.
+ */
+internal fun protectedLabelExtent(box: androidx.compose.ui.geometry.Rect, label: androidx.compose.ui.geometry.Rect?,
+    labelBand: Float, labelHalf: Float, v: Float, margin: Float): ClosedFloatingPointRange<Float> =
+    if (label == null && labelHalf > 0f && box.height + margin + labelHalf > v) NoLabelExtent
+    else labelExtent(box, label, labelBand, labelHalf)
+
+/** #415: a label extent no rule acts on: [labelHalf] and [labelRule] see it as entirely out at any target. */
+internal val NoLabelExtent: ClosedFloatingPointRange<Float> = Float.NEGATIVE_INFINITY..Float.NEGATIVE_INFINITY
 
 /** #415: M3's outlined content padding, start plus end, which the minimized label's width leaves out. */
 internal val FloatingLabelPadding: Dp = 32.dp
