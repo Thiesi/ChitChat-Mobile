@@ -239,7 +239,8 @@ Moderation queues expose exact submitted evidence within current role scope, not
 
 ## Compatibility policy
 
-The supported minimum is v3.4.0; historical `/api/v1` deployments receive no guessed fallback.
+The supported minimum is released [ChitChat v3.10.0, tag b2791a0](https://github.com/Thiesi/ChitChat/releases/tag/v3.10.0); settled SSE resume (`resume=settled`) is required
+([server-update check](milestones/server-update-check.md)). Historical `/api/v1` deployments receive no guessed fallback.
 Unknown JSON fields are tolerated, required security fields validated, unknown roles grant no
 privilege. The pending onboarding/server-update slice compares numeric application.version
 and checks the session/feature contract at setup/revalidation under the baseline decision
