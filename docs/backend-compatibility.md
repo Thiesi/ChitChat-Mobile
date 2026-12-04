@@ -100,7 +100,7 @@ identifies itself with User-Agent `ChitChat-Mobile/<versionName> (Android <relea
 `SessionHttp` request, including the event stream, and sends no device model.
 
 ChitChat#429 (terms of service and policy languages) is merged in ChitChat main
-([596169b](https://github.com/Thiesi/ChitChat/blob/596169b0ea8dab3870714c84809242842c38238c/docs/api/policies.md)), not yet released: ChitChat's changelog lists it under Unreleased, after v3.16.0. The client reads
+([596169b](https://github.com/Thiesi/ChitChat/blob/596169b0ea8dab3870714c84809242842c38238c/docs/api/policies.md)) and released in ChitChat v3.17.0 (tag fedd055). The client reads
 `policies.terms` (`null` or `{url, updated_at}`, no version) and `show.php?document=terms` only by presence: an older
 server publishes no terms, so the minimum stays v3.10.0 and the update decision is unchanged. `lang` and `translation`
 are not decoded yet (ignored as unknown keys); the main text is the binding one. Registration still sends only

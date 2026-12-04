@@ -20,7 +20,7 @@ import org.junit.Test
 
 /**
  * Released ChitChat v3.10.0 docs/api/policies.md: discovery and `policies/show.php`. Terms: ChitChat#429 at 596169b
- * (merged, not yet released; listed under Unreleased in ChitChat's changelog, after v3.16.0).
+ * (released in ChitChat v3.17.0 (tag fedd055); presence-gated, so the minimum backend stays v3.10.0).
  */
 class PolicyProtocolTest {
     private lateinit var server: MockWebServer
