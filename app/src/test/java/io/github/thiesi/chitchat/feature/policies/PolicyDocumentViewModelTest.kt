@@ -31,10 +31,19 @@ class PolicyDocumentViewModelTest {
     @Before fun main() { Dispatchers.setMain(UnconfinedTestDispatcher()); model = PolicyDocumentViewModel(reads) }
     @After fun reset() { Dispatchers.resetMain() }
 
-    private suspend fun settled(): PolicyDocumentStatus {
-        repeat(200) { val status = model.state.value?.status; if (status != null && status !is PolicyDocumentStatus.Loading) return status
-            kotlinx.coroutines.delay(5) }
-        return model.state.value!!.status
+    /**
+     * Waits in real time, one bounded wait of up to 5 s, never a retry: a hosted document is parsed on Dispatchers.Default
+     * (PolicyDocumentViewModel), a real thread, while runTest's delay() is virtual and would end the wait at once (#407: CI
+     * read Loading at :90). Past the cap it fails with the last state it saw.
+     */
+    private fun settled(): PolicyDocumentStatus {
+        var last: PolicyDocumentStatus? = null
+        repeat(1_000) {
+            last = model.state.value?.status
+            last?.let { if (it !is PolicyDocumentStatus.Loading) return it }
+            Thread.sleep(5)
+        }
+        throw AssertionError("Not settled after 5 s; last state: $last")
     }
 
     @Test fun reopeningTheSameDocumentAndScopeKeepsItAndANewScopeReloads() = runTest {
