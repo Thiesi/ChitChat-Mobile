@@ -18,9 +18,8 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.conversation.serverInstant
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.ui.noBreakDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * The read-only profile card. R3 (P-165): [onReport] is Report {name}…, passed only when the server allows a report and
@@ -41,7 +40,7 @@ fun ProfileDialog(state: ProfileState, canRefresh: Boolean, onRefresh: () -> Uni
                     Text(person.username, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("profile_username"))
                     person.badge?.takeIf { it.isNotBlank() }?.let { Text(it, Modifier.testTag("profile_badge")) }
                     val date = serverInstant(person.memberSince)?.atZone(ZoneId.systemDefault())?.let {
-                        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(it)
+                        noBreakDate(it, locale)
                     }
                     if (date != null) Text(stringResource(if (person.guest) R.string.profile_visit_since else R.string.profile_member_since, date))
                     // Metadata is no permission or image URL. Do not describe an unloaded avatar as absent.

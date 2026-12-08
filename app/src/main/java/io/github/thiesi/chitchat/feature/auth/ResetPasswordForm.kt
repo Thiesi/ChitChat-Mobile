@@ -48,6 +48,7 @@ import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.WarningNotice
+import io.github.thiesi.chitchat.core.ui.noBreak
 import io.github.thiesi.chitchat.feature.status.waitText
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -270,5 +271,5 @@ private fun ScreenTitle(text: String, tag: String) {
 @Composable
 private fun resetDeadline(expiresAt: String?): String? = expiresAt?.let {
     runCatching { OffsetDateTime.parse(it).atZoneSameInstant(ZoneId.systemDefault())
-        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)) }.getOrNull()
+        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)).noBreak() }.getOrNull()
 }

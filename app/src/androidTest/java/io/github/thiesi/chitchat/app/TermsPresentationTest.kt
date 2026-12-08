@@ -50,6 +50,7 @@ import io.github.thiesi.chitchat.core.settings.GuidelinesAcceptanceStore
 import io.github.thiesi.chitchat.core.settings.SettingsStore
 import io.github.thiesi.chitchat.core.settings.ThemePreference
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.ui.noBreakDate
 import io.github.thiesi.chitchat.feature.account.TestChitChatApp
 import io.github.thiesi.chitchat.feature.auth.AuthViewModel
 import io.github.thiesi.chitchat.feature.auth.TestSessions
@@ -64,8 +65,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * #429's terms outside the Create form (PL rulings 1e and 2; TL condition 4): the terms row on Server found and in You →
@@ -262,7 +261,8 @@ class TermsPresentationTest {
                 captureNode(compose.onNode(isDialog()), "ccm-policy-presentation", "policy-light-$name-terms-hosted")
                 compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, context.getString(R.string.policy_terms_bar))).assertExists()
                 compose.onNode(hasText(context.getString(R.string.policy_terms_title, "The Common Room"))).assertExists()
-                val date = OffsetDateTime.parse("2026-11-30T12:00:00+00:00").format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+                // The caption shows the date whole, with no-break spaces (#400).
+                val date = noBreakDate(OffsetDateTime.parse("2026-11-30T12:00:00+00:00"))
                 assertEquals("Updated only, no version", context.getString(R.string.policy_updated, date), text("policy_caption"))
                 assertTrue("Not NotPublished", !exists("policy_not_published"))
                 compose.onNodeWithTag("policy_body").assertExists()

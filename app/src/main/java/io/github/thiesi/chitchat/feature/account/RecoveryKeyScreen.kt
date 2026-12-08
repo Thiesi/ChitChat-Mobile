@@ -49,20 +49,18 @@ import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
+import io.github.thiesi.chitchat.core.ui.noBreakDate
 import io.github.thiesi.chitchat.feature.auth.StepUpDialog
 import io.github.thiesi.chitchat.feature.status.waitText
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** The key's date in the medium style, from the server's ISO or SQL-style timestamp; null when it can't be read. */
 internal fun recoveryKeyDate(createdAt: String?): String? = createdAt?.let { raw ->
-    val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-    runCatching { OffsetDateTime.parse(raw).format(format) }.getOrNull()
-        ?: runCatching { LocalDateTime.parse(raw.replace(' ', 'T')).format(format) }.getOrNull()
-        ?: runCatching { LocalDate.parse(raw.take(10)).format(format) }.getOrNull()
+    runCatching { noBreakDate(OffsetDateTime.parse(raw)) }.getOrNull()
+        ?: runCatching { noBreakDate(LocalDateTime.parse(raw.replace(' ', 'T'))) }.getOrNull()
+        ?: runCatching { noBreakDate(LocalDate.parse(raw.take(10))) }.getOrNull()
 }
 
 /** "**Not set up.** Without one, …" with the honey `warning` glyph (recovery-key.md, PL O4a2b). */

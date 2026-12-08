@@ -33,8 +33,8 @@ import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.realtime.RealtimeState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.ui.noBreakDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /**
@@ -66,7 +66,7 @@ fun AnnouncementCard(state: RealtimeState, dismiss: (Long) -> Unit, modifier: Mo
         title = { Text(stringResource(R.string.realtime_notice_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(notice.createdAt))
+                Text(noBreakDateTime(notice.createdAt.atZone(ZoneId.systemDefault()), FormatStyle.SHORT, FormatStyle.SHORT))
                 Text(notice.text)
             }
         }, confirmButton = { LanternTextButton(onClick = { dismiss(notice.id) }) { Text(stringResource(R.string.realtime_dismiss_notice)) } },
