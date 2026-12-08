@@ -24,7 +24,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +51,7 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.account.RecoveryKey
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import kotlinx.coroutines.Dispatchers
@@ -135,10 +135,10 @@ internal fun RecoveryKeyDisplay(view: RecoveryKeyView, installation: String, hos
         text = { io.github.thiesi.chitchat.core.ui.DialogScrollBody(Modifier.testTag("recovery_key_saved_body")) {
             Text(stringResource(R.string.recovery_key_saved_body))
         } },
-        dismissButton = { TextButton(onClick = { confirming = false }, Modifier.testTag("recovery_key_go_back")) {
+        dismissButton = { LanternTextButton(onClick = { confirming = false }, Modifier.testTag("recovery_key_go_back")) {
             Text(stringResource(R.string.recovery_key_go_back))
         } },
-        confirmButton = { TextButton(onClick = { confirming = false; onSaved() }, Modifier.testTag("recovery_key_saved")) {
+        confirmButton = { LanternTextButton(onClick = { confirming = false; onSaved() }, Modifier.testTag("recovery_key_saved")) {
             Text(stringResource(R.string.recovery_key_saved_confirm))
         } })
 }

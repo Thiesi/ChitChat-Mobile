@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +24,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
-import io.github.thiesi.chitchat.core.theme.Lantern
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.ExternalLinkChoice
 
 /**
@@ -55,9 +54,9 @@ internal fun AppImpressumRow(modifier: Modifier = Modifier) =
 @Composable
 private fun AppDocumentRow(url: String, title: String, tag: String, choiceTag: String, modifier: Modifier) {
     var choosing by rememberSaveable { mutableStateOf(false) }
-    // PL J 2026-11-29: a 24dp corner, not the full pill. At one line and 48dp it's the same pill; a label wrapped at
-    // 200% keeps its glyphs inside the corners (the pill's height/2 radius cut the "T" and "(" of the legal notice).
-    TextButton(onClick = { choosing = true }, shape = Lantern.wrappingButton,
+    // PL J 2026-11-29, #397: LanternTextButton's capped corner, not the full pill. At one line and 48dp it's the same pill;
+    // a label wrapped at 200% keeps its glyphs inside the corners (the pill's height/2 radius cut the "T" and "(").
+    LanternTextButton(onClick = { choosing = true },
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false))

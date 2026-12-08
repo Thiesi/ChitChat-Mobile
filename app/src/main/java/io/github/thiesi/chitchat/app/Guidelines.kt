@@ -18,7 +18,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +47,7 @@ import io.github.thiesi.chitchat.core.policies.PolicyDocumentName
 import io.github.thiesi.chitchat.core.policies.link
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.noBreakDate
@@ -113,7 +113,7 @@ internal fun GuidelinesScreen(session: SessionState, server: String?, model: Gui
                     modifier = Modifier.fillMaxWidth().testTag("guidelines_agree")) {
                     Text(stringResource(if (saving) R.string.guidelines_saving else R.string.guidelines_agree))
                 }
-                TextButton(onClick = onSignOut, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("guidelines_sign_out")) {
+                LanternTextButton(onClick = onSignOut, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("guidelines_sign_out")) {
                     Text(stringResource(R.string.sign_out))
                 }
             }

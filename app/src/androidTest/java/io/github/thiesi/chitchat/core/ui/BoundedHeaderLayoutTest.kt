@@ -2,7 +2,6 @@ package io.github.thiesi.chitchat.core.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -12,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +28,7 @@ class BoundedHeaderLayoutTest {
                     BoundedHeader(160.dp) {
                         Column(Modifier.testTag("content")) {
                             Text("Room 43")
-                            repeat(controls) { i -> TextButton(onClick = {}, modifier = Modifier.testTag("control:$i")) { Text("Saved room drafts ($i)") } }
+                            repeat(controls) { i -> LanternTextButton(onClick = {}, modifier = Modifier.testTag("control:$i")) { Text("Saved room drafts ($i)") } }
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(40.dp).testTag("below"))
