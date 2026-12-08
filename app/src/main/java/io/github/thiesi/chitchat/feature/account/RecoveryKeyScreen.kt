@@ -16,7 +16,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +46,7 @@ import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.status.Wait
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.noBreakDate
@@ -127,10 +127,10 @@ fun RecoveryKeyScreen(model: RecoveryKeyViewModel, session: SessionState, instal
         text = { io.github.thiesi.chitchat.core.ui.DialogScrollBody(Modifier.testTag("recovery_key_replace_body")) {
             Text(stringResource(R.string.recovery_key_replace_body))
         } },
-        dismissButton = { TextButton(onClick = { confirmingReplace = false }, Modifier.testTag("recovery_key_replace_cancel")) {
+        dismissButton = { LanternTextButton(onClick = { confirmingReplace = false }, Modifier.testTag("recovery_key_replace_cancel")) {
             Text(stringResource(R.string.cancel))
         } },
-        confirmButton = { TextButton(onClick = { confirmingReplace = false; model.request() }, Modifier.testTag("recovery_key_replace_confirm")) {
+        confirmButton = { LanternTextButton(onClick = { confirmingReplace = false; model.request() }, Modifier.testTag("recovery_key_replace_confirm")) {
             Text(stringResource(R.string.recovery_key_replace_confirm), color = MaterialTheme.colorScheme.error)
         } })
     val methods = state.methods
@@ -171,7 +171,7 @@ private fun Outcome(outcome: RecoveryKeyOutcome, enabled: Boolean, onCreateAgain
 
 @Composable
 private fun CreateAgain(enabled: Boolean, onClick: () -> Unit) =
-    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("recovery_key_create_again")) {
+    LanternTextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("recovery_key_create_again")) {
         Text(stringResource(R.string.recovery_key_create_again))
     }
 
@@ -187,10 +187,10 @@ internal fun RecoveryKeyNotice(origin: io.github.thiesi.chitchat.core.account.Ke
         stringResource(if (reset) R.string.recovery_key_undelivered_reset_lead else R.string.recovery_key_undelivered_lead),
         stringResource(if (reset) R.string.recovery_key_undelivered_reset_body else R.string.recovery_key_undelivered_body),
         Modifier.testTag("recovery_key_notice")) {
-        TextButton(onClick = onNotNow, Modifier.heightIn(min = 48.dp).testTag("recovery_key_notice_not_now")) {
+        LanternTextButton(onClick = onNotNow, Modifier.heightIn(min = 48.dp).testTag("recovery_key_notice_not_now")) {
             Text(stringResource(R.string.recovery_key_not_now))
         }
-        TextButton(onClick = onGoThere, Modifier.heightIn(min = 48.dp).testTag("recovery_key_notice_go_there")) {
+        LanternTextButton(onClick = onGoThere, Modifier.heightIn(min = 48.dp).testTag("recovery_key_notice_go_there")) {
             Text(stringResource(R.string.recovery_key_go_there))
         }
     }

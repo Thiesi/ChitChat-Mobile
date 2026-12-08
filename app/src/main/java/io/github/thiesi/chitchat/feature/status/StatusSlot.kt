@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +55,7 @@ import io.github.thiesi.chitchat.core.status.Wait
 import io.github.thiesi.chitchat.core.status.isDisconnection
 import io.github.thiesi.chitchat.core.status.resolveStatus
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import kotlinx.coroutines.delay
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -202,7 +202,7 @@ private fun StatusNoticeView(
         action?.let { (label, onClick) ->
             // Refresh session keeps its existing gate: disabled until the server's wait is over.
             val enabled = notice != StatusNotice.RefreshRequired || (!session.busy && nowMillis() >= session.retryAtMillis)
-            TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).padding(start = 20.dp)
+            LanternTextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).padding(start = 20.dp)
                 .testTag("status_action")) { Text(stringResource(label)) }
         }
     }

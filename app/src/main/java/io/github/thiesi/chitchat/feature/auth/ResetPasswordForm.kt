@@ -15,7 +15,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +44,7 @@ import io.github.thiesi.chitchat.core.session.ResetOutcome
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.status.Wait
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.WarningNotice
@@ -165,12 +165,12 @@ private fun ResetForm(state: SessionState, model: AuthViewModel, enabled: Boolea
                 Text(stringResource(R.string.preparing_registration))
             }
             RegistrationPreparation.READY -> Text(stringResource(R.string.registration_ready))
-            RegistrationPreparation.IDLE, RegistrationPreparation.FAILED -> TextButton(onClick = model::prepareReset,
+            RegistrationPreparation.IDLE, RegistrationPreparation.FAILED -> LanternTextButton(onClick = model::prepareReset,
                 enabled = enabled && !waiting, modifier = Modifier.testTag("reset_refresh_check")) {
                 Text(stringResource(R.string.refresh_registration_check))
             }
         }
-        TextButton(onClick = { model.selectForm(io.github.thiesi.chitchat.core.session.AuthFlow.SIGN_IN) }, enabled = !state.busy,
+        LanternTextButton(onClick = { model.selectForm(io.github.thiesi.chitchat.core.session.AuthFlow.SIGN_IN) }, enabled = !state.busy,
             modifier = Modifier.heightIn(min = 48.dp).testTag("reset_back_to_sign_in")) { Text(stringResource(R.string.back_to_sign_in)) }
         if (!WindowInsets.isImeVisible) io.github.thiesi.chitchat.core.ui.PinnedAction(hideWhileImeVisible = true) {
             Column(Modifier.fillMaxWidth().testTag("reset_action_block"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -229,17 +229,17 @@ private fun ResetMfaStep(state: SessionState, model: AuthViewModel, enabled: Boo
                 }
             }
         } else Text(stringResource(R.string.reset_mfa_passkey_only), Modifier.testTag("reset_mfa_passkey_only"))
-        TextButton(onClick = { stopping = true }, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reset_cancel")) {
+        LanternTextButton(onClick = { stopping = true }, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reset_cancel")) {
             Text(stringResource(R.string.reset_cancel))
         }
     }
     // A decision dialog with no body text, so there's no text slot to scroll (P-220); its actions are asserted at 200%.
     if (stopping) AlertDialog(onDismissRequest = { stopping = false },
         title = { Text(stringResource(R.string.reset_stop_title)) },
-        dismissButton = { TextButton(onClick = { stopping = false }, Modifier.testTag("reset_keep_going")) {
+        dismissButton = { LanternTextButton(onClick = { stopping = false }, Modifier.testTag("reset_keep_going")) {
             Text(stringResource(R.string.reset_keep_going))
         } },
-        confirmButton = { TextButton(onClick = { stopping = false; model.cancelReset() }, Modifier.testTag("reset_stop")) {
+        confirmButton = { LanternTextButton(onClick = { stopping = false; model.cancelReset() }, Modifier.testTag("reset_stop")) {
             Text(stringResource(R.string.reset_stop))
         } })
 }

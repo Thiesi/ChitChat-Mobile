@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.conversation
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.mutationNotice
 import io.github.thiesi.chitchat.core.ui.rateFitTimeline
 import io.github.thiesi.chitchat.core.ui.rateWaitState
@@ -48,7 +49,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -354,7 +354,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 actions == null && replyOptions == null) model.prepareOriginalPhoto(displayedSession, roomId, it, isCurrentEntry) } },
             modifier = Modifier.padding(horizontal = 16.dp),
             unknownActions = original.takeIf { it.phase == RoomAttachmentPhase.UNKNOWN }?.let { unknown -> {
-                TextButton(onClick = { if (interactive() && actions == null && replyOptions == null)
+                LanternTextButton(onClick = { if (interactive() && actions == null && replyOptions == null)
                     model.checkAttachmentHistory(displayedSession, roomId, completionEntryId, unknown, isCurrentEntry) },
                     enabled = ready && !state.busy && !state.reading && !obscured && state.attachmentReview == null,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("attachment_card_check_history")) {
@@ -454,14 +454,14 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 state.context?.let(model::presenceEligible) == true,
                 canEnter = ready && !state.busy && !state.stale, enter = { close(); model.enterRoom() })
             if (state.anchorUnavailable && state.messages.isNotEmpty()) Text(stringResource(R.string.conversation_anchor_unavailable))
-            if (state.newerAvailable) TextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) {
+            if (state.newerAvailable) LanternTextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) {
                 Text(stringResource(R.string.conversation_jump_new))
             }
             if (state.draftLimit || !model.canEditDraft()) Text(stringResource(R.string.room_draft_limit))
             if (state.authorLimit || model.authorCapacityFull()) Text(stringResource(R.string.author_limit))
             state.authorUnknown?.let { pending ->
                 Text(stringResource(R.string.author_unconfirmed, pending.messageId.toString()))
-                if (state.authorDialog == null) TextButton(onClick = { close(); if (interactive()) model.checkAuthorHistory(displayedSession, pending) },
+                if (state.authorDialog == null) LanternTextButton(onClick = { close(); if (interactive()) model.checkAuthorHistory(displayedSession, pending) },
                     enabled = ready && !state.busy && !state.reading, modifier = Modifier.testTag("author_check_history")) {
                     Text(stringResource(R.string.author_check_history))
                 }
@@ -469,23 +469,23 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             if (state.reactionLimit || model.reactionCapacityFull()) Text(stringResource(R.string.reaction_limit))
             state.reactionUnknown?.let { pending ->
                 Text(stringResource(R.string.reaction_unconfirmed, pending.messageId.toString()))
-                if (state.reactionDialog == null) TextButton(onClick = { close(); if (interactive()) model.checkReactionHistory(displayedSession, pending) },
+                if (state.reactionDialog == null) LanternTextButton(onClick = { close(); if (interactive()) model.checkReactionHistory(displayedSession, pending) },
                     enabled = ready && !state.busy && !state.reading, modifier = Modifier.testTag("reaction_check_history")) {
                     Text(stringResource(R.string.reaction_check_history))
                 }
             }
-            if (draftCount > 0) TextButton(onClick = { close(); model.showDrafts(displayedSession) }) {
+            if (draftCount > 0) LanternTextButton(onClick = { close(); model.showDrafts(displayedSession) }) {
                 Text(stringResource(R.string.room_drafts_count, draftCount))
             }
             state.error?.let { InlineError(conversationError(it)) }
             state.syncError?.let {
                 InlineError(if (it.code == "history_range_unavailable") stringResource(R.string.conversation_range_unavailable)
                     else conversationError(it))
-                TextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.conversation_latest)) }
+                LanternTextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.conversation_latest)) }
             }
             state.readError?.let {
                 Text(stringResource(R.string.conversation_read_failed))
-                TextButton(onClick = { close(); model.retryRead() }, enabled = ready && !state.busy && state.latestWindow) { Text(stringResource(R.string.conversation_retry_read)) }
+                LanternTextButton(onClick = { close(); model.retryRead() }, enabled = ready && !state.busy && state.latestWindow) { Text(stringResource(R.string.conversation_retry_read)) }
             }
             state.validation?.let { InlineError(validationMessage(it)) }
             state.notice?.let { notice -> Text(stringResource(when (notice) {
@@ -497,12 +497,12 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 "reaction_changed" -> R.string.reaction_changed; "reaction_checked" -> R.string.reaction_checked
                 else -> R.string.conversation_cancelled
             }), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-            if (!state.atLatest || !state.latestWindow) TextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) {
+            if (!state.atLatest || !state.latestWindow) LanternTextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) {
                 Text(stringResource(R.string.conversation_latest))
             }
             if (state.uncertainSend) {
                 Text(stringResource(R.string.conversation_uncertain))
-                if (state.reconciledAfterUncertain) TextButton(onClick = { close(); model.acknowledgeDuplicateRisk() }, enabled = !state.busy) {
+                if (state.reconciledAfterUncertain) LanternTextButton(onClick = { close(); model.acknowledgeDuplicateRisk() }, enabled = !state.busy) {
                     Text(stringResource(R.string.conversation_allow_resend))
                 }
             }
@@ -514,7 +514,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     session.user?.guest == true && context.room.guestAccess != "write" -> Text(stringResource(R.string.conversation_guest_readonly))
                 }
                 if (model.realtime != null && model.presenceEligible(context) && !activePresence) {
-                    TextButton(onClick = { close(); model.enterRoom() }, enabled = ready && state.loaded && !state.busy && !state.stale &&
+                    LanternTextButton(onClick = { close(); model.enterRoom() }, enabled = ready && state.loaded && !state.busy && !state.stale &&
                         presenceHere?.presencePhase != PresencePhase.CONNECTING) {
                         Text(stringResource(if (presenceHere?.presencePhase == PresencePhase.CONNECTING)
                             R.string.presence_entering else R.string.presence_enter))
@@ -522,9 +522,9 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { close(); model.refresh() }, enabled = ready && !state.busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.conversation_refresh)) }
-                TextButton(onClick = { close(); pingsOpen = true }, enabled = state.loaded, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.conversation_pings)) }
-                if (state.busy || state.syncing) TextButton(onClick = { close(); model.cancelRequest() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.cancel)) }
+                LanternTextButton(onClick = { close(); model.refresh() }, enabled = ready && !state.busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.conversation_refresh)) }
+                LanternTextButton(onClick = { close(); pingsOpen = true }, enabled = state.loaded, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.conversation_pings)) }
+                if (state.busy || state.syncing) LanternTextButton(onClick = { close(); model.cancelRequest() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.cancel)) }
             }
     }
     io.github.thiesi.chitchat.feature.status.ReportScreenStatus(syncing = state.syncing, stale = state.stale && state.loaded)
@@ -563,7 +563,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     if (state.busy && !state.sending) CircularProgressIndicator()
                     if (state.loaded && state.messages.isEmpty()) Text(stringResource(
                         if (state.latestWindow) R.string.conversation_empty else R.string.conversation_empty_range))
-                    if (state.mayHaveOlder) TextButton(onClick = model::older, enabled = !state.busy && !state.stale && !state.uncertainSend) {
+                    if (state.mayHaveOlder) LanternTextButton(onClick = model::older, enabled = !state.busy && !state.stale && !state.uncertainSend) {
                         Text(stringResource(R.string.conversation_older))
                     }
                 }
@@ -583,14 +583,14 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                         if (ignores != null && message.senderId != null && message.senderId != session.user?.id &&
                             session.user?.guest == false) {
                             val label = stringResource(R.string.ignore_author_actions, author)
-                            TextButton(onClick = { ignores.open(displayedSession, roomId, message.senderId, message.username) },
+                            LanternTextButton(onClick = { ignores.open(displayedSession, roomId, message.senderId, message.username) },
                                 enabled = !state.busy && !session.busy,
                                 modifier = Modifier.testTag("room_author:${message.id}").semantics { contentDescription = label }) {
                                 Text(author, style = MaterialTheme.typography.labelMedium)
                             }
                         } else Text(author, style = MaterialTheme.typography.labelMedium)
                     }
-                    if (onProfile != null && message.senderId != null) TextButton(onClick = {
+                    if (onProfile != null && message.senderId != null) LanternTextButton(onClick = {
                         val current = model.state.value
                         if (interactive() && actions == null && replyOptions == null && model.belongsTo(displayedSession) &&
                             current.roomId == roomId && !current.busy && !current.reading && !current.stale &&
@@ -599,7 +599,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                         modifier = Modifier.heightIn(min = 48.dp).testTag("room_profile:${message.id}")) {
                         Text(stringResource(R.string.profile_open))
                     }
-                    if (ignored && message.id !in state.revealed) TextButton(onClick = { model.reveal(message.id) }) {
+                    if (ignored && message.id !in state.revealed) LanternTextButton(onClick = { model.reveal(message.id) }) {
                         Text(stringResource(R.string.conversation_ignored))
                     } else MessageContent(message, state.context, targets?.let { coordinator -> { id ->
                         if (interactive() && actions == null && replyOptions == null) {
@@ -858,7 +858,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 syncing = state.syncing || session.busy, stale = state.stale && state.loaded, connection = false)
             header(true) { if (completionDetailsToken===detailsSource) { detailsOpen=false;completionDetailsToken=null } }
         } },
-        confirmButton = { TextButton(onClick = { if (completionDetailsToken===detailsSource) { detailsOpen=false;completionDetailsToken=null } }) { Text(stringResource(R.string.rooms_close)) } }, modifier = Modifier.lanternDialogEdge())
+        confirmButton = { LanternTextButton(onClick = { if (completionDetailsToken===detailsSource) { detailsOpen=false;completionDetailsToken=null } }) { Text(stringResource(R.string.rooms_close)) } }, modifier = Modifier.lanternDialogEdge())
     }
     if (pingsVisible) {
         val choice = state.pingSelection // Freeze the close callback's original selection, not a delegated live value.
@@ -896,7 +896,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     Text(ping.message); Text(displayTime(ping.createdAt, state.context), style = MaterialTheme.typography.labelSmall)
                 } }
             }
-        } }, confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.rooms_close)) } })
+        } }, confirmButton = { LanternTextButton(onClick = close) { Text(stringResource(R.string.rooms_close)) } })
     }
     if (ignores != null && ignoreState != null) IgnorePersonDialog(ignores, ignoreState, session, roomId, now, onRefreshSession)
 }

@@ -2,6 +2,7 @@ package io.github.thiesi.chitchat.feature.rooms
 
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
 
@@ -27,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,7 +94,7 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
                 if (!state.detailOpen && state.draft == null) RoomFeedback(state)
                 if (state.busy) {
                     CircularProgressIndicator()
-                    TextButton(onClick = model::cancelRequest) { Text(stringResource(R.string.cancel)) }
+                    LanternTextButton(onClick = model::cancelRequest) { Text(stringResource(R.string.cancel)) }
                 }
                 LanternOutlinedButton(onClick = model::refresh, enabled = ready && !state.busy, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(if (state.mutationUncertain) R.string.rooms_reconcile else R.string.rooms_refresh))
@@ -128,7 +128,7 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), enabled = !state.busy,
                     modifier = Modifier.fillMaxWidth().testTag("rooms_lookup"), shape = MaterialTheme.shapes.medium)
                 Text(stringResource(R.string.rooms_lookup_hint), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = model::lookup, enabled = ready && !state.busy && state.lookup.isNotBlank()) {
+                LanternTextButton(onClick = model::lookup, enabled = ready && !state.busy && state.lookup.isNotBlank()) {
                     Text(stringResource(R.string.rooms_lookup))
                 }
             }
@@ -173,7 +173,7 @@ private fun RoomDetailDialog(state: RoomsUiState, model: RoomsViewModel, canMuta
             RoomFeedback(state)
             if (state.busy) {
                 CircularProgressIndicator()
-                TextButton(onClick = model::cancelRequest) { Text(stringResource(R.string.cancel)) }
+                LanternTextButton(onClick = model::cancelRequest) { Text(stringResource(R.string.cancel)) }
             }
             if (room != null) {
                 RoomMetadata(room)
@@ -196,11 +196,11 @@ private fun RoomDetailDialog(state: RoomsUiState, model: RoomsViewModel, canMuta
                 }
             }
             if (state.stale) Text(stringResource(R.string.rooms_stale))
-            if (state.stale || state.mutationUncertain) TextButton(onClick = model::refresh, enabled = !state.busy) {
+            if (state.stale || state.mutationUncertain) LanternTextButton(onClick = model::refresh, enabled = !state.busy) {
                 Text(stringResource(R.string.rooms_reconcile))
             }
         } },
-        confirmButton = { TextButton(onClick = model::closeDetail, enabled = !state.busy) { Text(stringResource(R.string.rooms_close)) } }, modifier = Modifier.lanternDialogEdge())
+        confirmButton = { LanternTextButton(onClick = model::closeDetail, enabled = !state.busy) { Text(stringResource(R.string.rooms_close)) } }, modifier = Modifier.lanternDialogEdge())
 }
 
 @Composable
@@ -245,14 +245,14 @@ private fun CreateRoomDialog(state: RoomsUiState, model: RoomsViewModel, canMuta
             Text(stringResource(R.string.rooms_guest_help))
             if (state.busy) {
                 CircularProgressIndicator()
-                TextButton(onClick = model::cancelRequest) { Text(stringResource(R.string.cancel)) }
+                LanternTextButton(onClick = model::cancelRequest) { Text(stringResource(R.string.cancel)) }
             }
-            if (state.stale || state.mutationUncertain) TextButton(onClick = model::refresh, enabled = !state.busy) {
+            if (state.stale || state.mutationUncertain) LanternTextButton(onClick = model::refresh, enabled = !state.busy) {
                 Text(stringResource(R.string.rooms_reconcile))
             }
         } },
-        confirmButton = { TextButton(onClick = model::create, enabled = canMutate) { Text(stringResource(R.string.rooms_create_submit)) } },
-        dismissButton = { TextButton(onClick = model::closeCreate, enabled = !state.busy) { Text(stringResource(R.string.cancel)) } }, modifier = Modifier.lanternDialogEdge())
+        confirmButton = { LanternTextButton(onClick = model::create, enabled = canMutate) { Text(stringResource(R.string.rooms_create_submit)) } },
+        dismissButton = { LanternTextButton(onClick = model::closeCreate, enabled = !state.busy) { Text(stringResource(R.string.cancel)) } }, modifier = Modifier.lanternDialogEdge())
 }
 
 @Composable

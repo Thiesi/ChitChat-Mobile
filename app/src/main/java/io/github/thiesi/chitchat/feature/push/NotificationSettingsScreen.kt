@@ -27,6 +27,7 @@ import io.github.thiesi.chitchat.core.push.pushDeviceLabel
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.noBreakDate
 import java.time.OffsetDateTime
@@ -54,7 +55,7 @@ fun NotificationSettingsScreen(model: NotificationSettingsViewModel, session: Se
             InlineError(stringResource(if (settings == null || state.readError) R.string.push_load_failed else pushWriteError(failure)))
         }
         if (state.unconfirmed) Text(stringResource(R.string.push_unconfirmed), Modifier.testTag("push_unconfirmed"))
-        if (settings == null && !state.loading || state.unconfirmed) TextButton(onClick = { model.refresh(displayedSession) },
+        if (settings == null && !state.loading || state.unconfirmed) LanternTextButton(onClick = { model.refresh(displayedSession) },
             enabled = !state.busy && !session.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("push_refresh")) {
             Text(stringResource(if (settings == null) R.string.push_try_again else R.string.push_refresh))
         }
@@ -98,7 +99,7 @@ fun NotificationSettingsScreen(model: NotificationSettingsViewModel, session: Se
                             device.lastUsedAt?.let(::pushDate) ?: stringResource(R.string.push_never_used)),
                             style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
                     }
-                    TextButton(onClick = { if (canChoose) removing = device }, enabled = canChoose,
+                    LanternTextButton(onClick = { if (canChoose) removing = device }, enabled = canChoose,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("push_remove:${device.id}")) {
                         Text(stringResource(if (device.currentSession) R.string.push_turn_off else R.string.push_remove))
                     }
@@ -149,7 +150,7 @@ private fun QuietHoursEditor(current: QuietHours?, enabled: Boolean, onChange: (
     OutlinedTextField(zone, { zone = it }, label = { Text(stringResource(R.string.push_quiet_zone)) }, singleLine = true,
         enabled = enabled, isError = !valid, modifier = Modifier.fillMaxWidth().testTag("push_quiet_zone"),
         supportingText = { if (!valid) Text(stringResource(R.string.push_quiet_zone_invalid)) })
-    TextButton(onClick = { onChange(QuietHours(current.start, current.end, zone.trim())) },
+    LanternTextButton(onClick = { onChange(QuietHours(current.start, current.end, zone.trim())) },
         enabled = enabled && valid && zone.trim() != current.timezone, modifier = Modifier.heightIn(min = 48.dp).testTag("push_quiet_zone_save")) {
         Text(stringResource(R.string.push_quiet_zone_save))
     }

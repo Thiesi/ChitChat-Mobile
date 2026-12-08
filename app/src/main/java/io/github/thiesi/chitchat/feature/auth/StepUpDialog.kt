@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.feature.auth
 
 import androidx.compose.material3.MaterialTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +11,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,14 +62,14 @@ internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boo
         title = { Text(title) },
         modifier = Modifier.lanternDialogEdge(),
         bodyArrangement = Arrangement.spacedBy(16.dp),
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
-        confirmButton = { if (canEnter) TextButton(onClick = submit, enabled = !busy && filled) {
+        dismissButton = { LanternTextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { if (canEnter) LanternTextButton(onClick = submit, enabled = !busy && filled) {
             Text(stringResource(R.string.verify_and_continue))
         } }) {
                 if (methods.mfaEnabled) {
                     Text(stringResource(R.string.step_up_passkey_unavailable))
                     Text(stringResource(R.string.recovery_remaining, methods.recoveryCodesRemaining))
-                    if (methods.recoveryCodesRemaining > 0 && !recoveryChosen) TextButton(onClick = { recoveryChosen = true }) {
+                    if (methods.recoveryCodesRemaining > 0 && !recoveryChosen) LanternTextButton(onClick = { recoveryChosen = true }) {
                         Text(stringResource(R.string.choose_emergency_recovery))
                     }
                     if (recovery) Text(stringResource(R.string.step_up_recovery_warning))

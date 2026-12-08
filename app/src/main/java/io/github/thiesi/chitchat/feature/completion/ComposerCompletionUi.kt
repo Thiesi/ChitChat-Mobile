@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -45,6 +44,7 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.mentions.ComposerEdit
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.Lantern
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 
 internal class CompletionEditor(body: String) {
     var value by mutableStateOf(TextFieldValue(body,TextRange(body.length)))
@@ -186,7 +186,7 @@ internal fun CompletionSuggestions(composer: ComposerCompletion, fromDetails: Bo
             val bring=remember { BringIntoViewRequester() }
             var placed by remember { mutableStateOf(false) }
             LaunchedEffect(selected,placed) { if (selected && placed) bring.bringIntoView() }
-            TextButton(onClick={ if (composer.choose(original,candidate,fromDetails)) onAccepted() },
+            LanternTextButton(onClick={ if (composer.choose(original,candidate,fromDetails)) onAccepted() },
                 modifier=Modifier.heightIn(min=Lantern.target).widthIn(min=Lantern.target,max=limit).bringIntoViewRequester(bring).onPlaced { placed=true }.testTag("completion_candidate:$index")
                     .semantics { this.selected=selected;contentDescription=label },
                 shape=Lantern.pill, border=BorderStroke(if (selected) Lantern.selectedEdge else Lantern.quietEdge,palette.boundary),
@@ -205,12 +205,12 @@ internal fun CompletionSuggestions(composer: ComposerCompletion, fromDetails: Bo
         if (composer.loading) Text(stringResource(R.string.completion_loading),Modifier.widthIn(max=limit),color=palette.muted)
         else if (composer.failed) {
             Text(stringResource(R.string.completion_failed),Modifier.widthIn(max=limit),color=palette.muted)
-            TextButton(onClick={ composer.retry(original,fromDetails) },modifier=Modifier.heightIn(min=Lantern.target).widthIn(max=limit),
+            LanternTextButton(onClick={ composer.retry(original,fromDetails) },modifier=Modifier.heightIn(min=Lantern.target).widthIn(max=limit),
                 colors=ButtonDefaults.textButtonColors(contentColor=palette.actionText)) {
                 Text(stringResource(R.string.completion_retry))
             }
         } else if (composer.candidates.isEmpty()) Text(stringResource(R.string.completion_empty),Modifier.widthIn(max=limit),color=palette.muted)
-        TextButton(onClick={ composer.dismiss(original,fromDetails) },modifier=Modifier.heightIn(min=Lantern.target).widthIn(max=limit).testTag("completion_dismiss"),
+        LanternTextButton(onClick={ composer.dismiss(original,fromDetails) },modifier=Modifier.heightIn(min=Lantern.target).widthIn(max=limit).testTag("completion_dismiss"),
             colors=ButtonDefaults.textButtonColors(contentColor=palette.actionText)) {
             Text(stringResource(R.string.completion_dismiss))
         }

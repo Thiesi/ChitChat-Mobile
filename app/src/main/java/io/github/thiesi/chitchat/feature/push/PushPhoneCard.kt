@@ -31,6 +31,7 @@ import io.github.thiesi.chitchat.core.push.PushSubscribeRefusal
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.installationName
@@ -86,7 +87,7 @@ internal fun PushPhoneCard(phone: PushPhoneViewModel, session: SessionState, dir
                     modifier = Modifier.heightIn(min = 48.dp).testTag("push_turn_on")) {
                     Text(stringResource(if (status == PushPhoneStatus.Off) R.string.push_turn_on else R.string.push_turn_on_again))
                 }
-                if (status != PushPhoneStatus.Off && status !is PushPhoneStatus.DistributorFailed) TextButton(
+                if (status != PushPhoneStatus.Off && status !is PushPhoneStatus.DistributorFailed) LanternTextButton(
                     onClick = { confirmOff = true }, enabled = ready,
                     // Alone, the label lines up with the status text; the 48dp target stays.
                     contentPadding = if (showTurnOn) ButtonDefaults.TextButtonContentPadding
