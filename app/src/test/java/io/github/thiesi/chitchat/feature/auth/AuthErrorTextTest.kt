@@ -31,6 +31,13 @@ class AuthErrorTextTest {
         }
     }
 
+    /** ANONYMOUS shows Refresh session only while a refresh is needed; a refusal still shown after that names no button. */
+    @Test fun anonymousNamesRefreshSessionOnlyWhileItsButtonShows() {
+        assertEquals(R.string.session_refresh_needed_short, authErrorText(csrf, SessionPhase.ANONYMOUS, refreshRequired = false))
+        assertEquals(R.string.session_refresh_needed_short, authErrorText(local, SessionPhase.ANONYMOUS, refreshRequired = false))
+        assertEquals(R.string.session_refresh_needed, authErrorText(csrf, SessionPhase.AUTHENTICATED, refreshRequired = false))
+    }
+
     @Test fun phasesWithoutItStateWhatsTrue() {
         for (phase in listOf(SessionPhase.INVALIDATED, SessionPhase.GUEST, SessionPhase.SIGNED_OUT)) {
             assertEquals(R.string.network_error_unconfirmed, authErrorText(network, phase, refreshRequired = true))

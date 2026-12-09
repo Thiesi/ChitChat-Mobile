@@ -65,9 +65,9 @@
     <string name="incompatible_server">The server returned an incompatible response. Check that it supports the ChitChat v3.2.1 API.</string>
     <string name="session_expired">This session expired or changed. Sign in again.</string>
     <string name="network_error">The request could not be confirmed. Check your connection, then try again.</string>
-    <!-- #426: only where a dropped connection still needs a refresh (sign-in and registration, the policy POSTs). -->
     <!-- #426 (PL): where a refresh is needed but Refresh session isn't on screen (the MFA step, an ended session). -->
     <string name="network_error_unconfirmed">The request could not be confirmed.</string>
+    <!-- #426: only where a dropped connection still needs a refresh (sign-in and registration, the policy POSTs). -->
     <string name="network_error_refresh">The request could not be confirmed. Check your connection, then refresh the session before trying again.</string>
     <!-- #426 (PL): a dialog whose POST still needs a refresh after a dropped connection; names no button. -->
     <string name="network_error_refresh_short">The request could not be confirmed, and your session needs a refresh before you try again.</string>

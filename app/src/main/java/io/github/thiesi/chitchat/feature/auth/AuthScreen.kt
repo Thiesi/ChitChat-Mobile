@@ -290,11 +290,11 @@ private fun labelled(id: Int): String =
 
 /**
  * The top error line's text. #426 (PL): a line that names Refresh session only where that button is on screen, which is
- * ANONYMOUS (while a refresh is needed) and AUTHENTICATED. Elsewhere (the MFA step, whose action is "Cancel this attempt",
+ * AUTHENTICATED, and ANONYMOUS only while a refresh is needed (AuthScreen shows the button only then). Elsewhere (the MFA step, whose action is "Cancel this attempt",
  * an ended session's Reconnect, a guest visit) the line states what's true and names no control.
  */
 internal fun authErrorText(failure: ApiFailure, phase: SessionPhase, refreshRequired: Boolean): Int {
-    val refreshShown = phase == SessionPhase.ANONYMOUS || phase == SessionPhase.AUTHENTICATED
+    val refreshShown = phase == SessionPhase.AUTHENTICATED || (phase == SessionPhase.ANONYMOUS && refreshRequired)
     return when {
     failure.kind == FailureKind.STORAGE -> R.string.secure_storage_unavailable
     failure.kind == FailureKind.TLS -> R.string.tls_error
