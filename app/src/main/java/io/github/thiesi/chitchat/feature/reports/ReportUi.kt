@@ -394,7 +394,8 @@ private fun Form(reports: ReportViewModel, state: ReportState, sending: Boolean)
     // labeledBy, so naming the field itself left it unnamed (TL, PL; measured on the real node).
     // #378 (PL): the label publishes its whole node to the form dialog, so the label rule keeps it in or entirely out.
     val caret = io.github.thiesi.chitchat.core.ui.LocalFormDialogCaret.current
-    DisposableEffect(caret) { onDispose { caret?.publishLabel(null) } }
+    // #391: the field's whole node too, for SHOW_ON_SCREEN's label rule.
+    DisposableEffect(caret) { onDispose { caret?.publishLabel(null); caret?.publishShowField(null) } }
     Text(stringResource(R.string.report_details_label), style = MaterialTheme.typography.titleSmall,
         modifier = Modifier.testTag("report_details_label").onGloballyPositioned { caret?.publishLabel(it) })
     // The field's own value, seeded from the VM per form and pushed to it on every change: a value read back through
@@ -439,7 +440,8 @@ private fun Form(reports: ReportViewModel, state: ReportState, sending: Boolean)
     }
     CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides colors.textSelectionColors) {
         androidx.compose.foundation.text.BasicTextField(field, { field = it; reports.edit(it.text) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).bringIntoViewRequester(fieldInView).onFocusChanged { focus ->
+            modifier = Modifier.onGloballyPositioned { caret?.publishShowField(it) }.fillMaxWidth().heightIn(min = 48.dp)
+                .bringIntoViewRequester(fieldInView).onFocusChanged { focus ->
                 if (focus.isFocused && !hadFocus) reports.fieldFocused()
                 hadFocus = focus.isFocused
             }.testTag("report_details").defaultMinSize(minWidth = androidx.compose.material3.OutlinedTextFieldDefaults.MinWidth,
