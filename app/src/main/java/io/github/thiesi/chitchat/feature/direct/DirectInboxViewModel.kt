@@ -45,10 +45,17 @@ class DirectInboxViewModel(private val operations: DirectOperations,
     init { viewModelScope.launch { session.collect {
         if (it.directIdentity() != identity) {
             retire(); identity = it.directIdentity(); mutable.value = DirectInboxState()
+            entryPending = true // #447: a new account's inbox is an entry.
         } else drain()
     } } }
 
-    fun foreground() { active = true; invalidate() }
+    /** #447: decided at entry (an unloaded inbox's foreground) and consumed by the next drain, which reads a fresh policy. */
+    private var entryPending = false
+    fun foreground() {
+        active = true
+        if (mutable.value.inbox == null) entryPending = true
+        invalidate()
+    }
     fun background() {
         active = false; retire()
         mutable.value = mutable.value.copy(busy = false, searching = false, stale = true)
@@ -65,12 +72,16 @@ class DirectInboxViewModel(private val operations: DirectOperations,
         if (!active || !ready() || mutable.value.busy || requested <= attempted ||
             !explicit && realtime?.state?.value?.phase == RealtimePhase.OFFLINE) return
         attempted = requested
+        // #447: an invalidation sync (event, tick, hint) joins a running bootstrap and never starts one; entry and Refresh
+        // stay fresh.
+        val fresh = explicit || entryPending
+        entryPending = false
         val seq = ++sequence; val expected = identity
         mutable.value = mutable.value.copy(busy = true, error = null, stale = true)
         val pending = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (!current(seq, expected)) return@launch
-                val inbox = operations.inbox()
+                val inbox = operations.inbox(fresh)
                 if (current(seq, expected)) mutable.value = mutable.value.copy(inbox = inbox, stale = false)
             } catch (_: CancellationException) { /* Original account/request only. */ }
             catch (failure: ApiFailure) { if (current(seq, expected)) mutable.value = mutable.value.copy(

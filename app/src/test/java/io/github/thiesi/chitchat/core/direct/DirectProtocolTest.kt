@@ -102,6 +102,33 @@ class DirectProtocolTest {
         assertNull(direct.history(8).olderCursor); assertEquals(count + 1, server.requestCount)
     }
 
+    /** #447: an invalidation read (fresh = false) of the inbox or a thread never starts a bootstrap; it joins a running one. */
+    @Test fun invalidationReadsNeverStartABootstrapAndJoinARunningOne() = runTest {
+        login(); context()
+        val status = """{"user":{"id":8,"username":"Peer"},"relationship":{"blocked_by_me":false,"messaging_available":true}}"""
+        val count = server.requestCount
+        server.enqueue(json("""{"conversations":[]}"""))
+        assertTrue(direct.inbox(fresh = false).conversations.isEmpty())
+        assertEquals("/api/v1/direct-messages/conversations.php", take().url.encodedPath)
+        server.enqueue(json(status))
+        assertEquals(8L, direct.context(8, fresh = false).peer.id)
+        assertEquals("/api/v1/direct-messages/block-status.php", take().url.encodedPath)
+        assertEquals("Idle: no session.php for either", count + 2, server.requestCount)
+
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+            .body(bootstrap()).bodyDelay(400, TimeUnit.MILLISECONDS).build())
+        val running = async { sessions.refresh() }
+        assertEquals("/api/v1/session.php", withContext(Dispatchers.IO) { take() }.url.encodedPath)
+        assertTrue(sessions.state.value.busy)
+        server.enqueue(json("""{"conversations":[]}""")); server.enqueue(json(status))
+        val inbox = async { direct.inbox(fresh = false) }
+        val thread = async { direct.context(8, fresh = false) }
+        running.await(); inbox.await(); thread.await()
+        val paths = withContext(Dispatchers.IO) { listOf(take(), take()) }.map { it.url.encodedPath }.toSet()
+        assertEquals(setOf("/api/v1/direct-messages/conversations.php", "/api/v1/direct-messages/block-status.php"), paths)
+        assertEquals("One session.php, joined by both", count + 5, server.requestCount)
+    }
+
     @Test fun inboxPreviewsAreEnrichedAndNeverGuessDeletionFromLiteralText() = runTest {
         login(); server.enqueue(json(bootstrap()))
         server.enqueue(json("""{"conversations":[{"user":{"id":8,"username":"Peer"},"last_message":{"id":18,"sender_id":7,"body":"Stale","created_at":"2026-10-20T10:00:00Z","outgoing":true},"unread_count":3}]}"""))

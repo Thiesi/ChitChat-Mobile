@@ -69,6 +69,14 @@ sealed interface SendResult {
 interface ConversationOperations {
     val session: StateFlow<SessionState>
     suspend fun context(roomId: Long): ConversationContext
+    /**
+     * #447: fresh = false is an invalidation sync's read (events, the periodic tick, reconcile hints, the reload after a
+     * confirmed write). It joins a running bootstrap and reads the session's current policy without starting one. Entry,
+     * explicit reads and unknown-write reconciliation stay fresh. A fake that doesn't distinguish inherits the fresh read.
+     * A wrapper written with `by` delegation forwards this overload to its delegate as well: one that overrides
+     * context(roomId) must override this too, or the model (which calls only this) bypasses it.
+     */
+    suspend fun context(roomId: Long, fresh: Boolean): ConversationContext = context(roomId)
     suspend fun history(roomId: Long, beforeId: Long? = null, limit: Int = 50): MessagePage
     suspend fun window(roomId: Long, lowerInclusive: Long, upperInclusive: Long? = null): WindowSnapshot =
         readCanonicalRoomWindow(roomId, lowerInclusive, upperInclusive) { before, limit -> history(roomId, before, limit) }

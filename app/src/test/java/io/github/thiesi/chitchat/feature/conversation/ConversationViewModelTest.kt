@@ -138,6 +138,20 @@ class ConversationViewModelTest {
         assertEquals(3, fake.before.size)
     }
 
+    /** #447: entry, Refresh and Latest read a fresh policy; the reload after a confirmed send doesn't. */
+    @Test fun entryAndExplicitReadsAreFreshAndTheReloadAfterAConfirmedSendIsNot() = runTest(dispatcher) {
+        fake.latest = (101L..600).map(::message); fake.older = (1L..100).map(::message)
+        open()
+        assertEquals("Entry", listOf(true), fake.fresh)
+        model.refresh(); advanceUntilIdle(); assertEquals("Refresh", listOf(true, true), fake.fresh)
+        model.older(); advanceUntilIdle(); assertFalse(model.state.value.latestWindow)
+        val before = fake.fresh.size
+        fake.result = SendResult.Message(message(601)); model.updateDraft("New fixture"); model.send(); advanceUntilIdle()
+        assertTrue(model.state.value.latestWindow)
+        assertEquals("The reload after a send off the latest window", listOf(false), fake.fresh.drop(before))
+        model.latest(); advanceUntilIdle(); assertEquals("Latest", true, fake.fresh.last())
+    }
+
     @Test fun successfulSendClearsOnlyAcknowledgedDraftAndScrollsToOwnMessage() = runTest(dispatcher) {
         open(); val scroll = model.state.value.scrollRequest
         model.updateDraft("Multiline\nfixture"); model.send(); advanceUntilIdle()
@@ -457,6 +471,9 @@ class ConversationViewModelTest {
         var pingList = emptyList<RoomPing>()
         override suspend fun context(roomId: Long) = ConversationContext(RoomInfo(roomId, "lounge", "Lounge", "", visibility, 0, 0, 7,
             role, false, guestAccess, 2, 1, mute), ChatPolicy(ignored, null, DisplayPreferences()))
+        /** #447: each context read's freshness (true = a bootstrap), in order. */
+        val fresh = mutableListOf<Boolean>()
+        override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext { this.fresh += fresh; return context(roomId) }
         override suspend fun history(roomId: Long, beforeId: Long?, limit: Int): MessagePage {
             before += beforeId; historyFailure?.let { throw it }
             val messages = if (beforeId == null) latest else older

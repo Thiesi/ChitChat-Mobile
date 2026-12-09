@@ -95,9 +95,10 @@ class DirectAttachmentReviewTest {
 
     @Test fun noMatchNeedsExplicitRiskChoiceAndNeverPosts() = runTest(dispatcher) {
         unknown(); api.rows = emptyList(); api.mayHaveOlder = true
-        val before = api.calls.size
+        val before = api.calls.size; val freshBefore = api.fresh.size
         assertTrue(check()); runCurrent()
         assertEquals(listOf("context:8", "history:8"), api.calls.drop(before))
+        assertEquals("#447: the explicit check reads a fresh policy", listOf(true), api.fresh.drop(freshBefore))
         val checked = review()
         assertEquals(DirectAttachmentReviewPhase.DUPLICATE_RISK, checked.phase)
         assertEquals(DirectAttachmentPhase.UNKNOWN, view().phase)
@@ -475,6 +476,9 @@ class DirectAttachmentReviewTest {
         var sends = 0; var reads = 0; var blocks = 0
         var relationship = DirectRelationship(false, true)
         var readFailure: ApiFailure? = null; var blockFailure: ApiFailure? = null
+        /** #447: the model's context reads' freshness (true = a bootstrap), in order. */
+        val fresh = mutableListOf<Boolean>()
+        override suspend fun context(peerId: Long, fresh: Boolean): DirectContext { this.fresh += fresh; return context(peerId) }
         override suspend fun context(peerId: Long): DirectContext {
             calls += "context:$peerId"
             return DirectContext(MessagePerson(peerId, "Peer"), relationship, privacy, DisplayPreferences(), null)

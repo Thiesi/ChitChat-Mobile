@@ -102,7 +102,9 @@ class DirectAttachmentUploadTest {
         assertFalse(model.adoptConfirmedAttachment(api.session.value, 8, confirmed) { true })
         open()
         assertFalse(model.adoptConfirmedAttachment(api.session.value, 8, confirmed) { false })
+        val freshBefore = api.fresh.size
         assertTrue(model.adoptConfirmedAttachment(api.session.value, 8, confirmed) { true }); runCurrent()
+        assertEquals("#447: a confirmed upload's reload reads no fresh policy", listOf(false), api.fresh.drop(freshBefore))
         assertEquals("", model.state.value.draft); assertNull(model.drafts.value[8])
         assertEquals("other peer caption", model.drafts.value.getValue(9).body)
         assertEquals(1, wire.calls)
@@ -373,6 +375,9 @@ class DirectAttachmentUploadTest {
         var sends = 0; var reads = 0; var blocks = 0; private var read = false
         var historyFailure: ApiFailure? = null; var readFailure: ApiFailure? = null; var blockFailure: ApiFailure? = null
         var readGate: CompletableDeferred<Unit>? = null; var contextGate: CompletableDeferred<Unit>? = null
+        /** #447: the model's context reads' freshness (true = a bootstrap), in order. */
+        val fresh = mutableListOf<Boolean>()
+        override suspend fun context(peerId: Long, fresh: Boolean): DirectContext { this.fresh += fresh; return context(peerId) }
         override suspend fun context(peerId: Long): DirectContext {
             calls += "context:$peerId"; contextGate?.await()
             return DirectContext(MessagePerson(peerId, "Peer"), DirectRelationship(false, true), privacy, DisplayPreferences(), null)

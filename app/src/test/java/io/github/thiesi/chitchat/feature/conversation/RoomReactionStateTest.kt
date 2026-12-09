@@ -110,6 +110,22 @@ class RoomReactionStateTest {
         assertFalse(model.beginReactions(fake.session.value, 42, row()))
     }
 
+    /** #447: the reload after a confirmed add or remove reads no fresh policy (the ACK is in hand); Check history does. */
+    @Test fun theReloadAfterAConfirmedReactionIsNotFreshButCheckHistoryIs() = runTest(dispatcher) {
+        fake.rows[42] = listOf(message(reactions = listOf(reaction(8, flag = true))))
+        open(); fake.fresh.clear()
+        model.setReaction(begin(), ReactionEmoji.THUMBS_UP, true); runCurrent()
+        assertEquals("Add", listOf(false), fake.fresh)
+        model.setReaction(begin(), ReactionEmoji.THUMBS_UP, false); runCurrent()
+        assertEquals("Remove", listOf(false, false), fake.fresh)
+        fake.failure = ApiFailure(FailureKind.HTTP, 500, "publication_failed")
+        model.setReaction(begin(), ReactionEmoji.HEART, true); runCurrent()
+        val unknown = checkNotNull(model.state.value.reactionUnknown)
+        fake.failure = null; fake.fresh.clear()
+        model.checkReactionHistory(fake.session.value, unknown); runCurrent()
+        assertEquals("Check history", listOf(true), fake.fresh)
+    }
+
     @Test fun failedPostRequiresExplicitGetAndNewReviewWithoutReplayingChoice() = runTest(dispatcher) {
         open(); fake.failure = ApiFailure(FailureKind.HTTP, 500, "publication_failed")
         val old = begin(); model.setReaction(old, ReactionEmoji.THUMBS_UP, true); runCurrent()
@@ -342,6 +358,9 @@ class RoomReactionStateTest {
         var readGate: CompletableDeferred<Unit>? = null
         override suspend fun context(roomId: Long) = ConversationContext(RoomInfo(roomId, "fixture", "Fixture", "", "private", 0, 0, 7,
             if (member) "member" else null, false, "none", 0, 0, mute), session.value.chatPolicy ?: policy())
+        /** #447: the model's context reads' freshness (true = a bootstrap), in order. */
+        val fresh = mutableListOf<Boolean>()
+        override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext { this.fresh += fresh; return context(roomId) }
         override suspend fun history(roomId: Long, beforeId: Long?, limit: Int): MessagePage {
             histories++; historyGate?.let { withContext(NonCancellable) { it.await() } }; getFailure?.let { throw it }
             val candidates = rows.getOrPut(roomId) { listOf(message(room = roomId)) }.filter { beforeId == null || it.id < beforeId }

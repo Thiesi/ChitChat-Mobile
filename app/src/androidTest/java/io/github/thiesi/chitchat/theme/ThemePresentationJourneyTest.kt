@@ -123,6 +123,8 @@ class ThemePresentationJourneyTest {
             directory=ViewModelProvider(activity,RoomsViewModel.factory(rooms))[RoomsViewModel::class.java]
             room=ViewModelProvider(activity,ConversationViewModel.factory(api.rooms,attachmentBudget=budget,uploads=wire))[ConversationViewModel::class.java]
             val directs=object: DirectOperations by api.directs {
+                // #447: `by` forwards the fresh overload to api.directs too, so it must be overridden here or this inbox is bypassed.
+                override suspend fun inbox(fresh: Boolean)=inbox()
                 override suspend fun inbox(): DirectInbox {
                     val last=api.directs.history(8,null,1).messages.single()
                     return DirectInbox(listOf(DirectConversation(last.sender,

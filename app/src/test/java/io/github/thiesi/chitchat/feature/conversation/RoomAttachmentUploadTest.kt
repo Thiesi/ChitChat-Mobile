@@ -137,8 +137,10 @@ class RoomAttachmentUploadTest {
         open()
         val confirmed = view()
         model.updateDraft("other words"); model.updateDraft("same words")
+        val freshBefore = api.fresh.size
         assertTrue(model.adoptConfirmedAttachment(api.session.value, 42, confirmed) { true })
         runCurrent()
+        assertEquals("#447: a confirmed upload's reload reads no fresh policy", listOf(false), api.fresh.drop(freshBefore))
         assertEquals("same words", model.state.value.draft)
         assertNull(model.drafts.value.getValue(42).attachment)
         assertEquals(1, wire.calls)
@@ -437,6 +439,9 @@ class RoomAttachmentUploadTest {
         var historyFailure: ApiFailure? = null
         var readGate: CompletableDeferred<Unit>? = null
         var contextGate: CompletableDeferred<Unit>? = null
+        /** #447: the model's context reads' freshness (true = a bootstrap), in order. */
+        val fresh = mutableListOf<Boolean>()
+        override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext { this.fresh += fresh; return context(roomId) }
         override suspend fun context(roomId: Long): ConversationContext {
             calls += "context:$roomId"
             contextGate?.await()

@@ -104,6 +104,23 @@ class RoomAuthorChangeTest {
         assertFalse(model.state.value.uncertainSend); assertNull(model.state.value.authorUnknown)
     }
 
+    /** #447: the reload after a confirmed edit or delete reads no fresh policy (the ACK is in hand); Check history does. */
+    @Test fun theReloadAfterAConfirmedEditOrDeleteIsNotFreshButCheckHistoryIs() = runTest(dispatcher) {
+        open(); fake.fresh.clear()
+        val edit = begin(); model.updateAuthorBody(edit, "Edited fixture"); model.submitAuthor(edit); runCurrent()
+        assertEquals("Edit", listOf(false), fake.fresh)
+        model.submitAuthor(begin(AuthorChangeKind.DELETE)); runCurrent()
+        assertEquals("Delete", listOf(false, false), fake.fresh)
+    }
+    @Test fun checkAuthorHistoryAfterAnUnknownEditReadsAFreshPolicy() = runTest(dispatcher) {
+        open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 500, "metadata_failed")
+        val old = begin(); model.updateAuthorBody(old, "Possibly committed"); model.submitAuthor(old); runCurrent()
+        val pending = checkNotNull(model.state.value.authorUnknown)
+        fake.writeFailure = null; fake.fresh.clear()
+        model.checkAuthorHistory(fake.session.value, pending); runCurrent()
+        assertEquals(listOf(true), fake.fresh)
+    }
+
     @Test fun failedPostMayAlreadyHaveCommittedAndRequiresExplicitGetThenFreshChoice() = runTest(dispatcher) {
         open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 500, "metadata_failed")
         val old = begin(); model.updateAuthorBody(old, "Possibly committed"); model.submitAuthor(old); runCurrent()
@@ -436,6 +453,9 @@ class RoomAuthorChangeTest {
         var readGate: CompletableDeferred<Unit>? = null
         override suspend fun context(roomId: Long) = ConversationContext(RoomInfo(roomId, "fixture", "Fixture", "", "private", 0, 0, 7,
             "member", false, "none", 0, 0, mute), ChatPolicy(emptySet(), null, DisplayPreferences()))
+        /** #447: the model's context reads' freshness (true = a bootstrap), in order. */
+        val fresh = mutableListOf<Boolean>()
+        override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext { this.fresh += fresh; return context(roomId) }
         override suspend fun history(roomId: Long, beforeId: Long?, limit: Int): MessagePage {
             histories++
             historyFailure?.let { throw it }

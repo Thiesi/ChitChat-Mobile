@@ -166,8 +166,13 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
                 authorUnknown = unknownAuthors[peer], reactionUnknown = unknownReactions[peer],
                 busy = uploadPosting != null, sending = uploadPosting?.selection?.peer == peer)
         }
-        if (!mutable.value.loaded) invalidate() // Entry is not explicit uncertain-send reconciliation/consent.
+        if (!mutable.value.loaded) {
+            entryPending = true // #447: decided here, consumed by the first drain; never inferred later from an empty window.
+            invalidate() // Entry is not explicit uncertain-send reconciliation/consent.
+        }
     }
+    /** #447: the next drain is this thread's entry, so it reads a fresh policy (a bootstrap); every later drain doesn't. */
+    private var entryPending = false
     /** The screen that last brought this thread to the foreground; only its departure counts (late-stop race). */
     private var paneOwner: Any? = null
 
@@ -236,7 +241,10 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
         if (!active || !ready() || mutable.value.busy || uploadPosting != null || mutable.value.attachmentReview != null || mutable.value.peerId == null || requested <= attempted ||
             realtime?.state?.value?.phase == RealtimePhase.OFFLINE) return
         attempted = requested
-        start { peer -> reload(peer) }
+        // #447: an invalidation sync (event, tick, hint) joins a running bootstrap and never starts one; entry stays fresh.
+        val fresh = entryPending
+        entryPending = false
+        start { peer -> reload(peer, fresh = fresh) }
     }
     fun refresh() { start { peer -> reload(peer, latest = mutable.value.uncertainSend, consent = true) } }
     fun latest() { start { peer -> reload(peer, latest = true, consent = true) } }
@@ -421,7 +429,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             mutable.value = mutable.value.copy(messages = applyDirectAuthorResult(mutable.value.messages, result),
                 authorDialog = null, authorWriting = false, stale = true, mutationLimit = null,
                 authorNotice = if (request.kind == AuthorChangeKind.EDIT) "author_edited" else "author_deleted")
-            reload(peer) // No uncertain-SEND consent; preserve the existing window/anchor/draft.
+            reload(peer, fresh = false) // No uncertain-SEND consent; preserve the existing window/anchor/draft. #447: ACK in hand.
         }
     }
 
@@ -508,7 +516,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             mutable.value = mutable.value.copy(messages = applyDirectReactionResult(mutable.value.messages, request.original, summary),
                 reactionDialog = null, reactionWriting = false, stale = true, reactionNotice = "reaction_changed",
                 mutationLimit = null) // #323b2: a confirmed reaction ends any wait line.
-            reload(peer, reconcileBlock = false)
+            reload(peer, reconcileBlock = false, fresh = false) // #447: ACK in hand.
         }
     }
 
@@ -658,9 +666,16 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
     }
 
     /** Canonical history, not event payload reduction or a guessed around-message route. */
-    private suspend fun reload(peer: Long, latest: Boolean = false, consent: Boolean = false, reconcileBlock: Boolean = true) {
+    /**
+     * [fresh] = false (#447) for invalidation syncs and the reloads after a confirmed write or read: they join a running
+     * bootstrap and read the session's current policy, never starting one. Entry, explicit refresh, Latest, Retry and the
+     * unknown-write checks stay fresh.
+     */
+    private suspend fun reload(peer: Long, latest: Boolean = false, consent: Boolean = false, reconcileBlock: Boolean = true,
+                               fresh: Boolean = true) {
         attempted = maxOf(attempted, requested)
-        val context = checked { operations.context(peer) }
+        if (fresh) entryPending = false
+        val context = checked { operations.context(peer, fresh) }
         mutable.value = mutable.value.copy(context = context, uncertainBlock = mutable.value.uncertainBlock && !reconcileBlock)
         val old = mutable.value
         val lower = old.olderCursor ?: old.messages.firstOrNull()?.id
@@ -757,7 +772,9 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             write = null
             if (updated > 0) updateAttention(peer, unrendered, updated > renderedUnread)
             mutable.value = mutable.value.copy(readError = null, uncertainRead = false)
-            reload(peer) // Required even for updated=0; it never supplies a bounded rendered cursor.
+            // Required even for updated=0; it never supplies a bounded rendered cursor. #447: a read is neither a content nor
+            // a policy write; this is M4b1's post-read reconciliation, without a bootstrap.
+            reload(peer, fresh = false)
         }
     }
     fun retryRead() {
@@ -873,7 +890,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             mutable.value = mutable.value.copy(draft = "", composerReply = null, sending = false, uncertainSend = false,
                 checkedUnknown = false, confirmedSendId = confirmed, sendLimit = null)
             rememberDraft()
-            reload(peer, latest = true)
+            reload(peer, latest = true, fresh = false) // #447: a confirmed send, ACK and ID in hand.
         }
     }
     /**
@@ -948,7 +965,9 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             val context = mutable.value.context!!
             mutable.value = mutable.value.copy(context = DirectContext(context.peer, relationship, context.privacy,
                 context.display, context.mutedEverywhere), uncertainBlock = false)
-            reload(peer)
+            // #447: no fresh bootstrap. Block is a policy write, but the POST's relationship is applied to the context above,
+            // context(peer)'s directStatus GET re-reads it either way, and no session-owned policy (chatPolicy, privacy) changes.
+            reload(peer, fresh = false)
         }
     }
     private fun retire(keepUpload: Boolean = false) {
@@ -1244,7 +1263,8 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             composerReply = if (sameContent) null else memo.composerReply, confirmedSendId = attempt.receipt?.messageId,
             atLatest = false)
         rememberDraft()
-        start { originalPeer -> reload(originalPeer, latest = true, consent = false, reconcileBlock = false) }
+        // #447: a confirmed upload, ACK in hand.
+        start { originalPeer -> reload(originalPeer, latest = true, consent = false, reconcileBlock = false, fresh = false) }
         return true
     }
     internal fun checkAttachmentHistory(expected: SessionState, peer: Long, entryId: String,
