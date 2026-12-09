@@ -270,12 +270,16 @@ class SessionRepository internal constructor(
             generation++
             val priorPhase = mutable.value.phase
             val priorFailure = mutable.value.error
+            val priorStorageWarning = mutable.value.storageWarning
             mutable.value = SessionState(server, generation,
                 if (server == null) SessionPhase.NO_SERVER else SessionPhase.CONNECTING, retryAtMillis = retryAt)
             try {
+                // #430: after INVALIDATED only a storage failure is discarded here: an unreadable store (its copy says
+                // Reconnect discards it) or an ended session whose own clear failed. A session the server ended (401, a
+                // 200 with another or no user) was already cleared by invalidate(); a 5xx, 429, TLS or transport failure
+                // at start says nothing about the session, so it's kept.
                 if (changing || server == null || priorPhase == SessionPhase.SIGNED_OUT ||
-                    (priorPhase == SessionPhase.INVALIDATED && priorFailure?.kind !in
-                        setOf(FailureKind.NETWORK, FailureKind.TIMEOUT))) vault.clear()
+                    (priorPhase == SessionPhase.INVALIDATED && (priorFailure?.kind == FailureKind.STORAGE || priorStorageWarning))) vault.clear()
                 if (server == null) return@withLock null
                 val next = Runtime(server, http(server))
                 runtime = next
