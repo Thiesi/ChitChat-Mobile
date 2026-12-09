@@ -46,8 +46,8 @@ Highest first. Only the highest applicable notice shows.
 | 1 | Session storage warning (`storageWarning`) | 2 | Existing session-storage copy, unchanged in meaning | Existing retry or sign-out action |
 | 2 | Device offline (`RealtimePhase.OFFLINE`) | 2 | **No connection.** You can read and write. Messages you send will go out when you're back, if you stay in the conversation. | none |
 | 3 | Stream error, TLS (`ERROR` + TLS) | 2 | **Can't connect securely to {host}.** The certificate couldn't be verified; this can't be bypassed. | Retry (existing `retry`) |
-| 4 | Stream error, incompatible or redirect | 2 | **{host} sent something ChitChat doesn't understand.** Live updates are off; use Refresh to update. | Retry |
-| 5 | Stream error, other | 2 | **Live updates stopped.** Use Refresh to update, or try again. | Retry |
+| 4 | Stream error, incompatible or redirect | 2 | **{host} sent something ChitChat doesn't understand.** Live updates are off until you try again. | Retry |
+| 5 | Stream error, other | 2 | **Live updates stopped.** New messages won't appear on their own until you try again. | Retry |
 | 6 | Session refresh required (`refreshRequired`) | 2 | **Your session needs a refresh.** | Refresh session (existing, disabled until `retryAtMillis`) |
 | 7 | Rate-limited (`now < retryAtMillis`) | 1 | Try again in {wait}, per "Waiting times" below. | none (existing gate and timer) |
 | 8 | Reconnecting longer than 5 s (`RECONNECTING` or `CONNECTING`) | 2 | **Can't reach {host}.** We'll keep trying. | none |

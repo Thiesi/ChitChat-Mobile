@@ -45,6 +45,25 @@ class RealtimeCoordinatorTest {
         assertEquals(1, h.api.maximumActive)
     }
 
+    /** #426, the owner's path: the stream held back by a needed refresh shows row 6; its tap recovers and the stream is LIVE. */
+    @Test fun aNeededRefreshShowsRefreshSessionWhoseTapBringsTheStreamBackLive() = runTest {
+        val h = Harness(this); h.start()
+        assertEquals(RealtimePhase.LIVE, h.model.state.value.phase)
+        fun notice() = io.github.thiesi.chitchat.core.status.resolveStatus(io.github.thiesi.chitchat.core.status.StatusInputs(
+            h.model.state.value.phase, errorKind = h.model.state.value.error?.kind,
+            storageWarning = h.sessions.state.value.storageWarning, refreshRequired = h.sessions.state.value.refreshRequired))
+        h.sessions.state.value = h.sessions.state.value.copy(refreshRequired = true, error = ApiFailure(FailureKind.HTTP, 403, "csrf_failed"))
+        runCurrent()
+        assertEquals(RealtimePhase.ERROR, h.model.state.value.phase)
+        assertEquals("Not \"Live updates stopped\", whose Retry can't end it", io.github.thiesi.chitchat.core.status.StatusNotice.RefreshRequired, notice())
+        h.sessions.onRefresh = { h.sessions.state.value = h.sessions.state.value.copy(refreshRequired = false, error = null) }
+        h.sessions.refresh() // Refresh session (StatusSlot.kt: onRefresh, the session's ordinary refresh).
+        runCurrent()
+        assertEquals("The stream restarts by itself", RealtimePhase.LIVE, h.model.state.value.phase)
+        assertEquals(2, h.api.streams.size)
+        assertNull(notice())
+    }
+
     @Test fun startingAwaitsSessionReadinessAndCooldownWithoutLoggingOut() = runTest {
         val h = Harness(this)
         h.sessions.state.value = h.sessions.state.value.copy(busy = true, retryAtMillis = 2_000)
@@ -322,7 +341,9 @@ class RealtimeCoordinatorTest {
         override suspend fun connect(server: ServerAddress?) = Unit
         override suspend fun signIn(username: String, password: String, restore: Boolean) = Unit
         override suspend fun completeRecovery(code: String) = Unit
-        override suspend fun refresh() = Unit
+        /** What a tap on Refresh session does here; the real refresh is SessionRepositoryTest's. */
+        var onRefresh: () -> Unit = {}
+        override suspend fun refresh() = onRefresh()
         override suspend fun signOut() = Unit
         override suspend fun selectAuthFlow(flow: AuthFlow) = Unit
         override suspend fun prepareRegistration() = Unit

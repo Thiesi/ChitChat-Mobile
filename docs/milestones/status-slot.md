@@ -22,6 +22,10 @@ limits and every write rule stay as they are.
   10. the screen's uncertain state;
   11. syncing or stale.
 
+  A stream error while the session needs a refresh is that refresh holding the stream back, so it shows row 6, whose
+  Refresh session recovers it; the stream restarts by itself once the session is ready (#426). Rows 3–5 show only for
+  the stream's own failures, and their Retry reconnects.
+
   `LIVE` alone shows nothing; the old "Session events connected" line is gone. `STOPPED`, if ever visible,
   reads as stale.
 - **`StatusSlot`** renders the chosen notice:

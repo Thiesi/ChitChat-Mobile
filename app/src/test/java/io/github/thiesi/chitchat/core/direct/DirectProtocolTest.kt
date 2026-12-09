@@ -6,6 +6,7 @@ import io.github.thiesi.chitchat.core.server.ServerAddress
 import io.github.thiesi.chitchat.core.session.*
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import mockwebserver3.MockResponse
@@ -313,7 +314,16 @@ class DirectProtocolTest {
         assertEquals(FailureKind.INCOMPATIBLE, failure { api.directHistory(8, null, 50, 7) }.kind); take()
     }
 
-    @Test fun cancelledPolicyBootstrapReleasesBusyAndRequiresFreshCsrfBeforeFurtherAccess() = runTest {
+    private suspend fun idle() = withContext(Dispatchers.IO) {
+        withTimeout(5_000) { sessions.state.first { !it.busy } }
+    }
+
+    /**
+     * #426 contract (TL, 2026-12-09): the shared bootstrap is the runtime's. A caller that stops waiting (a sync stopped
+     * for a send, leaving a room, a tab switch) ends only its own wait; the bootstrap finishes, publishes its own CSRF and
+     * leaves the session usable, with no second session read and nothing resent.
+     */
+    @Test fun aCallerCancelledDuringThePolicyBootstrapLeavesTheSessionUsable() = runTest {
         login()
         server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/json")
             .body(bootstrap()).bodyDelay(500, TimeUnit.MILLISECONDS).build())
@@ -321,15 +331,28 @@ class DirectProtocolTest {
         withContext(Dispatchers.IO) { take() }
         assertTrue(sessions.state.value.busy)
         pending.cancelAndJoin()
-        assertFalse(sessions.state.value.busy)
-        assertTrue(sessions.state.value.refreshRequired)
+        idle()
+        assertFalse(sessions.state.value.refreshRequired)
+        assertNull(sessions.state.value.error)
         assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
         val count = server.requestCount
-        failure { direct.history(8) }; assertEquals(count, server.requestCount)
-        server.enqueue(json(bootstrap())); sessions.refresh(); take()
-        assertFalse(sessions.state.value.busy); assertFalse(sessions.state.value.refreshRequired)
         server.enqueue(json("""{"messages":[]}""")); assertTrue(direct.history(8).messages.isEmpty())
         assertEquals("SITE=auth", take().headers["Cookie"])
+        assertEquals("No second session read", count + 1, server.requestCount)
+    }
+
+    /** #426: only the runtime's retirement cancels its bootstrap, and that keeps the old cleanup (nothing stale in use). */
+    @Test fun aRetiredRuntimeCancelsItsBootstrapWhichNeverReachesTheSuccessor() = runTest {
+        login()
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/json")
+            .body(bootstrap()).bodyDelay(500, TimeUnit.MILLISECONDS).build())
+        val pending = async { runCatching { direct.context(8) } }
+        withContext(Dispatchers.IO) { take() }
+        server.enqueue(json("""{"status":"logged_out"}""")); sessions.signOut()
+        assertTrue("A retired bootstrap's waiters stop", pending.await().exceptionOrNull() is CancellationException)
+        withContext(Dispatchers.IO) { Thread.sleep(700) } // Past the old reply's delay.
+        assertEquals(SessionPhase.SIGNED_OUT, sessions.state.value.phase); assertNull(sessions.state.value.user)
+        assertNull(sessions.state.value.privacy); assertNull(vault.saved); assertFalse(sessions.state.value.refreshRequired)
     }
 
     @Test fun cancelledInitialBootstrapCanBeRevalidatedInsteadOfStayingConnecting() = runTest {
@@ -337,8 +360,9 @@ class DirectProtocolTest {
             .body(bootstrap(user = "null")).bodyDelay(500, TimeUnit.MILLISECONDS).build())
         val pending = async { sessions.connect((ServerAddress.parse(server.url("/").toString()) as AddressResult.Valid).address) }
         withContext(Dispatchers.IO) { take() }; pending.cancelAndJoin()
-        assertFalse(sessions.state.value.busy); assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
-        server.enqueue(json(bootstrap(user = "null"))); sessions.refresh(); take()
+        // #426: the caller only stopped waiting; the connect's own bootstrap finishes and the session is ready.
+        withContext(Dispatchers.IO) { withTimeout(5_000) { sessions.state.first { it.phase != SessionPhase.CONNECTING } } }
+        assertFalse(sessions.state.value.busy)
         assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase); assertFalse(sessions.state.value.refreshRequired)
     }
 

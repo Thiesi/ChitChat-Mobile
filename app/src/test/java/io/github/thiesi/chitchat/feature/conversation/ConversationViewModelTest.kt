@@ -218,6 +218,23 @@ class ConversationViewModelTest {
         model.send(); advanceUntilIdle(); assertEquals(0, fake.sends)
     }
 
+    /** #426: the app's own refusal says why, by the reason at throw time; never the server's csrf_failed, nothing sent. */
+    @Test fun issue426ALocalRefusalSaysWhyAndNeverClaimsCsrfFailed() = runTest(dispatcher) {
+        open(); model.updateDraft("Fixture")
+        fake.session.value = fake.session.value.copy(busy = true)
+        model.send(); advanceTimeBy(30_001); runCurrent()
+        assertEquals("Still connecting after the wait", io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY,
+            model.state.value.error?.code)
+        fake.session.value = fake.session.value.copy(busy = false, refreshRequired = true)
+        model.send(); advanceUntilIdle()
+        assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED, model.state.value.error?.code)
+        fake.session.value = fake.session.value.copy(refreshRequired = false, storageWarning = true)
+        model.send(); advanceUntilIdle()
+        assertEquals(FailureKind.STORAGE, model.state.value.error?.kind)
+        assertEquals(0, fake.sends)
+        assertFalse("Nothing was sent: never an unknown delivery", model.state.value.uncertainSend)
+    }
+
     @Test fun muteNonmemberAndReadonlyGuestCannotPost() = runTest(dispatcher) {
         fake.mute = RoomMute(1, "room", 42, null, "Fixture reason"); open()
         model.updateDraft("Fixture"); model.send(); advanceUntilIdle(); assertEquals(0, fake.sends)

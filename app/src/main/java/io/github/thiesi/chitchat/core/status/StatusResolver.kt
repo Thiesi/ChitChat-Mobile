@@ -55,6 +55,9 @@ fun resolveStatus(inputs: StatusInputs): StatusNotice? = with(inputs) {
     when {
         storageWarning -> StatusNotice.StorageWarning
         phase == RealtimePhase.OFFLINE -> StatusNotice.Offline
+        // #426: while the session needs a refresh the stream is held back (an ERROR that only the session can end), so
+        // row 6 shows: its Refresh session is the action that recovers, and the stream restarts by itself after it.
+        phase == RealtimePhase.ERROR && refreshRequired -> StatusNotice.RefreshRequired
         phase == RealtimePhase.ERROR && errorKind == FailureKind.TLS -> StatusNotice.SecureConnectionFailed
         phase == RealtimePhase.ERROR && (errorKind == FailureKind.INCOMPATIBLE || errorKind == FailureKind.REDIRECT) ->
             StatusNotice.Incompatible

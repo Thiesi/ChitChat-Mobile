@@ -16,6 +16,13 @@ import io.github.thiesi.chitchat.core.media.AttachmentPolicy
 import java.io.IOException
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -232,7 +239,9 @@ class SessionRepository internal constructor(
         if (mutable.value.generation != expected.generation || runtime?.api !== api) throw ApiFailure(FailureKind.EXPIRED)
         return document
     }
+    /** Replacing or clearing it retires the old runtime's scope, and with it that runtime's shared bootstrap (#426). */
     private var runtime: Runtime? = null
+        set(value) { if (field !== value) field?.scope?.cancel(); field = value }
     private var initialized = false
     private var selected: ServerAddress? = null
     private var generation = 0L
@@ -268,7 +277,7 @@ class SessionRepository internal constructor(
                         next.expectedUserId = saved.userId
                     }
                 }
-                next
+                launchBootstrap(next)
             } catch (_: IOException) {
                 runtime?.api?.close()
                 runtime = null
@@ -276,16 +285,19 @@ class SessionRepository internal constructor(
                     rateWaits = emptyMap())
                 null
             }
-        } ?: return
-        bootstrap(active)
+        }
+        join(active)
     }
 
-    override suspend fun refresh() = refreshFor(null)
+    override suspend fun refresh() { refreshFor(null) }
 
-    private suspend fun refreshFor(expected: SessionAccess?) {
+    /** True when a bootstrap ran (started or joined) and was awaited; false when none could start. */
+    private suspend fun refreshFor(expected: SessionAccess?): Boolean {
         val active = lock.withLock {
             expected?.let(::ensureCurrent) // Check inside the runtime-selection lock, not before waiting for it.
             val active = runtime ?: return@withLock null
+            // #426: a bootstrap already running is joined, never started twice (the same session.php GET in one second).
+            active.bootstrapJob?.takeIf { it.isActive }?.let { return@withLock it }
             if (mutable.value.busy || active.bootstrapActive || active.policyChanging || mutable.value.phase == SessionPhase.CONNECTING ||
                 mutable.value.phase == SessionPhase.PENDING_MFA) return@withLock null
             if (active.expectedUserId != null && !active.withinLifetime(clock.millis())) {
@@ -293,9 +305,32 @@ class SessionRepository internal constructor(
                 return@withLock null
             }
             mutable.value = mutable.value.copy(busy = true, error = null, attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown)
-            active
-        } ?: return
-        bootstrap(active)
+            launchBootstrap(active)
+        } ?: return false
+        join(active)
+        return true
+    }
+
+    /**
+     * Starts [active]'s one shared bootstrap, or returns the one already running (#426). Under [lock]. It runs on the
+     * runtime's own scope: a caller's cancellation (a sync stopped for a send, leaving a room, a tab switch, a screen's
+     * ON_STOP) only ends that caller's wait in [join], and the bootstrap still finishes and sets every state itself. Only
+     * the runtime's retirement (sign-out, a session change, another server) cancels it, which keeps the old cleanup.
+     */
+    private fun launchBootstrap(active: Runtime): Deferred<Unit>? {
+        if (runtime !== active) return null
+        active.bootstrapJob?.takeIf { it.isActive }?.let { return it }
+        active.bootstrapActive = true
+        return active.scope.async { bootstrap(active) }.also { active.bootstrapJob = it }
+    }
+
+    /**
+     * Waits for a shared bootstrap. The caller's own cancellation is rethrown; a bootstrap retired with its runtime
+     * returns normally, as an invalidated bootstrap always did (the state already says why).
+     */
+    private suspend fun join(bootstrap: Deferred<Unit>?) {
+        if (bootstrap == null) return
+        try { bootstrap.await() } catch (cancelled: CancellationException) { currentCoroutineContext().ensureActive() }
     }
 
     override suspend fun signIn(username: String, password: String, restore: Boolean) {
@@ -343,7 +378,14 @@ class SessionRepository internal constructor(
             reset = current.reset.copy(preparation = RegistrationPreparation.IDLE, outcome = null))
     }
 
-    override suspend fun prepareRegistration() {
+    override suspend fun prepareRegistration() = prepareRegistration(keepError = false)
+
+    /**
+     * [keepError] (#426): the fresh check after a definite refusal keeps that refusal visible while it prepares. A session
+     * that needs a refresh is refreshed first (one coalesced bootstrap) instead of leaving the form without a check.
+     */
+    private suspend fun prepareRegistration(keepError: Boolean) {
+        mutable.value.let { if (it.refreshRequired && it.phase == SessionPhase.ANONYMOUS && it.authFlow == AuthFlow.REGISTER) refresh() }
         val pending = lock.withLock {
             val active = runtime ?: return@withLock null
             val current = mutable.value
@@ -353,7 +395,7 @@ class SessionRepository internal constructor(
             active.proof = null
             val attempt = ++active.preparation
             active.proofIssuedAt = clock.millis()
-            mutable.value = current.copy(registration = RegistrationPreparation.PREPARING, error = null)
+            mutable.value = current.copy(registration = RegistrationPreparation.PREPARING, error = if (keepError) current.error else null)
             active to attempt
         } ?: return
         try {
@@ -367,7 +409,7 @@ class SessionRepository internal constructor(
         } catch (failure: ApiFailure) {
             lock.withLock {
                 if (runtime === pending.first && pending.first.preparation == pending.second) {
-                    failLocked(pending.first, failure)
+                    failLocked(pending.first, failure, keepToken = true) // The challenge GET rotates nothing (#426).
                     mutable.value = mutable.value.copy(registration = RegistrationPreparation.FAILED)
                 }
             }
@@ -582,6 +624,7 @@ class SessionRepository internal constructor(
             Triple(active, proof, current.public?.policies?.rules?.version)
         } ?: return
         var rulesOutdated: ApiFailure? = null
+        var definite = false
         try {
             authenticated(pending.first, pending.first.api.register(username.trim(), password, birthDate,
                 pending.second.nonce, pending.second.solution, pending.first.csrf!!, acceptedRulesVersion = pending.third),
@@ -594,8 +637,14 @@ class SessionRepository internal constructor(
                         FailureKind.INCOMPATIBLE, FailureKind.REDIRECT) || (failure.status ?: 0) >= 500
                     if (uncertain) pending.first.uncertainRegistration = username.trim()
                     failLocked(pending.first, failure)
+                    // #426: a definite refusal used up the single-use proof; a fresh check follows at once below, so
+                    // Create comes back without "Refresh anti-bot check". A 429/503 waits for the server's time instead.
+                    val now = mutable.value
+                    definite = !uncertain && failure.code != "registration_disabled" && failure.status != 429 &&
+                        failure.status != 503 && runtime === pending.first && now.phase == SessionPhase.ANONYMOUS &&
+                        now.authFlow == AuthFlow.REGISTER && !now.refreshRequired && clock.millis() >= now.retryAtMillis
                     mutable.value = mutable.value.copy(registrationMayHaveSucceeded = uncertain,
-                        registration = RegistrationPreparation.FAILED,
+                        registration = if (definite) RegistrationPreparation.IDLE else RegistrationPreparation.FAILED,
                         public = if (failure.code == "registration_disabled") mutable.value.public?.copy(registrationEnabled = false)
                             else mutable.value.public)
                 }
@@ -610,6 +659,7 @@ class SessionRepository internal constructor(
                     mutable.value = mutable.value.copy(error = outdated)
             }
         }
+        if (definite && runtime === pending.first) prepareRegistration(keepError = true)
     }
 
     /**
@@ -685,8 +735,9 @@ class SessionRepository internal constructor(
                 active.bootstrapActive = false
                 persist(active, reply.user)
             }
-        } catch (failure: ApiFailure) { failed(active, failure) }
+        } catch (failure: ApiFailure) { failed(active, failure, keepToken = true) }
         catch (cancelled: CancellationException) {
+            // Only the runtime's retirement reaches here now (#426: callers never cancel a shared bootstrap); kept fenced.
             withContext(NonCancellable) { lock.withLock {
                 if (runtime === active) {
                     val current = mutable.value
@@ -797,14 +848,20 @@ class SessionRepository internal constructor(
 
     /** Fresh policy/CSRF through ordinary bootstrap, still bound to the caller's original identity. */
     internal suspend fun refreshedAccess(expected: SessionState = mutable.value): SessionAccess {
-        val original = openAccess(expected)
-        refreshFor(original)
-        val ready = withTimeoutOrNull(30_000) { state.first {
-            !it.busy || it.generation != original.generation || it.user?.id != original.userId ||
-                it.user.sessionVersion != original.sessionVersion
+        val before = mutable.value.bootstrapSequence
+        // #426: a bootstrap already running is joined (openAccess refuses while it runs), so concurrent callers share one
+        // session read; otherwise this caller starts one. Either way it's the runtime's, and cancelling only ends this wait.
+        val running = lock.withLock { runtime?.bootstrapJob?.takeIf { it.isActive } }
+        val ran = if (running != null) { join(running); true } else refreshFor(openAccess(expected))
+        withTimeoutOrNull(30_000) { state.first {
+            !it.busy || it.generation != expected.generation || it.user?.id != expected.user?.id ||
+                it.user?.sessionVersion != expected.user?.sessionVersion
         } } ?: throw ApiFailure(FailureKind.TIMEOUT)
-        ensureCurrent(original)
-        return openAccess(ready)
+        mutable.value.let { if (it.refreshRequired || it.storageWarning) throw CancellationException("Session is no longer current") }
+        val access = openAccess(expected)
+        // A session read that failed in transit keeps the session usable (#426), but this caller asked for fresh policy.
+        mutable.value.let { if (ran && it.bootstrapSequence == before) throw it.error ?: ApiFailure(FailureKind.TIMEOUT) }
+        return access
     }
 
     internal fun ensureCurrent(access: SessionAccess) {
@@ -976,24 +1033,31 @@ class SessionRepository internal constructor(
                             rateWaits = mutable.value.rateWaits + (budget to RateWait(until, access.generation, access.userId)))
                     }
                     // Resource validation/permission errors belong to that screen, not global logout.
+                    // #426: a dropped connection or a timeout belongs to that screen too. No endpoint an ordinary call
+                    // reaches rotates the session (only login, restore, register, reset, MFA, logout and close do, on their
+                    // own paths), so the token stays valid: no refresh needed, nothing cleared, nothing resent.
                     if (active != null && !budgeted && (failure.status == 401 || failure.status == 429 || failure.status == 503 ||
-                            failure.code == "csrf_failed" || failure.kind in setOf(FailureKind.NETWORK,
-                            FailureKind.TIMEOUT, FailureKind.REDIRECT))) failLocked(active, failure)
+                            failure.code == "csrf_failed" || failure.kind == FailureKind.REDIRECT)) failLocked(active, failure)
                 }
             }
             throw failure
         }
     }
 
-    private suspend fun failed(active: Runtime, failure: ApiFailure) = lock.withLock {
+    private suspend fun failed(active: Runtime, failure: ApiFailure, keepToken: Boolean = false) = lock.withLock {
         if (runtime === active) {
             active.bootstrapActive = false
-            failLocked(active, failure)
+            failLocked(active, failure, keepToken)
             if (runtime === active) mutable.value = mutable.value.copy(shareTyping = null)
         }
     }
 
-    private suspend fun failLocked(active: Runtime, failure: ApiFailure) {
+    /**
+     * [keepToken] (#426): a session read that failed in transit (a dropped connection, a timeout) after an earlier one
+     * succeeded keeps that token; session.php rotates nothing the app still holds, so no refresh is needed. The first
+     * connect and every sign-in, registration, reset, MFA and closure path keep the old rule.
+     */
+    private suspend fun failLocked(active: Runtime, failure: ApiFailure, keepToken: Boolean = false) {
         if (runtime !== active) return
         val current = mutable.value
         if ((failure.status == 401 && current.phase != SessionPhase.ANONYMOUS) ||
@@ -1001,7 +1065,9 @@ class SessionRepository internal constructor(
             invalidate(active, failure)
             return
         }
-        val needsRefresh = failure.code == "csrf_failed" || failure.kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT) ||
+        val transient = failure.kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT)
+        val needsRefresh = failure.code == "csrf_failed" ||
+            (transient && !(keepToken && current.phase != SessionPhase.CONNECTING && active.csrf != null)) ||
             ((current.authFlow == AuthFlow.REGISTER || current.authFlow == AuthFlow.RESET) && current.busy && (failure.status ?: 0) >= 500)
         if (needsRefresh) active.csrf = null
         mutable.value = current.copy(
@@ -1288,6 +1354,9 @@ class SessionRepository internal constructor(
         var lastValidatedAt: Long? = null
         var expectedUserId: Long? = null
         var bootstrapActive = false
+        /** The one shared bootstrap (#426), on [scope], which only this runtime's retirement cancels. */
+        var bootstrapJob: Deferred<Unit>? = null
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var policyChanging = false
         var preparation = 0L
         var proof: RegistrationProof? = null

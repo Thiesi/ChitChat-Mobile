@@ -1,5 +1,7 @@
 package io.github.thiesi.chitchat.feature.direct
 
+import io.github.thiesi.chitchat.core.session.LocalRefusal
+import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.ui.mutationNotice
 import io.github.thiesi.chitchat.core.ui.rateFitTimeline
 import androidx.compose.foundation.layout.heightIn
@@ -640,7 +642,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             model.visibleAttachmentReview(displayedSession, peer, completionEntryId, isCurrentEntry)?.takeIf { paneInteractive() }?.let { review ->
                 AttachmentReviewDialog(review.phase.shared(),
                     review.evidence.map { AttachmentEvidenceRow(it, it.filename, messageTime(it.sentAt, state.context?.display)) },
-                    review.error?.let { directError(it) }, ready && !state.busy && review.phase != DirectAttachmentReviewPhase.CHECKING,
+                    review.error?.let { directError(it, refreshShown = false) }, ready && !state.busy && review.phase != DirectAttachmentReviewPhase.CHECKING,
                     onConfirm = { key -> (key as? DirectAttachmentEvidence)?.let {
                         model.confirmAttachmentEvidence(displayedSession, peer, completionEntryId, review, it, isCurrentEntry) } },
                     onReject = { model.rejectAttachmentEvidence(displayedSession, peer, completionEntryId, review, isCurrentEntry) },
@@ -720,7 +722,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                         pending != null -> ready && !state.busy
                         dialog.checked -> model.canReviewAuthor(request)
                         else -> model.authorAvailable(request)
-                    }, currentPreview = model.authorCurrentPreview(request), error = state.error?.let { directError(it) },
+                    }, currentPreview = model.authorCurrentPreview(request), error = state.error?.let { directError(it, refreshShown = false) },
                     // #323b2: never on the Check history path (PL).
                     rateLine = { slot -> if (pending == null) io.github.thiesi.chitchat.core.ui.RateWaitDialogLine(displayedSession,
                 mutationNotice(displayedSession, state.mutationLimit, io.github.thiesi.chitchat.core.session.RateBudget.DIRECT_MESSAGE_MUTATION),
@@ -735,7 +737,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                     displayedSession.user?.id ?: 0, state.busy, dialog.checked,
                     current != null && current !== request.original, pending?.messageId,
                     "dm_reactions_dialog", "dm_reaction_choices", ready && !state.busy,
-                    model.canReviewReactions(request), state.error?.let { directError(it) },
+                    model.canReviewReactions(request), state.error?.let { directError(it, refreshShown = false) },
                     canChoose = { emoji, desired -> paneInteractive() && model.canSetReaction(request, emoji, desired) },
                     onChoose = { emoji, desired -> if (paneInteractive()) model.setReaction(request, emoji, desired) },
                     onCheck = { if (paneInteractive() && pending != null) model.checkReactionHistory(displayedSession, pending) },
@@ -954,11 +956,14 @@ private fun rememberSessionNow(retryAt: Long): Long {
 private fun sessionReady(session: SessionState, now: Long) = !session.busy && !session.refreshRequired && !session.storageWarning && now >= session.retryAtMillis
 
 @Composable
-private fun directError(error: ApiFailure) = stringResource(when {
+private fun directError(error: ApiFailure, refreshShown: Boolean = true) = stringResource(when {
     error.code == "invalid_reply_target" -> R.string.composer_reply_invalid
     error.code == "direct_message_unavailable" -> R.string.dm_unavailable
     error.status == 404 -> R.string.dm_peer_missing
-    error.code == "csrf_failed" || error.kind == FailureKind.STORAGE -> R.string.session_refresh_needed
+    // #426: the short line in dialogs, where Refresh session isn't on screen; storage fails at openAccess, before a request.
+    error.needsSessionRefresh() -> if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short
+    error.kind == FailureKind.STORAGE -> R.string.session_storage_failed
+    error.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready
     error.kind == FailureKind.TLS -> R.string.tls_error
     error.kind == FailureKind.REDIRECT -> R.string.redirect_error
     error.kind == FailureKind.INCOMPATIBLE -> R.string.dm_compat

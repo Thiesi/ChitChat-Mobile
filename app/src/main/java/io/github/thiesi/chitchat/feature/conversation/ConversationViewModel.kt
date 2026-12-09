@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.conversation
 
+import io.github.thiesi.chitchat.core.session.notReadyFailure
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
 
 import io.github.thiesi.chitchat.core.media.AttachmentMemoryBudget
@@ -1039,10 +1040,11 @@ class ConversationViewModel internal constructor(private val operations: Convers
         mutationJob = viewModelScope.launch {
             try {
                 withTimeout(60_000) {
+                    // #426: the app's own refusal names why (still connecting, a needed refresh, storage), never csrf_failed.
                     val currentSession = withTimeoutOrNull(30_000) { session.first { !it.busy || it.identity() != expected } }
-                        ?: throw ApiFailure(FailureKind.TIMEOUT)
+                        ?: throw session.value.notReadyFailure()
                     ensureCurrent(expected, attempt, roomId)
-                    if (!ready(currentSession)) throw ApiFailure(FailureKind.HTTP, code = "csrf_failed")
+                    if (!ready(currentSession)) throw currentSession.notReadyFailure()
                     action { ensureCurrent(expected, attempt, roomId) }
                     // #323b2: a confirmed edit, delete or reaction ends any wait line.
                     if (isCurrent(expected, attempt, roomId)) mutable.value = mutable.value.copy(mutationLimit = null)
@@ -1555,11 +1557,12 @@ class ConversationViewModel internal constructor(private val operations: Convers
         mutable.value = mutable.value.copy(busy = true, sending = sending, error = null, validation = null, notice = null)
         job = viewModelScope.launch {
             try {
+                // #426: the app's own refusal names why (still connecting, a needed refresh, storage, the wait), never
+                // csrf_failed. Nothing has been sent yet.
                 val currentSession = withTimeoutOrNull(30_000) { session.first { !it.busy || it.identity() != expected } }
-                    ?: throw ApiFailure(FailureKind.TIMEOUT)
+                    ?: throw session.value.notReadyFailure()
                 ensureCurrent(expected, attempt, roomId)
-                if (!ready(currentSession)) throw ApiFailure(FailureKind.HTTP,
-                    if (currentSession.retryAtMillis > System.currentTimeMillis()) 429 else null, "csrf_failed")
+                if (!ready(currentSession)) throw currentSession.notReadyFailure()
                 action { ensureCurrent(expected, attempt, roomId) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: ApiFailure) {

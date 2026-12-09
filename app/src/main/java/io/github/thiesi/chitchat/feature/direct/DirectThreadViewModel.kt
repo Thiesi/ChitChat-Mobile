@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.direct
 
+import io.github.thiesi.chitchat.core.session.notReadyFailure
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
 
 import androidx.lifecycle.ViewModel
@@ -217,7 +218,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
         fun reviewAccess() {
             if (review == null) return
             if (mutable.value.attachmentReview?.request !== review) throw CancellationException("Attachment review retired")
-            if (!ready()) throw ApiFailure(FailureKind.HTTP, code = "csrf_failed")
+            if (!ready()) throw session.value.notReadyFailure() // #426: says why, never csrf_failed
             validatedDirectPrivacy(session.value.privacy)
         }
         reviewAccess()
@@ -571,7 +572,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             try {
                 if (!current(seq, peer, expected)) return@launch
                 if (preserveAttachmentReview) {
-                    if (!ready()) throw ApiFailure(FailureKind.HTTP, code = "csrf_failed")
+                    if (!ready()) throw session.value.notReadyFailure() // #426: says why, never csrf_failed
                     validatedDirectPrivacy(session.value.privacy)
                 }
                 operation(peer)

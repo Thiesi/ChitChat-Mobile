@@ -2502,6 +2502,120 @@ class SessionRepositoryTest {
         assertEquals(RegistrationPreparation.READY, sessions.state.value.registration)
     }
 
+    /** #426 A1: every caller of the shared bootstrap stopped waiting; it still finishes, once, and the session is ready. */
+    @Test fun issue426ABootstrapEveryCallerLeftStillFinishesOnceAndLeavesTheSessionReady() = runTest {
+        login()
+        val count = server.requestCount
+        server.enqueue(delayed(bootstrapBody(user, c)))
+        val first = async { sessions.refreshedAccess() }
+        val second = async { sessions.refreshedAccess() }
+        withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS) }
+        first.cancelAndJoin(); second.cancelAndJoin()
+        idle()
+        assertFalse(sessions.state.value.refreshRequired); assertNull(sessions.state.value.error)
+        assertEquals("The bootstrap's own token, published by itself", c, sessions.openAccess().csrf)
+        assertEquals("One shared session read", count + 1, server.requestCount)
+    }
+
+    /** #426 A1: concurrent callers join the one bootstrap in flight (the duplicate session.php GETs in one second). */
+    @Test fun issue426ConcurrentCallersShareOneSessionRead() = runTest {
+        login()
+        val count = server.requestCount
+        server.enqueue(delayed(bootstrapBody(user, c)))
+        val first = async { sessions.refreshedAccess() }
+        val second = async { sessions.refreshedAccess() }
+        assertEquals(c, first.await().csrf); assertEquals(c, second.await().csrf)
+        assertEquals(count + 1, server.requestCount)
+    }
+
+    /**
+     * #426 A2: a POST on a socket the server closed is sent once and never retried or replayed. The pool's 3 s keep-alive
+     * prevents most of these; this one is inside it. Its failure stays with the call: the session still works.
+     */
+    @Test fun issue426APostOnASocketTheServerClosedIsNeverRetried() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login()
+        server.enqueue(typingBootstrap(true).newBuilder().onResponseEnd(SocketEffect.CloseSocket()).build())
+        sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        Thread.sleep(300)
+        val typing = io.github.thiesi.chitchat.core.typing.SessionTypingRepository(sessions)
+        val count = server.requestCount
+        server.enqueue(json("""{"signalled":true}""")) // Would be consumed only by a resent POST.
+        try { typing.signal(sessions.state.value, io.github.thiesi.chitchat.core.typing.TypingTarget.Room(42)); fail("Stale socket") }
+        catch (failure: ApiFailure) { assertEquals(FailureKind.NETWORK, failure.kind) }
+        assertEquals("Never resent", count, server.requestCount)
+        assertFalse("A dropped connection doesn't strand the session", sessions.state.value.refreshRequired)
+        assertNull(sessions.state.value.error)
+        sessions.openAccess()
+    }
+
+    /** #426 A2: the pool drops an idle connection after 3 s, before Apache's 5 s, so even a POST then opens a fresh one. */
+    @Test fun issue426AnIdleConnectionIsDroppedBeforeTheServersKeepAlive() = runTest {
+        assertTrue(io.github.thiesi.chitchat.core.network.POOL_KEEP_ALIVE_SECONDS < 5)
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login()
+        server.enqueue(typingBootstrap(true).newBuilder().onResponseEnd(SocketEffect.CloseSocket()).build())
+        sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        Thread.sleep(3_600)
+        val typing = io.github.thiesi.chitchat.core.typing.SessionTypingRepository(sessions)
+        server.enqueue(json("""{"signalled":true}"""))
+        assertTrue(typing.signal(sessions.state.value, io.github.thiesi.chitchat.core.typing.TypingTarget.Room(42)))
+        assertEquals("/api/v1/typing.php", server.takeRequest(5, TimeUnit.SECONDS)?.url?.encodedPath)
+    }
+
+    /** #426 A2: a GET whose response had started (headers read) is never sent again, nor one on a fresh connection. */
+    @Test fun issue426AGetIsRetriedOnlyBeforeAnyResponseOnAReusedConnection() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login()
+        val started = server.requestCount
+        server.enqueue(MockResponse.Builder().code(200).body(bootstrapBody(user, c) + " ".repeat(65_536))
+            .addHeader("Content-Type", "application/json").onResponseBody(SocketEffect.CloseSocket()).build())
+        server.enqueue(json(bootstrapBody(user, c))) // Would be consumed only by a retry.
+        sessions.refresh()
+        assertEquals(FailureKind.NETWORK, sessions.state.value.error?.kind)
+        assertEquals("Headers were read: not retried", started + 1, server.requestCount)
+        assertFalse(sessions.state.value.refreshRequired)
+        server.takeRequest(5, TimeUnit.SECONDS) // That one session read.
+        // A fresh connection (past the pool's 3 s keep-alive) that the server drops before replying: not reused, not retried.
+        Thread.sleep(3_600)
+        server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
+        server.enqueue(json(bootstrapBody(user, c))) // Would be consumed only by a retry.
+        val before = server.requestCount
+        sessions.refresh()
+        assertEquals(FailureKind.NETWORK, sessions.state.value.error?.kind)
+        assertEquals("A fresh connection's failure is not retried", before + 1, server.requestCount)
+    }
+
+    /** #426 A5: a needed refresh no longer leaves the form without a check: preparing refreshes first. */
+    @Test fun issue426PreparingRegistrationAfterANeededRefreshRefreshesFirst() = runTest {
+        anonymous()
+        sessions.selectAuthFlow(AuthFlow.REGISTER)
+        server.enqueue(error("csrf_failed", 403))
+        sessions.prepareRegistration()
+        server.takeRequest(5, TimeUnit.SECONDS)
+        assertTrue(sessions.state.value.refreshRequired)
+        server.enqueue(json(bootstrapBody()))
+        server.enqueue(json("""{"challenge":null}"""))
+        sessions.prepareRegistration()
+        assertEquals("/api/v1/session.php", server.takeRequest(5, TimeUnit.SECONDS)?.url?.encodedPath)
+        assertEquals("/api/v1/registration-challenge.php", server.takeRequest(5, TimeUnit.SECONDS)?.url?.encodedPath)
+        assertEquals(RegistrationPreparation.READY, sessions.state.value.registration)
+        assertFalse(sessions.state.value.refreshRequired)
+    }
+
+    /** #426 A5: a 429 on register.php waits for the server's time: no automatic check, the refusal stays. */
+    @Test fun issue426ARateLimitedRegistrationWaitsInsteadOfPreparingAtOnce() = runTest {
+        anonymous()
+        registrationReady()
+        server.enqueue(MockResponse.Builder().code(429).body("""{"error":{"code":"rate_limited","message":"x","retry_after_seconds":30}}""")
+            .addHeader("Content-Type", "application/json").build())
+        sessions.register("Alice", "fixture-password", null)
+        assertEquals("/api/v1/register.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        assertEquals(429, sessions.state.value.error?.status)
+        assertEquals(RegistrationPreparation.FAILED, sessions.state.value.registration)
+        assertNull("No check during the server's wait", server.takeRequest(500, TimeUnit.MILLISECONDS))
+    }
+
     private class MemoryVault : SessionVault {
         var saved: SavedSession? = null
         var failWrites = false
