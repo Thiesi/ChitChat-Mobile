@@ -53,6 +53,12 @@ unchanged. Part A already prepares a fresh anti-bot check after every definite r
   screen's top line keeps transport and session failures, 401, 429 and 503 (their countdown is shared with Sign in),
   other 5xx, `registration_disabled` and the registration-unknown notice. A field refusal also puts that field in its
   error state.
+- **Only register()'s own refusal has a place (TL, PL).** `SessionState.registrationRefusal` is the failure object
+  `register` published (a refused submit or the expired proof); a place applies only while `error` is that object. Any
+  failure from preparing a check (form open, the fresh check after a refusal or the expiry, Refresh anti-bot check)
+  publishes a new object and stays on the top line with its own mapping, so no "Your account wasn’t created…" line can
+  follow a check that never submitted. The solver's `408 registration_challenge_timeout` comes only from preparing and
+  maps to `registration_check_timeout`, which names the Refresh anti-bot check row a FAILED form always shows.
 - **One carrier per place.** Each line is one persistent node composed with the form: while its refusal is current, a
   polite live region whose description is the line. `SessionState.registrationAttempt` counts the Create taps that
   reached `register` (a POST, or an expired local proof with nothing sent). Its parity flips one trailing space, so each
@@ -65,10 +71,10 @@ unchanged. Part A already prepares a fresh anti-bot check after every definite r
 - **No focus, no keyboard.** The refused field and its line, or the in-flow block, come into view once per refused tap
   (`BringIntoViewRequester`). Nothing requests focus or the IME.
 - **Expired local proof.** Nothing is sent: `registration_challenge_expired` shows in the block and a fresh check
-  follows at once (`prepareRegistration(keepError = true)`). If that check fails too, its failure replaces the line and
-  the form shows Refresh anti-bot check (FAILED). The solver's 408 stays FAILED.
+  follows at once (`prepareRegistration(keepError = true)`). If that check fails too, its failure replaces the block's
+  line on the top line and the form shows Refresh anti-bot check (FAILED). The solver's 408 stays FAILED.
 - **Copy (PL).** `registration_check_failed` and `registration_too_fast` now say the account wasn't created and when to
-  tap again; `status_stopped_body` uses a typographic apostrophe.
+  tap again; `registration_check_timeout` is new; `status_stopped_body` uses a typographic apostrophe.
 
 ## #428: a confirmed result survives a flag; a flag before the request is a typed refusal (TL, 2026-12-09)
 

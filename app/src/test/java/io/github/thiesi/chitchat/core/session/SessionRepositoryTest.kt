@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.core.session
 
+import io.github.thiesi.chitchat.feature.auth.registrationRefusalPlace
 import io.github.thiesi.chitchat.core.media.AttachmentUpload
 import io.github.thiesi.chitchat.core.media.PreparedAttachmentPayload
 import io.github.thiesi.chitchat.core.media.AttachmentMemoryBudget
@@ -1584,6 +1585,8 @@ class SessionRepositoryTest {
             server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
         idle()
         assertEquals("registration_challenge_expired", sessions.state.value.error!!.code)
+        assertEquals("The expiry is register()'s own refusal: its line sits above Create",
+            io.github.thiesi.chitchat.feature.auth.RefusalPlace.BLOCK, sessions.state.value.registrationRefusalPlace())
         assertEquals(RegistrationPreparation.READY, sessions.state.value.registration)
         assertEquals(before + 1, sessions.state.value.registrationAttempt)
         assertNull("Nothing else was requested", server.takeRequest(300, TimeUnit.MILLISECONDS))
@@ -1603,6 +1606,8 @@ class SessionRepositoryTest {
         idle()
         assertEquals(RegistrationPreparation.FAILED, sessions.state.value.registration)
         assertEquals(500, sessions.state.value.error?.status)
+        // TL item 4: the expiry's block line is gone (the check's failure is on the top line), not shown beside it.
+        assertNull(sessions.state.value.registrationRefusalPlace())
         assertNull("No register POST", server.takeRequest(300, TimeUnit.MILLISECONDS))
     }
 

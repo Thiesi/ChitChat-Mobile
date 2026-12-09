@@ -318,18 +318,22 @@ private fun CreateBlock(state: SessionState, onPolicy: ((io.github.thiesi.chitch
 internal enum class RefusalPlace { USERNAME, PASSWORD, BIRTH_DATE, BLOCK }
 
 /**
- * #426 B (PL, TL): a refusal of the form sits under its field (username_taken and invalid_username on Username,
+ * #426 B (PL, TL): only a refusal register() published ([SessionState.registrationRefusal]) has a place here: under its field (username_taken and invalid_username on Username,
  * weak_password on Password, invalid_birth_date on Birth date) or first in the block above Create (every other server
  * answer refusing the form: the anti-bot check's codes, the rules codes, other 4xx). Null, so the screen's top line
- * keeps it: outside the registration form; transport and session states (no status, or a needed refresh); 401; 429 and
+ * keeps it: any failure from preparing a check; outside the registration form; transport and session states (no status, or a needed refresh); 401; 429 and
  * 503 (their countdown is at the top, shared with Sign in); 5xx; registration_disabled (the form itself changes).
  */
 internal fun SessionState.registrationRefusalPlace(): RefusalPlace? {
     val failure = error ?: return null
+    // Only register()'s own refusal (TL, PL): a failure from preparing a check is a different object and stays on top.
+    if (failure !== registrationRefusal) return null
     if (phase != SessionPhase.ANONYMOUS || authFlow != AuthFlow.REGISTER || failure.kind != FailureKind.HTTP) return null
     val status = failure.status ?: return null
     return when {
         failure.needsSessionRefresh() || failure.code == "registration_disabled" -> null
+        // The solver's timeout comes only from preparing a check, never from a submit (PL: top line, its own string).
+        failure.code == "registration_challenge_timeout" -> null
         status == 401 || status == 429 || status >= 500 -> null
         failure.code == "username_taken" || failure.code == "invalid_username" -> RefusalPlace.USERNAME
         failure.code == "weak_password" -> RefusalPlace.PASSWORD

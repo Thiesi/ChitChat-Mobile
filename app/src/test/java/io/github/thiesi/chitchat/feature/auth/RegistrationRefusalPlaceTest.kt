@@ -17,8 +17,13 @@ import org.junit.Test
  * form first in the block above Create, and everything else stays on the screen's top line, as before.
  */
 class RegistrationRefusalPlaceTest {
+    /** A refusal register() published: [SessionState.registrationRefusal] is the same object as the error. */
     private fun register(failure: ApiFailure?, phase: SessionPhase = SessionPhase.ANONYMOUS, flow: AuthFlow = AuthFlow.REGISTER) =
-        SessionState(phase = phase, authFlow = flow, error = failure)
+        SessionState(phase = phase, authFlow = flow, error = failure, registrationRefusal = failure, registrationAttempt = 1)
+    /** A failure from preparing a check: with no tap yet, or after a tapped refusal whose line it replaced. */
+    private fun prepare(failure: ApiFailure, earlierRefusal: ApiFailure? = null) = SessionState(phase = SessionPhase.ANONYMOUS,
+        authFlow = AuthFlow.REGISTER, error = failure, registrationRefusal = earlierRefusal,
+        registrationAttempt = if (earlierRefusal == null) 0 else 1)
     private fun http(status: Int, code: String?) = ApiFailure(FailureKind.HTTP, status, code)
 
     @Test fun fieldRefusalsGoUnderTheirField() {
@@ -57,6 +62,33 @@ class RegistrationRefusalPlaceTest {
         }
         // registration_unknown isn't an error at all: registrationMayHaveSucceeded keeps its own top line.
         assertFalse(register(null).copy(registrationMayHaveSucceeded = true).registrationOwnsError())
+    }
+
+    /**
+     * TL, PL: a failure from preparing a check never has a field or block place, at form open (no tap) or in the fresh
+     * check after a tapped refusal or the expired proof, whatever its code; it stays on the top line. The solver's 408
+     * is null even if it were ever published by register().
+     */
+    @Test fun preparationFailuresStayOnTheTopLine() {
+        val timeout = http(408, "registration_challenge_timeout")
+        val expired = http(400, "registration_challenge_expired")
+        assertNull("408 on the first prepare, no tap", prepare(timeout).registrationRefusalPlace())
+        assertNull("408 in the fresh check after a tap", prepare(timeout, http(409, "username_taken")).registrationRefusalPlace())
+        assertNull("408 in the fresh check after the expired proof", prepare(timeout, expired).registrationRefusalPlace())
+        assertNull("408 from register itself", register(timeout).registrationRefusalPlace())
+        for (failure in listOf(http(500, "internal_error"), http(400, "invalid_json"), http(400, null), http(404, null),
+            http(429, "rate_limited"), ApiFailure(FailureKind.NETWORK), http(409, "username_taken"), http(400, "weak_password"),
+            http(400, "registration_too_fast"), http(400, "registration_challenge_failed"))) {
+            assertNull("${failure.status} ${failure.code}, first prepare", prepare(failure).registrationRefusalPlace())
+            assertNull("${failure.status} ${failure.code}, after a tap", prepare(failure, expired).registrationRefusalPlace())
+        }
+        // An equal but different object is still not register()'s refusal.
+        assertNull(prepare(http(409, "username_taken"), http(409, "username_taken")).registrationRefusalPlace())
+    }
+
+    @Test fun theSolversTimeoutHasItsOwnTopLineString() {
+        assertEquals(io.github.thiesi.chitchat.R.string.registration_check_timeout,
+            authErrorText(http(408, "registration_challenge_timeout"), SessionPhase.ANONYMOUS, refreshRequired = false))
     }
 
     @Test fun signInResetAndOtherPhasesAreUntouched() {

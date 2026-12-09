@@ -106,6 +106,7 @@
     <string name="refresh_registration_check">Refresh anti-bot check</string>
     <string name="registration_check_failed">Your account wasn’t created because the anti-bot check didn’t pass. Submit again once Create my account is available.</string>
     <string name="registration_too_fast">Your account wasn’t created because the form was sent sooner than the server allows. Wait a moment, then tap Create my account again.</string>
+    <string name="registration_check_timeout">The anti-bot check couldn’t finish. Tap Refresh anti-bot check to try again.</string>
     <string name="registration_unknown">The server may already have created the account. Try signing in before attempting registration again. The request will not be repeated automatically.</string>
     <string name="registration_disabled">Sign-up is closed on this server. Ask the person who runs it for an invite.</string>
     <string name="username_taken">That username is already registered. Choose another, or sign in.</string>

@@ -133,6 +133,20 @@ class RegistrationRefusalTest {
         }
     }
 
+    /** TL, PL: the solver's 408 on the first prepare, before any tap, is on the top line with its own string. */
+    @Test fun aTimeoutOnTheFirstPrepareWithNoTapStaysOnTheTopLine() {
+        sessions.nextPrepareFailure = ApiFailure(FailureKind.HTTP, 408, "registration_challenge_timeout")
+        compose.setContent { App() }
+        compose.waitUntil(5_000) { !settings.state.value.loading }
+        compose.onNodeWithTag("onboarding_create").performScrollTo().performClick()
+        compose.waitUntil(5_000) { sessions.state.value.registration == io.github.thiesi.chitchat.core.session.RegistrationPreparation.FAILED }
+        compose.waitForIdle()
+        assertEquals(0L, sessions.state.value.registrationAttempt)
+        compose.onNodeWithText(context.getString(R.string.registration_check_timeout)).assertExists()
+        assertOnly(null, null)
+        compose.onNodeWithText(context.getString(R.string.refresh_registration_check)).assertExists()
+    }
+
     @Test fun topLineRefusalsLeaveEveryCarrierEmpty() {
         compose.setContent { App() }
         open()

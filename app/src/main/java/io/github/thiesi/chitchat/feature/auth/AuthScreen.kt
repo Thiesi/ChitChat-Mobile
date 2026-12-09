@@ -326,6 +326,7 @@ internal fun authErrorText(failure: ApiFailure, phase: SessionPhase, refreshRequ
     failure.code == "weak_password" -> R.string.password_policy
     failure.code == "invalid_birth_date" -> R.string.invalid_birth_date
     failure.code == "registration_too_fast" -> R.string.registration_too_fast
+    failure.code == "registration_challenge_timeout" -> R.string.registration_check_timeout // #426 B (PL)
     failure.code?.startsWith("registration_") == true -> R.string.registration_check_failed
     failure.status == 401 -> R.string.session_expired
     else -> R.string.request_rejected
