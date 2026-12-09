@@ -34,6 +34,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runCurrent
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
@@ -2418,6 +2421,83 @@ class SessionRepositoryTest {
         assertTrue(pending.await().exceptionOrNull() is CancellationException)
         assertEquals(SessionPhase.SIGNED_OUT, sessions.state.value.phase)
         assertNull(vault.saved)
+    }
+
+    // #426 reproductions (owner's real phone, build 3, 2026-12-09). Each asserts the wanted behaviour, so each fails on
+    // main 4a77766 before any fix.
+
+    /** A reply after which the server closes the socket, as Apache does to an idle keep-alive connection. */
+    private fun closingAfter(body: String) = MockResponse.Builder().code(200).body(body)
+        .addHeader("Content-Type", "application/json").onResponseEnd(SocketEffect.CloseSocket()).build()
+    private fun delayed(body: String) = MockResponse.Builder().code(200).body(body)
+        .addHeader("Content-Type", "application/json").bodyDelay(500, TimeUnit.MILLISECONDS).build()
+    private suspend fun idle() = withContext(Dispatchers.IO) { withTimeout(5_000) { sessions.state.first { !it.busy } } }
+
+    /**
+     * #426 evidence: OkHttp checks a pooled socket thoroughly only before a non-GET after 10 s idle, so a GET can reuse a
+     * socket the server already closed; with retryOnConnectionFailure(false) its EOF is NETWORK, and failLocked sets
+     * refreshRequired. A request that never reached the server is not a session failure.
+     */
+    @Test fun issue426AGetOnASocketTheServerClosedLeavesTheSessionUsable() = runTest {
+        login()
+        server.enqueue(closingAfter(bootstrapBody(user, b)))
+        sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        assertFalse(sessions.state.value.refreshRequired)
+        Thread.sleep(300) // The server's close reaches the idle pooled socket.
+        server.enqueue(json(bootstrapBody(user, c)))
+        sessions.refresh()
+        assertNull("A stale pooled socket isn't a session failure", sessions.state.value.error)
+        assertFalse("#426: one stale keep-alive socket strands the session", sessions.state.value.refreshRequired)
+        assertEquals("/api/v1/session.php", server.takeRequest(5, TimeUnit.SECONDS)?.url?.encodedPath)
+    }
+
+    /** The same stale socket under the anti-bot challenge, the first GET after Server found (#426, Create greyed out). */
+    @Test fun issue426TheChallengeOnASocketTheServerClosedStillPreparesRegistration() = runTest {
+        server.enqueue(closingAfter(bootstrapBody()))
+        sessions.connect(address()); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
+        sessions.selectAuthFlow(AuthFlow.REGISTER)
+        Thread.sleep(300)
+        server.enqueue(json("""{"challenge":null}"""))
+        sessions.prepareRegistration()
+        assertEquals("#426: the check never reached the server", RegistrationPreparation.READY, sessions.state.value.registration)
+        assertFalse(sessions.state.value.refreshRequired)
+    }
+
+    /**
+     * #426 path 2: a sync's bootstrap is in flight when a send stops the sync (ConversationViewModel.stopSync, :1447). The
+     * caller only stops waiting; the shared bootstrap must not leave the session needing a refresh, or the send that
+     * follows is refused locally as csrf_failed (ConversationViewModel.kt:1561) with no request.
+     */
+    @Test fun issue426ASyncStoppedDuringItsBootstrapNeverStrandsTheSession() = runTest {
+        login()
+        server.enqueue(delayed(bootstrapBody(user, c)))
+        val conversations = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val sync = async { conversations.context(42) }
+        withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS) }
+        sync.cancelAndJoin()
+        idle()
+        assertFalse("#426: a sync stopped for a send leaves the session needing a refresh", sessions.state.value.refreshRequired)
+        sessions.openAccess() // The send's own access (SessionConversationRepository.kt:37).
+    }
+
+    /**
+     * #426, TalkSquare.me: register.php answered 409 and no new challenge followed, so Create stayed disabled. The proof is
+     * single-use, so after a definite refusal the form needs a fresh check to submit again; the refusal stays visible.
+     */
+    @Test fun issue426ADefiniteRegistrationRefusalPreparesAFreshCheck() = runTest {
+        anonymous()
+        registrationReady()
+        server.enqueue(error("username_taken", 409))
+        server.enqueue(json("""{"challenge":null}"""))
+        sessions.register("Alice", "fixture-password", null)
+        assertEquals("/api/v1/register.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        idle()
+        assertEquals("username_taken", sessions.state.value.error?.code)
+        assertFalse(sessions.state.value.refreshRequired)
+        assertEquals("#426: no fresh check after the refusal", "/api/v1/registration-challenge.php",
+            server.takeRequest(2, TimeUnit.SECONDS)?.url?.encodedPath)
+        assertEquals(RegistrationPreparation.READY, sessions.state.value.registration)
     }
 
     private class MemoryVault : SessionVault {
