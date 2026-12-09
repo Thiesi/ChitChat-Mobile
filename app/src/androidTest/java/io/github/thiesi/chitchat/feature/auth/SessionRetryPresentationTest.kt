@@ -75,6 +75,9 @@ class SessionRetryPresentationTest {
             compose.runOnIdle { sessions.state.value = sessions.state.value.copy(phase = SessionPhase.INVALIDATED,
                 error = ApiFailure(FailureKind.NETWORK)) }
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("session_retry_automatic").fetchSemanticsNodes().isNotEmpty() }
+            // Captured before any assert, so a failing one still leaves its frame (PL).
+            compose.onNode(hasText(text(R.string.session_not_available))).performScrollTo() // The title, then what follows it.
+            capture("auth-invalidated-network-$label-$name")
             val line = compose.onNodeWithTag("session_retry_automatic").fetchSemanticsNode()
             assertNull("No live region on the line (PL)", line.config.getOrNull(SemanticsProperties.LiveRegion))
             // The order (the title, the line, Reconnect, Clear local session), read together; then each whole on screen in turn.
@@ -88,18 +91,16 @@ class SessionRetryPresentationTest {
             assertWhole(line(), "The line ($label, $name)")
             assertWhole(titled(R.string.reconnect), "Reconnect ($label, $name)")
             assertWhole(titled(R.string.clear_local_session), "Clear local session ($label, $name)")
-            compose.onNode(hasText(text(R.string.session_not_available))).performScrollTo() // The title, then what follows it.
-            capture("auth-invalidated-network-$label-$name")
             if (!dark && fontScale == 1f) {
                 // A deletion refused after the session ended (D2): its caption first, then this line.
                 compose.runOnIdle { sessions.state.value = sessions.state.value.copy(
                     closure = ClosureState.EndedWithRefusal(sessions.state.value.server!!.value, 7, ClosureResult.LastSuperAdmin)) }
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("delete_account_ended_refusal").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(hasText(text(R.string.session_not_available))).performScrollTo() // The title, then what follows it.
+                capture("auth-invalidated-network-endedrefusal-light-default")
                 val caption = span(compose.onNodeWithTag("delete_account_ended_refusal"))
                 val after = span(line())
                 assertTrue("The caption comes first: caption $caption, line $after", caption.endInclusive <= after.start)
-                compose.onNode(hasText(text(R.string.session_not_available))).performScrollTo() // The title, then what follows it.
-                capture("auth-invalidated-network-endedrefusal-light-default")
             }
         }
     }
