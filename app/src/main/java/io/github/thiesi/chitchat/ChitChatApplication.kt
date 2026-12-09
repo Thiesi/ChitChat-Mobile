@@ -113,6 +113,8 @@ class ChitChatApplication : Application() {
     val typing: TypingController get() = typingCoordinator
     /** #448: a configuration recreation skips the foreground refresh; a genuine background (below) disarms it. */
     val configurationReturn = io.github.thiesi.chitchat.feature.auth.ConfigurationReturn()
+    /** #430: the phone reconnecting while the app is in the foreground, from the runtime's own callback (edges only). */
+    val networkReturns = io.github.thiesi.chitchat.feature.auth.NetworkReturns()
     private lateinit var realtimeRuntime: AndroidRealtimeRuntime
     /** While the app is in the foreground, pushes post silently so nobody is interrupted twice. */
     @Volatile private var foreground = false
@@ -126,8 +128,8 @@ class ChitChatApplication : Application() {
         }
         realtimeRuntime = AndroidRealtimeRuntime(this, ProcessLifecycleOwner.get().lifecycle,
             { foreground -> this.foreground = foreground
-                if (!foreground) configurationReturn.backgrounded()
+                if (!foreground) { configurationReturn.backgrounded(); networkReturns.stopped() }
                 realtimeCoordinator.setForeground(foreground); typingCoordinator.setForeground(foreground) },
-            realtimeCoordinator::setNetworkAvailable)
+            { available -> realtimeCoordinator.setNetworkAvailable(available); networkReturns.available(available) })
     }
 }

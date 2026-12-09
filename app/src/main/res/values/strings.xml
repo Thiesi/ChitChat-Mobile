@@ -49,6 +49,7 @@
     <string name="recovery_remaining">Unused recovery codes remaining: %1$d</string>
     <string name="session_not_available">Session not available</string>
     <string name="reconnect">Reconnect</string>
+    <string name="session_retry_automatic">ChitChat will try again when your phone reconnects or when you come back to the app.</string>
     <string name="refresh_session">Refresh session</string>
     <string name="clear_local_session">Clear local session</string>
     <string name="signed_out">Signed out on this device</string>

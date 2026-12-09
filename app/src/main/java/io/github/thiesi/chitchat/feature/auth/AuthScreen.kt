@@ -163,6 +163,10 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 Text(stringResource(R.string.session_not_available), style = MaterialTheme.typography.titleLarge)
                 // A deletion refused after the session ended for another reason (PL, D2): a caption under the title.
                 io.github.thiesi.chitchat.feature.account.EndedRefusalCaption(state.closure)
+                // #430 (PL): the caption's slot and style, after it when both show; no live region. Only while a retry
+                // will really happen (the trigger's own predicate); an attempt leaves this page, so it shows no text then.
+                if (state.retriesAutomatically()) Text(stringResource(R.string.session_retry_automatic),
+                    Modifier.testTag("session_retry_automatic"), color = io.github.thiesi.chitchat.core.theme.ChitChatTheme.colors.textMuted)
                 PrimaryButton(onClick = model::reconnect, enabled = !waiting) { Text(stringResource(R.string.reconnect)) }
                 TextButton(onClick = model::signOut) { Text(stringResource(R.string.clear_local_session)) }
             }

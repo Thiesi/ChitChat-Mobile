@@ -682,6 +682,76 @@ class SessionRepositoryTest {
         assertNull(server.takeRequest(5, TimeUnit.SECONDS)!!.headers["Cookie"])
     }
 
+    // #430 A: Reconnect after a failed start discards the saved session only for a storage failure.
+    private fun savedAuth() = SavedSession(address().value, 7, listOf("SITE=auth; Secure; HttpOnly; Path=/"), clock.millis(), clock.millis())
+
+    /** The saved session survives the failed start and Reconnect sends it: same user, AUTHENTICATED, nothing cleared. */
+    private suspend fun reconnectKeepsTheSession(case: String) {
+        assertEquals(case, SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertNotNull("$case: the failed start keeps the saved session", vault.saved)
+        server.enqueue(json(bootstrapBody(user)))
+        sessions.connect(address())
+        assertEquals(case, "SITE=auth", server.takeRequest(5, TimeUnit.SECONDS)!!.headers["Cookie"])
+        assertEquals(case, SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        assertEquals(case, 7L, sessions.state.value.user!!.id)
+        assertNotNull("$case: still saved after Reconnect", vault.saved)
+    }
+
+    @Test fun aServerFailureAtStartKeepsTheSavedSessionForReconnect() = runTest {
+        for ((status, code) in listOf(500 to "server_error", 503 to "service_unavailable", 429 to "rate_limited")) {
+            sessions = repository()
+            vault.saved = savedAuth()
+            server.enqueue(error(code, status))
+            sessions.connect(address())
+            assertEquals("SITE=auth", server.takeRequest(5, TimeUnit.SECONDS)!!.headers["Cookie"])
+            assertEquals(status, sessions.state.value.error!!.status)
+            reconnectKeepsTheSession("$status")
+        }
+    }
+
+    @Test fun aTlsFailureAtStartKeepsTheSavedSessionForReconnect() = runTest {
+        var trusted = false // The first client trusts only the system roots, so the fixture's certificate fails.
+        sessions = SessionRepository(vault, clock, PushTeardown.NONE, elapsed = { elapsedNow }) {
+            (if (trusted) SessionHttp(it, client) else SessionHttp(it)).also(apis::add) }
+        vault.saved = savedAuth()
+        sessions.connect(address())
+        assertEquals(FailureKind.TLS, sessions.state.value.error!!.kind)
+        trusted = true
+        reconnectKeepsTheSession("TLS")
+    }
+
+    @Test fun aSessionTheServerEndedAtStartIsStillDiscarded() = runTest {
+        // Guard rows (TL): a 401, and a 200 with no user for a saved account, clear at start; Reconnect sends nothing.
+        for ((case, reply) in listOf("401" to error("authentication_required", 401), "200 no user" to json(bootstrapBody()))) {
+            sessions = repository()
+            vault.saved = savedAuth()
+            server.enqueue(reply)
+            sessions.connect(address())
+            server.takeRequest(5, TimeUnit.SECONDS)
+            assertEquals(case, SessionPhase.INVALIDATED, sessions.state.value.phase)
+            assertNull(case, vault.saved)
+            server.enqueue(json(bootstrapBody()))
+            sessions.connect(address())
+            assertNull(case, server.takeRequest(5, TimeUnit.SECONDS)!!.headers["Cookie"])
+            assertEquals(case, SessionPhase.ANONYMOUS, sessions.state.value.phase)
+        }
+    }
+
+    @Test fun anEndedSessionWhoseClearFailedIsDiscardedOnReconnect() = runTest {
+        vault.saved = savedAuth()
+        vault.failClears = true
+        server.enqueue(error("authentication_required", 401))
+        sessions.connect(address())
+        server.takeRequest(5, TimeUnit.SECONDS)
+        assertTrue(sessions.state.value.storageWarning)
+        assertNotNull("The fixture's clear failed", vault.saved)
+        vault.failClears = false
+        server.enqueue(json(bootstrapBody()))
+        sessions.connect(address())
+        assertNull("An ended session's cookies are never sent again", server.takeRequest(5, TimeUnit.SECONDS)!!.headers["Cookie"])
+        assertNull(vault.saved)
+    }
+
     @Test fun formStaysBusyUntilAnonymousSecureCleanupFinishes() = runTest {
         val started = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()
