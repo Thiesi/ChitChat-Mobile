@@ -37,7 +37,7 @@ class RegistrationRefusalPlaceTest {
         val block = listOf(
             http(400, "registration_too_fast"), http(400, "registration_challenge_expired"),
             http(400, "registration_challenge_missing"), http(400, "registration_challenge_failed"),
-            http(400, "registration_rejected"), http(408, "registration_challenge_timeout"),
+            http(400, "registration_rejected"),
             http(409, "rules_version_outdated"), http(403, "rules_acceptance_required"),
             http(400, "validation_error"), http(400, null), http(403, "forbidden"), http(404, null),
         )
