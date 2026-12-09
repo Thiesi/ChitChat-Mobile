@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.app
 
+import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -146,6 +147,8 @@ private fun updatedCaption(updatedAt: String?): String? = updatedAt
 /** The existing status ladder for a refused or unconfirmed accept, and a failed local save. The screen stays. */
 @Composable
 internal fun guidelinesFailure(failure: ApiFailure): String = stringResource(when {
+    // #428: the session's own storage refusal before the accept POST; a plain STORAGE is the local acceptance save.
+    failure.code == LocalRefusal.SESSION_STORAGE_UNAVAILABLE -> R.string.session_storage_failed
     failure.kind == FailureKind.STORAGE -> R.string.settings_error
     failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error
     failure.kind == FailureKind.EXPIRED || failure.status == 401 -> R.string.session_expired

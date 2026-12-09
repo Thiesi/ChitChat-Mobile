@@ -32,6 +32,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
@@ -2626,6 +2628,319 @@ class SessionRepositoryTest {
         assertEquals(429, sessions.state.value.error?.status)
         assertEquals(RegistrationPreparation.FAILED, sessions.state.value.registration)
         assertNull("No check during the server's wait", server.takeRequest(500, TimeUnit.MILLISECONDS))
+    }
+
+    // #428 part 1: a result the server confirmed is returned whenever the identity is unchanged.
+    private val sentRoomMessage = """{"id":80,"room_id":42,"sender_id":7,"username":"Alice","type":"text","body":"Hello","deleted":false,"created_at":"2026-07-17 08:00:00+00"}"""
+    /** verificationMethods reads two endpoints; one body answers both (unknown keys are ignored). */
+    private val mfaStatus = """{"mfa":{"enabled":false,"recovery_codes_remaining":0},"has_password":true}"""
+
+    /**
+     * Routes by path so concurrent calls get their own replies: the room send waits at the server until [release] (its 201
+     * is held while another call runs), every other path gets [other], logout gets 200.
+     */
+    private fun holdingSend(arrived: java.util.concurrent.CountDownLatch, release: java.util.concurrent.CountDownLatch,
+        other: () -> MockResponse) = holding("/api/v1/rooms/send.php", { json("""{"message":$sentRoomMessage}""", 201) },
+        arrived, release, other)
+    private fun holding(path: String, reply: () -> MockResponse, arrived: java.util.concurrent.CountDownLatch,
+        release: java.util.concurrent.CountDownLatch, other: () -> MockResponse) = object : mockwebserver3.Dispatcher() {
+        override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
+            path -> { arrived.countDown(); release.await(10, TimeUnit.SECONDS); reply() }
+            "/api/v1/logout.php" -> json("""{"status":"logged_out"}""")
+            else -> other()
+        }
+    }
+    private fun requests(path: String) = drain().count { it.url.encodedPath == path }
+
+    @Test fun issue428ASendConfirmedWhileAnotherCallHitCsrfFailedIsReturnedAndTheFlagStays() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holdingSend(arrived, release) { error("csrf_failed", 403) }
+        val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val sent = async(Dispatchers.IO) { rooms.send(42, "Hello", null) }
+        withContext(Dispatchers.IO) { assertTrue("The send is out", arrived.await(10, TimeUnit.SECONDS)) }
+        // Another call, made while the send's 201 is still on its way, is refused by the server and flags the session.
+        val other = sessions.openAccess()
+        try { sessions.authorized(other) { verificationMethods() }; fail("csrf_failed") }
+        catch (failure: ApiFailure) { assertEquals("csrf_failed", failure.code) }
+        assertTrue(sessions.state.value.refreshRequired)
+        val savedBefore = vault.saved
+        release.countDown()
+        val result = withContext(Dispatchers.IO) { withTimeout(10_000) { sent.await() } }
+        assertEquals("#428: the confirmed send comes back, never dropped", 80L,
+            (result as io.github.thiesi.chitchat.core.conversation.SendResult.Message).message.id)
+        assertTrue("The flag stays set", sessions.state.value.refreshRequired)
+        assertSame("A flagged session isn't persisted", savedBefore, vault.saved)
+        assertEquals("Row 6 still shows", io.github.thiesi.chitchat.core.status.StatusNotice.RefreshRequired,
+            io.github.thiesi.chitchat.core.status.resolveStatus(io.github.thiesi.chitchat.core.status.StatusInputs(
+                io.github.thiesi.chitchat.core.realtime.RealtimePhase.LIVE, sessions.state.value.error?.kind,
+                refreshRequired = sessions.state.value.refreshRequired)))
+        try { sessions.openAccess(); fail("Still refused until Refresh session") } catch (_: ApiFailure) { }
+        assertEquals("Sent once, never resent", 1, requests("/api/v1/rooms/send.php"))
+    }
+
+    @Test fun issue428ASendConfirmedWhileAnotherCallsVaultSaveFailedIsReturned() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holdingSend(arrived, release) { json(mfaStatus) }
+        val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val sent = async(Dispatchers.IO) { rooms.send(42, "Hello", null) }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        vault.failWrites = true // The other call succeeds, but saving the session afterwards fails.
+        sessions.authorized(sessions.openAccess()) { verificationMethods() }
+        assertTrue(sessions.state.value.storageWarning)
+        release.countDown()
+        val result = withContext(Dispatchers.IO) { withTimeout(10_000) { sent.await() } }
+        assertEquals(80L, (result as io.github.thiesi.chitchat.core.conversation.SendResult.Message).message.id)
+        assertTrue("The flag stays set", sessions.state.value.storageWarning)
+        assertEquals(1, requests("/api/v1/rooms/send.php"))
+    }
+
+    @Test fun issue428ASignOutWhileTheSendIsOutStillDropsItsResult() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holdingSend(arrived, release) { json(bootstrapBody()) }
+        val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val sent = async(Dispatchers.IO) { runCatching { rooms.send(42, "Hello", null) } }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        sessions.signOut()
+        assertNotEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        release.countDown()
+        val outcome = withContext(Dispatchers.IO) { withTimeout(10_000) { sent.await() } }
+        assertTrue("A changed identity still drops the result: ${outcome}", outcome.exceptionOrNull() is CancellationException)
+        assertNull("Nothing reaches the signed-out session", sessions.state.value.user)
+        assertNull(vault.saved)
+    }
+
+    // #428 part 1b: the confirmed result of a post-success step outside authorized() is kept under a flag too.
+    private val replacedAt = "2026-12-09T10:00:00+00:00"
+    private suspend fun keyedLogin() {
+        anonymous()
+        server.enqueue(json("""{"csrf_token":"$b","user":$keyedUser,"mfa_required":false}""", cookie = "SITE=auth; Secure; HttpOnly; Path=/"))
+        sessions.signIn("Alice", "fixture-password"); server.takeRequest(5, TimeUnit.SECONDS)
+        server.enqueue(json(bootstrapBody(keyedUser, b))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        assertFalse(sessions.state.value.busy)
+    }
+    /** Another call flags the session while the held POST is out: a server csrf_failed, or a vault save that fails. */
+    private suspend fun flagMeanwhile(storage: Boolean) {
+        if (storage) { vault.failWrites = true; sessions.authorized(sessions.openAccess()) { verificationMethods() } }
+        else try { sessions.authorized(sessions.openAccess()) { verificationMethods() }; fail("csrf_failed") }
+            catch (failure: ApiFailure) { assertEquals("csrf_failed", failure.code) }
+        assertTrue(if (storage) sessions.state.value.storageWarning else sessions.state.value.refreshRequired)
+    }
+    private suspend fun kotlinx.coroutines.test.TestScope.replacedKeyUnderAFlag(storage: Boolean) {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        keyedLogin(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/account/recovery-key.php",
+            { json("""{"recovery_key":"$fixtureKey","created_at":"$replacedAt"}""") }, arrived, release,
+            { if (storage) json(mfaStatus) else error("csrf_failed", 403) })
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val created = async(Dispatchers.IO) { access.createRecoveryKey() }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        flagMeanwhile(storage)
+        release.countDown()
+        val key = withContext(Dispatchers.IO) { withTimeout(10_000) { created.await() } }
+        assertEquals("#428: the server rotated the key, so the one-shot key comes back", fixtureKey, key.key.value)
+        assertEquals(io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known(true, replacedAt), sessions.state.value.recoveryKey)
+        assertTrue("The flag stays set", if (storage) sessions.state.value.storageWarning else sessions.state.value.refreshRequired)
+        assertEquals("Posted once", 1, requests("/api/v1/account/recovery-key.php"))
+    }
+
+    @Test fun issue428BAReplacedKeyConfirmedWhileAnotherCallHitCsrfFailedIsReturned() = runTest { replacedKeyUnderAFlag(storage = false) }
+
+    @Test fun issue428BAReplacedKeyConfirmedWhileAnotherCallsVaultSaveFailedIsReturned() = runTest { replacedKeyUnderAFlag(storage = true) }
+
+    @Test fun issue428BARecoveryCodeCountConfirmedUnderAFlagIsKept() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/mfa/step-up-recovery.php", {
+            json("""{"security":{"privileged_step_up":{"active":true,"method":"recovery_code","verified_at":"2026-10-20T00:00:00Z","expires_at":"2026-10-20T00:10:00Z","max_age_seconds":600}},"recovery_codes_remaining":6}""")
+        }, arrived, release) { error("csrf_failed", 403) }
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val remaining = async(Dispatchers.IO) { access.verifyRecovery("UNUSED-FIXTURE-CODE") }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        flagMeanwhile(storage = false)
+        release.countDown()
+        assertEquals(6, withContext(Dispatchers.IO) { withTimeout(10_000) { remaining.await() } })
+        assertEquals("The consumed code's count is kept", 6, sessions.state.value.recoveryCodesRemaining)
+        assertTrue(sessions.state.value.refreshRequired)
+    }
+
+    @Test fun issue428BAnIdentityChangeDuringTheKeyPostStillDropsTheKey() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        keyedLogin(); drain()
+        val before = sessions.state.value.recoveryKey
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/account/recovery-key.php",
+            { json("""{"recovery_key":"$fixtureKey","created_at":"$replacedAt"}""") }, arrived, release) { json(bootstrapBody()) }
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val created = async(Dispatchers.IO) { runCatching { access.createRecoveryKey() } }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        sessions.signOut()
+        release.countDown()
+        val outcome = withContext(Dispatchers.IO) { withTimeout(10_000) { created.await() } }
+        assertTrue("Never shown to a signed-out session: $outcome", outcome.exceptionOrNull() is CancellationException)
+        assertNull(sessions.state.value.user)
+        assertNotEquals(io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known(true, replacedAt), sessions.state.value.recoveryKey)
+        assertNotNull(before)
+    }
+
+    @Test fun issue428BAnAcceptConfirmedUnderAFlagIsAccepted() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        signedInWithAccess(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/policies/accept.php",
+            { json("""{"rules":{"accepted_version":4,"accepted_at":"2026-11-16T10:00:00+00:00","acceptance_required":false}}""") },
+            arrived, release) { error("csrf_failed", 403) }
+        val result = async(Dispatchers.IO) { sessions.acceptRules(4, sessions.state.value) }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        flagMeanwhile(storage = false)
+        release.countDown()
+        assertTrue(withContext(Dispatchers.IO) { withTimeout(10_000) { result.await() } } is io.github.thiesi.chitchat.core.policies.RulesAcceptResult.Accepted)
+        assertEquals(false, sessions.state.value.rules?.acceptanceRequired)
+        assertTrue(sessions.state.value.refreshRequired)
+    }
+
+    // #428 part 2: a flag on an unchanged session is the app's own typed refusal, chosen by its reason, never "expired".
+    private suspend fun refusal(block: suspend () -> Unit): ApiFailure {
+        try { block() } catch (failure: ApiFailure) { return failure }
+        fail("Refused"); error("unreachable")
+    }
+
+    @Test fun issue428AFlaggedSessionIsRefusedWithItsReasonNeverAsExpired() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { error("csrf_failed", 403) }
+        flagMeanwhile(storage = false)
+        val refused = refusal { sessions.openAccess() }
+        assertEquals("Not EXPIRED, so no session_expired branch", FailureKind.HTTP, refused.kind)
+        assertNull("Never a server status (no 401, no 4xx branch)", refused.status)
+        assertEquals(LocalRefusal.SESSION_REFRESH_REQUIRED, refused.code)
+        assertTrue(refused.isLocalRefusal()); assertTrue(refused.needsSessionRefresh()); assertFalse(refused.isCsrfRefusal())
+        assertEquals("refreshedAccess too", LocalRefusal.SESSION_REFRESH_REQUIRED, refusal { sessions.refreshedAccess() }.code)
+    }
+
+    @Test fun issue428AStorageFlaggedSessionIsRefusedAsStorageWithItsCode() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { json(mfaStatus) }
+        flagMeanwhile(storage = true)
+        val refused = refusal { sessions.openAccess() }
+        assertEquals(FailureKind.STORAGE, refused.kind); assertNull(refused.status)
+        assertEquals(LocalRefusal.SESSION_STORAGE_UNAVAILABLE, refused.code); assertTrue(refused.isLocalRefusal())
+    }
+
+    /** A flag set between openAccess and the request (the window #428 names) is refused before anything goes out. */
+    @Test fun issue428AFlagSetAfterOpenAccessRefusesTheRequestBeforeItGoesOut() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { error("csrf_failed", 403) }
+        val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val access = sessions.openAccess()
+        flagMeanwhile(storage = false); drain()
+        val refused = refusal { sessions.authorized(access, RateBudget.ROOM_SEND) { sendRoomMessage(42, "Hello", access.csrf, access.userId) } }
+        assertEquals(LocalRefusal.SESSION_REFRESH_REQUIRED, refused.code); assertNull(refused.status)
+        assertEquals("Through the repository too", LocalRefusal.SESSION_REFRESH_REQUIRED, refusal { rooms.send(42, "Hello", null) }.code)
+        assertEquals("Nothing went out", 0, requests("/api/v1/rooms/send.php"))
+    }
+
+    /** Account family: the account repository's access refuses with the same local code, before any request. */
+    @Test fun issue428AnAccountWriteOnAFlaggedSessionIsRefusedLocally() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        keyedLogin(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { error("csrf_failed", 403) }
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        flagMeanwhile(storage = false); drain()
+        val refused = refusal { access.createRecoveryKey() }
+        assertEquals(LocalRefusal.SESSION_REFRESH_REQUIRED, refused.code); assertNull(refused.status)
+        assertEquals("Nothing went out", 0, requests("/api/v1/account/recovery-key.php"))
+    }
+
+    /** Guard: a changed identity before the request still cancels (account scoping), never a refusal line. */
+    @Test fun issue428AnIdentityChangeBeforeTheRequestStillCancels() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { json(bootstrapBody()) }
+        val access = sessions.openAccess()
+        sessions.signOut()
+        try { sessions.authorized(access) { verificationMethods() }; fail("Cancelled") } catch (_: CancellationException) { }
+    }
+
+    /** Guard: a cancelled caller job stays a CancellationException, never the typed refusal. */
+    @Test fun issue428ACancelledCallerJobStaysACancellation() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holdingSend(arrived, release) { json(mfaStatus) }
+        val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val sent = async(Dispatchers.IO) { rooms.send(42, "Hello", null) }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        sent.cancel()
+        val outcome = withContext(Dispatchers.IO) { withTimeout(10_000) { runCatching { sent.await() } } }
+        release.countDown()
+        assertTrue("A cancellation, not a refusal: $outcome", outcome.exceptionOrNull() is CancellationException)
+        assertFalse(sessions.state.value.refreshRequired); assertNull(sessions.state.value.error)
+    }
+
+    /**
+     * #428 (g): after an ambiguous Replace, the created_at check on a session flagged meanwhile settles as UNRESOLVED (a
+     * typed refusal the account repository reads as "couldn't check"), never a cancellation that leaves CHECKING up.
+     */
+    @Test fun issue428BTheKeyCheckAfterAnUnknownReplaceOnAFlaggedSessionSettlesAsUnresolved() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        keyedLogin(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { error("csrf_failed", 403) }
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        flagMeanwhile(storage = false); drain()
+        val result = io.github.thiesi.chitchat.core.account.requestRecoveryKey(
+            create = { throw ApiFailure(FailureKind.NETWORK) }, verify = {}, before = "2026-11-08T12:00:00+00:00",
+            reread = { access.recoveryKeyAfterRefresh() })
+        assertEquals(io.github.thiesi.chitchat.core.account.RecoveryKeyResult.Unknown(
+            io.github.thiesi.chitchat.core.account.UnknownResolution.UNRESOLVED), result)
+        assertEquals("No session read on a flagged session", 0, requests("/api/v1/session.php"))
+        assertTrue(sessions.state.value.refreshRequired)
+    }
+
+    /**
+     * #428 (g): the check foreground() runs for a Replace cancelled after sending settles too. The session is flagged
+     * after leave(); on return the screen ends on Unknown(UNRESOLVED), out of CHECKING, with no session read. Real view
+     * model over the real account repository.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun issue428BTheForegroundKeyCheckOnAFlaggedSessionSettlesAsUnresolved() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        keyedLogin(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/account/recovery-key.php",
+            { json("""{"recovery_key":"$fixtureKey","created_at":"$replacedAt"}""") }, arrived, release) { error("csrf_failed", 403) }
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            val model = io.github.thiesi.chitchat.feature.account.RecoveryKeyViewModel(
+                io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions))
+            model.request()
+            withContext(Dispatchers.IO) { assertTrue("The Replace POST is out", arrived.await(10, TimeUnit.SECONDS)) }
+            model.leave() // Navigation away while the POST was sent: the next start runs the one check, never a resend.
+            release.countDown()
+            flagMeanwhile(storage = false); drain()
+            model.foreground()
+            val settled = withContext(Dispatchers.IO) { withTimeout(10_000) { model.state.first { it.outcome != null } } }
+            assertEquals(io.github.thiesi.chitchat.feature.account.RecoveryKeyOutcome.Unknown(
+                io.github.thiesi.chitchat.core.account.UnknownResolution.UNRESOLVED), settled.outcome)
+            assertEquals("Out of CHECKING: Create again is offered", io.github.thiesi.chitchat.feature.account.RecoveryKeyStage.IDLE, settled.stage)
+            assertEquals("No session read on a flagged session", 0, requests("/api/v1/session.php"))
+            model.leave()
+        } finally { Dispatchers.resetMain() }
     }
 
     private class MemoryVault : SessionVault {

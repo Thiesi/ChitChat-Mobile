@@ -30,4 +30,17 @@ class LocalRefusalTest {
         assertFalse(ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_NOT_READY).needsSessionRefresh())
         assertFalse(ApiFailure(FailureKind.STORAGE).needsSessionRefresh())
     }
+
+    /** #428: only the app's own refusals before a request are local; server answers and a file sink's STORAGE are not. */
+    @Test fun onlyTheAppsOwnRefusalsAreLocal() {
+        val flagged = listOf(base.copy(refreshRequired = true), base.copy(storageWarning = true), base).map { it.flagRefusal() }
+        assertEquals(listOf(LocalRefusal.SESSION_REFRESH_REQUIRED, LocalRefusal.SESSION_STORAGE_UNAVAILABLE,
+            LocalRefusal.SESSION_NOT_READY), flagged.map { it.code })
+        for (failure in flagged) { assertTrue(failure.isLocalRefusal()); assertNull("Never a server status", failure.status) }
+        assertEquals(FailureKind.STORAGE, flagged[1].kind)
+        for (failure in listOf(ApiFailure(FailureKind.HTTP, 403, "csrf_failed"), ApiFailure(FailureKind.STORAGE),
+            ApiFailure(FailureKind.HTTP, 429), ApiFailure(FailureKind.HTTP, 429, "rate_limited", 5, localGate = true),
+            ApiFailure(FailureKind.EXPIRED), ApiFailure(FailureKind.NETWORK)))
+            assertFalse(failure.isLocalRefusal())
+    }
 }

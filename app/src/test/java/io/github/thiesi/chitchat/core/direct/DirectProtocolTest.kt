@@ -360,8 +360,9 @@ class DirectProtocolTest {
             .body(bootstrap(user = "null")).bodyDelay(500, TimeUnit.MILLISECONDS).build())
         val pending = async { sessions.connect((ServerAddress.parse(server.url("/").toString()) as AddressResult.Valid).address) }
         withContext(Dispatchers.IO) { take() }; pending.cancelAndJoin()
-        // #426: the caller only stopped waiting; the connect's own bootstrap finishes and the session is ready.
-        withContext(Dispatchers.IO) { withTimeout(5_000) { sessions.state.first { it.phase != SessionPhase.CONNECTING } } }
+        // #426: the caller only stopped waiting; the connect's own bootstrap finishes and the session is ready. The
+        // bootstrap publishes its phase while still busy and clears busy after the vault step, so wait for both.
+        withContext(Dispatchers.IO) { withTimeout(5_000) { sessions.state.first { it.phase != SessionPhase.CONNECTING && !it.busy } } }
         assertFalse(sessions.state.value.busy)
         assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase); assertFalse(sessions.state.value.refreshRequired)
     }

@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.feature.conversation
 
 import io.github.thiesi.chitchat.core.session.isCsrfRefusal
+import io.github.thiesi.chitchat.core.session.isLocalRefusal
 import io.github.thiesi.chitchat.core.session.notReadyFailure
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
 
@@ -1073,7 +1074,11 @@ class ConversationViewModel internal constructor(private val operations: Convers
                     // endpoints call SessionManager::requireCsrf right after requireMethod, before the database, the
                     // limiter or any service (rooms/edit-message, delete-own-message, react, unreact; direct-messages/
                     // edit, delete, react, unreact: :18-19), so nothing was written. Any other 403 stays uncertain.
-                    if (failure.isRulesRefusal() || failure.isCsrfRefusal() || mutationLimited) { authorPosting = null; reactionPosting = null }
+                    // #428 (TL): the app's own refusal of this write's own request (a flag set since the readiness check)
+                    // is raised before anything is sent, so it's definite too. A follow-up GET's refusal after an
+                    // acknowledged write (no posting marker by then) keeps the ordinary path and marks history stale.
+                    val refusedLocally = failure.isLocalRefusal() && (authorPosting != null || reactionPosting != null)
+                    if (failure.isRulesRefusal() || failure.isCsrfRefusal() || mutationLimited || refusedLocally) { authorPosting = null; reactionPosting = null }
                     if (mutationLimited)
                         // Its line, not the error; nothing changed on the server, so history isn't marked stale.
                         mutable.value = mutable.value.copy(
@@ -1084,7 +1089,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
                     // #439 (TL): a refusal before anything went out, or the server's CSRF refusal, changed nothing on the
                     // server, so history stays as current as it was. Uncertainty keeps M5b1's rules (O3b3b's guard).
                     else mutable.value = mutable.value.copy(error = failure,
-                        stale = mutable.value.stale || (started && !failure.isCsrfRefusal()))
+                        stale = mutable.value.stale || (started && !failure.isCsrfRefusal() && !refusedLocally))
                 }
             } finally {
                 if (isCurrent(expected, attempt, roomId)) {
@@ -1598,8 +1603,11 @@ class ConversationViewModel internal constructor(private val operations: Convers
                             ApiFailure(failure.kind, failure.status, ROOM_UNAVAILABLE_ON_SEND) else failure, unknownWrite = false)
                     // #439 (TL): a refusal before anything went out, or the server's CSRF refusal, changed nothing on the
                     // server: history stays as current as it was and Send stays offered (the draft, reply and file stay).
+                    // #428 (TL): the app's own refusal of the send's own request is raised before it goes out: definite,
+                    // like the server's CSRF refusal (draft, reply and file kept, nothing unknown, history as current).
                     else mutable.value = mutable.value.copy(error = failure,
-                        stale = mutable.value.stale || (started && !failure.isCsrfRefusal()), sendLimit = null,
+                        stale = mutable.value.stale || (started && !failure.isCsrfRefusal() &&
+                            !(postInFlight && failure.isLocalRefusal())), sendLimit = null,
                         uncertainSend = mutable.value.uncertainSend || (postInFlight && failure.ambiguous()),
                         reconciledAfterUncertain = false)
                 }

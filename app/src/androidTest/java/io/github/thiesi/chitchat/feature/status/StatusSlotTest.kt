@@ -35,6 +35,11 @@ import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
+import io.github.thiesi.chitchat.core.session.flagRefusal
+import io.github.thiesi.chitchat.core.ui.InlineError
+import io.github.thiesi.chitchat.feature.account.accountError
+import io.github.thiesi.chitchat.feature.account.ignoreError
+import io.github.thiesi.chitchat.feature.rooms.roomError
 import io.github.thiesi.chitchat.feature.realtime.AnnouncementCard
 import java.time.Instant
 import org.junit.Assert.*
@@ -237,6 +242,7 @@ class StatusSlotTest {
         var details by mutableStateOf(false)
         var edge by mutableStateOf(false)
         var waitingNotice by mutableStateOf(0)
+        var refusal by mutableStateOf<String?>(null)
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
@@ -245,6 +251,7 @@ class StatusSlotTest {
                         text = { Column { StatusSlot(session, realtime, {}, {}, {}, nowMillis = { now }) } },
                         confirmButton = { LanternTextButton(onClick = {}) { Text(text(R.string.rooms_close)) } })
                     else if (waitingNotice != 0) WaitingComposer(waitingNotice)
+                    else if (refusal != null) RefusalLine(refusal!!)
                     else if (edge) OfflineLiveEdgeCaption(true)
                     else StatusSlot(session, realtime, {}, {}, {}, nowMillis = { now })
                 } } }
@@ -283,10 +290,35 @@ class StatusSlotTest {
                 capture("status-$label-$name-waiting-$kind")
             }
         }
-        waitingNotice = 0; scale = 1f; details = true
+        waitingNotice = 0
+        // #428 (PL): each distinct line the app's own refusal routes to, from the real mappers in the real InlineError.
+        for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f)) {
+            scale = fontScale
+            for ((case, line) in refusalCases) {
+                refusal = case; compose.waitForIdle()
+                compose.onNodeWithText(text(line)).assertExists()
+                capture("status-$label-$name-$case")
+            }
+        }
+        refusal = null; scale = 1f; details = true
         compose.waitForIdle()
         compose.onNode(hasTestTag("status_slot") and hasAnyAncestor(isDialog())).assertExists()
         capture("status-$label-default-details", dialog = true)
+    }
+
+    private val refreshRefusal = signedIn.copy(refreshRequired = true).flagRefusal()
+    private val storageRefusal = signedIn.copy(storageWarning = true).flagRefusal()
+    private val refusalCases = listOf("refusal-refresh" to R.string.session_refresh_needed,
+        "refusal-refresh-short" to R.string.session_refresh_needed_short, "refusal-storage" to R.string.session_storage_failed,
+        "refusal-dialog-short" to R.string.session_refresh_needed_short)
+
+    /** The site mappers: Rooms with and without Refresh session on screen, Account, and a dialog's narrowest body (232 dp). */
+    @Composable
+    private fun RefusalLine(case: String) = when (case) {
+        "refusal-refresh" -> InlineError(roomError(refreshRefusal, refreshShown = true))
+        "refusal-refresh-short" -> InlineError(roomError(refreshRefusal, refreshShown = false))
+        "refusal-storage" -> InlineError(accountError(storageRefusal))
+        else -> Column(Modifier.width(232.dp)) { InlineError(ignoreError(refreshRefusal)) }
     }
 
     private fun capture(name: String, dialog: Boolean = false) {

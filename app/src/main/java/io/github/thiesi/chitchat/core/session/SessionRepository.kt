@@ -294,7 +294,11 @@ class SessionRepository internal constructor(
     /** True when a bootstrap ran (started or joined) and was awaited; false when none could start. */
     private suspend fun refreshFor(expected: SessionAccess?): Boolean {
         val active = lock.withLock {
-            expected?.let(::ensureCurrent) // Check inside the runtime-selection lock, not before waiting for it.
+            // Check inside the runtime-selection lock, not before waiting for it. #428: a changed identity cancels; a flag on
+            // the same session is the typed refusal, so the recovery key's created_at check after an Unknown Replace
+            // settles (UNRESOLVED) instead of escaping as a cancellation and leaving its spinner up.
+            expected?.let { ensureSameSession(it); mutable.value.let { now ->
+                if (now.refreshRequired || now.storageWarning) throw now.flagRefusal() } }
             val active = runtime ?: return@withLock null
             // #426: a bootstrap already running is joined, never started twice (the same session.php GET in one second).
             active.bootstrapJob?.takeIf { it.isActive }?.let { return@withLock it }
@@ -674,7 +678,8 @@ class SessionRepository internal constructor(
         return try {
             val status = access.api.acceptRules(version, access.csrf)
             lock.withLock {
-                ensureCurrent(access)
+                // #428: the server confirmed the accept; a flag set meanwhile doesn't undo it (memory only, no vault).
+                ensureSameSession(access)
                 mutable.value = mutable.value.copy(rules = status, rulesRefused = false)
             }
             io.github.thiesi.chitchat.core.policies.RulesAcceptResult.Accepted(status)
@@ -837,8 +842,12 @@ class SessionRepository internal constructor(
             current.user?.sessionVersion != expected.user?.sessionVersion)
             throw CancellationException("Session changed before access")
         val active = runtime ?: throw ApiFailure(FailureKind.EXPIRED)
-        if (current.phase != SessionPhase.AUTHENTICATED || current.user == null || current.busy || active.bootstrapActive || active.policyChanging ||
-            current.refreshRequired || active.csrf == null) throw ApiFailure(FailureKind.EXPIRED)
+        if (current.phase != SessionPhase.AUTHENTICATED || current.user == null || current.busy || active.bootstrapActive ||
+            active.policyChanging) throw ApiFailure(FailureKind.EXPIRED)
+        // #428: a flagged session is the app's own refusal naming why (storage, a needed refresh), never "expired". Before
+        // the token check: failLocked clears the token whenever it sets refreshRequired.
+        if (current.refreshRequired) throw current.flagRefusal()
+        if (active.csrf == null) throw ApiFailure(FailureKind.EXPIRED)
         // P-182: against a server that needs an update nothing NEW starts. Work that already holds access finishes under
         // its own rules (a POST is never cancelled); Check again is the ordinary refresh bootstrap.
         if (current.updateRequired) throw ApiFailure(FailureKind.INCOMPATIBLE)
@@ -846,7 +855,7 @@ class SessionRepository internal constructor(
             invalidate(active, ApiFailure(FailureKind.EXPIRED))
             throw ApiFailure(FailureKind.EXPIRED)
         }
-        if (current.storageWarning) throw ApiFailure(FailureKind.STORAGE)
+        if (current.storageWarning) throw current.flagRefusal()
         if (clock.millis() < current.retryAtMillis) throw ApiFailure(FailureKind.HTTP, 429,
             retryAfterSeconds = (current.retryAtMillis - clock.millis() + 999) / 1000)
         SessionAccess(current.generation, current.user.id, current.user.sessionVersion, active.api, active.csrf!!)
@@ -863,7 +872,9 @@ class SessionRepository internal constructor(
             !it.busy || it.generation != expected.generation || it.user?.id != expected.user?.id ||
                 it.user?.sessionVersion != expected.user?.sessionVersion
         } } ?: throw ApiFailure(FailureKind.TIMEOUT)
-        mutable.value.let { if (it.refreshRequired || it.storageWarning) throw CancellationException("Session is no longer current") }
+        // #428: a changed identity still cancels (openAccess below); a flag on the same session is the typed refusal.
+        mutable.value.let { if ((it.refreshRequired || it.storageWarning) && it.generation == expected.generation &&
+            it.user?.id == expected.user?.id && it.user?.sessionVersion == expected.user?.sessionVersion) throw it.flagRefusal() }
         val access = openAccess(expected)
         // A session read that failed in transit keeps the session usable (#426), but this caller asked for fresh policy.
         mutable.value.let { if (ran && it.bootstrapSequence == before) throw it.error ?: ApiFailure(FailureKind.TIMEOUT) }
@@ -871,10 +882,20 @@ class SessionRepository internal constructor(
     }
 
     internal fun ensureCurrent(access: SessionAccess) {
+        ensureSameSession(access)
+        val current = mutable.value
+        if (current.refreshRequired || current.storageWarning) throw CancellationException("Session is no longer current")
+    }
+
+    /**
+     * #428: the caller's identity only (generation, phase, account, session version). A refresh or storage flag set while
+     * a request was out doesn't change who the result belongs to.
+     */
+    private fun ensureSameSession(access: SessionAccess) {
         val current = mutable.value
         if (current.generation != access.generation || current.phase != SessionPhase.AUTHENTICATED ||
-            current.user?.id != access.userId || current.user.sessionVersion != access.sessionVersion ||
-            current.refreshRequired || current.storageWarning) throw CancellationException("Session is no longer current")
+            current.user?.id != access.userId || current.user.sessionVersion != access.sessionVersion)
+            throw CancellationException("Session is no longer current")
     }
 
     /** One explicit preference POST, serialized against bootstrap without holding a network lock. */
@@ -970,15 +991,20 @@ class SessionRepository internal constructor(
             now.bootstrapSequence > before && now.error == null && !now.refreshRequired }
     }
 
-    /** A confirmed Generate or Replace: the status shows the new key's date (the key itself never enters state). */
+    /**
+     * A confirmed Generate or Replace: the status shows the new key's date (the key itself never enters state). #428: the
+     * server has already rotated the key, so a refresh or storage flag set meanwhile must not drop the one-shot key; only
+     * a different identity does (never shown to a replaced or signed-out session). Memory only, no vault write.
+     */
     internal suspend fun recoveryKeyCreated(access: SessionAccess, createdAt: String) = lock.withLock {
-        ensureCurrent(access)
+        ensureSameSession(access)
         mutable.value = mutable.value.copy(recoveryKey = io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known(true, createdAt),
             recoveryKeyUndelivered = null)
     }
 
+    /** #428: the server consumed the code; its confirmed count is kept under a flag too (memory only, no vault write). */
     internal suspend fun recoveryConsumed(access: SessionAccess, remaining: Int) = lock.withLock {
-        ensureCurrent(access)
+        ensureSameSession(access)
         mutable.value = mutable.value.copy(recoveryCodesRemaining = remaining)
     }
 
@@ -996,7 +1022,10 @@ class SessionRepository internal constructor(
     internal suspend fun <T> authorized(access: SessionAccess, budget: RateBudget? = null,
         alsoGatedBy: RateBudget? = null, operation: suspend SessionHttp.() -> T): T {
         lock.withLock {
-            ensureCurrent(access)
+            // #428: a changed identity cancels (account scoping); a flag set on the same session since openAccess is the
+            // typed local refusal, so the caller's line names why and its write is definitely not sent.
+            ensureSameSession(access)
+            mutable.value.let { if (it.refreshRequired || it.storageWarning) throw it.flagRefusal() }
             val active = runtime ?: throw CancellationException("Session retired")
             if (!active.withinLifetime(clock.millis())) {
                 invalidate(active, ApiFailure(FailureKind.EXPIRED))
@@ -1020,9 +1049,14 @@ class SessionRepository internal constructor(
         try {
             val result = access.api.operation()
             lock.withLock {
-                ensureCurrent(access)
+                // #428: the server confirmed this call, so its result is returned whenever the identity is unchanged, even
+                // if another call flagged the session meanwhile (a csrf_failed, a vault failure). Dropping it would leave a
+                // delivered message's draft behind with no marker, and a second Send would post it twice. The flag stays
+                // set; only a flagged session isn't persisted. A changed identity still drops the result (account scoping).
+                ensureSameSession(access)
                 val active = runtime ?: throw CancellationException("Session retired")
-                persist(active, mutable.value.user, finishOperation = false)
+                if (!mutable.value.refreshRequired && !mutable.value.storageWarning)
+                    persist(active, mutable.value.user, finishOperation = false)
             }
             return result
         } catch (failure: ApiFailure) {
