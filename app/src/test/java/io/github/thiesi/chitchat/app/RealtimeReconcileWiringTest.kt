@@ -26,6 +26,8 @@ import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -111,6 +113,37 @@ class RealtimeReconcileWiringTest {
         assertEquals("Neither did the coordinator", 0, sessions.refreshes)
     }
 
+    /**
+     * #449, the issue's own check: an event's sync refused because a bootstrap is running shows no stale line or error,
+     * and runs exactly once when the bootstrap ends, here in a state equal to the one before it (no distinct emission).
+     */
+    @Test fun anEventSyncRefusedDuringABootstrapWaitsSilentlyAndRunsOnceAfterIt() = runTest(dispatcher) {
+        val streams = Streams(api.session)
+        val sessions = Sessions(api.session)
+        val coordinator = RealtimeCoordinator(streams, sessions, backgroundScope, object : Clock() {
+            override fun getZone(): ZoneId = ZoneOffset.UTC
+            override fun withZone(zone: ZoneId): Clock = this
+            override fun instant(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }, uuid = { "connection" }, backoff = { 1_000 })
+        model = ConversationViewModel(api, coordinator)
+        model.foreground(); model.open(42, interacted = true); runCurrent()
+        backgroundScope.launch {
+            followReconcileHints(coordinator.state, api.session.value.generation, { true }, lost = {}, invalidate = { model.invalidate() })
+        }
+        coordinator.setForeground(true); runCurrent()
+        val settled = api.contexts
+        val before = api.session.value
+        api.refuseNext = true
+        streams.opened.last().trySend(RealtimeSignal.Event(RealtimeEvent(1, "future_event", null, null,
+            JsonObject(emptyMap()), Instant.EPOCH, position = 1))); runCurrent()
+        assertEquals("The refused sync", settled + 1, api.contexts)
+        assertFalse("No stale line", model.state.value.stale); assertNull(model.state.value.syncError)
+        api.session.value = before; runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals("Exactly one re-run", settled + 2, api.contexts)
+        assertFalse(model.state.value.stale); assertNull(model.state.value.syncError)
+        assertEquals("Only entry read the session", 1, api.freshContexts); assertEquals(0, sessions.refreshes)
+    }
+
     private class Sessions(override val state: MutableStateFlow<SessionState>) : SessionController {
         override suspend fun connect(server: ServerAddress?) = Unit
         override suspend fun signIn(username: String, password: String, restore: Boolean) = Unit
@@ -141,8 +174,15 @@ class RealtimeReconcileWiringTest {
         var contexts = 0; var freshContexts = 0
         override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext {
             if (fresh) freshContexts++
-            return context(roomId)
+            val context = context(roomId)
+            if (refuseNext && !fresh) {
+                // #449: a bootstrap (e.g. ON_START's) began as this sync asked for access: SessionRepository's busy refusal.
+                refuseNext = false; session.value = session.value.copy(busy = true)
+                throw ApiFailure(FailureKind.EXPIRED, sessionBusy = true)
+            }
+            return context
         }
+        var refuseNext = false
         private val rows = listOf(message(2), message(3))
         override suspend fun context(roomId: Long): ConversationContext {
             contexts++

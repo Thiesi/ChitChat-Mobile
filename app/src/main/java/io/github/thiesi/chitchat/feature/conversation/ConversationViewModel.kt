@@ -228,6 +228,8 @@ class ConversationViewModel internal constructor(private val operations: Convers
     }
     fun background() {
         foreground = false
+        busyWait?.cancel(); busyWait = null // #449: foreground() queues its own sync again.
+        latestWait?.cancel(); latestWait = null
         dropWaiting() // Waiting never outlives the foreground or the room on screen.
         val anchor = viewport
         cancelRequest()
@@ -242,6 +244,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
      */
     fun leavePane(owner: Any = Unit) {
         if (paneOwner !== owner) return
+        latestWait?.cancel(); latestWait = null // #449: leaving skips a pending jump.
         val value = mutable.value
         if (!belongsTo(session.value) || (uploadPosting == null && !postInFlight && !value.sending && !value.authorWriting && !value.reactionWriting &&
             authorPosting == null && reactionPosting == null && readJob?.isActive != true)) {
@@ -474,6 +477,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
     }
     private fun retireAttachments() { attachments.keys.toList().forEach { removeAttachmentWork(it) } }
     private fun retireOwnerWork() {
+        busyWait?.cancel(); busyWait = null; latestWait?.cancel(); latestWait = null
         dropWaiting()
         retireAttachments()
         retire()
@@ -641,7 +645,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         rememberDraft()
         request { current ->
             mutable.value = mutable.value.copy(notice = "sent")
-            reload(current, forceLatest = true, fresh = false) // #447: a confirmed upload, ACK in hand.
+            latestAfterWrite(current, mutable.value.stale) // #447: a confirmed upload, ACK in hand.
         }
         return true
     }
@@ -758,7 +762,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
     fun reveal(id: Long) { mutable.value = mutable.value.copy(revealed = mutable.value.revealed + id) }
     private fun loadEntry() { request { current -> refreshWindow(current) } }
     fun refresh() { request { current -> refreshWindow(current, explicit = true) } }
-    fun latest() { request { current -> reload(current, forceLatest = true, explicitReconciliation = true) } }
+    fun latest() { windowChoices++; request { current -> reload(current, forceLatest = true, explicitReconciliation = true) } }
 
     private fun authorRowCurrent(request: RoomAuthorRequest): Boolean {
         val value = mutable.value
@@ -878,11 +882,12 @@ class ConversationViewModel internal constructor(private val operations: Convers
                 (request.kind == AuthorChangeKind.DELETE && !result.deleted)) throw ApiFailure(FailureKind.INCOMPATIBLE)
             // Acknowledgment precedes every fallible GET. A later failure is NOT write uncertainty.
             authorPosting = null
+            val stale = mutable.value.stale
             mutable.value = mutable.value.copy(messages = applyRoomAuthorResult(mutable.value.messages, result),
                 authorDialog = null, authorWriting = false, stale = true,
                 notice = if (request.kind == AuthorChangeKind.EDIT) "author_edited" else "author_deleted")
             val revision = requestedSync
-            synchronizeWindow(mutable.value, sequence, fresh = false, current = current)
+            if (!reloadAfterWrite(stale) { synchronizeWindow(mutable.value, sequence, fresh = false, current = current) }) return@mutationRequest
             appliedSync = maxOf(appliedSync, revision); attemptedSync = maxOf(attemptedSync, revision)
         }
     }
@@ -969,10 +974,11 @@ class ConversationViewModel internal constructor(private val operations: Convers
             current()
             // Confirm before any fallible canonical GET. An event may have invalidated this summary already.
             reactionPosting = null
+            val stale = mutable.value.stale
             mutable.value = mutable.value.copy(messages = applyRoomReactionResult(mutable.value.messages, request.original, result),
                 reactionDialog = null, reactionWriting = false, stale = true, notice = "reaction_changed")
             val revision = requestedSync
-            synchronizeWindow(mutable.value, sequence, fresh = false, current = current)
+            if (!reloadAfterWrite(stale) { synchronizeWindow(mutable.value, sequence, fresh = false, current = current) }) return@mutationRequest
             appliedSync = maxOf(appliedSync, revision); attemptedSync = maxOf(attemptedSync, revision)
         }
     }
@@ -1180,6 +1186,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
 
     private fun installTarget(fresh: TargetSnapshot.RoomMessage): Boolean {
         val target = fresh.request.target as? MessageTarget.RoomMessage ?: return false
+        windowChoices++ // #449: a later explicit choice of window skips a pending jump.
         val value = mutable.value
         stopSync() // GET work only: active send/read POSTs were rejected above, never cancelled/replayed.
         sequence++; readSequence++; job?.cancel(); job = null
@@ -1235,6 +1242,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
     }
 
     fun older() {
+        windowChoices++
         val before = mutable.value.olderCursor ?: return
         if (!mutable.value.mayHaveOlder || mutable.value.stale || mutable.value.uncertainSend) return
         val anchor = viewport
@@ -1294,7 +1302,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
                     mutable.value = mutable.value.copy(messages = messages, scrollRequest = mutable.value.scrollRequest + 1,
                         olderCursor = if (combined.size > 500) messages.firstOrNull()?.id else existing.olderCursor,
                         mayHaveOlder = existing.mayHaveOlder || combined.size > 500)
-                } else reload(current, forceLatest = true, fresh = false) // #447: a confirmed send, ACK in hand.
+                } else latestAfterWrite(current, mutable.value.stale) // #447: a confirmed send, ACK in hand.
                 is SendResult.Ping -> mutable.value = mutable.value.copy(pings = (mutable.value.pings + result.ping)
                     .distinctBy { it.id }.filterNot { it.sender.id in currentPolicy(value.context!!).policy.ignoredUserIds }.sortedBy { it.id }.takeLast(100))
             }
@@ -1469,6 +1477,66 @@ class ConversationViewModel internal constructor(private val operations: Convers
         mutable.value = mutable.value.copy(syncing = false)
     }
 
+    /**
+     * #449: the app's own refusal while the session is busy (`ApiFailure.sessionBusy`: a bootstrap or a policy write is
+     * running) is no failure for a background sync or a confirmed write's reload; it waits for the update to end. One
+     * wait per refusal, here rather than left to the session collector, which may never see a distinct busy=false
+     * (a StateFlow conflates equal states, TL). Together with the collector's drainSync() the sync runs once: the second
+     * call finds it syncing or already attempted. A flagged end leaves ready() false, so nothing runs.
+     */
+    private var busyWait: Job? = null
+    private fun syncWhenNotBusy() {
+        if (busyWait?.isActive == true) return
+        val owner = identity
+        busyWait = viewModelScope.launch {
+            session.first { !it.busy || it.identity() != owner }
+            busyWait = null
+            drainSync()
+        }
+    }
+
+    /**
+     * #449 (3c, TL and PL): a confirmed write's reload refused because the session is busy queues a sync instead of
+     * failing. The write stays confirmed and nothing is resent; [stale] is what the transcript showed before the write's
+     * own reload, so no false stale line stands in for the update. False when queued.
+     */
+    private suspend fun reloadAfterWrite(stale: Boolean, block: suspend () -> Unit): Boolean = try { block(); true }
+    catch (failure: ApiFailure) {
+        if (!failure.sessionBusy) throw failure
+        mutable.value = mutable.value.copy(stale = stale)
+        if (realtime != null) { requestedSync++; syncWhenNotBusy() }
+        false
+    }
+
+    /**
+     * #449 (TL and PL): the latest reload after a confirmed send or upload is how the person sees their message land, so
+     * a busy refusal re-runs that same reload once after the update, fenced like the original (owner, pane, room,
+     * session; another conversation fails the fence) and skipped after a later explicit choice of window (Latest, Older,
+     * a target) or on leaving. A second busy refusal queues a plain sync and never jumps again; a genuine failure is any
+     * post-write reload's failure.
+     */
+    private var windowChoices = 0L
+    private var latestWait: Job? = null
+    private suspend fun latestAfterWrite(current: () -> Unit, stale: Boolean, again: Boolean = false) {
+        try { reload(current, forceLatest = true, fresh = false) } catch (failure: ApiFailure) {
+            if (!failure.sessionBusy) throw failure
+            mutable.value = mutable.value.copy(stale = stale)
+            if (!again) latestWhenNotBusy() else if (realtime != null) { requestedSync++; syncWhenNotBusy() }
+        }
+    }
+    private fun latestWhenNotBusy() {
+        latestWait?.cancel()
+        val owner = identity; val room = mutable.value.roomId; val pane = paneOwner; val choices = windowChoices
+        latestWait = viewModelScope.launch {
+            session.first { !it.busy || it.identity() != owner }
+            latestWait = null
+            if (!foreground || paneOwner !== pane || windowChoices != choices || mutable.value.roomId != room ||
+                identity != owner || !ready(session.value)) return@launch
+            val notice = mutable.value.notice // request() clears it; the send's "sent" stays.
+            request { current -> mutable.value = mutable.value.copy(notice = notice); latestAfterWrite(current, mutable.value.stale, again = true) }
+        }
+    }
+
     private fun drainSync() {
         val original = mutable.value
         val expected = session.value.identity() ?: return
@@ -1492,7 +1560,10 @@ class ConversationViewModel internal constructor(private val operations: Convers
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: ApiFailure) {
                 if (isCurrent(expected, attempt, roomId)) {
-                    if (failure.status in setOf(403, 404) && failure.code != "csrf_failed") clearUnauthorized(failure)
+                    // #449: refused only because the session is busy: no stale, no error; it runs again once the update
+                    // ends. A real failure of that re-run shows as below (PL).
+                    if (failure.sessionBusy) { attemptedSync = minOf(attemptedSync, revision - 1); syncWhenNotBusy() }
+                    else if (failure.status in setOf(403, 404) && failure.code != "csrf_failed") clearUnauthorized(failure)
                     else mutable.value = mutable.value.copy(stale = true, syncError = failure)
                 }
             } finally {

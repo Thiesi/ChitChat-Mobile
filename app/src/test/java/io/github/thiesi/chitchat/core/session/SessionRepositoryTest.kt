@@ -2023,6 +2023,41 @@ class SessionRepositoryTest {
         assertEquals("/api/v1/rooms/list.php", take().url.encodedPath)
     }
 
+    /**
+     * #449: only the refusal while the session is busy (a bootstrap or a policy write running) carries sessionBusy; its kind
+     * stays EXPIRED and nothing is sent. A needed refresh and a signed-out session refuse without it.
+     */
+    @Test fun onlyTheRefusalWhileTheSessionIsBusyCarriesTheBusyMarker() = runTest {
+        login()
+        suspend fun refused() = runCatching { sessions.openAccess() }.exceptionOrNull() as ApiFailure
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+            .body(bootstrapBody(user, c)).bodyDelay(400, TimeUnit.MILLISECONDS).build())
+        val running = async { sessions.refresh() }
+        assertEquals("/api/v1/session.php", withContext(Dispatchers.IO) { take() }.url.encodedPath)
+        assertTrue(sessions.state.value.busy)
+        var count = server.requestCount
+        refused().let { assertEquals(FailureKind.EXPIRED, it.kind); assertTrue("During a bootstrap", it.sessionBusy) }
+        assertEquals("Nothing sent", count, server.requestCount)
+        running.await(); assertFalse(sessions.state.value.busy)
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/json")
+            .body("""{"share_typing":false}""").bodyDelay(400, TimeUnit.MILLISECONDS).build())
+        val write = async { sessions.setTypingPreference(false) }
+        assertEquals("POST", withContext(Dispatchers.IO) { take() }.method)
+        assertTrue(sessions.state.value.busy)
+        count = server.requestCount
+        refused().let { assertEquals(FailureKind.EXPIRED, it.kind); assertTrue("During a policy write", it.sessionBusy) }
+        assertEquals("Nothing sent", count, server.requestCount)
+        write.await(); assertFalse(sessions.state.value.busy)
+        sessions.openAccess() // Ready again: no refusal at all.
+        val conversations = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        server.enqueue(error("csrf_failed", 403))
+        try { conversations.send(42, "Private fixture"); fail("Expected refresh") } catch (_: ApiFailure) { }
+        take(); assertTrue(sessions.state.value.refreshRequired)
+        assertFalse("A needed refresh", refused().sessionBusy)
+        server.enqueue(json("""{"status":"logged_out"}""")); sessions.signOut()
+        refused().let { assertEquals(FailureKind.EXPIRED, it.kind); assertFalse("Signed out", it.sessionBusy) }
+    }
+
     /** #447, TL condition 3: without a sync's bootstrap, a 401 on an invalidation read still ends the session. */
     @Test fun aSessionEndedOnAnInvalidationReadTakesTheSessionEndedPath() = runTest {
         login()
