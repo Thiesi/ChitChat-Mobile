@@ -183,7 +183,7 @@ fun DeleteAccountScreen(model: AccountDeletionViewModel, session: SessionState, 
     val methods = state.methods
     if (state.stage == DeletionStage.VERIFYING && methods != null) StepUpDialog(
         title = stringResource(R.string.step_up_title_delete_account), methods = methods, busy = state.verificationBusy,
-        errorMessage = state.error?.let { accountError(it) }, onVerify = model::verify, onCancel = model::cancelVerification)
+        errorMessage = state.error?.let { accountError(it, refreshShown = false) }, onVerify = model::verify, onCancel = model::cancelVerification)
 }
 
 /** The level-2 notice for an Unknown deletion (PL): no inline action; Check is the screen's primary. */
@@ -227,7 +227,7 @@ fun EndedRefusalCaption(closure: ClosureState?) {
         ClosureResult.LastSuperAdmin -> stringResource(R.string.delete_account_ended_last_super_admin)
         ClosureResult.NotActive -> stringResource(R.string.delete_account_ended_not_active)
         is ClosureResult.RateLimited -> stringResource(R.string.delete_account_ended_rate_limited)
-        is ClosureResult.Failed -> stringResource(R.string.delete_account_not_deleted) + " " + accountError(result.failure)
+        is ClosureResult.Failed -> stringResource(R.string.delete_account_not_deleted) + " " + accountError(result.failure, refreshShown = false)
         else -> return
     }
     Text(text, Modifier.testTag("delete_account_ended_refusal").semantics { liveRegion = LiveRegionMode.Polite },

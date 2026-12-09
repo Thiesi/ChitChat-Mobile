@@ -1,5 +1,7 @@
 package io.github.thiesi.chitchat.feature.rooms
 
+import io.github.thiesi.chitchat.core.session.LocalRefusal
+import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
@@ -144,9 +146,9 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
         // The picker replaces the dialog rather than stacking over it; confirm and step-up sit over the picker only.
         if (active?.pickerOpen == true) {
             RoomTransferPicker(active, enabled = canMutate, onFilter = model::filterTransfer, onChoose = model::chooseTransferTarget,
-                onClose = model::closeTransferPicker, onCheckRoom = model::checkTransferRoom) { roomError(it) }
+                onClose = model::closeTransferPicker, onCheckRoom = model::checkTransferRoom) { roomError(it, refreshShown = false) }
             if (active.confirming) RoomTransferConfirm(active, model::confirmTransfer, model::cancelTransferConfirm)
-            RoomTransferStepUp(active, model::verifyTransfer, model::cancelTransferVerification) { roomError(it) }
+            RoomTransferStepUp(active, model::verifyTransfer, model::cancelTransferVerification) { roomError(it, refreshShown = false) }
         } else RoomDetailDialog(state, model, canMutate,
             session.user?.roles?.any { it in setOf("super_admin", "admin", "chat_admin", "global_moderator") } == true,
             onOpenRoom) {
@@ -293,7 +295,7 @@ private fun guestLabel(value: String) = when (value) { "read" -> R.string.rooms_
     "write" -> R.string.rooms_guest_write; else -> R.string.rooms_guest_none }
 
 @Composable
-internal fun roomError(failure: ApiFailure): String = when {
+internal fun roomError(failure: ApiFailure, refreshShown: Boolean = true): String = when {
     failure.kind == FailureKind.TLS -> stringResource(R.string.tls_error)
     failure.kind == FailureKind.REDIRECT -> stringResource(R.string.redirect_error)
     failure.kind == FailureKind.INCOMPATIBLE || failure.kind == FailureKind.TOO_LARGE -> stringResource(R.string.incompatible_server)
@@ -301,7 +303,10 @@ internal fun roomError(failure: ApiFailure): String = when {
     failure.kind == FailureKind.EXPIRED || failure.status == 401 -> stringResource(R.string.session_not_available)
     failure.status == 429 -> stringResource(R.string.rate_limited)
     failure.status == 503 -> stringResource(R.string.server_unavailable)
-    failure.code == "csrf_failed" || failure.kind == FailureKind.STORAGE -> stringResource(R.string.session_refresh_needed)
+    // #426: the short line in dialogs, where Refresh session isn't on screen; storage fails at openAccess, before a request.
+    failure.needsSessionRefresh() -> stringResource(if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short)
+    failure.kind == FailureKind.STORAGE -> stringResource(R.string.session_storage_failed)
+    failure.code == LocalRefusal.SESSION_NOT_READY -> stringResource(R.string.session_not_ready)
     failure.code == "step_up_invalid_credentials" -> stringResource(R.string.step_up_wrong_password)
     failure.code == "invalid_recovery_code" -> stringResource(R.string.invalid_recovery_code)
     else -> roomErrorCode(failure.code)

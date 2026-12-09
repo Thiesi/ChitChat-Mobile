@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.account
 
+import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.layout.Arrangement
@@ -56,11 +57,13 @@ internal fun IgnorePersonDialog(model: IgnorePersonViewModel, state: IgnorePerso
 @Composable
 private fun ignoreError(failure: ApiFailure) = stringResource(when {
     failure.code == "user_not_found" || failure.status == 404 -> R.string.ignore_person_unavailable
-    failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error
+    // #426 (PL): the ignore POST is uncertain after a dropped connection and still needs a refresh; a dialog, no button named.
+    failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error_refresh_short
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.status == 429 -> R.string.rate_limited
     failure.kind == FailureKind.INCOMPATIBLE || failure.kind == FailureKind.TOO_LARGE -> R.string.incompatible_server
     failure.kind == FailureKind.EXPIRED || failure.status == 401 -> R.string.session_expired
-    failure.code == "csrf_failed" || failure.kind == FailureKind.STORAGE -> R.string.session_refresh_needed
+    failure.needsSessionRefresh() -> R.string.session_refresh_needed_short // #426: a dialog, no Refresh session
+    failure.kind == FailureKind.STORAGE -> R.string.session_storage_failed // openAccess: before any request
     else -> R.string.request_rejected
 })

@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.profile
 
+import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import androidx.compose.material3.MaterialTheme
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
@@ -77,7 +78,8 @@ private fun profileError(failure: ApiFailure) = stringResource(when {
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error
     failure.kind in setOf(FailureKind.INCOMPATIBLE,FailureKind.TOO_LARGE) -> R.string.incompatible_server
     failure.kind == FailureKind.EXPIRED || failure.status == 401 -> R.string.session_expired
-    failure.kind == FailureKind.STORAGE || failure.code == "csrf_failed" -> R.string.session_refresh_needed
+    failure.kind == FailureKind.STORAGE -> R.string.session_storage_failed // #426: openAccess, before any request
+    failure.needsSessionRefresh() -> R.string.session_refresh_needed_short // A dialog: no Refresh session in view
     failure.status == 429 -> R.string.rate_limited
     failure.status == 503 -> R.string.server_unavailable
     else -> R.string.request_rejected

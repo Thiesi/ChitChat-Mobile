@@ -478,4 +478,41 @@ class RoomAuthorChangeTest {
             hints: AuthorMessageActions? = AuthorMessageActions(true, true), type: String = "text", quote: MessageReply? = null) = RoomMessage(id, room, sender, "Fixture", type,
             body.takeUnless { deleted }, deleted, "2026-10-22 12:00:00+00", replyTo = quote, authorActions = hints)
     }
+
+    /** #439 (TL): an edit the app refused before any request leaves history current and nothing uncertain. */
+    @Test fun issue439AnEditRefusedBeforeAnyRequestLeavesHistoryCurrent() = runTest(dispatcher) {
+        open(); val ready = fake.session.value
+        val request = begin(); model.updateAuthorBody(request, "Waiting edit"); model.submitAuthor(request)
+        fake.session.value = ready.copy(busy = true); advanceTimeBy(30_001); runCurrent()
+        assertEquals("session_not_ready", model.state.value.error?.code)
+        assertFalse(model.state.value.stale); assertNull("Nothing went out", model.state.value.authorUnknown)
+        assertEquals(0, fake.writes)
+    }
+
+    /** #426 A (TL): edit-message.php checks CSRF before any work, so csrf_failed is definite: text kept, nothing unknown. */
+    @Test fun issue426ACsrfRefusedEditIsDefiniteAndLeavesHistoryCurrent() = runTest(dispatcher) {
+        open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed")
+        val request = begin(); model.updateAuthorBody(request, "Refused edit"); model.submitAuthor(request); runCurrent()
+        assertNull("Definite: no author uncertainty", model.state.value.authorUnknown)
+        assertEquals("The edit dialog keeps its text", "Refused edit", model.state.value.authorDialog?.body)
+        assertFalse(model.state.value.stale); assertFalse(model.state.value.uncertainSend)
+        runCurrent(); assertEquals("Nothing resent", 1, fake.writes)
+    }
+
+    /** #426 A (TL): delete-own-message.php checks CSRF before any work too. */
+    @Test fun issue426ACsrfRefusedDeleteIsDefinite() = runTest(dispatcher) {
+        open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed")
+        val request = begin(AuthorChangeKind.DELETE); model.submitAuthor(request); runCurrent()
+        assertNull(model.state.value.authorUnknown); assertFalse(model.state.value.stale)
+        assertNotNull("The dialog stays", model.state.value.authorDialog)
+        runCurrent(); assertEquals(1, fake.writes)
+    }
+
+    /** Guard (TL, #426 A): only the exact code is definite; a 403 with no code (a proxy) stays possibly committed. */
+    @Test fun aForbiddenEditWithNoCodeStillLeavesAuthorUncertainty() = runTest(dispatcher) {
+        open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 403, null)
+        val request = begin(); model.updateAuthorBody(request, "Maybe committed"); model.submitAuthor(request); runCurrent()
+        assertNotNull("M5b1: may have committed", model.state.value.authorUnknown)
+        assertEquals(1, fake.writes)
+    }
 }

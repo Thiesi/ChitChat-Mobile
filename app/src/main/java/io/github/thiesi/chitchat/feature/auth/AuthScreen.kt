@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.auth
 
+import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
 
@@ -76,7 +77,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 // Rules acceptance at registration (play-readiness.md §1): the account wasn't created.
                 "rules_version_outdated" -> stringResource(R.string.registration_rules_outdated, installationOf(state))
                 "rules_acceptance_required" -> stringResource(R.string.registration_rules_required)
-                else -> errorText(failure)
+                else -> labelled(authErrorText(failure, state.phase, state.refreshRequired))
             })
         }
         if (state.registrationMayHaveSucceeded) Text(stringResource(R.string.registration_unknown))
@@ -147,7 +148,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 if (state.accountRestored) Text(stringResource(R.string.account_restored))
                 if (!state.storageWarning && !state.busy) Text(stringResource(R.string.session_retention))
                 state.recoveryCodesRemaining?.let { Text(stringResource(R.string.recovery_remaining, it)) }
-                if (state.refreshRequired) Text(stringResource(R.string.session_refresh_needed))
+                if (state.refreshRequired) Text(stringResource(R.string.status_refresh_title)) // #426: beside Refresh session
                 LanternOutlinedButton(onClick = model::refresh, enabled = !state.busy && !waiting) { Text(stringResource(R.string.refresh_session)) }
                 LanternOutlinedButton(onClick = model::signOut) { Text(stringResource(R.string.sign_out)) }
             }
@@ -287,19 +288,31 @@ private fun RecoveryForm(model: AuthViewModel, enabled: Boolean) {
 private fun labelled(id: Int): String =
     if (id == R.string.account_closure_pending) stringResource(id, stringResource(R.string.onboarding_restore)) else stringResource(id)
 
-@Composable
-private fun errorText(failure: ApiFailure): String = labelled(when {
+/**
+ * The top error line's text. #426 (PL): a line that names Refresh session only where that button is on screen, which is
+ * AUTHENTICATED, and ANONYMOUS only while a refresh is needed (AuthScreen shows the button only then). Elsewhere (the MFA step, whose action is "Cancel this attempt",
+ * an ended session's Reconnect, a guest visit) the line states what's true and names no control.
+ */
+internal fun authErrorText(failure: ApiFailure, phase: SessionPhase, refreshRequired: Boolean): Int {
+    val refreshShown = phase == SessionPhase.AUTHENTICATED || (phase == SessionPhase.ANONYMOUS && refreshRequired)
+    return when {
     failure.kind == FailureKind.STORAGE -> R.string.secure_storage_unavailable
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error
     failure.kind == FailureKind.INCOMPATIBLE -> R.string.incompatible_server
     failure.kind == FailureKind.EXPIRED -> R.string.session_expired
-    failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error
+    // #426: a dropped sign-in, registration or reset still needs a refresh first (those rotate the session); a dropped
+    // session read or anti-bot check doesn't.
+    failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> when {
+        !refreshRequired -> R.string.network_error
+        refreshShown -> R.string.network_error_refresh
+        else -> R.string.network_error_unconfirmed
+    }
     failure.status == 429 -> R.string.rate_limited
     failure.status == 503 -> R.string.server_unavailable
     failure.code == "invalid_credentials" -> R.string.invalid_credentials
     failure.code == "invalid_recovery_code" -> R.string.invalid_recovery_code
-    failure.code == "csrf_failed" -> R.string.session_refresh_needed
+    failure.needsSessionRefresh() -> if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short
     failure.code == "account_banned" -> R.string.account_banned
     failure.code == "mfa_enrollment_required" -> R.string.mfa_setup_required
     failure.code == "account_closure_pending" -> R.string.account_closure_pending
@@ -314,7 +327,8 @@ private fun errorText(failure: ApiFailure): String = labelled(when {
     failure.code?.startsWith("registration_") == true -> R.string.registration_check_failed
     failure.status == 401 -> R.string.session_expired
     else -> R.string.request_rejected
-})
+    }
+}
 
 /** The installation's name, or its host with break points (as on Server found). */
 internal fun installationOf(state: SessionState): String = state.installationName
