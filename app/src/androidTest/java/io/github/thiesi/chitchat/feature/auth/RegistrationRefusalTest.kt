@@ -94,8 +94,21 @@ class RegistrationRefusalTest {
     private fun carrier(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
     private fun description(tag: String): String? = carrier(tag).fetchSemanticsNode().config
         .let { if (SemanticsProperties.ContentDescription in it) it[SemanticsProperties.ContentDescription].single() else null }
+    /**
+     * Only [tag]'s carrier speaks ([spoken]); every other is silent. A carrier may be absent only if it's the block's and
+     * the keyboard is up: the pinned block, and its line with it, leaves composition while the IME shows (#275).
+     */
     private fun assertOnly(tag: String?, spoken: String?) {
-        for (other in carriers) assertEquals(other, if (other == tag) spoken else null, description(other))
+        for (other in carriers) {
+            val present = compose.onAllNodes(androidx.compose.ui.test.hasTestTag(other), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+            if (!present) {
+                assertTrue("$other absent only as the block's line with the keyboard up (imeBottom=$imeBottom)",
+                    other == "registration_block_refusal" && imeBottom > 0 && tag != other)
+                continue
+            }
+            assertEquals(other, if (other == tag) spoken else null, description(other))
+        }
     }
     private fun spoken(text: String) = if (sessions.state.value.registrationAttempt % 2 == 1L) "$text " else text
     private val taken get() = context.getString(R.string.username_taken)

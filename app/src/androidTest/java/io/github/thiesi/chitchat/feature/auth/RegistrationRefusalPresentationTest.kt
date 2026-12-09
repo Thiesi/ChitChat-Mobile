@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
@@ -66,7 +68,13 @@ class RegistrationRefusalPresentationTest {
             refused(false, name, scale, ApiFailure(FailureKind.HTTP, 400, "registration_too_fast"), "block")
     }
 
-    private fun refused(dark: Boolean, name: String, fontScale: Float, failure: ApiFailure, kind: String) {
+    /** TL, PL: the same fit rule for Password and Birth date at 200% (asserted only; no capture). */
+    @Test fun refusedPasswordAndBirthDateAtFont200() {
+        refused(false, "font200", 2f, ApiFailure(FailureKind.HTTP, 400, "weak_password"), "password", capture = false)
+        refused(false, "font200", 2f, ApiFailure(FailureKind.HTTP, 400, "invalid_birth_date"), "birth_date", capture = false)
+    }
+
+    private fun refused(dark: Boolean, name: String, fontScale: Float, failure: ApiFailure, kind: String, capture: Boolean = true) {
         val label = if (dark) "dark" else "light"
         FontScaleTestActivity.requestedFontScale = fontScale
         val sessions = TestSessions().apply {
@@ -107,31 +115,46 @@ class RegistrationRefusalPresentationTest {
             compose.onNodeWithTag("registration_submit").assertIsEnabled()
             val line = compose.onNodeWithTag("registration_${kind}_refusal", useUnmergedTree = true).fetchSemanticsNode()
             assertTrue("$step: the line is drawn", line.size.height > 0)
-            if (kind == "username") {
-                // The field (from its label's top) and its line whole inside the scroller's viewport, which ends above
-                // the pinned block.
-                compose.onNodeWithTag("registration_username").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
-                val viewport = compose.onNodeWithTag("screen_viewport", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-                val field = compose.onNodeWithTag("registration_username").fetchSemanticsNode().boundsInRoot
-                val facts = "viewport=$viewport field=$field line=${line.boundsInRoot}"
-                assertTrue("$step: field and line in view ($facts)",
-                    field.top >= viewport.top - 1f && line.boundsInRoot.bottom <= viewport.bottom + 1f)
+            if (kind != "block") {
+                // Criterion 1 as amended (PL), unclipped (positionInRoot + size): boundsInRoot is clipped to the scroller,
+                // so a field scrolled partly out of view would still look inside it (the AuthPinnedPresentationTest rule).
+                // The field's Column runs from the field's top to its line's bottom. If it fits the viewport (which ends
+                // above the pinned block), the field and its line are whole in view; otherwise the line is whole with its
+                // bottom at the viewport's bottom.
+                val viewport = unclipped(compose.onNodeWithTag("screen_viewport", useUnmergedTree = true).fetchSemanticsNode())
+                val fieldNode = when (kind) {
+                    "username" -> compose.onNodeWithTag("registration_username")
+                    "password" -> compose.onNodeWithTag("registration_password")
+                    else -> compose.onNodeWithText(InstrumentationRegistry.getInstrumentation().targetContext
+                        .getString(io.github.thiesi.chitchat.R.string.add_birth_date))
+                }
+                if (kind != "birth_date") fieldNode.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+                val field = unclipped(fieldNode.fetchSemanticsNode())
+                val drawn = unclipped(line)
+                val facts = "viewport=$viewport field=$field line=$drawn"
+                if (drawn.bottom - field.top <= viewport.height + 1f) assertTrue("$step: fits, field and line whole ($facts)",
+                    field.top >= viewport.top - 1f && drawn.bottom <= viewport.bottom + 1f)
+                else assertTrue("$step: taller than the viewport, the line whole at its bottom ($facts)",
+                    drawn.top >= viewport.top - 1f && kotlin.math.abs(drawn.bottom - viewport.bottom) <= 1f)
             } else {
-                val consent = compose.onNodeWithTag("registration_rules_consent").fetchSemanticsNode().boundsInRoot
-                val root = compose.onNodeWithTag("auth_host").fetchSemanticsNode().boundsInRoot
-                val facts = "line=${line.boundsInRoot} consent=$consent root=$root"
-                assertTrue("$step: first, above the consent line ($facts)", line.boundsInRoot.bottom <= consent.top + 1f)
-                assertTrue("$step: whole on screen ($facts)",
-                    line.boundsInRoot.top >= root.top - 1f && line.boundsInRoot.bottom <= root.bottom + 1f)
-                val viewport = compose.onNodeWithTag("screen_viewport", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                val consent = unclipped(compose.onNodeWithTag("registration_rules_consent").fetchSemanticsNode())
+                val root = unclipped(compose.onNodeWithTag("auth_host").fetchSemanticsNode())
+                val drawn = unclipped(line)
+                val facts = "line=$drawn consent=$consent root=$root"
+                assertTrue("$step: first, above the consent line ($facts)", drawn.bottom <= consent.top + 1f)
+                assertTrue("$step: whole on screen ($facts)", drawn.top >= root.top - 1f && drawn.bottom <= root.bottom + 1f)
+                val viewport = unclipped(compose.onNodeWithTag("screen_viewport", useUnmergedTree = true).fetchSemanticsNode())
                 // Pinned (outside the scroller) or in flow at 200% (PL: either is fine, nothing clipped).
                 val pinned = compose.onAllNodes(androidx.compose.ui.test.hasTestTag("pinned_action")).fetchSemanticsNodes().isNotEmpty()
                 if (!pinned) assertTrue("$step: in flow, the line inside the viewport ($facts viewport=$viewport)",
-                    line.boundsInRoot.top >= viewport.top - 1f && line.boundsInRoot.bottom <= viewport.bottom + 1f)
+                    drawn.top >= viewport.top - 1f && drawn.bottom <= viewport.bottom + 1f)
             }
-            capture("auth-$label-$name-create-refused-$kind")
+            if (capture) capture("auth-$label-$name-create-refused-$kind")
         }
     }
+
+    private fun unclipped(node: androidx.compose.ui.semantics.SemanticsNode) =
+        androidx.compose.ui.geometry.Rect(node.positionInRoot, node.size.toSize())
 
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     @androidx.compose.runtime.Composable
