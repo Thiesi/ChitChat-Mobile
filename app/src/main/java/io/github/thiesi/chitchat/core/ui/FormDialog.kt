@@ -214,24 +214,14 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         // mode. Settled, or no animation reported: [raw], unchanged.
         fun slideTarget(raw: Int, state: androidx.compose.foundation.ScrollState, box: androidx.compose.ui.geometry.Rect,
             caret: androidx.compose.ui.geometry.Rect?, trailing: androidx.compose.ui.geometry.Rect?,
-            before: FocusedChild.Seen?, v: Float, label: androidx.compose.ui.geometry.Rect?): Int {
-            val slide = focused.keyboardSlide() ?: return raw.also { focused.slideClamp.reset() }
-            val place = focused.body ?: return raw
-            val extent = labelExtent(box, label, labelBand)
-            val chrome = with(density) { (48.dp + 16.dp + 24.dp).toPx() }
-            val end = endLayout(with(density) { maxHeight.toPx() }, slide.navBottom, slide.ime, slide.target, chrome,
-                (titleHeight + buttonsHeight).toFloat(), with(density) { FormDialogMinimumBody.toPx() }, place.bodyHeight.toFloat(),
-                place.bodyTop + place.bodyHeight + place.belowBody)
-            return if (end.pinned == pinned) {
-                focused.slideClamp.reset()
-                val tEnd = heightTarget(state, box, caret, trailing, before, end.viewport, label)
-                sameModeFrameTarget(tEnd.toFloat(), caret?.top, caret?.bottom, v, extent.start, extent.endInclusive, margin,
-                    state.maxValue).roundToInt()
-            } else {
-                focused.slideClamp.apply(raw.toFloat(), pinned, slide.arriving, caret?.top, caret?.bottom, v,
-                    extent.start, extent.endInclusive, margin).roundToInt()
-            }
-        }
+            before: FocusedChild.Seen?, v: Float, label: androidx.compose.ui.geometry.Rect?): Int =
+            slideFrameTarget(raw, focused.keyboardSlide(), focused.body, pinned, { slide, place ->
+                val chrome = with(density) { (48.dp + 16.dp + 24.dp).toPx() }
+                endLayout(with(density) { maxHeight.toPx() }, slide.navBottom, slide.ime, slide.target, chrome,
+                    (titleHeight + buttonsHeight).toFloat(), with(density) { FormDialogMinimumBody.toPx() }, place.bodyHeight.toFloat(),
+                    place.bodyTop + place.bodyHeight + place.belowBody)
+            }, { end -> heightTarget(state, box, caret, trailing, before, end.viewport, label) }, focused.slideClamp,
+                caret?.top, caret?.bottom, v, labelExtent(box, label, labelBand), margin, state.maxValue, currentFrameTime())
         // Label-gap PR (PL's fallback order): every target that meets the scroll range goes through rangeEndTarget, so the
         // range's end never leaves a published separate label half in view (a band-label field keeps today's clamp).
         fun rangeEnd(target: Int, state: androidx.compose.foundation.ScrollState, label: androidx.compose.ui.geometry.Rect?,
@@ -298,6 +288,23 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
         // come from the field's place in the body column's own content, cached at the last placement ([FocusedChild.body]),
         // which a mode switch doesn't move (the body is one node in both modes); valid only while the content wasn't
         // re-measured (otherwise the callback restore below still runs, the fallback).
+        // #383 (PL): a settle kept at the carried place in the inset's last frame (SlideClamp.settle) is released by one step
+        // after that frame, as the after-a-frame step below does for a new height. That step can't be relied on here: the
+        // inset's last step needn't change the dialog's height (an inset inside the navigation bar's).
+        fun releaseSettleLater() {
+            if (!focused.slideClamp.held || focused.settleReleasing) return
+            focused.settleReleasing = true
+            scope.launch {
+                try {
+                    withFrameNanos { }
+                    if (!deferredStepCurrent(focused.layoutKey, focused.layoutPinned, key, pinned)) return@launch
+                    val (state, target) = heightStep() ?: return@launch
+                    fallbackScroll(target, state.maxValue, state::scrollTo)
+                } finally {
+                    focused.settleReleasing = false
+                }
+            }
+        }
         fun restoreInPlacement(forPinned: Boolean, state: androidx.compose.foundation.ScrollState, viewportHeight: Int) {
             if (forPinned != pinned) return
             focused.layoutKey = key
@@ -340,6 +347,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             applySameFrame(placementDelta(target, state.value, state.maxValue), apply = state::dispatchRawDelta) {
                 cancelRunning(state)
             }
+            releaseSettleLater()
         }
         // The fallback: a change the placement pass couldn't take (the content was re-measured), after the layout pass.
         fun restoreInLayoutPass() {
@@ -359,6 +367,7 @@ private fun FormDialogContent(title: @Composable () -> Unit, confirmButton: @Com
             applySameFrame(sameFrameDelta(target, state.value, state.maxValue), apply = state::dispatchRawDelta) {
                 cancelRunning(state)
             }
+            releaseSettleLater()
         }
         LaunchedEffect(maxHeight, pinned) {
             withFrameNanos { } // After the layout at the new height: the fallback.
@@ -532,6 +541,54 @@ internal inline fun claimUnlessHeld(held: Boolean, claim: () -> Boolean): Boolea
  */
 internal inline fun holdNow(composed: Boolean, live: () -> Boolean): Boolean = composed && live()
 
+/**
+ * #378 failure 3, #383: a slide frame's target, moved out of FormDialogContent's slideTarget (each composition read is now a
+ * parameter) so the decision runs on the JVM. No running [slide]: the clamp resets and [raw] stands; no cached [place]:
+ * [raw]. Otherwise the slide's [end] layout decides: in this mode, the end's own target ([endTarget] at the end viewport)
+ * with this frame's floors ([sameModeFrameTarget]); a mode switch ahead, the per-frame rule clamped to the slide's
+ * direction ([SlideClamp]). [extent] is the label's ([labelExtent]); positions in the scroller in use's content.
+ * #383 (F1): either way the result then goes through [SlideClamp.carry], so the caret line's place on screen moves only with
+ * the slide across a mode switch too, and a switch frame seeds the clamp instead of resetting it. Settled ([slide] null),
+ * [SlideClamp.settle] decides by the [frame]: in the frame the inset last changed in, the carried place; later, [raw].
+ */
+internal fun slideFrameTarget(raw: Int, slide: KeyboardSlide?, place: BodyPlace?, pinned: Boolean,
+    end: (KeyboardSlide, BodyPlace) -> EndLayout, endTarget: (EndLayout) -> Int, clamp: SlideClamp, caretTop: Float?,
+    caretBottom: Float?, v: Float, extent: ClosedFloatingPointRange<Float>, margin: Float, maxValue: Int,
+    frame: Long = NoFrame): Int {
+    if (slide == null) return clamp.settle(raw.toFloat(), pinned, caretTop, caretBottom, v, maxValue, frame).roundToInt()
+    if (place == null) return raw
+    val layout = end(slide, place)
+    // #383 (F1): the caret line's place on screen, in the outer viewport, which a mode switch doesn't move: pinned, the body's
+    // top in the outer content (the outer scroller has no range there); one column, 0.
+    val offset = if (pinned) place.bodyTop else 0f
+    return if (layout.pinned == pinned) {
+        clamp.resetScroller()
+        val tEnd = endTarget(layout)
+        val t = sameModeFrameTarget(tEnd.toFloat(), caretTop, caretBottom, v, extent.start, extent.endInclusive, margin,
+            maxValue)
+        clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive, margin, maxValue,
+            pinned).roundToInt()
+    } else {
+        val t = clamp.apply(raw.toFloat(), pinned, slide.arriving, caretTop, caretBottom, v,
+            extent.start, extent.endInclusive, margin)
+        val carried = clamp.carry(t, slide.arriving, caretTop, caretBottom, offset, v, extent.start, extent.endInclusive,
+            margin, maxValue, pinned)
+        clamp.seed(carried, pinned, slide.arriving)
+        carried.roundToInt()
+    }
+}
+
+/** #383: no frame known (a caller that passes none). */
+internal const val NoFrame = Long.MIN_VALUE
+
+/**
+ * #383: the drawn frame a call belongs to: the animation clock, which the Choreographer locks to the frame's time for every
+ * callback of one frame (input, animation, where a withFrameNanos step resumes, and traversal, where the restores run).
+ * Distinct frames are milliseconds apart. Outside a frame it is the uptime, so a layout off a frame callback counts as its
+ * own frame, and its result is drawn in the next one.
+ */
+internal fun currentFrameTime(): Long = android.view.animation.AnimationUtils.currentAnimationTimeMillis()
+
 /** #378 failure 3: a running keyboard slide: the inset now, its target, the navigation bar inset (px), and its direction. */
 internal class KeyboardSlide(val ime: Float, val target: Float, val navBottom: Float, val arriving: Boolean)
 
@@ -629,14 +686,95 @@ internal fun showOnScreenTarget(value: Float, composed: Float, fieldTop: Float, 
  * #378 failure 3: the frames before a mode switch: the per-frame target, moving only with the slide within one mode
  * (arrival: never lower than this mode's last target; hide: never higher). The caret line wins (the raw target when the
  * clamp would leave it out of view); a half label moves with the slide (arrival: out; hide: whole), else the raw target.
- * Reset at a mode switch, at settle, on a direction flip and on a re-anchor; a held pass doesn't reach it.
+ * Reset at a mode switch, at settle, on a direction flip and on a re-anchor; a held pass doesn't reach it. #383: across a
+ * mode switch the caret line's place on screen is carried instead ([carry]), so the switch frame moves only with the slide.
  */
 internal class SlideClamp {
     private var last: Float? = null
     private var lastPinned = false
     private var lastArriving = false
 
-    fun reset() { last = null }
+    /** #383 (F1): the caret line's top on screen at the last slide frame, in the outer viewport; null with none. */
+    private var carriedY: Float? = null
+
+    /** #383: the last slide frame's target and its mode (what a settle in the inset's last frame keeps). */
+    private var carriedTarget: Float? = null
+    private var carriedPinned = false
+
+    /** #383: the IME inset last observed, the frame it last changed in, and whether a transition was frozen then. */
+    private var lastIme: Int? = null
+    private var insetFrame = NoFrame
+    private var lastHolding = false
+
+    /** #383: whether the last settled call kept the carried place (a step must release it in a later frame). */
+    var held = false
+        private set
+
+    /** Settle, an edit, a re-anchor: the clamp and the carried caret line start again. */
+    fun reset() { last = null; carriedY = null; carriedTarget = null; held = false }
+
+    /**
+     * #383: each outer placement, before its restores: the dialog window's IME inset, whether a keyboard transition is
+     * frozen ([holding]), and the [frame]. Records the frame the inset last changed in. Settled, only this scroller's memory
+     * goes: the carried place stays for [settle]. A transition's start: everything starts again.
+     */
+    fun observeInset(ime: Int, holding: Boolean, frame: Long) {
+        if (ime != lastIme) { lastIme = ime; insetFrame = frame }
+        if (!holding) resetScroller() else if (!lastHolding) reset()
+        lastHolding = holding
+    }
+
+    /**
+     * #383 (PL): a settled target. In the frame the inset last changed in, the last slide frame's carried place is kept
+     * ([held]), so the settle move is drawn in a later frame, one with no inset change; the caller then runs one step after
+     * this frame. Any other frame, an unknown one, nothing carried, another mode, a caret line the kept place would show out
+     * of view in [v], or a place outside the range: [raw], and the clamp starts again.
+     */
+    fun settle(raw: Float, pinned: Boolean, caretTop: Float?, caretBottom: Float?, v: Float, maxValue: Int, frame: Long): Float {
+        val c = carriedTarget
+        if (c != null && c != raw && frame != NoFrame && frame == insetFrame && pinned == carriedPinned && caretTop != null &&
+            caretBottom != null && caretTop - c >= -0.5f && caretBottom - c <= v + 0.5f && c >= -0.5f && c <= maxValue + 0.5f) {
+            held = true
+            return c
+        }
+        reset()
+        return raw
+    }
+
+    /** #383: a frame in the end's own mode drops only this scroller's memory; the carried caret line stays. */
+    fun resetScroller() { last = null }
+
+    /** #383 (F1): a switch frame's carried target becomes this scroller's last, instead of the raw one. */
+    fun seed(t: Float, pinned: Boolean, arriving: Boolean) { last = t; lastPinned = pinned; lastArriving = arriving }
+
+    /**
+     * #383 (F1): [t] moved so the caret line's place on screen ([offset] + its top - the target) moves only with the slide
+     * since the last slide frame, in either mode: an arrival never lower, a hide never higher, judged by this frame's
+     * direction (a reversal's frames count by theirs). The floors win, in order: the caret line wholly in view (else [t]);
+     * a label left half moves with the slide (arrival out, hide whole) while the line stays in view (else [t]); inside the
+     * scroll range (else [t]). Records where the line lands. No caret line: [t], and nothing carried.
+     */
+    fun carry(t: Float, arriving: Boolean, caretTop: Float?, caretBottom: Float?, offset: Float, v: Float, labelTop: Float,
+        labelBottom: Float, margin: Float, maxValue: Int, pinned: Boolean): Float {
+        if (caretTop == null || caretBottom == null) { carriedY = null; carriedTarget = null; return t }
+        fun lineInView(x: Float) = caretTop - x >= -0.5f && caretBottom - x <= v + 0.5f
+        val previous = carriedY
+        var r = t
+        if (previous != null) {
+            val bound = caretTop + offset - previous
+            var c = if (arriving) maxOf(t, bound) else minOf(t, bound)
+            if (c != t && lineInView(c)) {
+                if (labelHalf(c, labelTop, labelBottom, margin)) {
+                    val withSlide = if (arriving) labelBottom else labelTop - margin
+                    c = if (lineInView(withSlide)) withSlide else t
+                }
+                r = if (c < -0.5f || c > maxValue + 0.5f) t else c
+            }
+        }
+        carriedY = caretTop + offset - r
+        carriedTarget = r; carriedPinned = pinned
+        return r
+    }
 
     fun apply(raw: Float, pinned: Boolean, arriving: Boolean, caretTop: Float?, caretBottom: Float?, v: Float,
         labelTop: Float, labelBottom: Float, margin: Float): Float {
@@ -1051,7 +1189,7 @@ private class FocusedChild {
     fun observeKeyboard(ime: Int, source: Int, target: Int, key: Any, navBottom: Int = 0) {
         keyboard.observe(ime, source, target, key) { last }
         slideIme = ime; slideSource = source; slideTarget = target; slideNav = navBottom
-        if (!keyboard.holding) slideClamp.reset()
+        slideClamp.observeInset(ime, keyboard.holding, currentFrameTime())
     }
 
     private var slideIme = 0
@@ -1061,6 +1199,9 @@ private class FocusedChild {
 
     /** #378 failure 3: the slide's direction clamp for the frames before a mode switch. */
     val slideClamp = SlideClamp()
+
+    /** #383: a step releasing a held settle is pending (one at a time). */
+    var settleReleasing = false
 
     /** #378 failure 3: the running keyboard slide (frozen transition), or null when settled or none is reported. */
     fun keyboardSlide(): KeyboardSlide? = if (!keyboard.holding) null else
