@@ -231,6 +231,8 @@ class NavShellJourneyTest {
     @Test fun aRecreationIsNotAForegroundReturnButAGenuineBackgroundIs() {
         signedIn()
         val before = compose.runOnIdle { sessions.refreshes }
+        // ActivityScenario.recreate() goes through Activity.recreate(), which sets isChangingConfigurations for the old
+        // Activity's ON_STOP, exactly as a rotation does; that's the signal ChitChatApp hands to auth.stopped().
         compose.activityRule.scenario.recreate()
         compose.activityRule.scenario.onActivity { install(it) }
         compose.openTab("rooms").assertIsSelected()
