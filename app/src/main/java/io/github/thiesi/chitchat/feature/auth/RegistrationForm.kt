@@ -81,7 +81,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
-import androidx.compose.ui.text.TextStyle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -365,9 +364,11 @@ private fun refusalText(state: SessionState): String {
  * twice. Otherwise it lays out at zero height with no description (no swipe stop), and clearing it is silent.
  */
 @Composable
-private fun RefusalLine(text: String?, parity: Boolean, tag: String,
-    drawn: Modifier = Modifier.padding(start = 16.dp, top = 4.dp), style: TextStyle = MaterialTheme.typography.bodySmall) {
+private fun RefusalLine(text: String?, parity: Boolean, tag: String, block: Boolean = false) {
     val spoken = text?.let { if (parity) "$it " else it }
+    // A field's line: bodySmall, 16dp in, 4dp below the field (PL). The block's: body text, the block's 12dp gap below it.
+    val drawn = if (block) Modifier.padding(bottom = 12.dp) else Modifier.padding(start = 16.dp, top = 4.dp)
+    val style = if (block) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodySmall
     Text(text.orEmpty(), Modifier.fillMaxWidth().then(if (text != null) drawn else ZeroFootprintStrip).clearAndSetSemantics {
         if (spoken != null) contentDescription = spoken
         liveRegion = LiveRegionMode.Polite
@@ -378,7 +379,7 @@ private fun RefusalLine(text: String?, parity: Boolean, tag: String,
 /** The block's line: first in the block, the block's 12dp gap below it only while it's drawn. */
 @Composable
 private fun BlockRefusalLine(text: String?, parity: Boolean) =
-    RefusalLine(text, parity, "registration_block_refusal", Modifier.padding(bottom = 12.dp), MaterialTheme.typography.bodyLarge)
+    RefusalLine(text, parity, "registration_block_refusal", block = true)
 
 @Composable
 private fun InFlowCreateBlock(state: SessionState, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)?,

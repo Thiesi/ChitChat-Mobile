@@ -92,8 +92,8 @@ class RegistrationRefusalTest {
     }
 
     private fun carrier(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
-    private fun description(tag: String): String? =
-        carrier(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.single()
+    private fun description(tag: String): String? = carrier(tag).fetchSemanticsNode().config
+        .let { if (SemanticsProperties.ContentDescription in it) it[SemanticsProperties.ContentDescription].single() else null }
     private fun assertOnly(tag: String?, spoken: String?) {
         for (other in carriers) assertEquals(other, if (other == tag) spoken else null, description(other))
     }
