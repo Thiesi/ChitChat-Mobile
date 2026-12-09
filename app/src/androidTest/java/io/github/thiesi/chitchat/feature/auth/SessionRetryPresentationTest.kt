@@ -78,6 +78,11 @@ class SessionRetryPresentationTest {
             // Captured before any assert, so a failing one still leaves its frame (PL).
             compose.onNode(hasText(text(R.string.session_not_available))).performScrollTo() // The title, then what follows it.
             capture("auth-invalidated-network-$label-$name")
+            if (fontScale == 2f) {
+                // At 2.0 the actions sit below that frame: scrolled so Clear local session is whole at the bottom (PL).
+                titled(R.string.clear_local_session).performScrollTo()
+                capture("auth-invalidated-network-$label-font200-actions")
+            }
             val line = compose.onNodeWithTag("session_retry_automatic").fetchSemanticsNode()
             assertNull("No live region on the line (PL)", line.config.getOrNull(SemanticsProperties.LiveRegion))
             // The order (the title, the line, Reconnect, Clear local session), read together; then each whole on screen in turn.

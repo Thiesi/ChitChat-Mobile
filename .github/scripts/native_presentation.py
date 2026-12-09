@@ -121,7 +121,7 @@ AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-ke
     r"font200-consent-(before-first-tap|after-first-tap|scrolled-to-create|submitted-find-your-people)|"
     r"(default|font200)-create-termsprivacy-block|font200-create-all-block|font200-consent-(termsprivacy|all)-before-first-tap|"
     r"(default|font200)-create-refused-username)[.]png|auth-light-(default|font200)-create-refused-block[.]png|"
-    r"auth-invalidated-network-((light|dark)-(default|font200)|endedrefusal-light-default)[.]png")
+    r"auth-invalidated-network-((light|dark)-(default|font200)|(light|dark)-font200-actions|endedrefusal-light-default)[.]png")
 RULES_DESTINATION = ROOT / "app/build/reports/androidTests/rules-presentation"
 RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png")
 GUIDELINES_DESTINATION = ROOT / "app/build/reports/androidTests/guidelines-presentation"
@@ -481,15 +481,15 @@ def collect_auth():
     # tap with terms and privacy and with all three (2, light).
     # #426 B: a refused username (light and dark, default and 2.0) and the block's refusal line (light, default and 2.0).
     # #430: "Session not available" with the automatic-retry line (light and dark, default and 2.0) and with a deletion
-    # refusal caption above it (light, default).
-    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 33))
-    if (not files or len(files) > 32 or len({p.name for p in files}) != len(files)
+    # refusal caption above it (light, default); at 2.0 also scrolled to Clear local session (light and dark, PL).
+    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 35))
+    if (not files or len(files) > 34 or len({p.name for p in files}) != len(files)
         or any(AUTH_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous auth presentation output")
     AUTH_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, AUTH_DESTINATION / path.name)
-    print(f"Auth presentation captures collected: {len(files)} of 32.")
+    print(f"Auth presentation captures collected: {len(files)} of 34.")
 
 
 def collect_recovery():
