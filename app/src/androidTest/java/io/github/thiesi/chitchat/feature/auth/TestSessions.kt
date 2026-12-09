@@ -79,7 +79,9 @@ class TestSessions : SessionController {
         state.value = state.value.copy(phase = SessionPhase.AUTHENTICATED, error = null,
             user = SessionUser(7, username, listOf("member"), 1, false))
     }
-    override suspend fun refresh() { state.value = state.value.copy(error = null, refreshRequired = false) }
+    /** #448: how many session refreshes reached this fake (a count only). */
+    @Volatile var refreshes = 0
+    override suspend fun refresh() { refreshes++; state.value = state.value.copy(error = null, refreshRequired = false) }
     /** #298: reset-flow requests and how this fake's guards handled each (counts only). */
     @Volatile var resetFlowRequests = 0
     @Volatile var resetRefusedPending = 0

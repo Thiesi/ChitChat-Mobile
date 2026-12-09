@@ -111,6 +111,8 @@ class ChitChatApplication : Application() {
     private val typingCoordinator by lazy { TypingCoordinator(SessionTypingRepository(sessionRepository), realtime,
         processScope) }
     val typing: TypingController get() = typingCoordinator
+    /** #448: a configuration recreation skips the foreground refresh; a genuine background (below) disarms it. */
+    val configurationReturn = io.github.thiesi.chitchat.feature.auth.ConfigurationReturn()
     private lateinit var realtimeRuntime: AndroidRealtimeRuntime
     /** While the app is in the foreground, pushes post silently so nobody is interrupted twice. */
     @Volatile private var foreground = false
@@ -124,6 +126,7 @@ class ChitChatApplication : Application() {
         }
         realtimeRuntime = AndroidRealtimeRuntime(this, ProcessLifecycleOwner.get().lifecycle,
             { foreground -> this.foreground = foreground
+                if (!foreground) configurationReturn.backgrounded()
                 realtimeCoordinator.setForeground(foreground); typingCoordinator.setForeground(foreground) },
             realtimeCoordinator::setNetworkAvailable)
     }

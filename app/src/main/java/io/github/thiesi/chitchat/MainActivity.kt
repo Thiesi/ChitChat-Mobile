@@ -47,7 +47,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState==null) pushTaps.taps.offer(PushTap.from(intent))
         setContent {
             val model=settingsModel
-            val auth: AuthViewModel = viewModel(factory = AuthViewModel.factory((application as ChitChatApplication).sessions))
+            val auth: AuthViewModel = viewModel(factory = AuthViewModel.factory((application as ChitChatApplication).sessions,
+                (application as ChitChatApplication).configurationReturn))
             val account: AccountViewModel = viewModel(factory = AccountViewModel.factory((application as ChitChatApplication).accounts))
             val reports: io.github.thiesi.chitchat.feature.reports.ReportViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.feature.reports.ReportViewModel.factory((application as ChitChatApplication).reports))
