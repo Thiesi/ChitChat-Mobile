@@ -57,7 +57,8 @@ internal fun IgnorePersonDialog(model: IgnorePersonViewModel, state: IgnorePerso
 @Composable
 private fun ignoreError(failure: ApiFailure) = stringResource(when {
     failure.code == "user_not_found" || failure.status == 404 -> R.string.ignore_person_unavailable
-    failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error_refresh
+    // #426 (PL): the ignore POST is uncertain after a dropped connection and still needs a refresh; a dialog, no button named.
+    failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error_refresh_short
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.status == 429 -> R.string.rate_limited
     failure.kind == FailureKind.INCOMPATIBLE || failure.kind == FailureKind.TOO_LARGE -> R.string.incompatible_server
