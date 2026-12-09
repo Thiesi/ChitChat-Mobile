@@ -50,7 +50,9 @@ verification changed" with nothing in the server's logs.
   session isn't persisted. A changed identity still drops the result.
 - **Part 1b: the same for three later steps.** `recoveryKeyCreated`, `recoveryConsumed` and `acceptRules`'s state write
   use the identity-only check. Replace has already rotated the key on the server, so dropping the one-shot key lost a
-  secret. These write memory only, so there is no persist to skip. The key display may appear while row 6 is up.
+  secret. These write memory only, so there is no persist to skip. The key display may appear while row 6 is up. The
+  `created_at` check after an Unknown Replace (`refreshFor` with an access) refuses a flagged session with the typed
+  refusal, so it settles as UNRESOLVED instead of escaping as a cancellation and leaving the screen's spinner up.
 - **Part 2: a flag before the request names its reason.** In `authorized()`, `refreshedAccess()` and `openAccess()`, a
   flag on an unchanged session throws `SessionState.flagRefusal()`: storage gives `FailureKind.STORAGE` with code
   `session_storage_unavailable`; a needed refresh gives code `session_refresh_required`. Neither has a status, so no

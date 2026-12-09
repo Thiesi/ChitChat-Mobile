@@ -294,7 +294,11 @@ class SessionRepository internal constructor(
     /** True when a bootstrap ran (started or joined) and was awaited; false when none could start. */
     private suspend fun refreshFor(expected: SessionAccess?): Boolean {
         val active = lock.withLock {
-            expected?.let(::ensureCurrent) // Check inside the runtime-selection lock, not before waiting for it.
+            // Check inside the runtime-selection lock, not before waiting for it. #428: a changed identity cancels; a flag on
+            // the same session is the typed refusal, so the recovery key's created_at check after an Unknown Replace
+            // settles (UNRESOLVED) instead of escaping as a cancellation and leaving its spinner up.
+            expected?.let { ensureSameSession(it); mutable.value.let { now ->
+                if (now.refreshRequired || now.storageWarning) throw now.flagRefusal() } }
             val active = runtime ?: return@withLock null
             // #426: a bootstrap already running is joined, never started twice (the same session.php GET in one second).
             active.bootstrapJob?.takeIf { it.isActive }?.let { return@withLock it }

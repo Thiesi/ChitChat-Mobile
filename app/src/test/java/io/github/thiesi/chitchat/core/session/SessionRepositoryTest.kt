@@ -2890,6 +2890,26 @@ class SessionRepositoryTest {
         assertFalse(sessions.state.value.refreshRequired); assertNull(sessions.state.value.error)
     }
 
+    /**
+     * #428 (g): after an ambiguous Replace, the created_at check on a session flagged meanwhile settles as UNRESOLVED (a
+     * typed refusal the account repository reads as "couldn't check"), never a cancellation that leaves CHECKING up.
+     */
+    @Test fun issue428BTheKeyCheckAfterAnUnknownReplaceOnAFlaggedSessionSettlesAsUnresolved() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        keyedLogin(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { error("csrf_failed", 403) }
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        flagMeanwhile(storage = false); drain()
+        val result = io.github.thiesi.chitchat.core.account.requestRecoveryKey(
+            create = { throw ApiFailure(FailureKind.NETWORK) }, verify = {}, before = "2026-11-08T12:00:00+00:00",
+            reread = { access.recoveryKeyAfterRefresh() })
+        assertEquals(io.github.thiesi.chitchat.core.account.RecoveryKeyResult.Unknown(
+            io.github.thiesi.chitchat.core.account.UnknownResolution.UNRESOLVED), result)
+        assertEquals("No session read on a flagged session", 0, requests("/api/v1/session.php"))
+        assertTrue(sessions.state.value.refreshRequired)
+    }
+
     private class MemoryVault : SessionVault {
         var saved: SavedSession? = null
         var failWrites = false
