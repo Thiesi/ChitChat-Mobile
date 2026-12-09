@@ -11,11 +11,14 @@ import io.github.thiesi.chitchat.core.session.AuthFlow
 import io.github.thiesi.chitchat.core.session.RegistrationPreparation
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 class AuthViewModel(
     private val sessions: SessionController,
     private val configurationReturn: ConfigurationReturn = ConfigurationReturn(),
+    networkReturns: Flow<Unit> = emptyFlow(),
 ) : ViewModel() {
     val state = sessions.state
     private var selected: ServerAddress? = null
@@ -37,6 +40,21 @@ class AuthViewModel(
     /** The username typed on step 4a, carried into the reset form (O4b2). A username, not a secret; never saved. */
     var resetPrefill: String = ""
         private set
+
+    init { viewModelScope.launch { networkReturns.collect { retryAutomatically() } } }
+
+    /**
+     * #430: one connect for a start that failed in transit, on the phone reconnecting or a genuine foreground return.
+     * The same connect as Reconnect, and never beside another: while any operation runs (a Reconnect tap, an earlier
+     * automatic attempt) the trigger is dropped, as a tap during this one is (reconnect()'s own guard). Nor before the
+     * first composition selected the server: the repository outlives this model, so a reopened Activity's ON_START or a
+     * network edge can find it INVALIDATED while [selected] is still null, and connect(null) would forget the server and
+     * clear the saved session. The composition's own selectServer() connects then anyway.
+     */
+    private fun retryAutomatically() {
+        if (!initialized || !state.value.retriesAutomatically() || operation?.isActive == true) return
+        operation = viewModelScope.launch { sessions.connect(selected) }
+    }
 
     fun selectServer(server: ServerAddress?) {
         if (initialized && selected == server) return
@@ -135,12 +153,13 @@ class AuthViewModel(
     fun stopped(changingConfigurations: Boolean) = configurationReturn.stopped(changingConfigurations)
 
     /**
-     * Every Activity ON_START. A genuine foreground return revalidates the session once (#447); a configuration
-     * recreation isn't a return, so it skips only that refresh (#448). Registration and reset preparation are unchanged.
+     * Every Activity ON_START. A genuine foreground return revalidates the session once (#447), or retries a start that
+     * failed in transit (#430); a configuration recreation isn't a return, so it skips only that (#448). Registration and reset preparation are unchanged.
      */
     fun foreground() {
         val recreated = configurationReturn.consume()
         if (state.value.phase in setOf(SessionPhase.AUTHENTICATED, SessionPhase.GUEST)) { if (!recreated) refresh() }
+        else if (state.value.retriesAutomatically()) { if (!recreated) retryAutomatically() } // #430
         else if (state.value.authFlow == AuthFlow.REGISTER && state.value.registration == RegistrationPreparation.IDLE) prepareRegistration()
         else if (state.value.authFlow == AuthFlow.RESET && state.value.reset.pending == null &&
             state.value.reset.preparation == RegistrationPreparation.IDLE) prepareReset()
@@ -158,8 +177,12 @@ class AuthViewModel(
     }
 
     companion object {
-        fun factory(sessions: SessionController, configurationReturn: ConfigurationReturn = ConfigurationReturn()): ViewModelProvider.Factory =
-            viewModelFactory { initializer { AuthViewModel(sessions, configurationReturn) }
+        fun factory(
+            sessions: SessionController,
+            configurationReturn: ConfigurationReturn = ConfigurationReturn(),
+            networkReturns: Flow<Unit> = emptyFlow(),
+        ): ViewModelProvider.Factory =
+            viewModelFactory { initializer { AuthViewModel(sessions, configurationReturn, networkReturns) }
         }
     }
 }
