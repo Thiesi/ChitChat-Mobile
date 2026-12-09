@@ -32,6 +32,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
@@ -2908,6 +2910,37 @@ class SessionRepositoryTest {
             io.github.thiesi.chitchat.core.account.UnknownResolution.UNRESOLVED), result)
         assertEquals("No session read on a flagged session", 0, requests("/api/v1/session.php"))
         assertTrue(sessions.state.value.refreshRequired)
+    }
+
+    /**
+     * #428 (g): the check foreground() runs for a Replace cancelled after sending settles too. The session is flagged
+     * after leave(); on return the screen ends on Unknown(UNRESOLVED), out of CHECKING, with no session read. Real view
+     * model over the real account repository.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun issue428BTheForegroundKeyCheckOnAFlaggedSessionSettlesAsUnresolved() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        keyedLogin(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/account/recovery-key.php",
+            { json("""{"recovery_key":"$fixtureKey","created_at":"$replacedAt"}""") }, arrived, release) { error("csrf_failed", 403) }
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            val model = io.github.thiesi.chitchat.feature.account.RecoveryKeyViewModel(
+                io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions))
+            model.request()
+            withContext(Dispatchers.IO) { assertTrue("The Replace POST is out", arrived.await(10, TimeUnit.SECONDS)) }
+            model.leave() // Navigation away while the POST was sent: the next start runs the one check, never a resend.
+            release.countDown()
+            flagMeanwhile(storage = false); drain()
+            model.foreground()
+            val settled = withContext(Dispatchers.IO) { withTimeout(10_000) { model.state.first { it.outcome != null } } }
+            assertEquals(io.github.thiesi.chitchat.feature.account.RecoveryKeyOutcome.Unknown(
+                io.github.thiesi.chitchat.core.account.UnknownResolution.UNRESOLVED), settled.outcome)
+            assertEquals("Out of CHECKING: Create again is offered", io.github.thiesi.chitchat.feature.account.RecoveryKeyStage.IDLE, settled.stage)
+            assertEquals("No session read on a flagged session", 0, requests("/api/v1/session.php"))
+            model.leave()
+        } finally { Dispatchers.resetMain() }
     }
 
     private class MemoryVault : SessionVault {
