@@ -842,10 +842,12 @@ class SessionRepository internal constructor(
             current.user?.sessionVersion != expected.user?.sessionVersion)
             throw CancellationException("Session changed before access")
         val active = runtime ?: throw ApiFailure(FailureKind.EXPIRED)
-        if (current.phase != SessionPhase.AUTHENTICATED || current.user == null || current.busy || active.bootstrapActive || active.policyChanging ||
-            active.csrf == null) throw ApiFailure(FailureKind.EXPIRED)
-        // #428: a flagged session is the app's own refusal naming why (storage, a needed refresh), never "expired".
+        if (current.phase != SessionPhase.AUTHENTICATED || current.user == null || current.busy || active.bootstrapActive ||
+            active.policyChanging) throw ApiFailure(FailureKind.EXPIRED)
+        // #428: a flagged session is the app's own refusal naming why (storage, a needed refresh), never "expired". Before
+        // the token check: failLocked clears the token whenever it sets refreshRequired.
         if (current.refreshRequired) throw current.flagRefusal()
+        if (active.csrf == null) throw ApiFailure(FailureKind.EXPIRED)
         // P-182: against a server that needs an update nothing NEW starts. Work that already holds access finishes under
         // its own rules (a POST is never cancelled); Check again is the ordinary refresh bootstrap.
         if (current.updateRequired) throw ApiFailure(FailureKind.INCOMPATIBLE)
