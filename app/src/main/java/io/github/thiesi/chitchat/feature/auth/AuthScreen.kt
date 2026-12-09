@@ -292,11 +292,6 @@ private fun labelled(id: Int): String =
     if (id == R.string.account_closure_pending) stringResource(id, stringResource(R.string.onboarding_restore)) else stringResource(id)
 
 /**
- * The top error line's text. #426 (PL): a line that names Refresh session only where that button is on screen, which is
- * AUTHENTICATED, and ANONYMOUS only while a refresh is needed (AuthScreen shows the button only then). Elsewhere (the MFA step, whose action is "Cancel this attempt",
- * an ended session's Reconnect, a guest visit) the line states what's true and names no control.
- */
-/**
  * #426 B (TL, PL): "Your account wasn't created…" comes only from register()'s own refusal, which the form shows on its
  * field or in the block. On the registration form's top line, any other `registration_*` code (a preparation failure,
  * register() with a 401 or 5xx carrying one, an older or newer server's code) gets neutral copy, chosen from the state
@@ -315,6 +310,11 @@ internal fun registrationTopLineText(failure: ApiFailure, state: SessionState): 
     }
 }
 
+/**
+ * The top error line's text. #426 (PL): a line that names Refresh session only where that button is on screen, which is
+ * AUTHENTICATED, and ANONYMOUS only while a refresh is needed (AuthScreen shows the button only then). Elsewhere (the MFA step, whose action is "Cancel this attempt",
+ * an ended session's Reconnect, a guest visit) the line states what's true and names no control.
+ */
 internal fun authErrorText(failure: ApiFailure, phase: SessionPhase, refreshRequired: Boolean): Int {
     val refreshShown = phase == SessionPhase.AUTHENTICATED || (phase == SessionPhase.ANONYMOUS && refreshRequired)
     return when {
