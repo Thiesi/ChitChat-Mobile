@@ -84,8 +84,13 @@ class FormDialogGeometryTest {
                 compose.waitForIdle()
                 block()
             } finally {
-                // Hand the next case an unrequested orientation, on success and on failure.
-                if (landscape) scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                // Hand the next case an unrequested orientation, on success and on failure. The content is dropped first: the
+                // reset relaunches this instance after the case's assertions, and that teardown relaunch isn't a re-show
+                // (#401 follow-up). The next case's #159 assert above still sees the relaunch's configuration.
+                if (landscape) scenario.onActivity {
+                    it.clearContent()
+                    it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
             }
         }
     }

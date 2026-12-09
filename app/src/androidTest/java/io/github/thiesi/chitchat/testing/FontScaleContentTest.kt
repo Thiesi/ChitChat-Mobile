@@ -82,6 +82,25 @@ class FontScaleContentTest {
         }
     }
 
+    @Test fun aRelaunchAfterClearContentShowsNothingAndReportsNoReshow() {
+        val reshows = mutableListOf<Reshow>()
+        ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.show({ from, to, since -> reshows += Reshow(from, to, since) }) { Box(Modifier.size(10.dp).testTag("held")) }
+            }
+            compose.waitForIdle()
+            val before = instance(scenario)
+            scenario.onActivity { it.clearContent() }
+            compose.waitForIdle()
+            assertEquals("The current instance keeps what it shows", 1, tagged("held"))
+            scenario.recreate() // A test's own teardown relaunch.
+            compose.waitForIdle()
+            assertNotEquals("recreate() replaced the instance", before, instance(scenario))
+            assertEquals("Nothing held, so nothing is shown again", 0, roots())
+            assertTrue("No re-show reported", reshows.isEmpty())
+        }
+    }
+
     @Test fun aRelaunchBeforeAnyContentShowsNothingUntilTheTestShowsIt() {
         val reshows = mutableListOf<Reshow>()
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
