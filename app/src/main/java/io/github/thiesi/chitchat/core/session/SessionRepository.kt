@@ -674,7 +674,8 @@ class SessionRepository internal constructor(
         return try {
             val status = access.api.acceptRules(version, access.csrf)
             lock.withLock {
-                ensureCurrent(access)
+                // #428: the server confirmed the accept; a flag set meanwhile doesn't undo it (memory only, no vault).
+                ensureSameSession(access)
                 mutable.value = mutable.value.copy(rules = status, rulesRefused = false)
             }
             io.github.thiesi.chitchat.core.policies.RulesAcceptResult.Accepted(status)
@@ -980,15 +981,20 @@ class SessionRepository internal constructor(
             now.bootstrapSequence > before && now.error == null && !now.refreshRequired }
     }
 
-    /** A confirmed Generate or Replace: the status shows the new key's date (the key itself never enters state). */
+    /**
+     * A confirmed Generate or Replace: the status shows the new key's date (the key itself never enters state). #428: the
+     * server has already rotated the key, so a refresh or storage flag set meanwhile must not drop the one-shot key; only
+     * a different identity does (never shown to a replaced or signed-out session). Memory only, no vault write.
+     */
     internal suspend fun recoveryKeyCreated(access: SessionAccess, createdAt: String) = lock.withLock {
-        ensureCurrent(access)
+        ensureSameSession(access)
         mutable.value = mutable.value.copy(recoveryKey = io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known(true, createdAt),
             recoveryKeyUndelivered = null)
     }
 
+    /** #428: the server consumed the code; its confirmed count is kept under a flag too (memory only, no vault write). */
     internal suspend fun recoveryConsumed(access: SessionAccess, remaining: Int) = lock.withLock {
-        ensureCurrent(access)
+        ensureSameSession(access)
         mutable.value = mutable.value.copy(recoveryCodesRemaining = remaining)
     }
 

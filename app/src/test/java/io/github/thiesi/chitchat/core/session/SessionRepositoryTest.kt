@@ -2638,9 +2638,12 @@ class SessionRepositoryTest {
      * is held while another call runs), every other path gets [other], logout gets 200.
      */
     private fun holdingSend(arrived: java.util.concurrent.CountDownLatch, release: java.util.concurrent.CountDownLatch,
-        other: () -> MockResponse) = object : mockwebserver3.Dispatcher() {
+        other: () -> MockResponse) = holding("/api/v1/rooms/send.php", { json("""{"message":$sentRoomMessage}""", 201) },
+        arrived, release, other)
+    private fun holding(path: String, reply: () -> MockResponse, arrived: java.util.concurrent.CountDownLatch,
+        release: java.util.concurrent.CountDownLatch, other: () -> MockResponse) = object : mockwebserver3.Dispatcher() {
         override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
-            "/api/v1/rooms/send.php" -> { arrived.countDown(); release.await(10, TimeUnit.SECONDS); json("""{"message":$sentRoomMessage}""", 201) }
+            path -> { arrived.countDown(); release.await(10, TimeUnit.SECONDS); reply() }
             "/api/v1/logout.php" -> json("""{"status":"logged_out"}""")
             else -> other()
         }
@@ -2708,6 +2711,97 @@ class SessionRepositoryTest {
         assertTrue("A changed identity still drops the result: ${outcome}", outcome.exceptionOrNull() is CancellationException)
         assertNull("Nothing reaches the signed-out session", sessions.state.value.user)
         assertNull(vault.saved)
+    }
+
+    // #428 part 1b: the confirmed result of a post-success step outside authorized() is kept under a flag too.
+    private val replacedAt = "2026-12-09T10:00:00+00:00"
+    private suspend fun keyedLogin() {
+        anonymous()
+        server.enqueue(json("""{"csrf_token":"$b","user":$keyedUser,"mfa_required":false}""", cookie = "SITE=auth; Secure; HttpOnly; Path=/"))
+        sessions.signIn("Alice", "fixture-password"); server.takeRequest(5, TimeUnit.SECONDS)
+        server.enqueue(json(bootstrapBody(keyedUser, b))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        assertFalse(sessions.state.value.busy)
+    }
+    /** Another call flags the session while the held POST is out: a server csrf_failed, or a vault save that fails. */
+    private suspend fun flagMeanwhile(storage: Boolean) {
+        if (storage) { vault.failWrites = true; sessions.authorized(sessions.openAccess()) { verificationMethods() } }
+        else try { sessions.authorized(sessions.openAccess()) { verificationMethods() }; fail("csrf_failed") }
+            catch (failure: ApiFailure) { assertEquals("csrf_failed", failure.code) }
+        assertTrue(if (storage) sessions.state.value.storageWarning else sessions.state.value.refreshRequired)
+    }
+    private suspend fun replacedKeyUnderAFlag(storage: Boolean) {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        keyedLogin(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/account/recovery-key.php",
+            { json("""{"recovery_key":"$fixtureKey","created_at":"$replacedAt"}""") }, arrived, release,
+            { if (storage) json(mfaStatus) else error("csrf_failed", 403) })
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val created = async(Dispatchers.IO) { access.createRecoveryKey() }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        flagMeanwhile(storage)
+        release.countDown()
+        val key = withContext(Dispatchers.IO) { withTimeout(10_000) { created.await() } }
+        assertEquals("#428: the server rotated the key, so the one-shot key comes back", fixtureKey, key.key.value)
+        assertEquals(io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known(true, replacedAt), sessions.state.value.recoveryKey)
+        assertTrue("The flag stays set", if (storage) sessions.state.value.storageWarning else sessions.state.value.refreshRequired)
+        assertEquals("Posted once", 1, requests("/api/v1/account/recovery-key.php"))
+    }
+
+    @Test fun issue428BAReplacedKeyConfirmedWhileAnotherCallHitCsrfFailedIsReturned() = runTest { replacedKeyUnderAFlag(storage = false) }
+
+    @Test fun issue428BAReplacedKeyConfirmedWhileAnotherCallsVaultSaveFailedIsReturned() = runTest { replacedKeyUnderAFlag(storage = true) }
+
+    @Test fun issue428BARecoveryCodeCountConfirmedUnderAFlagIsKept() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/mfa/step-up-recovery.php", {
+            json("""{"security":{"privileged_step_up":{"active":true,"method":"recovery_code","verified_at":"2026-10-20T00:00:00Z","expires_at":"2026-10-20T00:10:00Z","max_age_seconds":600}},"recovery_codes_remaining":6}""")
+        }, arrived, release) { error("csrf_failed", 403) }
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val remaining = async(Dispatchers.IO) { access.verifyRecovery("UNUSED-FIXTURE-CODE") }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        flagMeanwhile(storage = false)
+        release.countDown()
+        assertEquals(6, withContext(Dispatchers.IO) { withTimeout(10_000) { remaining.await() } })
+        assertEquals("The consumed code's count is kept", 6, sessions.state.value.recoveryCodesRemaining)
+        assertTrue(sessions.state.value.refreshRequired)
+    }
+
+    @Test fun issue428BAnIdentityChangeDuringTheKeyPostStillDropsTheKey() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        keyedLogin(); drain()
+        val before = sessions.state.value.recoveryKey
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/account/recovery-key.php",
+            { json("""{"recovery_key":"$fixtureKey","created_at":"$replacedAt"}""") }, arrived, release) { json(bootstrapBody()) }
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val created = async(Dispatchers.IO) { runCatching { access.createRecoveryKey() } }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        sessions.signOut()
+        release.countDown()
+        val outcome = withContext(Dispatchers.IO) { withTimeout(10_000) { created.await() } }
+        assertTrue("Never shown to a signed-out session: $outcome", outcome.exceptionOrNull() is CancellationException)
+        assertNull(sessions.state.value.user)
+        assertNotEquals(io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known(true, replacedAt), sessions.state.value.recoveryKey)
+        assertNotNull(before)
+    }
+
+    @Test fun issue428BAnAcceptConfirmedUnderAFlagIsAccepted() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        signedInWithAccess(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/policies/accept.php",
+            { json("""{"rules":{"accepted_version":4,"accepted_at":"2026-11-16T10:00:00+00:00","acceptance_required":false}}""") },
+            arrived, release) { error("csrf_failed", 403) }
+        val result = async(Dispatchers.IO) { sessions.acceptRules(4, sessions.state.value) }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        flagMeanwhile(storage = false)
+        release.countDown()
+        assertTrue(withContext(Dispatchers.IO) { withTimeout(10_000) { result.await() } } is io.github.thiesi.chitchat.core.policies.RulesAcceptResult.Accepted)
+        assertEquals(false, sessions.state.value.rules?.acceptanceRequired)
+        assertTrue(sessions.state.value.refreshRequired)
     }
 
     private class MemoryVault : SessionVault {
