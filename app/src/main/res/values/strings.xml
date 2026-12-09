@@ -104,11 +104,15 @@
     <string name="preparing_registration">Making sure you\'re a person. This takes a few seconds; you can keep filling in the form.</string>
     <string name="registration_ready">Anti-bot check ready.</string>
     <string name="refresh_registration_check">Refresh anti-bot check</string>
-    <string name="registration_check_failed">The anti-bot check could not be completed. Refresh it before trying again.</string>
-    <string name="registration_too_fast">The server requires more time to fill in this form. Refresh the anti-bot check, wait a moment, then submit again.</string>
+    <string name="registration_check_failed">Your account wasn’t created because the anti-bot check didn’t pass. Submit again once Create my account is available.</string>
+    <string name="registration_too_fast">Your account wasn’t created because the form was sent sooner than the server allows. Wait a moment, then tap Create my account again.</string>
+    <string name="registration_check_timeout">The anti-bot check couldn’t finish. Tap Refresh anti-bot check to try again.</string>
+    <string name="registration_check_resubmit">The anti-bot check didn’t go through. Submit again once Create my account is available.</string>
     <string name="registration_unknown">The server may already have created the account. Try signing in before attempting registration again. The request will not be repeated automatically.</string>
     <string name="registration_disabled">Sign-up is closed on this server. Ask the person who runs it for an invite.</string>
     <string name="username_taken">That username is already registered. Choose another, or sign in.</string>
+    <string name="username_refused">Your account wasn’t created because the server didn’t accept this username.</string>
+    <string name="password_refused">Your account wasn’t created because the server didn’t accept this password. Use 12–4096 characters, without your username or control characters.</string>
     <string name="invalid_birth_date">The server rejected this birth date. Use a real date within the past 120 years, or leave it blank.</string>
     <string name="restore_account">Restore account</string>
     <string name="restore_and_sign_in">Restore and sign in</string>
@@ -209,7 +213,7 @@
     <string name="status_incompatible_title">%1$s sent something ChitChat doesn’t understand.</string>
     <string name="status_incompatible_body">Live updates are off until you try again.</string>
     <string name="status_stopped_title">Live updates stopped.</string>
-    <string name="status_stopped_body">New messages won\'t appear on their own until you try again.</string>
+    <string name="status_stopped_body">New messages won’t appear on their own until you try again.</string>
     <string name="status_refresh_title">Your session needs a refresh.</string>
     <string name="status_unreachable_title">Can’t reach %1$s.</string>
     <string name="status_unreachable_body">We’ll keep trying.</string>

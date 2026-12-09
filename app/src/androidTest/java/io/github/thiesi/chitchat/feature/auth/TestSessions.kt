@@ -26,6 +26,10 @@ class TestSessions : SessionController {
     var recoveries = 0
     var registrationEnabled = false
     var failNextRegistration = false
+    /** #426 B: the next register refuses with this failure, then a fresh check follows (READY), as SessionRepository does. */
+    @Volatile var nextRegistrationFailure: ApiFailure? = null
+    /** #426 B: the next prepare fails with this (FAILED, a new error object, as SessionRepository's failLocked). */
+    @Volatile var nextPrepareFailure: ApiFailure? = null
     var registrations = 0
     var restores = 0
     /** What the step-4a discovery GET finds (O4b2); [discoveryHold] keeps it CHECKING until completed. */
@@ -127,18 +131,26 @@ class TestSessions : SessionController {
         recoveryKeyOrigin = io.github.thiesi.chitchat.core.account.KeyOrigin.RESET,
         recoveryKey = io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known(true, "2026-11-18T10:00:00+00:00"),
         reset = ResetState(support = current.reset.support))
-    override suspend fun prepareRegistration() { state.value = state.value.copy(registration = RegistrationPreparation.READY) }
+    override suspend fun prepareRegistration() {
+        val failure = nextPrepareFailure?.also { nextPrepareFailure = null }
+        state.value = if (failure == null) state.value.copy(registration = RegistrationPreparation.READY)
+            else state.value.copy(registration = RegistrationPreparation.FAILED, error = failure)
+    }
     override suspend fun register(username: String, password: String, birthDate: String?) {
         check(password == "fixture-password") { "The fixture must receive the captured registration password" }
         registrations++
         // Like SessionRepository: the submission stays ANONYMOUS and busy until the reply (register never needs MFA).
-        state.value = state.value.copy(busy = true, error = null)
+        state.value = state.value.copy(busy = true, error = null, registrationAttempt = state.value.registrationAttempt + 1)
         kotlinx.coroutines.delay(50)
         state.value = state.value.copy(busy = false)
-        if (failNextRegistration) {
+        val refusal = nextRegistrationFailure
+        if (refusal != null) {
+            nextRegistrationFailure = null
+            state.value = state.value.copy(registration = RegistrationPreparation.READY, error = refusal, registrationRefusal = refusal)
+        } else if (failNextRegistration) {
             failNextRegistration = false
-            state.value = state.value.copy(registration = RegistrationPreparation.FAILED,
-                error = ApiFailure(FailureKind.HTTP, 409, "username_taken"))
+            val taken = ApiFailure(FailureKind.HTTP, 409, "username_taken")
+            state.value = state.value.copy(registration = RegistrationPreparation.FAILED, error = taken, registrationRefusal = taken)
         } else success(username)
     }
     override suspend fun dropRegistrationRecoveryKey(expected: SessionState) {

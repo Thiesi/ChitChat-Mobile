@@ -96,6 +96,19 @@ data class SessionState(
     val registration: RegistrationPreparation = RegistrationPreparation.IDLE,
     val accountRestored: Boolean = false,
     val registrationMayHaveSucceeded: Boolean = false,
+    /**
+     * #426 B: one per Create tap that reached [SessionRepository.register] (a POST, or the local expiry with nothing sent).
+     * Memory only; a new session starts at 0. The form keys a refusal's line on it: its live carrier flips one trailing
+     * space per attempt, and an edit clears that attempt's line, so recomposition and rotation never count a tap twice.
+     */
+    val registrationAttempt: Long = 0,
+    /**
+     * #426 B (TL, PL): the failure [SessionRepository.register] itself published (a refused submit, or the expired local
+     * proof). The form places a refusal on a field or above Create only while [error] is this same object; any failure
+     * from preparing a check (form open, the fresh check after a refusal, Refresh anti-bot check) replaces [error] with
+     * a new object and stays on the top line. Memory only.
+     */
+    val registrationRefusal: ApiFailure? = null,
     val chatPolicy: ChatPolicy? = null,
     val privacy: MessagePrivacy? = null,
     val shareTyping: Boolean? = null,
@@ -610,6 +623,7 @@ class SessionRepository internal constructor(
     }
 
     override suspend fun register(username: String, password: String, birthDate: String?) {
+        var expired = false
         val pending = lock.withLock {
             val active = runtime ?: return@withLock null
             val current = mutable.value
@@ -619,14 +633,22 @@ class SessionRepository internal constructor(
             val proof = active.proof ?: return@withLock null
             active.proof = null // Single-use even after validation errors or ambiguous network failure.
             if (clock.millis() < active.proofIssuedAt || clock.millis() - active.proofIssuedAt >= 1_800_000) {
-                mutable.value = current.copy(registration = RegistrationPreparation.FAILED,
-                    error = ApiFailure(FailureKind.HTTP, 400, "registration_challenge_expired"))
+                // #426 B: nothing was sent, so a fresh check follows at once (below), as after a definite refusal; the
+                // notice stays. If that check fails too, the state is FAILED with its Refresh anti-bot check row.
+                val expiredProof = ApiFailure(FailureKind.HTTP, 400, "registration_challenge_expired")
+                mutable.value = current.copy(registration = RegistrationPreparation.IDLE, error = expiredProof,
+                    registrationRefusal = expiredProof, registrationAttempt = current.registrationAttempt + 1)
+                expired = true
                 return@withLock null
             }
-            mutable.value = current.copy(busy = true, error = null, registration = RegistrationPreparation.IDLE)
+            mutable.value = current.copy(busy = true, error = null, registration = RegistrationPreparation.IDLE,
+                registrationAttempt = current.registrationAttempt + 1, registrationRefusal = null)
             // The rules version of the session the form rendered with (policies.md): sent only when rules are published.
             Triple(active, proof, current.public?.policies?.rules?.version)
-        } ?: return
+        } ?: run {
+            if (expired) prepareRegistration(keepError = true)
+            return
+        }
         var rulesOutdated: ApiFailure? = null
         var definite = false
         try {
@@ -648,6 +670,7 @@ class SessionRepository internal constructor(
                         failure.status != 503 && runtime === pending.first && now.phase == SessionPhase.ANONYMOUS &&
                         now.authFlow == AuthFlow.REGISTER && !now.refreshRequired && clock.millis() >= now.retryAtMillis
                     mutable.value = mutable.value.copy(registrationMayHaveSucceeded = uncertain,
+                        registrationRefusal = mutable.value.error?.takeIf { it === failure },
                         registration = if (definite) RegistrationPreparation.IDLE else RegistrationPreparation.FAILED,
                         public = if (failure.code == "registration_disabled") mutable.value.public?.copy(registrationEnabled = false)
                             else mutable.value.public)
@@ -660,7 +683,7 @@ class SessionRepository internal constructor(
             refresh()
             lock.withLock {
                 if (runtime === pending.first && mutable.value.phase == SessionPhase.ANONYMOUS && mutable.value.error == null)
-                    mutable.value = mutable.value.copy(error = outdated)
+                    mutable.value = mutable.value.copy(error = outdated, registrationRefusal = outdated)
             }
         }
         if (definite && runtime === pending.first) prepareRegistration(keepError = true)

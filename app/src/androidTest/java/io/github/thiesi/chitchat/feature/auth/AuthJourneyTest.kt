@@ -273,7 +273,15 @@ class AuthJourneyTest {
         compose.onNodeWithText("Confirm password").performScrollTo().performTextInput("fixture-password")
         compose.onNodeWithText("Confirm password").performImeAction() // The last field's Done reveals Create (#275).
         compose.onNodeWithText("Create my account").performClick()
-        compose.onNodeWithText("That username is already registered. Choose another, or sign in.").assertIsDisplayed()
+        // #426 B: under the username, on its own carrier node. Its description is the line's text, with a trailing space on
+        // an odd attempt (the announcement flip), so it's matched by tag. The fake's reply comes after a delay Compose
+        // doesn't track: wait for that state first (not the UI). assertExists first: in ui-test 1.11.4 a missing node also
+        // reads "is not displayed!" (#444 diag run 48262994792).
+        compose.waitUntil(5_000) { sessions.state.value.registrationAttempt == 1L && !sessions.state.value.busy }
+        val refusal = compose.onNodeWithTag("registration_username_refusal", useUnmergedTree = true)
+        refusal.assertExists().assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription,
+                listOf("That username is already registered. Choose another, or sign in. ")))
         compose.onNodeWithText("Username").assertTextContains("Alice")
         for (label in listOf("Password", "Confirm password")) compose.onNodeWithText(label)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))

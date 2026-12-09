@@ -109,7 +109,8 @@ RESET_NAME = re.compile(r"reset-(light|dark)-(default|font200)-(signin-forgot|fo
 AUTH_DESTINATION = ROOT / "app/build/reports/androidTests/auth-presentation"
 AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-keyboard|font200-create-block|"
     r"font200-consent-(before-first-tap|after-first-tap|scrolled-to-create|submitted-find-your-people)|"
-    r"(default|font200)-create-termsprivacy-block|font200-create-all-block|font200-consent-(termsprivacy|all)-before-first-tap)[.]png")
+    r"(default|font200)-create-termsprivacy-block|font200-create-all-block|font200-consent-(termsprivacy|all)-before-first-tap|"
+    r"(default|font200)-create-refused-username)[.]png|auth-light-(default|font200)-create-refused-block[.]png")
 RULES_DESTINATION = ROOT / "app/build/reports/androidTests/rules-presentation"
 RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png")
 GUIDELINES_DESTINATION = ROOT / "app/build/reports/androidTests/guidelines-presentation"
@@ -413,14 +414,15 @@ def collect_auth():
     # #390: the consent line taller than its viewport at 2.0 in a short window (4, light).
     # #429: Create's block with terms and privacy (4) and all three at light 2.0 (1); the short window before the first
     # tap with terms and privacy and with all three (2, light).
-    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 22))
-    if (not files or len(files) > 21 or len({p.name for p in files}) != len(files)
+    # #426 B: a refused username (light and dark, default and 2.0) and the block's refusal line (light, default and 2.0).
+    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 28))
+    if (not files or len(files) > 27 or len({p.name for p in files}) != len(files)
         or any(AUTH_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous auth presentation output")
     AUTH_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, AUTH_DESTINATION / path.name)
-    print(f"Auth presentation captures collected: {len(files)} of 21.")
+    print(f"Auth presentation captures collected: {len(files)} of 27.")
 
 
 def collect_recovery():

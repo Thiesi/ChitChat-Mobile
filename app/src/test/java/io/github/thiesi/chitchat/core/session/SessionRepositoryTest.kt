@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.core.session
 
+import io.github.thiesi.chitchat.feature.auth.registrationRefusalPlace
 import io.github.thiesi.chitchat.core.media.AttachmentUpload
 import io.github.thiesi.chitchat.core.media.PreparedAttachmentPayload
 import io.github.thiesi.chitchat.core.media.AttachmentMemoryBudget
@@ -1569,14 +1570,75 @@ class SessionRepositoryTest {
         registrationReady()
     }
 
+    /**
+     * #426 B (TL): an expired local proof is never sent. Nothing went out, so a fresh check follows at once, as after a
+     * definite refusal; the notice stays and Create comes back (READY). The tap counts as an attempt.
+     */
     @Test fun expiredLocalChallengeCannotBeSentOrReused() = runTest {
         anonymous()
         registrationReady()
         clock.now += 1_800_001
-        val count = server.requestCount
+        server.enqueue(json("""{"challenge":null}"""))
+        val before = sessions.state.value.registrationAttempt
         sessions.register("Alice", "fixture-password", null)
-        assertEquals(count, server.requestCount)
+        assertEquals("No register POST: the next request is the fresh check", "/api/v1/registration-challenge.php",
+            server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        idle()
         assertEquals("registration_challenge_expired", sessions.state.value.error!!.code)
+        assertEquals("The expiry is register()'s own refusal: its line sits above Create",
+            io.github.thiesi.chitchat.feature.auth.RefusalPlace.BLOCK, sessions.state.value.registrationRefusalPlace())
+        assertEquals(RegistrationPreparation.READY, sessions.state.value.registration)
+        assertEquals(before + 1, sessions.state.value.registrationAttempt)
+        assertNull("Nothing else was requested", server.takeRequest(300, TimeUnit.MILLISECONDS))
+    }
+
+    /**
+     * #426 B (TL): if that fresh check fails too, the form is FAILED, which shows the Refresh anti-bot check row (the one
+     * place string 7 relies on a button the person has to find). Still no register POST; the line is the check's failure.
+     */
+    @Test fun issue426BAFailedFreshCheckAfterAnExpiredProofLeavesTheRefreshRow() = runTest {
+        anonymous()
+        registrationReady()
+        clock.now += 1_800_001
+        server.enqueue(error("server_error", 500))
+        sessions.register("Alice", "fixture-password", null)
+        assertEquals("/api/v1/registration-challenge.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        idle()
+        assertEquals(RegistrationPreparation.FAILED, sessions.state.value.registration)
+        assertEquals(500, sessions.state.value.error?.status)
+        // TL item 4: the expiry's block line is gone (the check's failure is on the top line), not shown beside it.
+        assertNull(sessions.state.value.registrationRefusalPlace())
+        assertNull("No register POST", server.takeRequest(300, TimeUnit.MILLISECONDS))
+    }
+
+    /**
+     * #426 B (TL): each Create tap that reaches register is one attempt (the key the form's refusal lines use); a new
+     * session starts again at 0, with no error, so no stale field line can survive into another server or session.
+     */
+    @Test fun issue426BRegistrationAttemptCountsTapsAndResetsWithANewSession() = runTest {
+        anonymous()
+        registrationReady()
+        server.enqueue(error("username_taken", 409))
+        server.enqueue(json("""{"challenge":null}"""))
+        sessions.register("Alice", "fixture-password", null)
+        server.takeRequest(5, TimeUnit.SECONDS); server.takeRequest(5, TimeUnit.SECONDS); idle()
+        assertEquals(1L, sessions.state.value.registrationAttempt)
+        val first = sessions.state.value.registrationRefusal
+        assertSame("register()'s own refusal is the error", sessions.state.value.error, first)
+        server.enqueue(error("username_taken", 409))
+        server.enqueue(json("""{"challenge":null}"""))
+        sessions.register("Alice", "fixture-password", null)
+        server.takeRequest(5, TimeUnit.SECONDS); server.takeRequest(5, TimeUnit.SECONDS); idle()
+        assertEquals("The same refusal twice is two attempts", 2L, sessions.state.value.registrationAttempt)
+        assertNotSame("A new submit replaces the recorded refusal", first, sessions.state.value.registrationRefusal)
+        assertSame(sessions.state.value.error, sessions.state.value.registrationRefusal)
+        // TL: no stale place survives a new session (connect; invalidate and sign-out build a fresh state the same way).
+        anonymous()
+        assertEquals(0L, sessions.state.value.registrationAttempt)
+        assertNull(sessions.state.value.error)
+        assertNull(sessions.state.value.registrationRefusal)
+        sessions.selectAuthFlow(AuthFlow.REGISTER)
+        assertNull(sessions.state.value.registrationRefusalPlace())
     }
 
     @Test fun registrationDisabledIsEnforcedBelowTheUi() = runTest {

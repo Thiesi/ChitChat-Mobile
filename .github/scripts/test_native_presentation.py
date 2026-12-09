@@ -745,18 +745,21 @@ class PresentationGateTests(unittest.TestCase):
         files = [Path("auth-light-default-signin-keyboard.png"), Path("auth-dark-font200-create-keyboard.png"),
             Path("auth-light-font200-create-block.png"), Path("auth-dark-default-create-termsprivacy-block.png"),
             Path("auth-light-font200-create-all-block.png"), Path("auth-light-font200-consent-termsprivacy-before-first-tap.png"),
-            Path("auth-light-font200-consent-all-before-first-tap.png")]
+            Path("auth-light-font200-consent-all-before-first-tap.png"), Path("auth-dark-font200-create-refused-username.png"),
+            Path("auth-light-default-create-refused-block.png")]
         self.auth_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.AUTH_DESTINATION / path.name)
-        self.assertEqual(8, self.copy.call_count)
+        self.assertEqual(10, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_auth_output_is_rejected_before_copy(self):
         self.results(0)
         for files in ([Path(f"auth-light-default-signin-keyboard-{n}.png") for n in range(11)],
             [Path("a/auth-dark-default-signin-keyboard.png"), Path("b/auth-dark-default-signin-keyboard.png")],
             [Path("auth-dark-default-create-block.png")], [Path("auth-light-default-create-all-block.png")],
-            [Path("auth-light-font200-consent-terms-before-first-tap.png")], [Path("other.png")]):
+            [Path("auth-light-font200-consent-terms-before-first-tap.png")], [Path("other.png")],
+            [Path("auth-dark-default-create-refused-block.png")], [Path("auth-light-default-create-refused-password.png")],
+            [Path(f"auth-light-default-create-refused-username-{n}.png") for n in range(28)]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.auth_files(files)
             self.assertEqual(0, runner.main())
             self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()
