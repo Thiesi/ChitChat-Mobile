@@ -273,7 +273,8 @@ class AuthJourneyTest {
         compose.onNodeWithText("Confirm password").performScrollTo().performTextInput("fixture-password")
         compose.onNodeWithText("Confirm password").performImeAction() // The last field's Done reveals Create (#275).
         compose.onNodeWithText("Create my account").performClick()
-        compose.onNodeWithText("That username is already registered. Choose another, or sign in.").assertIsDisplayed()
+        // #426 B: under the username, on its own carrier node (the line's text is its description).
+        compose.onNodeWithContentDescription("That username is already registered. Choose another, or sign in.").assertIsDisplayed()
         compose.onNodeWithText("Username").assertTextContains("Alice")
         for (label in listOf("Password", "Confirm password")) compose.onNodeWithText(label)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))

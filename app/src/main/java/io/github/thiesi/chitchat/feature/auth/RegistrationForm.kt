@@ -71,6 +71,17 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.session.RegistrationPreparation
 import io.github.thiesi.chitchat.core.session.SessionState
+import io.github.thiesi.chitchat.core.session.AuthFlow
+import io.github.thiesi.chitchat.core.session.SessionPhase
+import io.github.thiesi.chitchat.core.session.needsSessionRefresh
+import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.ui.ZeroFootprintStrip
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextStyle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -93,6 +104,30 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
     val keyboard = LocalSoftwareKeyboardController.current
     val problem = registrationProblem(username, password, confirmation)
     val ready = enabled && state.registration == RegistrationPreparation.READY
+    // #426 B (PL): a refusal of this form shows on its field or first in the block above Create. Keyed on the attempt
+    // (one per Create tap), so an edit clears only that tap's field line, and rotation neither re-shows a cleared line
+    // nor counts the tap again (the carrier's trailing space comes from the attempt's parity, not a local counter).
+    val place = state.registrationRefusalPlace()
+    var cleared by rememberSaveable(state.registrationAttempt) { mutableStateOf(false) }
+    val shown = place?.takeUnless { cleared && it != RefusalPlace.BLOCK }
+    val refusal = shown?.let { refusalText(state) }
+    val parity = state.registrationAttempt % 2 == 1L
+    fun lineAt(at: RefusalPlace) = refusal?.takeIf { shown == at }
+    fun clearAt(at: RefusalPlace) { if (place == at) cleared = true }
+    val usernameView = remember { BringIntoViewRequester() }
+    val passwordView = remember { BringIntoViewRequester() }
+    val birthDateView = remember { BringIntoViewRequester() }
+    var brought by rememberSaveable(state.registrationAttempt) { mutableStateOf(false) }
+    LaunchedEffect(shown, state.registrationAttempt) {
+        // Once per refused tap: the field and its line come into view. Never a focus or keyboard request.
+        val view = when (shown) {
+            RefusalPlace.USERNAME -> usernameView
+            RefusalPlace.PASSWORD -> passwordView
+            RefusalPlace.BIRTH_DATE -> birthDateView
+            RefusalPlace.BLOCK, null -> null
+        }
+        if (view != null && !brought) { brought = true; view.bringIntoView() }
+    }
     val submit = {
         attempted = true
         if (ready && problem == null) {
@@ -106,18 +141,24 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.create_account_title), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.registration_policy))
-        OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth().testTag("registration_username")
-            .semantics { contentType = ContentType.NewUsername },
-            label = { Text(stringResource(R.string.username)) }, enabled = enabled, singleLine = true,
-            isError = attempted && problem == RegistrationProblem.USERNAME,
-            supportingText = { Text(stringResource(R.string.username_policy)) },
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next), shape = MaterialTheme.shapes.medium)
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().testTag("registration_password")
-            .semantics { contentType = ContentType.NewPassword },
-            label = { Text(stringResource(R.string.password)) }, enabled = enabled, singleLine = true,
-            isError = attempted && problem == RegistrationProblem.PASSWORD,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Next), shape = MaterialTheme.shapes.medium)
+        Column(Modifier.fillMaxWidth().bringIntoViewRequester(usernameView)) {
+            OutlinedTextField(username, { username = it; clearAt(RefusalPlace.USERNAME) }, Modifier.fillMaxWidth()
+                .testTag("registration_username").semantics { contentType = ContentType.NewUsername },
+                label = { Text(stringResource(R.string.username)) }, enabled = enabled, singleLine = true,
+                isError = (attempted && problem == RegistrationProblem.USERNAME) || lineAt(RefusalPlace.USERNAME) != null,
+                supportingText = { Text(stringResource(R.string.username_policy)) },
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next), shape = MaterialTheme.shapes.medium)
+            RefusalLine(lineAt(RefusalPlace.USERNAME), parity, "registration_username_refusal")
+        }
+        Column(Modifier.fillMaxWidth().bringIntoViewRequester(passwordView)) {
+            OutlinedTextField(password, { password = it; clearAt(RefusalPlace.PASSWORD) }, Modifier.fillMaxWidth()
+                .testTag("registration_password").semantics { contentType = ContentType.NewPassword },
+                label = { Text(stringResource(R.string.password)) }, enabled = enabled, singleLine = true,
+                isError = (attempted && problem == RegistrationProblem.PASSWORD) || lineAt(RefusalPlace.PASSWORD) != null,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Next), shape = MaterialTheme.shapes.medium)
+            RefusalLine(lineAt(RefusalPlace.PASSWORD), parity, "registration_password_refusal")
+        }
         OutlinedTextField(confirmation, { confirmation = it }, Modifier.fillMaxWidth().testTag("registration_confirmation"),
             label = { Text(stringResource(R.string.confirm_password)) }, enabled = enabled, singleLine = true,
             isError = attempted && problem == RegistrationProblem.CONFIRMATION,
@@ -130,10 +171,15 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
             RegistrationProblem.CONFIRMATION -> R.string.password_mismatch
         }))
         Text(stringResource(R.string.birth_date_explanation))
-        LanternOutlinedButton(onClick = { focus.clearFocus(); keyboard?.hide(); pickerOpen = true }, enabled = enabled) {
-            Text(birthDate?.let { stringResource(R.string.selected_birth_date, it.toString()) } ?: stringResource(R.string.add_birth_date))
+        Column(Modifier.fillMaxWidth().bringIntoViewRequester(birthDateView)) {
+            LanternOutlinedButton(onClick = { focus.clearFocus(); keyboard?.hide(); pickerOpen = true }, enabled = enabled) {
+                Text(birthDate?.let { stringResource(R.string.selected_birth_date, it.toString()) } ?: stringResource(R.string.add_birth_date))
+            }
+            RefusalLine(lineAt(RefusalPlace.BIRTH_DATE), parity, "registration_birth_date_refusal")
         }
-        if (birthDate != null) TextButton(onClick = { birthDate = null }, enabled = enabled) { Text(stringResource(R.string.remove_birth_date)) }
+        if (birthDate != null) TextButton(onClick = { birthDate = null; clearAt(RefusalPlace.BIRTH_DATE) }, enabled = enabled) {
+            Text(stringResource(R.string.remove_birth_date))
+        }
         when (state.registration) {
             RegistrationPreparation.PREPARING -> {
                 CircularProgressIndicator()
@@ -144,7 +190,7 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
                 Text(stringResource(R.string.refresh_registration_check))
             }
         }
-        CreateBlock(state, onPolicy, enabled = ready, submit = submit)
+        CreateBlock(state, onPolicy, enabled = ready, submit = submit, refusal = lineAt(RefusalPlace.BLOCK), parity = parity)
     }
     if (pickerOpen) {
         val today = remember { LocalDate.now(ZoneOffset.UTC) }
@@ -163,6 +209,7 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
             TextButton(onClick = {
                 birthDate = picker.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
                 pickerOpen = false
+                clearAt(RefusalPlace.BIRTH_DATE)
             }, enabled = picker.selectedDateMillis != null) { Text(stringResource(R.string.use_birth_date)) }
         }, dismissButton = { TextButton(onClick = { pickerOpen = false }) { Text(stringResource(android.R.string.cancel)) } }) {
             // Date-input children can be saveable internally even when the outer state is not.
@@ -244,26 +291,99 @@ private class ConsentPlace {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun CreateBlock(state: SessionState, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)?,
-    enabled: Boolean, submit: () -> Unit) {
+    enabled: Boolean, submit: () -> Unit, refusal: String?, parity: Boolean) {
     if (WindowInsets.isImeVisible) return
     val slot = io.github.thiesi.chitchat.core.ui.LocalPinnedActions.current
     var pinnedHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val inFlow = slot != null && slot.availableHeight > 0 && pinnedHeight * 2 > slot.availableHeight
-    if (slot == null || inFlow) InFlowCreateBlock(state, onPolicy, enabled, submit, slot)
+    if (slot == null || inFlow) InFlowCreateBlock(state, onPolicy, enabled, submit, slot, refusal, parity)
     else io.github.thiesi.chitchat.core.ui.PinnedAction(hideWhileImeVisible = true) {
         Column(Modifier.fillMaxWidth().onSizeChanged { pinnedHeight = it.height }.testTag("registration_create_block"),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            consentText(state)?.let { RulesConsent(it, onPolicy) }
-            PrimaryButton(onClick = submit, enabled = enabled, modifier = Modifier.fillMaxWidth().testTag("registration_submit")) {
-                Text(stringResource(R.string.onboarding_create_account))
+            val consent = consentText(state)
+            if (consent != null) Column(Modifier.fillMaxWidth()) {
+                BlockRefusalLine(refusal, parity)
+                RulesConsent(consent, onPolicy)
+            }
+            Column(Modifier.fillMaxWidth()) {
+                if (consent == null) BlockRefusalLine(refusal, parity)
+                PrimaryButton(onClick = submit, enabled = enabled, modifier = Modifier.fillMaxWidth().testTag("registration_submit")) {
+                    Text(stringResource(R.string.onboarding_create_account))
+                }
             }
         }
     }
 }
 
+/** #426 B: where Create shows a refusal of this form, or null when the screen's top line shows it. */
+internal enum class RefusalPlace { USERNAME, PASSWORD, BIRTH_DATE, BLOCK }
+
+/**
+ * #426 B (PL, TL): a refusal of the form sits under its field (username_taken and invalid_username on Username,
+ * weak_password on Password, invalid_birth_date on Birth date) or first in the block above Create (every other server
+ * answer refusing the form: the anti-bot check's codes, the rules codes, other 4xx). Null, so the screen's top line
+ * keeps it: outside the registration form; transport and session states (no status, or a needed refresh); 401; 429 and
+ * 503 (their countdown is at the top, shared with Sign in); 5xx; registration_disabled (the form itself changes).
+ */
+internal fun SessionState.registrationRefusalPlace(): RefusalPlace? {
+    val failure = error ?: return null
+    if (phase != SessionPhase.ANONYMOUS || authFlow != AuthFlow.REGISTER || failure.kind != FailureKind.HTTP) return null
+    val status = failure.status ?: return null
+    return when {
+        failure.needsSessionRefresh() || failure.code == "registration_disabled" -> null
+        status == 401 || status == 429 || status >= 500 -> null
+        failure.code == "username_taken" || failure.code == "invalid_username" -> RefusalPlace.USERNAME
+        failure.code == "weak_password" -> RefusalPlace.PASSWORD
+        failure.code == "invalid_birth_date" -> RefusalPlace.BIRTH_DATE
+        status in 400..499 -> RefusalPlace.BLOCK
+        else -> null
+    }
+}
+
+/** True when the registration form shows the current error itself, so the screen's top line doesn't. */
+internal fun SessionState.registrationOwnsError(): Boolean = registrationRefusalPlace() != null
+
+@Composable
+private fun refusalText(state: SessionState): String {
+    val failure = state.error ?: return ""
+    return when (failure.code) {
+        "username_taken" -> stringResource(R.string.username_taken)
+        "invalid_username" -> stringResource(R.string.username_refused)
+        "weak_password" -> stringResource(R.string.password_refused)
+        "invalid_birth_date" -> stringResource(R.string.invalid_birth_date)
+        // Rules acceptance at registration (play-readiness.md §1): the account wasn't created.
+        "rules_version_outdated" -> stringResource(R.string.registration_rules_outdated, installationOf(state))
+        "rules_acceptance_required" -> stringResource(R.string.registration_rules_required)
+        else -> stringResource(authErrorText(failure, state.phase, state.refreshRequired))
+    }
+}
+
+/**
+ * #426 B (PL; the #323b2 carrier): one persistent node per place, always composed with the form. While its refusal is
+ * current it draws the line and is a polite live region whose description is the line, with one trailing space flipped
+ * per refused tap ([parity]), so each tap is one change on an existing node: one announcement, even for the same text
+ * twice. Otherwise it lays out at zero height with no description (no swipe stop), and clearing it is silent.
+ */
+@Composable
+private fun RefusalLine(text: String?, parity: Boolean, tag: String,
+    drawn: Modifier = Modifier.padding(start = 16.dp, top = 4.dp), style: TextStyle = MaterialTheme.typography.bodySmall) {
+    val spoken = text?.let { if (parity) "$it " else it }
+    Text(text.orEmpty(), Modifier.fillMaxWidth().then(if (text != null) drawn else ZeroFootprintStrip).clearAndSetSemantics {
+        if (spoken != null) contentDescription = spoken
+        liveRegion = LiveRegionMode.Polite
+        testTag = tag
+    }, color = MaterialTheme.colorScheme.error, style = style)
+}
+
+/** The block's line: first in the block, the block's 12dp gap below it only while it's drawn. */
+@Composable
+private fun BlockRefusalLine(text: String?, parity: Boolean) =
+    RefusalLine(text, parity, "registration_block_refusal", Modifier.padding(bottom = 12.dp), MaterialTheme.typography.bodyLarge)
+
 @Composable
 private fun InFlowCreateBlock(state: SessionState, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)?,
-    enabled: Boolean, submit: () -> Unit, slot: io.github.thiesi.chitchat.core.ui.PinnedActionSlot?) {
+    enabled: Boolean, submit: () -> Unit, slot: io.github.thiesi.chitchat.core.ui.PinnedActionSlot?, refusal: String?,
+    parity: Boolean) {
     val requester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val placed = remember { ConsentPlace() }
@@ -280,9 +400,14 @@ private fun InFlowCreateBlock(state: SessionState, onPolicy: ((io.github.thiesi.
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // The line's own coordinates, placed in the viewport frame at the tap (unclipped: a clipped rect of an off-screen
         // line could look "inside" the viewport), and its first text line's bottom (#390's placement).
-        if (consent != null) Box(Modifier.onGloballyPositioned { placed.line = it }) {
-            RulesConsent(consent, onPolicy) { placed.firstLineBottom = it.getLineBottom(0) }
+        if (consent != null) Column(Modifier.fillMaxWidth()) {
+            BlockRefusalLine(refusal, parity)
+            Box(Modifier.onGloballyPositioned { placed.line = it }) {
+                RulesConsent(consent, onPolicy) { placed.firstLineBottom = it.getLineBottom(0) }
+            }
         }
+        Column(Modifier.fillMaxWidth()) {
+        if (consent == null) BlockRefusalLine(refusal, parity)
         PrimaryButton(onClick = {
             val frame = slot?.frame?.takeIf { it.isAttached }
             val line = placed.line?.takeIf { it.isAttached }
@@ -304,6 +429,12 @@ private fun InFlowCreateBlock(state: SessionState, onPolicy: ((io.github.thiesi.
             }
         }, enabled = enabled, modifier = Modifier.fillMaxWidth().testTag("registration_submit")) {
             Text(stringResource(R.string.onboarding_create_account))
+        }
+        }
+        // In flow, the block's refusal comes into view once per refused tap (pinned, it's always in view).
+        var brought by rememberSaveable(state.registrationAttempt) { mutableStateOf(false) }
+        LaunchedEffect(refusal != null, state.registrationAttempt) {
+            if (refusal != null && !brought) { brought = true; requester.bringIntoView() }
         }
         // Announced only: the scroll shows sighted users what happened (TL and PL, #275).
         if (announcement > 0) key(announcement) {

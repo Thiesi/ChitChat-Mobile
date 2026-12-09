@@ -72,7 +72,9 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
         top?.invoke()
         // The reset form shows its own refusals beside its action or field (PL, O4b2).
         // Only on the form itself: the pending MFA step has no lines of its own, so its errors stay here (review, #294).
-        state.error?.takeUnless { state.authFlow == AuthFlow.RESET && state.reset.pending == null && state.resetOwnsError() }?.let { failure ->
+        // #426 B (PL): the registration form shows its own refusals on their field or above Create.
+        state.error?.takeUnless { state.authFlow == AuthFlow.RESET && state.reset.pending == null && state.resetOwnsError() }
+            ?.takeUnless { state.registrationOwnsError() }?.let { failure ->
             InlineError(when (failure.code) {
                 // Rules acceptance at registration (play-readiness.md §1): the account wasn't created.
                 "rules_version_outdated" -> stringResource(R.string.registration_rules_outdated, installationOf(state))

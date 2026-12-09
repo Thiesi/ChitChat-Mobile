@@ -250,7 +250,8 @@ fun Modifier.rateFitTimeline(fit: RateLineFit, window: Any): Modifier =
  * The deliberate overhang (A2): measured at 1dp whatever the incoming height (even 0), reported to the parent as 0 tall,
  * placed at the slot's top-left so it extends 1dp below the slot's bottom edge.
  */
-private val ZeroFootprintStrip = Modifier.layout { measurable, constraints ->
+/** Lays out at zero height (a 1dp strip drawn at the top), so an empty carrier is no swipe stop and takes no space. */
+internal val ZeroFootprintStrip = Modifier.layout { measurable, constraints ->
     val strip = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
     layout(strip.width, 0) { strip.place(0, 0) }
 }.height(1.dp)

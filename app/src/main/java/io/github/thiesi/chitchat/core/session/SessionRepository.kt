@@ -96,6 +96,12 @@ data class SessionState(
     val registration: RegistrationPreparation = RegistrationPreparation.IDLE,
     val accountRestored: Boolean = false,
     val registrationMayHaveSucceeded: Boolean = false,
+    /**
+     * #426 B: one per Create tap that reached [SessionRepository.register] (a POST, or the local expiry with nothing sent).
+     * Memory only; a new session starts at 0. The form keys a refusal's line on it: its live carrier flips one trailing
+     * space per attempt, and an edit clears that attempt's line, so recomposition and rotation never count a tap twice.
+     */
+    val registrationAttempt: Long = 0,
     val chatPolicy: ChatPolicy? = null,
     val privacy: MessagePrivacy? = null,
     val shareTyping: Boolean? = null,
@@ -610,6 +616,7 @@ class SessionRepository internal constructor(
     }
 
     override suspend fun register(username: String, password: String, birthDate: String?) {
+        var expired = false
         val pending = lock.withLock {
             val active = runtime ?: return@withLock null
             val current = mutable.value
@@ -619,14 +626,22 @@ class SessionRepository internal constructor(
             val proof = active.proof ?: return@withLock null
             active.proof = null // Single-use even after validation errors or ambiguous network failure.
             if (clock.millis() < active.proofIssuedAt || clock.millis() - active.proofIssuedAt >= 1_800_000) {
-                mutable.value = current.copy(registration = RegistrationPreparation.FAILED,
-                    error = ApiFailure(FailureKind.HTTP, 400, "registration_challenge_expired"))
+                // #426 B: nothing was sent, so a fresh check follows at once (below), as after a definite refusal; the
+                // notice stays. If that check fails too, the state is FAILED with its Refresh anti-bot check row.
+                mutable.value = current.copy(registration = RegistrationPreparation.IDLE,
+                    error = ApiFailure(FailureKind.HTTP, 400, "registration_challenge_expired"),
+                    registrationAttempt = current.registrationAttempt + 1)
+                expired = true
                 return@withLock null
             }
-            mutable.value = current.copy(busy = true, error = null, registration = RegistrationPreparation.IDLE)
+            mutable.value = current.copy(busy = true, error = null, registration = RegistrationPreparation.IDLE,
+                registrationAttempt = current.registrationAttempt + 1)
             // The rules version of the session the form rendered with (policies.md): sent only when rules are published.
             Triple(active, proof, current.public?.policies?.rules?.version)
-        } ?: return
+        } ?: run {
+            if (expired) prepareRegistration(keepError = true)
+            return
+        }
         var rulesOutdated: ApiFailure? = null
         var definite = false
         try {

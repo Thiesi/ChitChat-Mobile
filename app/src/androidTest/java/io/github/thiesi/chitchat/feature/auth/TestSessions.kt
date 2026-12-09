@@ -26,6 +26,8 @@ class TestSessions : SessionController {
     var recoveries = 0
     var registrationEnabled = false
     var failNextRegistration = false
+    /** #426 B: the next register refuses with this failure, then a fresh check follows (READY), as SessionRepository does. */
+    @Volatile var nextRegistrationFailure: ApiFailure? = null
     var registrations = 0
     var restores = 0
     /** What the step-4a discovery GET finds (O4b2); [discoveryHold] keeps it CHECKING until completed. */
@@ -132,10 +134,14 @@ class TestSessions : SessionController {
         check(password == "fixture-password") { "The fixture must receive the captured registration password" }
         registrations++
         // Like SessionRepository: the submission stays ANONYMOUS and busy until the reply (register never needs MFA).
-        state.value = state.value.copy(busy = true, error = null)
+        state.value = state.value.copy(busy = true, error = null, registrationAttempt = state.value.registrationAttempt + 1)
         kotlinx.coroutines.delay(50)
         state.value = state.value.copy(busy = false)
-        if (failNextRegistration) {
+        val refusal = nextRegistrationFailure
+        if (refusal != null) {
+            nextRegistrationFailure = null
+            state.value = state.value.copy(registration = RegistrationPreparation.READY, error = refusal)
+        } else if (failNextRegistration) {
             failNextRegistration = false
             state.value = state.value.copy(registration = RegistrationPreparation.FAILED,
                 error = ApiFailure(FailureKind.HTTP, 409, "username_taken"))
