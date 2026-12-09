@@ -172,7 +172,8 @@ goes away is the session-wide reaction to these refusals: row 7, the P-25 gate, 
 ## #323b2: author edit/delete and reactions (TL plan, PL ruling, 2026-11-24)
 
 A contract change to M5b1, like O3b3b: on all eight paths only the policy's own `429 rate_limited` (the server's or the
-local gate's) is definite.
+local gate's) is definite. That's beside O3b3b's rules refusal and, since #426 A, the server's exact `403 csrf_failed`
+(see rules-acceptance-o3b3b.md).
 - **The budgets (server facts at b2791a0):**
   - `room_message_mutation` covers `rooms/edit-message.php`, `delete-own-message.php`, `react.php` and `unreact.php`;
   - `direct_message_mutation` covers `direct-messages/edit.php`, `delete.php`, `react.php` and `unreact.php`;

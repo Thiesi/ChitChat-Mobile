@@ -1,5 +1,7 @@
 package io.github.thiesi.chitchat.feature.direct
 
+import io.github.thiesi.chitchat.core.session.isCsrfRefusal
+import io.github.thiesi.chitchat.core.session.notReadyFailure
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
 
 import androidx.lifecycle.ViewModel
@@ -205,6 +207,8 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
     }
     fun connectionLost() { mutable.value = mutable.value.copy(stale = true) }
     fun invalidate() { if (currentIdentity()) { requested++; drain() } }
+    /** #439: the attempt (its [sequence]) refused by the app itself before any request went out. */
+    private var refusedBeforeRequest = -1L
     private fun currentIdentity() = identity != null && identity == session.value.directIdentity()
     private fun ready() = currentIdentity() && !session.value.busy && !session.value.refreshRequired &&
         !session.value.storageWarning && System.currentTimeMillis() >= session.value.retryAtMillis
@@ -217,10 +221,10 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
         fun reviewAccess() {
             if (review == null) return
             if (mutable.value.attachmentReview?.request !== review) throw CancellationException("Attachment review retired")
-            if (!ready()) throw ApiFailure(FailureKind.HTTP, code = "csrf_failed")
+            if (!ready()) throw session.value.notReadyFailure() // #426: says why, never csrf_failed
             validatedDirectPrivacy(session.value.privacy)
         }
-        reviewAccess()
+        try { reviewAccess() } catch (failure: ApiFailure) { refusedBeforeRequest = seq; throw failure } // #439
         if (!current(seq, peer, expected)) throw CancellationException("Thread retired")
         return call().also {
             if (!current(seq, peer, expected)) throw CancellationException("Thread retired")
@@ -570,10 +574,10 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
         val pending = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (!current(seq, peer, expected)) return@launch
-                if (preserveAttachmentReview) {
-                    if (!ready()) throw ApiFailure(FailureKind.HTTP, code = "csrf_failed")
+                if (preserveAttachmentReview) try {
+                    if (!ready()) throw session.value.notReadyFailure() // #426: says why, never csrf_failed
                     validatedDirectPrivacy(session.value.privacy)
-                }
+                } catch (failure: ApiFailure) { refusedBeforeRequest = seq; throw failure } // #439
                 operation(peer)
             } catch (_: CancellationException) { if (current(seq, peer, expected)) mutable.value = mutable.value.copy(
                 stale = true, uncertainSend = mutable.value.uncertainSend || write == Write.SEND,
@@ -590,7 +594,11 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
                 // before any work (direct-messages/edit.php, delete.php, react.php and unreact.php, :23–24 before the
                 // service at :29). A proxy's or any other 429 keeps M5b1's possibly-committed handling.
                 val mutationLimited = (pending == Write.AUTHOR || pending == Write.REACTION) && failure.isRateBudgetRefusal()
-                if (failure.isRulesRefusal() || mutationLimited) { authorPosting = null; reactionPosting = null }
+                // #426 A (TL, v3.22.1): the server's exact 403 csrf_failed is definite too. All eight mutation
+                // endpoints call SessionManager::requireCsrf right after requireMethod, before the database, the
+                // limiter or any service (rooms/edit-message, delete-own-message, react, unreact; direct-messages/
+                // edit, delete, react, unreact: :18-19), so nothing was written. Any other 403 stays uncertain.
+                if (failure.isRulesRefusal() || failure.isCsrfRefusal() || mutationLimited) { authorPosting = null; reactionPosting = null }
                 if (mutationLimited) {
                     // Its line, not the error; nothing changed on the server, so history isn't marked stale.
                     mutable.value = mutable.value.copy(
@@ -610,7 +618,11 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
                 }
                 val inaccessible = pending == null && (failure.status == 404 ||
                     failure.status == 403 && failure.code != "csrf_failed") || failure.kind == FailureKind.INCOMPATIBLE && pending == null
-                mutable.value = mutable.value.copy(error = failure.takeUnless { pending == Write.READ }, stale = true,
+                // #439 (TL): a refusal before anything went out, or the server's CSRF refusal, changed nothing on the
+                // server: history stays as current as it was and Send stays offered. Uncertainty keeps M5b1's rules.
+                val unchanged = refusedBeforeRequest == seq || failure.isCsrfRefusal()
+                mutable.value = mutable.value.copy(error = failure.takeUnless { pending == Write.READ },
+                    stale = mutable.value.stale || !unchanged,
                     sendLimit = mutable.value.sendLimit.takeUnless { pending == Write.SEND },
                     context = mutable.value.context.takeUnless { inaccessible },
                     messages = if (inaccessible) emptyList() else mutable.value.messages,

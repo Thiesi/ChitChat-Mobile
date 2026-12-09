@@ -39,6 +39,14 @@ other** failure.
 - **Room guard:** `RoomAuthorChangeTest.aDifferentForbiddenEditStillLeavesAuthorUncertainty`.
 - **DM guard:** the existing `DirectAuthorChangeTest.forbiddenPostIsAlsoUncertainAndAFailedRecoveryGetCannotClearIt`.
 
+**#426 A extends the exception (TL ruling, 2026-12-09):** the server's exact `403` plus `csrf_failed` is definite on all
+eight edit, delete and reaction paths, via `isCsrfRefusal()`. At v3.22.1, `rooms/edit-message.php`,
+`delete-own-message.php`, `react.php` and `unreact.php`, and `direct-messages/edit.php`, `delete.php`, `react.php` and
+`unreact.php` call `SessionManager::requireCsrf` at :19, right after `requireMethod` and before `Database::connect` at
+:21. `requireCsrf` (SessionManager.php:48-53) only compares the token, so nothing was written.
+- Tests: one per path (`issue426ACsrfRefused…`).
+- Guards: a 403 with no code stays uncertain (`aForbidden…WithNoCode…`), beside the existing `forbidden` guards.
+
 Send, `/ping` and upload were already correct: they treat 4xx as definite, and `rules_acceptance_required` isn't an
 access-loss code, so the transcript stays.
 

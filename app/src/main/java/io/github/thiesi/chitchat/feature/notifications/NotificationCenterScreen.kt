@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.notifications
 
+import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
 import androidx.compose.material3.MaterialTheme
@@ -162,7 +163,8 @@ internal fun NotificationCount(value: NotificationCenterState) {
 
 @Composable
 private fun notificationError(error: ApiFailure) = stringResource(when {
-    error.code == "csrf_failed" || error.kind == FailureKind.STORAGE -> R.string.session_refresh_needed
+    error.needsSessionRefresh() -> R.string.session_refresh_needed
+    error.kind == FailureKind.STORAGE -> R.string.session_storage_failed // #426: openAccess, before any request
     error.kind == FailureKind.TLS -> R.string.tls_error
     error.kind == FailureKind.REDIRECT -> R.string.redirect_error
     error.kind == FailureKind.INCOMPATIBLE -> R.string.incompatible_server
