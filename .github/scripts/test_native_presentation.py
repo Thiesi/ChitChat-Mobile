@@ -1,6 +1,7 @@
 """No real subprocess, device, credentials or report-directory writes."""
 
 import io
+import os
 import re
 from pathlib import Path
 import subprocess
@@ -18,6 +19,8 @@ class PresentationGateTests(unittest.TestCase):
         self.glob = self.enterContext(patch.object(Path, "rglob", return_value=[Path("capture.png")]))
         self.copy = self.enterContext(patch.object(runner.shutil, "copyfile"))
         self.stderr = self.enterContext(patch("sys.stderr", new_callable=io.StringIO))
+        # No test writes the real job summary (CI's unit-test step has one); summary_file() sets its own.
+        self.enterContext(patch.dict(os.environ)); os.environ.pop("GITHUB_STEP_SUMMARY", None)
 
     def results(self, status):
         self.run.return_value = subprocess.CompletedProcess(runner.NATIVE, status)
@@ -110,6 +113,31 @@ class PresentationGateTests(unittest.TestCase):
             for n in [f"{scene}.png" for scene in scenes]+["configuration.json"]]
         self.assertEqual([],[n for n in names if runner.THEME_NAME.fullmatch(n) is None])
         self.assertEqual(runner.THEME_MAX_FILES,len(names))
+
+    def test_an_uncollected_family_names_itself_and_its_reason_in_the_job_summary(self):
+        cases=(([Path("theme-light-default-room-attach-new.png"),Path("theme-light-default-home.png")],"1 of 2 names not accepted"),
+            ([Path(f"theme-light-default-{n}.png") for n in range(runner.THEME_MAX_FILES+1)],f"over the {runner.THEME_MAX_FILES}-file cap"),
+            ([Path("a/theme-dark-default-home.png"),Path("b/theme-dark-default-home.png")],"duplicate names"),
+            ([],"no files"))
+        for files,reason in cases:
+            summary=self.summary_file();self.results(7);self.theme_files(files)
+            self.assertEqual(7,runner.main())
+            text=summary.read_text(encoding="utf-8")
+            self.assertIn(f"Unavailable: Theme presentation captures ({reason}).",text)
+            self.assertIn("Unavailable: Push presentation captures (ValueError).",text)  # No push files here.
+            self.assertNotIn("room-attach-new",text)
+        self.assertEqual(4,self.run.call_count)
+
+    def test_a_collected_family_has_no_summary_line_and_an_error_gives_its_type_only(self):
+        summary=self.summary_file();self.results(0)
+        self.theme_files([Path("theme-dark-font200-home.png"),Path("theme-dark-font200-configuration.json")])
+        self.assertEqual(0,runner.main())
+        self.assertNotIn("Theme presentation captures",summary.read_text(encoding="utf-8"))
+        summary=self.summary_file();self.glob.side_effect=ValueError("private-canary")
+        self.assertEqual(0,runner.main())
+        text=summary.read_text(encoding="utf-8")
+        self.assertIn("Unavailable: Theme presentation captures (ValueError).",text)
+        self.assertNotIn("private-canary",text+self.stderr.getvalue())
 
     def test_theme_collection_error_never_replaces_the_original_result_or_logs_details(self):
         self.results(7);self.theme_files([Path("theme-black-default-home.png")])

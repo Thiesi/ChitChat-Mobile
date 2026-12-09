@@ -170,9 +170,15 @@ THEME_MAX_FILES = 120
 
 def collect_theme():
     files = list(islice(SOURCE.rglob("ccm-theme-presentation/*"), THEME_MAX_FILES + 1))
-    if (not files or len(files) > THEME_MAX_FILES or len({p.name for p in files}) != len(files)
-        or any(THEME_NAME.fullmatch(p.name) is None for p in files)):
-        raise ValueError("Missing or ambiguous theme presentation output")
+    if not files:
+        raise CapturesRejected("no files")
+    if len(files) > THEME_MAX_FILES:
+        raise CapturesRejected(f"over the {THEME_MAX_FILES}-file cap")
+    if len({p.name for p in files}) != len(files):
+        raise CapturesRejected("duplicate names")
+    rejected = sum(THEME_NAME.fullmatch(p.name) is None for p in files)
+    if rejected:
+        raise CapturesRejected(f"{rejected} of {len(files)} names not accepted")
     THEME_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, THEME_DESTINATION / path.name)
@@ -325,6 +331,20 @@ def job_summary(line):
             summary.write(line + "\n")
     except OSError:
         pass
+
+
+class CapturesRejected(ValueError):
+    """A capture collector's own rejection: its message holds counts and limits only (never a path or a name)."""
+
+
+def unavailable(family, error):
+    """An optional family that wasn't collected: the stderr line as before, plus one job-summary line naming the family
+    and a reason, which the PL and TL read on every run (the theme set went uncollected 2026-11-12 to 2026-12-09 with
+    only the stderr line). A collector's own rejection gives its counts; anything else only its type, never a path or
+    text. Never fails the job; the native status is untouched."""
+    reason = str(error) if isinstance(error, CapturesRejected) else type(error).__name__
+    print(f"{family} unavailable; original native status retained.", file=sys.stderr)
+    job_summary(f"Unavailable: {family} ({reason}).")
 
 
 class MetricsRejected(ValueError):
@@ -709,54 +729,54 @@ def main() -> int:
         for path in files:
             shutil.copyfile(path, DESTINATION / path.name)
         print(f"Presentation captures collected: {len(files)} of 8.")
-    except Exception:
+    except Exception as error:
         # Optional presentation evidence must never replace the original result.
         # Do not print exception text, invoke another test or collect other-app UI.
-        print("Presentation captures unavailable; original native status retained.", file=sys.stderr)
+        unavailable("Presentation captures", error)
     try:
         collect_theme()
-    except Exception:
-        print("Theme presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Theme presentation captures", error)
     try:
         collect_push()
-    except Exception:
-        print("Push presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Push presentation captures", error)
     try:
         collect_licences()
-    except Exception:
-        print("Licences presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Licences presentation captures", error)
     try:
         collect_status()
-    except Exception:
-        print("Status presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Status presentation captures", error)
     try:
         collect_search()
-    except Exception:
-        print("Search presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Search presentation captures", error)
     try:
         collect_transfer()
-    except Exception:
-        print("Transfer presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Transfer presentation captures", error)
     try:
         collect_dialogs()
-    except Exception:
-        print("Dialog presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Dialog presentation captures", error)
     try:
         collect_you()
-    except Exception:
-        print("You presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("You presentation captures", error)
     try:
         collect_a11y()
-    except Exception:
-        print("Accessibility feedback presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Accessibility feedback presentation captures", error)
     try:
         collect_update()
-    except Exception:
-        print("Server update presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Server update presentation captures", error)
     try:
         collect_cleanup_samples()
-    except Exception:
-        print("Completion cleanup samples unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Completion cleanup samples", error)
     try:
         collect_reshows()
     except Exception:
@@ -764,32 +784,32 @@ def main() -> int:
         job_summary("FontScale re-shows: rejected or unreadable.")
     try:
         collect_policy()
-    except Exception:
-        print("Policy presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Policy presentation captures", error)
     try:
         collect_find_people()
-    except Exception:
-        print("Find your people presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Find your people presentation captures", error)
     try:
         collect_guidelines()
-    except Exception:
-        print("Guidelines presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Guidelines presentation captures", error)
     try:
         collect_rules()
-    except Exception:
-        print("Rules presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Rules presentation captures", error)
     try:
         collect_auth()
-    except Exception:
-        print("Auth presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Auth presentation captures", error)
     try:
         collect_recovery()
-    except Exception:
-        print("Recovery presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Recovery presentation captures", error)
     try:
         collect_step_up()
-    except Exception:
-        print("Step-up presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Step-up presentation captures", error)
     try:
         collect_form_dialog_metrics()
     except MetricsRejected as error:  # The collector's own rejections: limits and counts only.
@@ -800,56 +820,56 @@ def main() -> int:
         job_summary(f"Form-dialog metrics: unavailable ({type(error).__name__}).")
     try:
         collect_a11y_nodes()
-    except Exception:
-        print("Text-field node probe unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Text-field node probe", error)
     try:
         collect_deletion()
-    except Exception:
-        print("Deletion presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Deletion presentation captures", error)
     try:
         collect_reset()
-    except Exception:
-        print("Reset presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Reset presentation captures", error)
     try:
         collect_files()
-    except Exception:
-        print("Files presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Files presentation captures", error)
     try:
         collect_report()
-    except Exception:
-        print("Report presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Report presentation captures", error)
     try:
         collect_person_report()
-    except Exception:
-        print("Person report presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Person report presentation captures", error)
     try:
         collect_author()
-    except Exception:
-        print("Author presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Author presentation captures", error)
     try:
         collect_rate()
-    except Exception:
-        print("Rate presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Rate presentation captures", error)
     try:
         collect_rate_mutation()
-    except Exception:
-        print("Rate mutation presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Rate mutation presentation captures", error)
     try:
         collect_prefill()
-    except Exception:
-        print("Prefill presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Prefill presentation captures", error)
     try:
         collect_app_privacy()
-    except Exception:
-        print("App privacy presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("App privacy presentation captures", error)
     try:
         collect_onboarding()
-    except Exception:
-        print("Onboarding presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Onboarding presentation captures", error)
     try:
         collect_nav()
-    except Exception:
-        print("Navigation presentation captures unavailable; original native status retained.", file=sys.stderr)
+    except Exception as error:
+        unavailable("Navigation presentation captures", error)
     return 128 - status if status < 0 else status
 
 
