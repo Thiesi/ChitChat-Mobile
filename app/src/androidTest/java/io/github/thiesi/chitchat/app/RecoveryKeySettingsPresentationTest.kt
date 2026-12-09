@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +30,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * O4a2b for J, at a real Configuration font scale, light and dark: the Recovery key screen with a key and not set up
@@ -94,7 +94,7 @@ class RecoveryKeySettingsPresentationTest {
         scenario = ActivityScenario.launch(FontScaleTestActivity::class.java).also {
             it.onActivity { activity ->
                 assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                activity.setContent { ChitChatTheme(dark = dark) { content() } }
+                activity.showContent { ChitChatTheme(dark = dark) { content() } }
             }
         }
     }

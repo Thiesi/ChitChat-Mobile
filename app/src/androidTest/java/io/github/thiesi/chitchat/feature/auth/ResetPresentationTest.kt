@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.auth
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -31,6 +30,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * O4b2 for J, at a real Configuration font scale, light and dark, through the real root (keyboard down): step 4a with
@@ -127,7 +127,7 @@ class ResetPresentationTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                activity.setContent { Box(Modifier.fillMaxSize().testTag("reset_host")) { TestChitChatApp(settings, auth) } }
+                activity.showContent { Box(Modifier.fillMaxSize().testTag("reset_host")) { TestChitChatApp(settings, auth) } }
             }
             compose.waitUntil(5_000) { !settings.state.value.loading && exists("onboarding_sign_in") }
             compose.onNodeWithTag("onboarding_sign_in").performScrollTo().performClick()

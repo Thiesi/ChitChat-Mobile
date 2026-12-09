@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.core.ui
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,6 +42,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
 import kotlin.math.abs
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * The form-dialog scaffold (P-220 amendment; PL and TL of 2026-11-21): with the keyboard up, the buttons and the focused
@@ -78,7 +78,7 @@ class FormDialogGeometryTest {
                     else android.content.res.Configuration.ORIENTATION_PORTRAIT
                 assertTrue("Actual orientation $orientation, expected $expected (landscape=$landscape)", orientation == expected)
                 assertTrue("Actual font scale $actualScale, expected $fontScale", kotlin.math.abs(actualScale - fontScale) < 0.01f)
-                scenario.onActivity { it.setContent { ChitChatTheme(dark = false) {
+                scenario.onActivity { it.showContent { ChitChatTheme(dark = false) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
                 } } }
                 compose.waitForIdle()

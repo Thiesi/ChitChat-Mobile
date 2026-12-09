@@ -1,7 +1,6 @@
 package io.github.thiesi.chitchat.feature.search
 
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -49,6 +48,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #323b3b (PL list 9–10): the search waits on their real screens, in place of the old rate line: message search with
@@ -108,7 +108,7 @@ class RateSearchPresentationTest {
             lateinit var model: MessageSearchViewModel
             scenario.onActivity { activity ->
                 model = ViewModelProvider(activity, MessageSearchViewModel.factory(ops))[MessageSearchViewModel::class.java]
-                activity.setContent { CompositionLocalProvider(LocalMonotonicClock provides { now }) {
+                activity.showContent { CompositionLocalProvider(LocalMonotonicClock provides { now }) {
                     ChitChatTheme(dark = dark) { RealSurface { androidx.compose.foundation.layout.Box {
                         val session by ops.session.collectAsState()
                         MessageSearchScreen(model, session, "entry", refreshSession = {}, isCurrentEntry = { true })
@@ -162,7 +162,7 @@ class RateSearchPresentationTest {
                     rateWaits = mapOf(RateBudget.DIRECT_MESSAGE_USER_SEARCH to RateWait(now + 300_000, sessions.state.value.generation, user.id)))
                 inbox = ViewModelProvider(activity, DirectInboxViewModel.factory(api.directs))[DirectInboxViewModel::class.java]
                 val thread = ViewModelProvider(activity, DirectThreadViewModel.factory(api.directs))[DirectThreadViewModel::class.java]
-                activity.setContent { CompositionLocalProvider(LocalMonotonicClock provides { now }) {
+                activity.showContent { CompositionLocalProvider(LocalMonotonicClock provides { now }) {
                     ChitChatTheme(dark = dark) { RealSurface { androidx.compose.foundation.layout.Box {
                         DirectInboxScreen(inbox, thread, onRefreshSession = {}, isCurrentEntry = { true }, onSelect = {})
                         sentinel?.let { io.github.thiesi.chitchat.testing.LiveFlushSentinel(it.intValue) }

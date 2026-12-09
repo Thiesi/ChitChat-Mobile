@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.rooms
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
@@ -41,6 +40,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Synthetic P-217 states for the presentation lead's J review: no network, real composables. The font scale is a
@@ -75,7 +75,7 @@ class RoomTransferPresentationTest {
                     assertEquals("The platform density is untouched",
                         InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.densityDpi,
                         activity.resources.configuration.densityDpi)
-                    activity.setContent { ChitChatTheme(dark = dark) { Scene(scene) } }
+                    activity.showContent { ChitChatTheme(dark = dark) { Scene(scene) } }
                 }
                 for (each in scenes) {
                     scene = each; compose.waitForIdle()

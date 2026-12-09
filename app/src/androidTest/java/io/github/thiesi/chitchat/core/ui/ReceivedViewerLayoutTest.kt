@@ -2,7 +2,6 @@ package io.github.thiesi.chitchat.core.ui
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +40,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Received files F4b: the viewer's bottom layout at a real 200% font scale (PL J2, J8). The Dialog's window takes its
@@ -85,7 +85,7 @@ class ReceivedViewerLayoutTest {
             }
             scenario.onActivity { activity ->
                 assertEquals(2f, activity.resources.configuration.fontScale)
-                activity.setContent { ChitChatTheme(dark = false) {
+                activity.showContent { ChitChatTheme(dark = false) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}, images = images) }
                 } }
             }
@@ -167,7 +167,7 @@ class ReceivedViewerLayoutTest {
         try {
             ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
-                    activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalFileTransfers provides ui) {
+                    activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalFileTransfers provides ui) {
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}, images = images) }
                     } } }
                 }

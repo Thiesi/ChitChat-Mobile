@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.core.ui
 
-import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -33,6 +32,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #323b2 (PL list 5–8): the shared message-mutation wait in the edit dialog (directly after the field, brought into
@@ -60,7 +60,7 @@ class RateMutationPresentationTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                activity.setContent { CompositionLocalProvider(LocalMonotonicClock provides { now }, androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false) {
+                activity.showContent { CompositionLocalProvider(LocalMonotonicClock provides { now }, androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false) {
                     ChitChatTheme(dark = dark) { content() }
                 } }
             }
@@ -152,7 +152,7 @@ class RateMutationPresentationTest {
             }
             lateinit var activity: androidx.activity.ComponentActivity
             scenario.onActivity { host -> activity = host
-                host.setContent { CompositionLocalProvider(LocalMonotonicClock provides { now }, androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false) { ChitChatTheme(dark = false) { LiveEdit() } } }
+                host.showContent { CompositionLocalProvider(LocalMonotonicClock provides { now }, androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false) { ChitChatTheme(dark = false) { LiveEdit() } } }
             }
             compose.waitForIdle()
             try { block(activity) } finally { androidx.test.espresso.Espresso.closeSoftKeyboard() }

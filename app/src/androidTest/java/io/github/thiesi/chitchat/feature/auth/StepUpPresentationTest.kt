@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.auth
 
-import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Synthetic step-up dialogs for the presentation lead's J review: each caller's own title (export, Replace key, Create
@@ -62,7 +62,7 @@ class StepUpPresentationTest {
                 scenario.onActivity { orientation = it.resources.configuration.orientation }
                 orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             }
-            scenario.onActivity { it.setContent { ChitChatTheme(dark = false) { Scene("export") } } }
+            scenario.onActivity { it.showContent { ChitChatTheme(dark = false) { Scene("export") } } }
             compose.waitForIdle()
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             assertTrue("200% landscape is one column", compose.onAllNodesWithTag("form_dialog_column", useUnmergedTree = true)
@@ -88,7 +88,7 @@ class StepUpPresentationTest {
                     assertEquals("The platform density is untouched",
                         InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.densityDpi,
                         activity.resources.configuration.densityDpi)
-                    activity.setContent { ChitChatTheme(dark = dark) { Scene(scene) } }
+                    activity.showContent { ChitChatTheme(dark = dark) { Scene(scene) } }
                 }
                 for (each in titles.keys) {
                     scene = each; compose.waitForIdle()

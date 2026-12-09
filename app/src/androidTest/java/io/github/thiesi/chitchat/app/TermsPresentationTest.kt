@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,6 +64,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.OffsetDateTime
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #429's terms outside the Create form (PL rulings 1e and 2; TL condition 4): the terms row on Server found and in You →
@@ -123,7 +123,7 @@ class TermsPresentationTest {
         val scenario = ActivityScenario.launch(FontScaleTestActivity::class.java)
         scenario.onActivity { activity ->
             assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-            activity.setContent { content() }
+            activity.showContent { content() }
         }
         return scenario
     }
