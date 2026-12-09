@@ -326,6 +326,48 @@ class ReportFormLayoutTest {
         }
     }
 
+    /**
+     * #387 (TL, PL 2026-12-02): in landscape with the keyboard down, the semantic scroll-to on the details field (the path an
+     * accessibility service's "scroll to this field" and ui-test's performScrollTo use) never leaves the separate label
+     * inside the 8dp margin: the label whole with 8dp above it or entirely out, and the field whole. On main the scroll-to
+     * lands the field bottom-flush and the label at 6..117 (1.90, 1.95) or 0..114 (2.00) of a 272 px viewport (run
+     * 46112715890); FormDialog's own ScrollBy (#391, #413) takes it out. One scalar line per scale before the asserts.
+     */
+    private fun aScrollToInLandscapeLeavesTheLabelWholeOrOut(fontScale: Float) {
+        val reports = ReportViewModel(operations)
+        launchAt(fontScale, landscape = true, reports) {
+            report()
+            compose.onNodeWithTag("report_details").performScrollTo()
+            compose.waitForIdle()
+            val column = compose.onAllNodesWithTag("form_dialog_column", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            // The viewport that clips the field, by labelPlace()'s rule, so the field and the label share one frame in either mode.
+            val viewport = compose.onNodeWithTag(if (column) "form_dialog_viewport" else "form_dialog_body_viewport", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.coordinates
+            val field = compose.onNodeWithTag("report_details", useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates
+            val fieldTop = viewport.localPositionOf(field, androidx.compose.ui.geometry.Offset.Zero).y
+            val fieldBottom = fieldTop + field.size.height
+            val (labelTop, labelBottom) = labelPlace()
+            val v = viewport.size.height.toFloat()
+            val value = if (column) compose.onNodeWithTag("form_dialog_column", useUnmergedTree = true).fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() else -1f
+            val scale = "%.2f".format(java.util.Locale.ROOT, fontScale)
+            io.github.thiesi.chitchat.core.ui.recordFormDialogMetrics("case=report-scrollto-landscape-${scale.replace('.', '-')} " +
+                "mode=${if (column) "column" else "pinned"} viewport=${v}px value=$value labelTop=${labelTop}px labelBottom=${labelBottom}px " +
+                "fieldTop=${fieldTop}px fieldBottom=${fieldBottom}px")
+            val margin = with(androidx.compose.ui.unit.Density(context)) { androidx.compose.ui.unit.Dp(8f).toPx() }
+            val detail = "scale=$scale column=$column viewport=$v value=$value label=$labelTop..$labelBottom field=$fieldTop..$fieldBottom"
+            assertTrue("The field is whole ($detail)", fieldTop >= -0.5f && fieldBottom <= v + 0.5f)
+            assertTrue("The label is whole with $margin px above it, or entirely out ($detail)",
+                labelBottom <= 0.5f || (labelTop >= margin - 0.5f && labelBottom <= v + 0.5f))
+        }
+    }
+
+    @Test fun at190PercentLandscapeAScrollToTheDetailsFieldLeavesItsLabelWholeOrOut() = aScrollToInLandscapeLeavesTheLabelWholeOrOut(1.90f)
+
+    @Test fun at195PercentLandscapeAScrollToTheDetailsFieldLeavesItsLabelWholeOrOut() = aScrollToInLandscapeLeavesTheLabelWholeOrOut(1.95f)
+
+    @Test fun at200PercentLandscapeAScrollToTheDetailsFieldLeavesItsLabelWholeOrOut() = aScrollToInLandscapeLeavesTheLabelWholeOrOut(2.00f)
+
     private fun launchAt200(landscape: Boolean, reports: ReportViewModel, body: () -> Unit) =
         launchAt(2f, landscape, reports, body)
 
