@@ -220,16 +220,18 @@ class ConversationViewModelTest {
 
     /** #426: the app's own refusal says why, by the reason at throw time; never the server's csrf_failed, nothing sent. */
     @Test fun issue426ALocalRefusalSaysWhyAndNeverClaimsCsrfFailed() = runTest(dispatcher) {
+        // Send is offered only while the session is ready; these refusals come from a session that stopped being ready
+        // between the tap and the request (the launched request hasn't run yet under the test dispatcher).
         open(); model.updateDraft("Fixture")
-        fake.session.value = fake.session.value.copy(busy = true)
-        model.send(); advanceTimeBy(30_001); runCurrent()
+        val ready = fake.session.value
+        model.send(); fake.session.value = ready.copy(busy = true); advanceTimeBy(30_001); runCurrent()
         assertEquals("Still connecting after the wait", io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY,
             model.state.value.error?.code)
-        fake.session.value = fake.session.value.copy(busy = false, refreshRequired = true)
-        model.send(); advanceUntilIdle()
+        fake.session.value = ready; runCurrent()
+        model.send(); fake.session.value = ready.copy(refreshRequired = true); advanceUntilIdle()
         assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED, model.state.value.error?.code)
-        fake.session.value = fake.session.value.copy(refreshRequired = false, storageWarning = true)
-        model.send(); advanceUntilIdle()
+        fake.session.value = ready; runCurrent()
+        model.send(); fake.session.value = ready.copy(storageWarning = true); advanceUntilIdle()
         assertEquals(FailureKind.STORAGE, model.state.value.error?.kind)
         assertEquals(0, fake.sends)
         assertFalse("Nothing was sent: never an unknown delivery", model.state.value.uncertainSend)

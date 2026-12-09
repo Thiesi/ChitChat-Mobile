@@ -839,9 +839,13 @@ class SessionRepositoryTest {
         registrationReady()
         server.enqueue(error("rules_version_outdated", 409))
         server.enqueue(json(bootstrapBody().dropLast(1) + publishedRules.replace("\"version\":4", "\"version\":5")))
+        server.enqueue(json("""{"challenge":null}"""))
         sessions.register("Alice", "fixture-password", null)
         assertEquals("/api/v1/register.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
         assertEquals("/api/v1/session.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        assertEquals("#426 A5: a fresh check after the re-read", "/api/v1/registration-challenge.php",
+            server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        assertEquals(RegistrationPreparation.READY, sessions.state.value.registration)
         assertFalse(sessions.state.value.registrationMayHaveSucceeded)
         assertEquals(5, sessions.state.value.public?.policies?.rules?.version)
         assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
@@ -1527,18 +1531,26 @@ class SessionRepositoryTest {
         assertTrue(vault.saved!!.cookies.single().contains("registered"))
     }
 
-    @Test fun rejectedRegistrationConsumesProofAndRequiresExplicitRefresh() = runTest {
+    /** #426 A5 replaces "requires explicit refresh": the refused proof is consumed and a fresh check is prepared at once. */
+    @Test fun rejectedRegistrationConsumesProofAndPreparesAFreshCheck() = runTest {
         anonymous()
         registrationReady("""{"nonce":"${"a".repeat(32)}","bits":0}""")
         server.enqueue(error("registration_too_fast", 400))
+        server.enqueue(json("""{"challenge":{"nonce":"${"b".repeat(32)}","bits":0}}"""))
         sessions.register("Alice", "fixture-password", "1990-05-12")
-        assertEquals(RegistrationPreparation.FAILED, sessions.state.value.registration)
-        assertEquals("registration_too_fast", sessions.state.value.error!!.code)
-        val count = server.requestCount
-        sessions.register("Alice", "fixture-password", null)
-        assertEquals(count, server.requestCount)
-        server.takeRequest()
-        registrationReady()
+        assertEquals("/api/v1/register.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        assertEquals("/api/v1/registration-challenge.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        assertEquals("The refusal stays beside the form", "registration_too_fast", sessions.state.value.error?.code)
+        assertEquals(RegistrationPreparation.READY, sessions.state.value.registration)
+        assertFalse(sessions.state.value.refreshRequired)
+        // The next Create sends the fresh proof, never the consumed one.
+        server.enqueue(error("registration_too_fast", 400))
+        server.enqueue(json("""{"challenge":null}"""))
+        sessions.register("Alice", "fixture-password", "1990-05-12")
+        val again = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("/api/v1/register.php", again.url.encodedPath)
+        assertTrue(again.body!!.utf8().contains("b".repeat(32)))
+        assertFalse(again.body!!.utf8().contains("a".repeat(32)))
         assertNull(vault.saved)
     }
 
@@ -2570,7 +2582,7 @@ class SessionRepositoryTest {
         val started = server.requestCount
         server.enqueue(MockResponse.Builder().code(200).body(bootstrapBody(user, c) + " ".repeat(65_536))
             .addHeader("Content-Type", "application/json").onResponseBody(SocketEffect.CloseSocket()).build())
-        server.enqueue(json(bootstrapBody(user, c))) // Would be consumed only by a retry.
+        // Nothing else queued: a retry would find no reply (a timeout, not NETWORK) and would also show in the count.
         sessions.refresh()
         assertEquals(FailureKind.NETWORK, sessions.state.value.error?.kind)
         assertEquals("Headers were read: not retried", started + 1, server.requestCount)

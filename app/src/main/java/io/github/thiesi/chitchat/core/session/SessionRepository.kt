@@ -704,7 +704,10 @@ class SessionRepository internal constructor(
             }
             if (!current) return
             val reply = active.api.bootstrap()
-            lock.withLock {
+            // #426: the reply is applied whole. Ending this session from inside (invalidate clears `runtime`, which
+            // cancels this runtime's scope and so this very bootstrap) must not stop its own teardown halfway; an outside
+            // retirement is still seen through the `runtime !== active` fence once the lock is free.
+            withContext(NonCancellable) { lock.withLock {
                 if (runtime !== active) return@withLock
                 val previousId = active.expectedUserId ?: mutable.value.user?.id
                 if (previousId != null && reply.user?.id != previousId) {
@@ -734,8 +737,11 @@ class SessionRepository internal constructor(
                 )
                 active.bootstrapActive = false
                 persist(active, reply.user)
-            }
-        } catch (failure: ApiFailure) { failed(active, failure, keepToken = true) }
+            } }
+        } catch (failure: ApiFailure) {
+            // The same for a refusal: a 401 ends the session from inside this bootstrap (see above).
+            withContext(NonCancellable) { failed(active, failure, keepToken = true) }
+        }
         catch (cancelled: CancellationException) {
             // Only the runtime's retirement reaches here now (#426: callers never cancel a shared bootstrap); kept fenced.
             withContext(NonCancellable) { lock.withLock {
