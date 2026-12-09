@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +44,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Server prefill P1 (PL rulings A to G, TL notes): a chitchat://connect link only prefills "Where do you chat?". The
@@ -81,11 +81,10 @@ class ServerPrefillTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             lateinit var ui: ServerLinkViewModel
             scenario.onActivity { activity ->
-                activity.enableEdgeToEdge()
                 ui = ViewModelProvider(activity)[ServerLinkViewModel::class.java]
                 val settings = ViewModelProvider(activity, SettingsViewModel.factory(settingsStore))[SettingsViewModel::class.java]
                 val auth = ViewModelProvider(activity, AuthViewModel.factory(sessions))[AuthViewModel::class.java]
-                activity.setContent {
+                activity.showContent(setUp = { it.enableEdgeToEdge() }) {
                     val bottom = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
                     androidx.compose.runtime.SideEffect { imeBottom = bottom }
                     Box(Modifier.fillMaxSize()) { TestChitChatApp(settings, auth, serverLinks = links, linkUi = ui, referrer = referrerPrefill) }

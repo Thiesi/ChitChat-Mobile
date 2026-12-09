@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -44,6 +43,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * D2 for J, at a real Configuration font scale, light and dark, through the real root: the Delete account row, the
@@ -149,7 +149,7 @@ class AccountDeletionPresentationTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                activity.setContent { Box(Modifier.fillMaxSize().testTag("deletion_host")) {
+                activity.showContent { Box(Modifier.fillMaxSize().testTag("deletion_host")) {
                     // #349 (TL): a fixed wall clock and zone, so the signed-out "about" date (and its capture) is the
                     // same on every run date and image zone: 2026-11-18 in UTC, 14 days on.
                     androidx.compose.runtime.CompositionLocalProvider(io.github.thiesi.chitchat.feature.account.LocalWallClock provides

@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.conversation
 
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,6 +65,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #323b1 captures for the PL's J (her list, items 1–4, 11 and 12): the composer's own rate-wait line in the real app root
@@ -193,7 +193,6 @@ class RatePresentationTest {
             lateinit var thread: DirectThreadViewModel
             lateinit var notices: NotificationCenterViewModel
             scenario.onActivity { activity ->
-                activity.enableEdgeToEdge()
                 room = ViewModelProvider(activity, ConversationViewModel.factory(api.rooms, mutations = api.authorChanges))[ConversationViewModel::class.java]
                 thread = ViewModelProvider(activity, DirectThreadViewModel.factory(api.directs, mutations = api.authorChanges))[DirectThreadViewModel::class.java]
                 val inbox = ViewModelProvider(activity, DirectInboxViewModel.factory(api.directs))[DirectInboxViewModel::class.java]
@@ -201,7 +200,7 @@ class RatePresentationTest {
                 val targets = ViewModelProvider(activity, MessageTargetViewModel.factory(api.lookups))[MessageTargetViewModel::class.java]
                 val settings = ViewModelProvider(activity, SettingsViewModel.factory(settingsStore))[SettingsViewModel::class.java]
                 val auth = ViewModelProvider(activity, AuthViewModel.factory(sessions))[AuthViewModel::class.java]
-                activity.setContent {
+                activity.showContent(setUp = { it.enableEdgeToEdge() }) {
                     val bottom = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
                     androidx.compose.runtime.SideEffect { imeBottom = bottom }
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false, // #350: a steady caret.

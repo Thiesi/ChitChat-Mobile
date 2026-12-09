@@ -2,7 +2,6 @@ package io.github.thiesi.chitchat.core.ui
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -28,6 +27,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #331a (TL plan, 2026-11-23): measurement only. For each way the app names a text field, read the real
@@ -236,7 +236,7 @@ class TextFieldNodeNamesTest {
         val entries = JSONArray()
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             for (case in cases) for (filled in if (case.canFill) listOf(false, true) else listOf(false)) {
-                scenario.onActivity { activity -> activity.setContent { ChitChatTheme(dark = false) {
+                scenario.onActivity { activity -> activity.showContent { ChitChatTheme(dark = false) {
                     Surface(Modifier.fillMaxSize()) { Column(Modifier.padding(16.dp)) { case.content(filled) } }
                 } } }
                 compose.waitForIdle()
@@ -246,7 +246,7 @@ class TextFieldNodeNamesTest {
             // keyboard, IME or focus request), for both overloads.
             for (overload in listOf("string", "value")) {
                 val draft = mutableStateOf("")
-                scenario.onActivity { activity -> activity.setContent { ChitChatTheme(dark = false) {
+                scenario.onActivity { activity -> activity.showContent { ChitChatTheme(dark = false) {
                     Surface(Modifier.fillMaxSize()) { Column(Modifier.padding(16.dp)) {
                         if (overload == "string") MessageInput(draft.value, {}, enabled = true, label = label, compact = false)
                         else MessageInput(TextFieldValue(draft.value), {}, enabled = true, label = label, compact = false)

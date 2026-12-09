@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.reports
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,6 +51,7 @@ import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * PL and TL rulings (2026-11-22): a line that appears after Send must be in view in its own scroller, at 200% portrait,
@@ -225,7 +225,7 @@ class ReportNoticeViewportTest {
         try {
             ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
-                    activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                    activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
                     } } }
                 }

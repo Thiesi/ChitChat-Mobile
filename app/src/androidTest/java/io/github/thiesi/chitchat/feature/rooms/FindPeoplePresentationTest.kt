@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.rooms
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -32,6 +31,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Find your people (O2b) at a real Configuration font scale, light and dark: Start chatting stays on screen without
@@ -56,7 +56,7 @@ class FindPeoplePresentationTest {
             ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
                     assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                    activity.setContent { ChitChatTheme(dark = dark) { Surface { Box(Modifier.fillMaxSize().testTag("find_people_host")) {
+                    activity.showContent { ChitChatTheme(dark = dark) { Surface { Box(Modifier.fillMaxSize().testTag("find_people_host")) {
                         FindPeopleScreen(model, "Alice", "chat.example.test", onStartChatting = {})
                     } } } }
                 }

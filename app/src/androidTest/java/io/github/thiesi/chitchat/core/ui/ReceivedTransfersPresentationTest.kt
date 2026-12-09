@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.core.ui
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -62,6 +61,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Received files F5c for J (PL, 2026-11-20): Save, Share and Open in the real room screen and viewer at a real
@@ -170,7 +170,7 @@ class ReceivedTransfersPresentationTest {
             try {
                 ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                     scenario.onActivity { activity ->
-                        activity.setContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalFileTransfers provides ui) {
+                        activity.showContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalFileTransfers provides ui) {
                             Surface(Modifier.fillMaxSize().testTag("transfer_host"), color = MaterialTheme.colorScheme.background) {
                                 val viewer = shot.viewer
                                 if (viewer == null) ConversationScreen(room, 42, {}, images = images)

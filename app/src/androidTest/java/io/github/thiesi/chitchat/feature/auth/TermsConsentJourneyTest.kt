@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.auth
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -47,6 +46,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #429's terms in the Create form's consent line (PL rulings 1a–1e, owner-approved wording; TL conditions 2–4): the six
@@ -103,7 +103,7 @@ class TermsConsentJourneyTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                activity.setContent {
+                activity.showContent {
                     val size = if (width != null && height != null) Modifier.size(width.dp, height.dp) else Modifier.fillMaxSize()
                     // The production root always supplies the document dialog, so the linked words are real links here.
                     Box(size.testTag("consent_host")) { TestChitChatApp(settings, auth, policies = documents) }

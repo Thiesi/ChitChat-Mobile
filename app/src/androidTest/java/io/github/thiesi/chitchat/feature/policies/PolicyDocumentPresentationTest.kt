@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.policies
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -38,6 +37,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * The document screen (O3a2) at a real Configuration font scale, light and dark: a hosted document with every element,
@@ -84,7 +84,7 @@ class PolicyDocumentPresentationTest {
                     scenario.onActivity { activity ->
                         assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
                         model.open(PolicyDocumentName.RULES, session)
-                        activity.setContent { ChitChatTheme(dark = dark) { Surface { Box(Modifier.fillMaxSize().testTag("policy_host")
+                        activity.showContent { ChitChatTheme(dark = dark) { Surface { Box(Modifier.fillMaxSize().testTag("policy_host")
                             .verticalScroll(rememberScrollState()).padding(16.dp)) {
                             PolicyDocumentScreen(model, PolicyDocumentName.RULES, "Example Chat")
                         } } } }
@@ -107,7 +107,7 @@ class PolicyDocumentPresentationTest {
                 ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                     scenario.onActivity { activity ->
                         model.open(PolicyDocumentName.PRIVACY, session)
-                        activity.setContent { ChitChatTheme(dark = dark) { Surface { Box(Modifier.fillMaxSize().testTag("policy_host").padding(16.dp)) {
+                        activity.showContent { ChitChatTheme(dark = dark) { Surface { Box(Modifier.fillMaxSize().testTag("policy_host").padding(16.dp)) {
                             PolicyDocumentScreen(model, PolicyDocumentName.PRIVACY, "Example Chat")
                         } } } }
                     }

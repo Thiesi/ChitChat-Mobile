@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -52,6 +51,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * "Before you chat" (O3b2) at a real Configuration font scale, light and dark: without and with server rules (the
@@ -98,7 +98,7 @@ class GuidelinesPresentationTest {
                 ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                     scenario.onActivity { activity ->
                         assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                        activity.setContent { ChitChatTheme(dark = dark) { Box(Modifier.fillMaxSize().testTag("guidelines_host")) {
+                        activity.showContent { ChitChatTheme(dark = dark) { Box(Modifier.fillMaxSize().testTag("guidelines_host")) {
                             GuidelinesScreen(current, server.value, model, documents = null, onSignOut = {})
                         } } }
                     }
@@ -138,7 +138,7 @@ class GuidelinesPresentationTest {
             val auth = AuthViewModel(sessions)
             ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
-                    activity.setContent { Box(Modifier.fillMaxSize().testTag("guidelines_host")) {
+                    activity.showContent { Box(Modifier.fillMaxSize().testTag("guidelines_host")) {
                         TestChitChatApp(settings, auth, policies = documents)
                     } }
                 }
@@ -226,7 +226,7 @@ class GuidelinesPresentationTest {
             io.github.thiesi.chitchat.core.theme.Lantern.amoledBlack to true)) {
             FontScaleTestActivity.requestedFontScale = 1f
             ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
-                scenario.onActivity { activity -> activity.setContent { ChitChatTheme(dark = true, pureBlack = pureBlack) {
+                scenario.onActivity { activity -> activity.showContent { ChitChatTheme(dark = true, pureBlack = pureBlack) {
                     PolicyDocumentDialog(documents, io.github.thiesi.chitchat.core.policies.PolicyDocumentName.RULES, signedOut, server.value) {}
                 } } }
                 compose.waitUntil(5_000) {

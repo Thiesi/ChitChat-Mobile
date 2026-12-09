@@ -1,7 +1,6 @@
 package io.github.thiesi.chitchat.app
 
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * The key display (O4a2a) for J, at a real Configuration font scale, light and dark: the display (the key card wrapping
@@ -41,7 +41,7 @@ class RecoveryKeyPresentationTest {
             FontScaleTestActivity.requestedFontScale = 1f
             ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
-                    activity.setContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalActivity provides null) {
+                    activity.showContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalActivity provides null) {
                         Box(Modifier.fillMaxSize().testTag("recovery_host")) {
                             RecoveryKeyDisplay(RecoveryKeyView(RecoveryKey("A7K2-B9QX-C4MZ-D8RT-E2WN-F6HP"), R.string.recovery_key_title_new,
                                 note = R.string.recovery_key_reset_note, createdAt = "2026-11-18T10:00:00+00:00"),
@@ -65,7 +65,7 @@ class RecoveryKeyPresentationTest {
             ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
                     assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                    activity.setContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalActivity provides null) {
+                    activity.showContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalActivity provides null) {
                         Box(Modifier.fillMaxSize().testTag("recovery_host")) {
                             RecoveryKeyDisplay(view, installation = "The Common Room", host = "chat.example.test", username = "Viewer",
                                 onSaved = {}, sdkInt = if (!dark) 32 else 35)
