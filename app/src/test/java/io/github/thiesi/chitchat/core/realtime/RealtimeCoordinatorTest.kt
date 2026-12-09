@@ -322,6 +322,82 @@ class RealtimeCoordinatorTest {
         h.model.dismissBroadcast(4); runCurrent(); assertEquals(19, h.model.state.value.broadcasts.size)
     }
 
+    // #429: the server ends every stream after 25 s; the settled resume replays from our cursor, so a clean end isn't a
+    // reconcile. Anything else still is.
+    private fun Harness.version() = model.state.value.reconcileVersion
+    private fun TestScope.cleanEnd(h: Harness) {
+        h.api.streams.last().signals.close(); runCurrent(); advanceTimeBy(1_000); runCurrent()
+    }
+
+    @Test fun aCleanEndIsNotAReconcileAndTheResumeCarriesTheCursor() = runTest {
+        val h = Harness(this); h.start(); val ids = delivered(h)
+        h.emit(event(10, "rooms_changed", position = 10))
+        val revision = h.version()
+        repeat(3) {
+            cleanEnd(h)
+            assertEquals("The resume sends the stored position", 10L, h.api.streams.last().after)
+            assertEquals(RealtimePhase.LIVE, h.model.state.value.phase)
+        }
+        assertEquals(4, h.api.streams.size)
+        assertEquals("Three clean ends, no reconcile at an end or at the next Opened", revision, h.version())
+        h.emit(event(11, "rooms_changed", position = 11))
+        assertEquals("An event on the resumed stream is delivered", listOf(10L, 11L), ids)
+        assertEquals(11L, h.model.state.value.cursor)
+        assertEquals(revision, h.version())
+    }
+
+    @Test fun aFailedEndReconcilesAtItsEndAndAtTheNextOpenedAsBefore() = runTest {
+        val h = Harness(this); h.start(); delivered(h)
+        cleanEnd(h); val revision = h.version()
+        h.api.streams.last().signals.close(ApiFailure(FailureKind.NETWORK)); runCurrent()
+        assertEquals("At the failed end", revision + 1, h.version())
+        advanceTimeBy(1_000); runCurrent(); assertEquals(3, h.api.streams.size)
+        assertEquals("At the next Opened", revision + 2, h.version())
+        advanceTimeBy(40_000); runCurrent()
+        assertEquals(FailureKind.TIMEOUT, h.model.state.value.error?.kind)
+        assertEquals("The watchdog is a failure", revision + 3, h.version())
+        advanceTimeBy(1_000); runCurrent(); assertEquals(revision + 4, h.version())
+    }
+
+    @Test fun aStreamThatEndsWithoutItsOwnOpenedIsAFailure() = runTest {
+        val h = Harness(this); h.start(); delivered(h)
+        cleanEnd(h); val revision = h.version()
+        h.api.nextOpenless = true
+        h.api.streams.last().signals.close(); runCurrent()
+        assertEquals(revision, h.version())
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals("Ended normally but never opened", revision + 1, h.version())
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals("So the next Opened reconciles too", revision + 2, h.version())
+    }
+
+    @Test fun afterACleanEndAnUnknownOrUndeliveredEventStillReconciles() = runTest {
+        val h = Harness(this); h.start()
+        cleanEnd(h); val revision = h.version()
+        h.emit(event(20)) // future_event, no subscriber.
+        assertTrue(h.version() > revision)
+    }
+
+    @Test fun aNewStreamJobReconcilesAtItsFirstOpenedAfterACleanEnd() = runTest {
+        val h = Harness(this); h.start(); delivered(h)
+        cleanEnd(h); var revision = h.version()
+        h.model.setNetworkAvailable(false); runCurrent(); h.model.setNetworkAvailable(true); runCurrent()
+        assertEquals("Network back", revision + 1, h.version())
+        cleanEnd(h); revision = h.version()
+        h.sessions.state.value = h.sessions.state.value.copy(refreshRequired = true); runCurrent()
+        h.sessions.state.value = h.sessions.state.value.copy(refreshRequired = false); runCurrent()
+        assertEquals("A lifted block", revision + 1, h.version())
+        cleanEnd(h)
+        h.sessions.state.value = h.sessions.state.value.copy(generation = 2); runCurrent()
+        assertEquals(2L, h.model.state.value.generation)
+        assertEquals("A new generation starts its own state, and its first Opened reconciles", 1L, h.version())
+        assertEquals(0L, h.api.streams.last().after)
+        cleanEnd(h)
+        h.sessions.state.value = h.sessions.state.value.copy(user = h.sessions.state.value.user!!.copy(sessionVersion = 2))
+        runCurrent()
+        assertEquals("A new identity, the same", 1L, h.version())
+    }
+
     private class Harness(private val scope: TestScope) {
         val sessions = Sessions()
         val api = Operations(sessions)
@@ -359,9 +435,12 @@ class RealtimeCoordinatorTest {
         var active = 0; var maximumActive = 0; var attempts = 0
         var activeWrites = 0; var maximumWrites = 0; var presenceReads = 0
         var nextStreamFailure: ApiFailure? = null; var nextPresenceFailure: ApiFailure? = null
+        /** The next stream returns normally without its Opened (#429: that's a failure, not a clean end). */
+        var nextOpenless = false
         var nextStatus: PresenceStatus? = null; var writeGate: CompletableDeferred<Unit>? = null
         override suspend fun stream(afterId: Long, receive: suspend (RealtimeSignal) -> Unit) {
             attempts++; nextStreamFailure?.let { nextStreamFailure = null; throw it }
+            if (nextOpenless) { nextOpenless = false; return }
             val stream = Stream(afterId, receive); streams += stream; active++; maximumActive = maxOf(maximumActive, active)
             try { receive(RealtimeSignal.Opened); for (signal in stream.signals) receive(signal) }
             finally { active-- }

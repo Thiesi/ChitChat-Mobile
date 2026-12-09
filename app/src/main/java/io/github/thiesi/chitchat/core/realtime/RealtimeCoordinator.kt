@@ -210,8 +210,16 @@ class RealtimeCoordinator(
         streamJob = scope.launch {
             previous?.join()
             var failures = 0
+            // #429: the server ends every stream after 25 s, and the settled resume (Last-Event-ID = our cursor) replays
+            // every visible event above it, so a clean end loses nothing and reconciles neither at its end nor at the
+            // next Opened. Clean means this job's own Opened was accepted (same epoch and identity) and the stream then
+            // returned normally; anything else is a failure and reconciles as before. A new job (identity, foreground,
+            // network, retry, a lifted block) starts with reconcileOnOpen, so its first Opened reconciles.
+            var reconcileOnOpen = true
             while (isActive) {
                 var wait = 1_000L
+                var opened = false
+                var clean = false
                 try {
                     execute { if (token == epoch && actualIdentity(expected)) { connectionPosition = -1L; mutable.value = mutable.value.copy(
                         phase = if (mutable.value.cursor == 0L && failures == 0) RealtimePhase.CONNECTING else RealtimePhase.RECONNECTING) } }
@@ -219,12 +227,17 @@ class RealtimeCoordinator(
                     withTimeout(40_000) {
                         operations.stream(mutable.value.cursor) { signal -> execute {
                             if (token == epoch && actualIdentity(expected) && active()) when (signal) {
-                                RealtimeSignal.Opened -> { failures = 0; mutable.value = mutable.value.copy(phase = RealtimePhase.LIVE, error = null); reconcile() }
+                                RealtimeSignal.Opened -> {
+                                    failures = 0; opened = true
+                                    mutable.value = mutable.value.copy(phase = RealtimePhase.LIVE, error = null)
+                                    if (reconcileOnOpen) reconcile()
+                                }
                                 is RealtimeSignal.Event -> accept(signal.value, expected.user)
                                 RealtimeSignal.SessionInvalidated -> Unit // The shared session repository invalidates authentication.
                             }
                         } }
                     }
+                    clean = opened
                 } catch (failure: TimeoutCancellationException) {
                     failures++; wait = backoff(failures - 1); execute { if (token == epoch && actualIdentity(expected)) mutable.value = mutable.value.copy(error = ApiFailure(FailureKind.TIMEOUT)) }
                 } catch (cancelled: CancellationException) { throw cancelled }
@@ -236,7 +249,10 @@ class RealtimeCoordinator(
                     if (terminal) break
                     wait = maxOf(backoff(failures++), (failure.retryAfterSeconds ?: 0).coerceIn(0, 86_400) * 1_000)
                 }
-                execute { if (token == epoch && actualIdentity(expected) && !terminal) { mutable.value = mutable.value.copy(phase = RealtimePhase.RECONNECTING); reconcile() } }
+                reconcileOnOpen = !clean
+                execute { if (token == epoch && actualIdentity(expected) && !terminal) {
+                    mutable.value = mutable.value.copy(phase = RealtimePhase.RECONNECTING); if (!clean) reconcile()
+                } }
                 delay(wait.coerceIn(1, 86_400_000))
             }
         }

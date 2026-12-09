@@ -7,12 +7,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.thiesi.chitchat.core.realtime.RealtimeController
 import io.github.thiesi.chitchat.core.realtime.RealtimePhase
+import io.github.thiesi.chitchat.core.realtime.RealtimeState
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.feature.conversation.ConversationViewModel
 import io.github.thiesi.chitchat.feature.rooms.RoomsViewModel
 import io.github.thiesi.chitchat.feature.direct.DirectInboxViewModel
 import io.github.thiesi.chitchat.feature.direct.DirectThreadViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -51,24 +53,32 @@ internal fun RealtimeConsumers(realtime: RealtimeController?, session: SessionSt
                 }
             }
             launch {
-                var reconciledHint = -1L
-                realtime.state.map { Hint(it.generation, it.reconcileVersion, it.phase, it.error != null) }
-                    .distinctUntilChanged().collect { hint ->
-                        if (currentSession() && hint.generation == session.generation) {
-                            if (hint.phase == RealtimePhase.OFFLINE || hint.phase == RealtimePhase.ERROR || hint.failed) {
-                                rooms.connectionLost(); conversations.connectionLost()
-                                inbox?.connectionLost(); direct?.connectionLost()
-                            }
-                            if (hint.phase != RealtimePhase.OFFLINE && hint.revision != reconciledHint) {
-                                reconciledHint = hint.revision
-                                rooms.invalidate(); conversations.invalidate()
-                                inbox?.invalidate(); direct?.invalidate()
-                            }
-                        }
-                    }
+                followReconcileHints(realtime.state, session.generation, ::currentSession,
+                    lost = { rooms.connectionLost(); conversations.connectionLost(); inbox?.connectionLost(); direct?.connectionLost() },
+                    invalidate = { rooms.invalidate(); conversations.invalidate(); inbox?.invalidate(); direct?.invalidate() })
             }
         }
     }
+}
+
+/**
+ * What [RealtimeConsumers] does with the coordinator's state: a failed or offline connection marks the screens stale, and
+ * each new reconcileVersion (outside OFFLINE) invalidates them once. Separate from the composable so a JVM test can drive
+ * it with the real coordinator (#429).
+ */
+internal suspend fun followReconcileHints(states: Flow<RealtimeState>, generation: Long, current: () -> Boolean,
+    lost: () -> Unit, invalidate: () -> Unit) {
+    var reconciledHint = -1L
+    states.map { Hint(it.generation, it.reconcileVersion, it.phase, it.error != null) }
+        .distinctUntilChanged().collect { hint ->
+            if (current() && hint.generation == generation) {
+                if (hint.phase == RealtimePhase.OFFLINE || hint.phase == RealtimePhase.ERROR || hint.failed) lost()
+                if (hint.phase != RealtimePhase.OFFLINE && hint.revision != reconciledHint) {
+                    reconciledHint = hint.revision
+                    invalidate()
+                }
+            }
+        }
 }
 
 private data class Hint(val generation: Long, val revision: Long, val phase: RealtimePhase, val failed: Boolean)
