@@ -141,15 +141,19 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_licences_captures_are_copied_and_keep_the_original_status(self):
         self.results(7)
-        files = [Path("licences-light-default-list.png"), Path("licences-dark-font200-detail.png")]
+        files = [Path("licences-light-default-list.png"), Path("licences-dark-font200-detail.png"),
+            Path("licences-dark-font200-psl-detail.png")]
         self.licences_files(files)
         self.assertEqual(7, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.LICENCES_DESTINATION / path.name)
-        self.assertEqual(3, self.copy.call_count)
+        self.assertEqual(4, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_licences_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"licences-light-default-list-{n}.png") for n in range(9)],
+        valid = [Path(f"licences-{theme}-{size}-{kind}.png") for theme in ("light", "dark")
+            for size in ("default", "font200") for kind in ("list", "detail", "psl-detail")]
+        for files in ([Path(f"licences-light-default-list-{n}.png") for n in range(9)], valid[:11],
+            [Path("licences-light-default-psl.png")],
             [Path("a/licences-dark-default-list.png"), Path("b/licences-dark-default-list.png")], [Path("other-app.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.licences_files(files)
             self.assertEqual(0, runner.main())

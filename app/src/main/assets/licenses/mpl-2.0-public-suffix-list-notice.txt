@@ -1,0 +1,10 @@
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+Shipped unmodified in the compiled form OkHttp 5.4.0 generates. The list included is version
+2024-11-26_09-06-27_UTC (commit bf32ba1ae6228a185ebf297d636f1c6541149c45).
+
+Its Source Code Form is available at
+https://github.com/publicsuffix/list/blob/bf32ba1ae6228a185ebf297d636f1c6541149c45/public_suffix_list.dat
+and the current list at https://publicsuffix.org/list/
