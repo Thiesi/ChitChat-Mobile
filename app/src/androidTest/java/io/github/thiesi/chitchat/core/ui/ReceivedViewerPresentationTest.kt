@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.core.ui
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +41,7 @@ import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Received files F4b for J (PL, 2026-11-19): the viewer in the real room screen at a real Configuration font scale, light at
@@ -215,7 +215,7 @@ class ReceivedViewerPresentationTest {
                         }
                     }
                     scenario.onActivity { activity ->
-                        activity.setContent { ChitChatTheme(dark = dark) {
+                        activity.showContent { ChitChatTheme(dark = dark) {
                             Surface(Modifier.fillMaxSize().testTag("files_host"), color = MaterialTheme.colorScheme.background) {
                                 androidx.compose.runtime.CompositionLocalProvider(LocalFileTransfers provides ui,
                                     LocalAssistiveInput provides shot.assistive) {

@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.conversation
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,6 +39,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Rules re-acceptance (O3b3a) for J, at a real Configuration font scale, light and dark: the dialog over a room with a
@@ -98,7 +98,7 @@ class RulesUpdatePresentationTest {
             ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
                     assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                    activity.setContent {
+                    activity.showContent {
                         CompositionLocalProvider(LocalAttachmentPickerOverride provides AttachmentPickerOverride { _, _, _ -> }) {
                             Box(Modifier.fillMaxSize().testTag("rules_host")) {
                                 TestChitChatApp(settings, auth, roomModel = directory, conversationModel = model,

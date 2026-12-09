@@ -3,7 +3,6 @@ package io.github.thiesi.chitchat.feature.reports
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,6 +47,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #372 (TL and PL): in FormDialog's one-column mode, reached after a pinned inner scroll, a field's window position agrees
@@ -122,7 +122,7 @@ class FormDialogA11yTest {
         FontScaleTestActivity.requestedFontScale = 2f
         val reports = ReportViewModel(operations)
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
-            scenario.onActivity { it.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+            scenario.onActivity { it.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
             } } } }
             compose.waitUntil(5_000) { room.state.value.loaded && !room.state.value.busy }
@@ -145,7 +145,7 @@ class FormDialogA11yTest {
     @Test fun stepUpInOneColumnAfterAPinnedScrollHasNoSkewAndShowOnScreenDoesNotJump() {
         FontScaleTestActivity.requestedFontScale = 2f
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
-            scenario.onActivity { it.setContent { ChitChatTheme(dark = false) {
+            scenario.onActivity { it.showContent { ChitChatTheme(dark = false) {
                 StepUpDialog(stringResource(R.string.step_up_title_export), VerificationMethods(false, true, 0), busy = false,
                     errorMessage = null, onVerify = { _, _ -> }, onCancel = {})
             } } }

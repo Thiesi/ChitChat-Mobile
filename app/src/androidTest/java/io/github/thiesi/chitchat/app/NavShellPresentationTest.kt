@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import org.junit.Assert.assertNotNull
 import androidx.compose.ui.unit.dp
@@ -35,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Navigation shell bottom bar at a real Configuration font scale (default and 2.0) on the AVD's actual window,
@@ -59,7 +59,7 @@ class NavShellPresentationTest {
                     assertEquals("The platform density is untouched",
                         InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.densityDpi,
                         activity.resources.configuration.densityDpi)
-                    activity.setContent { ChitChatTheme(dark = dark) { Box((if (width == null) Modifier.fillMaxWidth()
+                    activity.showContent { ChitChatTheme(dark = dark) { Box((if (width == null) Modifier.fillMaxWidth()
                         else Modifier.width(width.dp)).testTag("nav_bar_host")) {
                         ShellBar(ShellTab.entries, ShellTab.ROOMS, unread = 2, countStale = false, countText = "2 unread notifications") {}
                     } } }
@@ -106,7 +106,7 @@ class NavShellPresentationTest {
     @Test fun pureBlackBarHasItsLineEdge() {
         FontScaleTestActivity.requestedFontScale = 1f
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
-            scenario.onActivity { activity -> activity.setContent { ChitChatTheme(dark = true, pureBlack = true) {
+            scenario.onActivity { activity -> activity.showContent { ChitChatTheme(dark = true, pureBlack = true) {
                 Box(Modifier.fillMaxWidth().testTag("nav_bar_host")) {
                     ShellBar(ShellTab.entries, ShellTab.ROOMS, unread = 2, countStale = false, countText = "2 unread notifications") {}
                 } } } }
@@ -120,7 +120,7 @@ class NavShellPresentationTest {
     @Test fun theLabelPredicateRejectsClippedEllipsizedAndCutText() {
         FontScaleTestActivity.requestedFontScale = 1f
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
-            scenario.onActivity { activity -> activity.setContent { ChitChatTheme(dark = false) { Column {
+            scenario.onActivity { activity -> activity.showContent { ChitChatTheme(dark = false) { Column {
                 Box(Modifier.width(24.dp).testTag("box_clip")) {
                     Text("Notifications", Modifier.testTag("neg_clip"), softWrap = false, maxLines = 1, overflow = TextOverflow.Clip) }
                 Box(Modifier.width(24.dp).testTag("box_ellipsis")) {

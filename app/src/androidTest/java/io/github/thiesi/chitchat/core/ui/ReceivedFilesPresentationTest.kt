@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.core.ui
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -45,6 +44,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Received files F3 for J (PL, 2026-11-19), in the real room and DM screens at a real Configuration font scale, light and
@@ -134,7 +134,7 @@ class ReceivedFilesPresentationTest {
                     scenario.onActivity { activity ->
                         assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
                         // Like the app root's Scaffold: the theme background and its content colour (PL, #310 J2).
-                        activity.setContent { ChitChatTheme(dark = dark, pureBlack = black) {
+                        activity.showContent { ChitChatTheme(dark = dark, pureBlack = black) {
                             androidx.compose.material3.Surface(Modifier.fillMaxSize().testTag("files_host"),
                                 color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
                                 if (shot.dms != null) DirectThreadScreen(direct, 8, {}, images = images)
@@ -169,7 +169,7 @@ class ReceivedFilesPresentationTest {
             FontScaleTestActivity.requestedFontScale = fontScale
             ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
-                    activity.setContent { ChitChatTheme(dark = dark) {
+                    activity.showContent { ChitChatTheme(dark = dark) {
                         androidx.compose.material3.Surface(Modifier.fillMaxSize().testTag("files_host"),
                             color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
                             io.github.thiesi.chitchat.app.PreviewDisclosure()

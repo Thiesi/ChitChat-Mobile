@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +24,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * P-220 sweep B: forget server, discard DM draft, block help and Leave room, rendered from their real composables at a
@@ -52,7 +52,7 @@ class RestDialogPresentationTest {
                     assertEquals("The platform density is untouched",
                         InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.densityDpi,
                         activity.resources.configuration.densityDpi)
-                    activity.setContent { ChitChatTheme(dark = dark) { Dialog(dialog) } }
+                    activity.showContent { ChitChatTheme(dark = dark) { Dialog(dialog) } }
                 }
                 for ((each, body) in dialogs) {
                     dialog = each; compose.waitForIdle()

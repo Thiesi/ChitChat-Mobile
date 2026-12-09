@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.reports
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -61,6 +60,7 @@ import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Reporting R2c for J (PL list of 2026-11-20): the message report in the real room and DM screens at a real Configuration
@@ -253,7 +253,7 @@ class ReportPresentationTest {
                     }
                     scenario.onActivity { activity ->
                         // #351 (found by #367's stability rerun): a steady caret in the form captures, test-only.
-                        activity.setContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalReports provides reports,
+                        activity.showContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalReports provides reports,
                             androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false) {
                             Surface(Modifier.fillMaxSize().testTag("report_host"), color = MaterialTheme.colorScheme.background) {
                                 if (shot.stepUp) io.github.thiesi.chitchat.feature.auth.StepUpDialog(

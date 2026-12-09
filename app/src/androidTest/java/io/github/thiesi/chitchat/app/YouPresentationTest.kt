@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -35,6 +34,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * The You hub (presentation lead, PR251/PR256): the top bar on a tab root and a pushed screen (P-76), the profile
@@ -60,7 +60,7 @@ class YouPresentationTest {
                 scenario.onActivity { activity ->
                     assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
                     val auth = AuthViewModel(TestSessions())
-                    activity.setContent { ChitChatTheme(dark = dark) { Column(Modifier.fillMaxSize()) {
+                    activity.showContent { ChitChatTheme(dark = dark) { Column(Modifier.fillMaxSize()) {
                         // P-76 with the real pieces: a tab root (large title, no Back) and a pushed screen (icon Back).
                         TopAppBar(title = { BarTitle(R.string.nav_you, large = true) }, Modifier.testTag("bar_root"))
                         TopAppBar(title = { BarTitle(R.string.oss_licences_title) }, Modifier.testTag("bar_pushed"),

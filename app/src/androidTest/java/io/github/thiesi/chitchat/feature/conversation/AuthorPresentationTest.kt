@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.conversation
 
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +51,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.current
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #70/#284 captures for the PL's J (PL list of 2026-11-23): the author edit dialog's recovery states in the real app root
@@ -103,10 +104,7 @@ class AuthorPresentationTest {
                 lateinit var thread: DirectThreadViewModel
                 lateinit var notices: NotificationCenterViewModel
                 lateinit var targets: MessageTargetViewModel
-                lateinit var host: androidx.activity.ComponentActivity
                 scenario.onActivity { activity ->
-                    host = activity
-                    activity.enableEdgeToEdge()
                     room = ViewModelProvider(activity, ConversationViewModel.factory(api.rooms, mutations = api.authorChanges))[ConversationViewModel::class.java]
                     thread = ViewModelProvider(activity, DirectThreadViewModel.factory(api.directs, mutations = api.authorChanges))[DirectThreadViewModel::class.java]
                     val inbox = ViewModelProvider(activity, DirectInboxViewModel.factory(api.directs))[DirectInboxViewModel::class.java]
@@ -115,7 +113,7 @@ class AuthorPresentationTest {
                     val settings = ViewModelProvider(activity, SettingsViewModel.factory(settingsStore))[SettingsViewModel::class.java]
                     val auth = ViewModelProvider(activity, AuthViewModel.factory(sessions))[AuthViewModel::class.java]
                     // #350: the caret drawn steadily in every capture (no blink phase), test-only.
-                    activity.setContent { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false) {
+                    activity.showContent(setUp = { it.enableEdgeToEdge() }) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false) {
                         Box(Modifier.fillMaxSize()) { TestChitChatApp(settings, auth, conversationModel = room, directInbox = inbox,
                             directThread = thread, notifications = notices, messageTargets = targets) }
                     } }
@@ -208,7 +206,7 @@ class AuthorPresentationTest {
                         val save = compose.onNodeWithTag("author_change_confirm").assertIsDisplayed().fetchSemanticsNode()
                         val b = save.boundsInWindow; val c = cancel()
                         check(b.width >= save.size.width - 1f && b.height >= save.size.height - 1f) { "$prefix: Save is clipped ($b, ${save.size})" }
-                        val geometry = compose.nativeAuthorSaveGeometry(host, compose.nativeAuthorImeBottom())
+                        val geometry = compose.nativeAuthorSaveGeometry(scenario.current(), compose.nativeAuthorImeBottom())
                         check(geometry.keyboardTop != null && geometry.pointY < checkNotNull(geometry.keyboardTop)) {
                             "$prefix: Save not above the keyboard (${geometry.details})" }
                         check(kotlin.math.abs(c.top - b.top) <= 0.5f && c.right <= b.left && kotlin.math.abs(c.height - b.height) <= 0.5f) {

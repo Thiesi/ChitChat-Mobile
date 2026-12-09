@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +52,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * The app's own privacy policy link (P-174; TL, PL 2026-11-24): "The app's privacy policy" in About and privacy (after
@@ -92,7 +92,7 @@ class AppPrivacyPresentationTest {
         val scenario = ActivityScenario.launch(FontScaleTestActivity::class.java)
         scenario.onActivity { activity ->
             assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-            activity.setContent { content() }
+            activity.showContent { content() }
         }
         return scenario
     }

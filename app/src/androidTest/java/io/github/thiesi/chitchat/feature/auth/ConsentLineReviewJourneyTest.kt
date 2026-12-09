@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.auth
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -37,6 +36,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #390 (owner's amended rule, 2026-11-28; PL placement; TL and PL review-key ruling): at 200% in a 320×260 dp window the
@@ -81,7 +81,7 @@ class ConsentLineReviewJourneyTest {
 
     /** Open Create, fill it and hide the keyboard (Done): the block is in flow on this short window. */
     private fun openFilledForm(scenario: ActivityScenario<FontScaleTestActivity>) {
-        scenario.onActivity { it.setContent { Box(Modifier.size(320.dp, 260.dp).testTag("consent_host")) { TestChitChatApp(settings, auth) } } }
+        scenario.onActivity { it.showContent { Box(Modifier.size(320.dp, 260.dp).testTag("consent_host")) { TestChitChatApp(settings, auth) } } }
         compose.waitUntil(5_000) { !settings.state.value.loading }
         compose.onNodeWithTag("onboarding_create").performScrollTo().performClick()
         fill()

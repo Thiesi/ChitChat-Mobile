@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.auth
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +44,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #426 B for J (PL), at a real Configuration font scale: a refused username under its field (light and dark, default
@@ -92,7 +92,7 @@ class RegistrationRefusalPresentationTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                activity.setContent {
+                activity.showContent {
                     val bottom = WindowInsets.ime.getBottom(LocalDensity.current)
                     val target = imeTargetBottom()
                     SideEffect { imeBottom = bottom; imeTarget = target }

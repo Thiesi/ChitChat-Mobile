@@ -279,6 +279,67 @@ class PresentationGateTests(unittest.TestCase):
         self.assertEqual(0, runner.main())
         self.assertNotIn("Completion cleanup samples unavailable", self.stderr.getvalue())
 
+    def reshow_files(self, contents):
+        # #401: real temporary files, as for the cleanup samples, so the size and line checks run for real.
+        import shutil, tempfile
+        folder = Path(tempfile.mkdtemp(prefix="ccm-reshow-test-"))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        files = []
+        for name, text in contents:
+            path = folder / name; path.write_bytes(text.encode("utf-8")); files.append(path)
+        self.glob.side_effect = lambda pattern: (iter(files) if pattern == "ccm-fontscale-reshow/*"
+            else [Path("capture.png")] if pattern == "ccm-completion-presentation/*.png" else iter([]))
+        return files
+
+    def summary_file(self):
+        import os, shutil, tempfile
+        folder = Path(tempfile.mkdtemp(prefix="ccm-summary-test-"))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        summary = folder / "summary.md"
+        self.enterContext(patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}))
+        return summary
+
+    RESHOW = "from=FontScaleTestActivity@c54f93d to=FontScaleTestActivity@bb80eb0 sinceShownMs=19"
+
+    def test_reshow_records_are_copied_counted_and_keep_the_original_status(self):
+        summary = self.summary_file()
+        self.results(3)
+        line = f"test=ReportFormLayoutTest.a {self.RESHOW}\n"
+        files = self.reshow_files([("ReportFormLayoutTest.a.txt", line * 2), ("ReceivedViewerLayoutTest.b.txt",
+            f"test=ReceivedViewerLayoutTest.b {self.RESHOW}\n")])
+        self.assertEqual(3, runner.main()); self.assert_once()
+        for path in files:
+            self.copy.assert_any_call(path, runner.RESHOW_DESTINATION / path.name)
+        self.assertIn("FontScale re-shows: 3 in 2 tests (device/fontscale-reshow).", summary.read_text(encoding="utf-8"))
+
+    def test_foreign_malformed_mismatched_oversized_or_excess_reshows_are_rejected_before_copy(self):
+        line = f"test=ReportFormLayoutTest.a {self.RESHOW}\n"
+        for contents in (
+            [("other.png", "x")],
+            [("ReportFormLayoutTest.a.txt", line.replace("\n", " extra\n"))],
+            [("ReportFormLayoutTest.a.txt", line.rstrip("\n"))],
+            [("ReportFormLayoutTest.a.txt", "")],
+            [("ReportFormLayoutTest.a.txt", line.replace("ReportFormLayoutTest.a", "ReportFormLayoutTest.b"))],
+            [("ReportFormLayoutTest.a.txt", line.replace("sinceShownMs=19", "sinceShownMs=-1"))],
+            [("ReportFormLayoutTest.a.txt", line.replace("@bb80eb0", "@Window"))],
+            [("ReportFormLayoutTest.a.txt", line * 9)],
+            [("ReportFormLayoutTest.a.txt", line + " " * 2100 + "\n")],
+            [(f"ReportFormLayoutTest.t{n}.txt", f"test=ReportFormLayoutTest.t{n} {self.RESHOW}\n") for n in range(65)],
+        ):
+            summary = self.summary_file()
+            self.results(0); self.copy.reset_mock(); self.reshow_files(contents)
+            self.assertEqual(0, runner.main())
+            self.assertFalse(any(call.args[1].parent == runner.RESHOW_DESTINATION for call in self.copy.call_args_list))
+            self.assertIn("FontScale re-shows: rejected or unreadable.", summary.read_text(encoding="utf-8"))
+            self.assertNotIn("bb80eb0", self.stderr.getvalue())
+
+    def test_no_reshow_records_says_none_in_the_job_summary(self):
+        summary = self.summary_file()
+        self.results(0); self.reshow_files([])
+        self.assertEqual(0, runner.main())
+        self.assertIn("FontScale re-shows: none.", summary.read_text(encoding="utf-8"))
+        self.assertNotIn("FontScale re-show records unavailable", self.stderr.getvalue())
+
     def policy_files(self, files):
         self.glob.side_effect = lambda pattern: (iter(files) if pattern == "ccm-policy-presentation/*"
             else [Path("capture.png")] if pattern == "ccm-completion-presentation/*.png" else iter([]))

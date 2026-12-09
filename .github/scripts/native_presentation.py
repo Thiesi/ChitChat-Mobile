@@ -52,6 +52,16 @@ A11Y_NODES_MAX_CHILDREN = 32
 # Fixture strings and the app's own string resources only (typographic quotes, ellipsis, bullet masks); never user text.
 A11Y_NODES_TEXT = re.compile(r"[A-Za-z0-9 .,:;!?'()/@*\u2018\u2019\u201c\u201d\u2026\u2022-]{0,160}")
 CLEANUP_MAX_BYTES = 256
+# #401: FontScaleTestActivity's re-show record (build-test-release.md): one line per re-show of a test's content on a
+# relaunched instance, at most 8 per test file. An ordinary run writes none; any line is a sighting the PL's capture
+# check and the per-line classification list for that run.
+RESHOW_DESTINATION = ROOT / "app/build/reports/androidTests/device/fontscale-reshow"
+RESHOW_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}[.][A-Za-z][A-Za-z0-9_]{0,127}[.]txt")
+RESHOW_LINE = re.compile(r"test=([A-Za-z][A-Za-z0-9_]{0,63}[.][A-Za-z][A-Za-z0-9_]{0,127}) "
+    r"from=FontScaleTestActivity@[0-9a-f]{1,8} to=FontScaleTestActivity@[0-9a-f]{1,8} sinceShownMs=(?:0|[1-9][0-9]{0,7})")
+RESHOW_MAX_FILES = 64
+RESHOW_MAX_LINES = 8
+RESHOW_MAX_BYTES = 2048
 FIND_PEOPLE_DESTINATION = ROOT / "app/build/reports/androidTests/find-people-presentation"
 POLICY_DESTINATION = ROOT / "app/build/reports/androidTests/policy-presentation"
 POLICY_NAME = re.compile(r"policy-(light|dark)-(default|font200)-(hosted|external|unpublished|httpdialog|loading|failed|terms-hosted)[.]png")
@@ -271,6 +281,35 @@ def collect_cleanup_samples():
     for path in files:
         shutil.copyfile(path, CLEANUP_DESTINATION / path.name)
     print(f"Completion cleanup samples collected: {len(files)}.")
+
+
+def collect_reshows():
+    # #401: the re-show record. Validated whole before anything is copied: a fixed name per test, a size and line cap,
+    # and every line allowlisted and naming its own file's test. The job summary always says how many there were.
+    files = list(islice(SOURCE.rglob("ccm-fontscale-reshow/*"), RESHOW_MAX_FILES + 1))
+    if not files:
+        job_summary("FontScale re-shows: none.")
+        return
+    if len(files) > RESHOW_MAX_FILES or len({p.name for p in files}) != len(files):
+        raise ValueError("Excess or ambiguous re-show records")
+    count = 0
+    for path in files:
+        if RESHOW_NAME.fullmatch(path.name) is None or path.stat().st_size > RESHOW_MAX_BYTES:
+            raise ValueError("Foreign or oversized re-show record")
+        text = path.read_text(encoding="utf-8")
+        lines = text.split("\n")
+        if not text.endswith("\n") or len(lines) - 1 > RESHOW_MAX_LINES or len(lines) < 2:
+            raise ValueError("Malformed re-show record")
+        for line in lines[:-1]:
+            match = RESHOW_LINE.fullmatch(line)
+            if match is None or f"{match.group(1)}.txt" != path.name:
+                raise ValueError("Malformed re-show record")
+        count += len(lines) - 1
+    RESHOW_DESTINATION.mkdir(parents=True, exist_ok=True)
+    for path in files:
+        shutil.copyfile(path, RESHOW_DESTINATION / path.name)
+    print(f"FontScale re-shows collected: {count} in {len(files)} tests.")
+    job_summary(f"FontScale re-shows: {count} in {len(files)} tests (device/fontscale-reshow).")
 
 
 def job_summary(line):
@@ -717,6 +756,11 @@ def main() -> int:
         collect_cleanup_samples()
     except Exception:
         print("Completion cleanup samples unavailable; original native status retained.", file=sys.stderr)
+    try:
+        collect_reshows()
+    except Exception:
+        print("FontScale re-show records unavailable; original native status retained.", file=sys.stderr)
+        job_summary("FontScale re-shows: rejected or unreadable.")
     try:
         collect_policy()
     except Exception:

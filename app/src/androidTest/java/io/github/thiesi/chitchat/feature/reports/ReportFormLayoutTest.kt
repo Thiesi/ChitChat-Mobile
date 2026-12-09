@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.reports
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
@@ -56,6 +55,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Reporting R2 (TL): the form keeps its fields across a real configuration change and holds nothing after process death,
@@ -132,7 +132,7 @@ class ReportFormLayoutTest {
         var place by mutableStateOf<ReportPlace>(ReportPlace.Room(null))
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                     Surface(Modifier.fillMaxSize()) { androidx.compose.foundation.layout.Column {
                         ReportNotices(origin, place)
                         ReportHost(origin, place, subject = { null }, followUp = { null })
@@ -172,7 +172,7 @@ class ReportFormLayoutTest {
                 orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             }
             scenario.onActivity { activity ->
-                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
                 } } }
             }
@@ -207,7 +207,7 @@ class ReportFormLayoutTest {
                 orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             }
             scenario.onActivity { activity ->
-                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
                 } } }
             }
@@ -245,7 +245,7 @@ class ReportFormLayoutTest {
         FontScaleTestActivity.requestedFontScale = 2f
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
                 } } }
             }
@@ -383,7 +383,7 @@ class ReportFormLayoutTest {
                 }
             }
             scenario.onActivity { activity ->
-                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                     val band = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toPx() }
                     SideEffect { labelBand = band }
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
@@ -583,7 +583,7 @@ class ReportFormLayoutTest {
                 }
             }
             scenario.onActivity { activity ->
-                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                     val band = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toPx() }
                     SideEffect { labelBand = band }
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
@@ -755,7 +755,7 @@ class ReportFormLayoutTest {
                 }
             }
             scenario.onActivity { activity ->
-                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                     val bottom = WindowInsets.ime.getBottom(LocalDensity.current)
                     SideEffect { imeBottom = bottom }
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }

@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
-import androidx.activity.compose.setContent
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsNode
@@ -30,6 +29,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * #391 (TL, PL): SHOW_ON_SCREEN (TalkBack's scroll to a node) and ui-test's scroll-to, which use the same minimum-scroll
@@ -72,7 +72,7 @@ class FormDialogShowOnScreenTest {
         this.oneColumn = oneColumn
         FontScaleTestActivity.requestedFontScale = scale
         scenario = ActivityScenario.launch(FontScaleTestActivity::class.java).also { s ->
-            s.onActivity { it.setContent { ChitChatTheme(dark = false) {
+            s.onActivity { it.showContent { ChitChatTheme(dark = false) {
                 ShowOnScreenDialog(field, oneColumn, { lead.value }, { fieldHeight.value }, { tail.value }) { lineHeight = it }
             } } }
         }

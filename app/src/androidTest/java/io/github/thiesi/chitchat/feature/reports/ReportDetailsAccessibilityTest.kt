@@ -1,7 +1,6 @@
 package io.github.thiesi.chitchat.feature.reports
 
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,6 +39,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * PL (#326 label fix): the details field's accessible name is the question, and its content description must not replace
@@ -167,7 +167,7 @@ class ReportDetailsAccessibilityTest {
         val question = context.getString(R.string.report_details_label)
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
                 } } }
             }
@@ -187,7 +187,7 @@ class ReportDetailsAccessibilityTest {
         val question = context.getString(R.string.report_details_label)
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.setContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
+                activity.showContent { ChitChatTheme(dark = false) { CompositionLocalProvider(LocalReports provides reports) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ConversationScreen(room, 42, {}) }
                 } } }
             }

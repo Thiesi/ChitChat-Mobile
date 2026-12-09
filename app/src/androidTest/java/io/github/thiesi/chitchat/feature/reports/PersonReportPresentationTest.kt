@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.reports
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,6 +53,7 @@ import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * Reporting R3c for J (PL list of 2026-11-22): the person report, from the profile card to the stack, in the real room and
@@ -215,7 +215,7 @@ class PersonReportPresentationTest {
                         }
                     }
                     scenario.onActivity { activity ->
-                        activity.setContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalReports provides reports) {
+                        activity.showContent { ChitChatTheme(dark = dark) { CompositionLocalProvider(LocalReports provides reports) {
                             Surface(Modifier.fillMaxSize().testTag("report_host"), color = MaterialTheme.colorScheme.background) {
                                 if (shot.card != null) ProfileDialog(ProfileState(snapshot = profile), true, {}, {},
                                     onReport = if (shot.card) null else ({}), reported = shot.card)

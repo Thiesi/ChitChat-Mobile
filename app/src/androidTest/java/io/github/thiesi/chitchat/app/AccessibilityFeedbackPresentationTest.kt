@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -41,6 +40,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /**
  * P-221: "Accessibility feedback" on Sign in (signed out) and in You's About and privacy, only when the server's
@@ -66,7 +66,7 @@ class AccessibilityFeedbackPresentationTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             var state by mutableStateOf(anonymous(null))
             scenario.onActivity { activity -> val auth = AuthViewModel(TestSessions())
-                activity.setContent { ChitChatTheme(dark = false) { Column(Modifier.verticalScroll(rememberScrollState())) {
+                activity.showContent { ChitChatTheme(dark = false) { Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (state.phase == SessionPhase.ANONYMOUS) AuthScreen(state, auth)
                     else YouScreen(state, auth, server.value, false, {}, {}, {}, {}, {})
                 } } } }
@@ -89,7 +89,7 @@ class AccessibilityFeedbackPresentationTest {
                 scenario.onActivity { activity ->
                     assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
                     val auth = AuthViewModel(TestSessions())
-                    activity.setContent { ChitChatTheme(dark = dark) {
+                    activity.showContent { ChitChatTheme(dark = dark) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).testTag("a11y_host")) {
                             if (state.phase == SessionPhase.ANONYMOUS) AuthScreen(state, auth)
                             else YouScreen(state, auth, server.value, false, {}, {}, {}, {}, {})

@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -30,6 +29,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.showContent
 
 /** "This server needs an update" at setup and on revalidation, at a real Configuration font scale: captures, and every action reachable by scrolling. No network. */
 class ServerUpdatePresentationTest {
@@ -53,7 +53,7 @@ class ServerUpdatePresentationTest {
                 ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
                     scenario.onActivity { activity ->
                         assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                        activity.setContent { ChitChatTheme(dark = dark) {
+                        activity.showContent { ChitChatTheme(dark = dark) {
                             if (scene == "setup") androidx.compose.material3.Surface(Modifier.fillMaxSize(),
                                 color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).testTag("update_host")) {
@@ -81,7 +81,7 @@ class ServerUpdatePresentationTest {
             io.github.thiesi.chitchat.core.theme.Lantern.amoledBlack to true)) {
             FontScaleTestActivity.requestedFontScale = 1f
             ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
-                scenario.onActivity { activity -> activity.setContent { ChitChatTheme(dark = true, pureBlack = pureBlack) {
+                scenario.onActivity { activity -> activity.showContent { ChitChatTheme(dark = true, pureBlack = pureBlack) {
                     ServerUpdateScreen(signedIn, server.value, onCheckAgain = {}, onSignOut = {})
                 } } }
                 compose.waitForIdle()
