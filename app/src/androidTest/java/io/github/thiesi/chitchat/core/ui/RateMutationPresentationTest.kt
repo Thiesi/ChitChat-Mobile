@@ -32,6 +32,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import io.github.thiesi.chitchat.testing.current
 import io.github.thiesi.chitchat.testing.showContent
 
 /**
@@ -139,7 +140,7 @@ class RateMutationPresentationTest {
         check(field.boundsInWindow.height >= 48 * density - 1) { "Less than 48dp of the field is visible ($case): ${field.boundsInWindow}" }
     }
 
-    private fun launchAt200(landscape: Boolean, block: (androidx.activity.ComponentActivity) -> Unit) {
+    private fun launchAt200(landscape: Boolean, block: (current: () -> androidx.activity.ComponentActivity) -> Unit) {
         FontScaleTestActivity.requestedFontScale = 2f
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             if (landscape) {
@@ -150,12 +151,11 @@ class RateMutationPresentationTest {
                     orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                 }
             }
-            lateinit var activity: androidx.activity.ComponentActivity
-            scenario.onActivity { host -> activity = host
+            scenario.onActivity { host ->
                 host.showContent { CompositionLocalProvider(LocalMonotonicClock provides { now }, androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false) { ChitChatTheme(dark = false) { LiveEdit() } } }
             }
             compose.waitForIdle()
-            try { block(activity) } finally { androidx.test.espresso.Espresso.closeSoftKeyboard() }
+            try { block { scenario.current() } } finally { androidx.test.espresso.Espresso.closeSoftKeyboard() }
         }
     }
 
@@ -172,11 +172,11 @@ class RateMutationPresentationTest {
      * 200% portrait with the keyboard up: a refused Save's line appears directly after the field and is brought into view
      * (no focus or caret change); the field keeps 48dp visible and Save stays above the keyboard.
      */
-    @Test fun portraitWithTheKeyboardUp() = launchAt200(landscape = false) { activity ->
+    @Test fun portraitWithTheKeyboardUp() = launchAt200(landscape = false) { current ->
         compose.onNodeWithTag("author_edit_body").performScrollTo()
         compose.tapNativeInput("author_edit_body", { compose.nativeAuthorImeBottom() })
         compose.caretToEnd("author_edit_body") // #350 (PL): not where the tap landed.
-        assertSaveAboveTheKeyboard(activity, "portrait, before the refusal")
+        assertSaveAboveTheKeyboard(current(), "portrait, before the refusal")
         compose.runOnIdle { live.value = RateLimitNotice(RateBudget.ROOM_MESSAGE_MUTATION, true) } // A refused Save.
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("author_rate_line", useUnmergedTree = true).fetchSemanticsNodes()
             .singleOrNull()?.config?.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull() == full }
@@ -187,9 +187,9 @@ class RateMutationPresentationTest {
             "The field kept its focus" }
         assertLineInView("portrait with the keyboard up")
         val line = compose.onNodeWithTag("author_rate_line", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
-        val keyboardTop = activity.window.decorView.height - compose.nativeAuthorImeBottom()
+        val keyboardTop = current().window.decorView.height - compose.nativeAuthorImeBottom()
         check(line.bottom <= keyboardTop + 1) { "The line is under the keyboard: $line, keyboard top $keyboardTop" }
-        assertSaveAboveTheKeyboard(activity, "portrait, after the refusal")
+        assertSaveAboveTheKeyboard(current(), "portrait, after the refusal")
         io.github.thiesi.chitchat.testing.assertLineBeforeEveryAction(full, "portrait with the keyboard up")
     }
 
@@ -197,11 +197,11 @@ class RateMutationPresentationTest {
      * Compact (200% landscape, the keyboard up after one native tap): Save is above the keyboard as on main; a refused
      * Save hides the keyboard (a plain hide, focus kept) and the line shows beside the field, in view.
      */
-    @Test fun compactEditWithTheKeyboardUp() = launchAt200(landscape = true) { activity ->
+    @Test fun compactEditWithTheKeyboardUp() = launchAt200(landscape = true) { current ->
         compose.onNodeWithTag("author_edit_body").performScrollTo()
         compose.tapNativeInput("author_edit_body", { compose.nativeAuthorImeBottom() })
         compose.caretToEnd("author_edit_body") // #350 (PL): not where the tap landed.
-        assertSaveAboveTheKeyboard(activity, "compact, before the refusal")
+        assertSaveAboveTheKeyboard(current(), "compact, before the refusal")
         compose.runOnIdle { live.value = RateLimitNotice(RateBudget.ROOM_MESSAGE_MUTATION, true) } // A refused Save.
         compose.waitUntil(5_000) { compose.nativeAuthorImeBottom() == 0 }
         compose.waitForIdle()

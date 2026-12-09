@@ -3,6 +3,7 @@ package io.github.thiesi.chitchat.testing
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 
@@ -16,6 +17,16 @@ import java.io.File
 fun FontScaleTestActivity.showContent(setUp: ((ComponentActivity) -> Unit)? = null, content: @Composable () -> Unit) {
     val test = FontScaleReshow.currentTest()
     show({ from, to, since -> FontScaleReshow.record(test, from, to, since) }, setUp, content)
+}
+
+/**
+ * The scenario's current instance, read at the point of use (#401, TL): after a re-show an instance taken earlier is the
+ * destroyed one, and its window would give silently wrong numbers. Call from the instrumentation thread.
+ */
+fun ActivityScenario<FontScaleTestActivity>.current(): FontScaleTestActivity {
+    var activity: FontScaleTestActivity? = null
+    onActivity { activity = it }
+    return checkNotNull(activity)
 }
 
 /**
