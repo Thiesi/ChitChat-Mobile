@@ -407,9 +407,11 @@ class DirectAuthorChangeTest {
     private class Changes(private val api: Directs) : MessageMutationOperations {
         var edits = 0; var deletes = 0; var body: String? = null; var failure: ApiFailure? = null
         var commitBeforeFailure = false; var failGetAfterAck = false; var wrongPeerResult = false; var concurrentDelete = false
+        var cancelWrite = false
         var gate: CompletableDeferred<Unit>? = null; var ignoreCancellation = false
         private suspend fun mutate(original: DirectMessage, text: String?, delete: Boolean): DirectMessage {
             if (ignoreCancellation) withContext(NonCancellable) { gate?.await() } else gate?.await()
+            if (cancelWrite) throw kotlinx.coroutines.CancellationException("Caller job cancelled") // #428 guard: what a cancelled caller job throws.
             val changed = DirectMessage(original.id, original.sender, original.recipient, text, original.readAt,
                 original.createdAt, original.outgoing, delete, "2026-10-20T10:05:00Z", !delete, !delete,
                 original.replyTo.takeUnless { delete }, if (delete) emptyList() else original.mentions,
@@ -452,6 +454,45 @@ class DirectAuthorChangeTest {
         changes.failure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed"); model.submitAuthor(request); runCurrent()
         assertNull(model.state.value.authorUnknown); assertFalse(model.state.value.stale)
         assertNotNull("The dialog stays", model.state.value.authorDialog)
+    }
+
+    // #428 (TL): the app's own refusal of the write's own request is definite (the DM actor's own catch).
+    private val localRefusal = ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED)
+
+    @Test fun issue428ALocallyRefusedDirectEditIsDefiniteAndLeavesHistoryCurrent() = runTest(dispatcher) {
+        open(); val request = choose(); model.updateAuthorBody(request, "Refused edit")
+        changes.failure = localRefusal; model.submitAuthor(request); runCurrent()
+        assertNull("Definite: no author uncertainty", model.state.value.authorUnknown)
+        assertEquals("The edit dialog keeps its text", "Refused edit", model.state.value.authorDialog?.body)
+        assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED, model.state.value.error?.code)
+        assertNull("A local refusal, never a server status", model.state.value.error?.status)
+        assertFalse(model.state.value.stale)
+        runCurrent(); assertEquals("Nothing resent", 1, changes.edits)
+    }
+
+    @Test fun issue428ALocallyRefusedDirectDeleteIsDefinite() = runTest(dispatcher) {
+        open(); val request = choose(AuthorChangeKind.DELETE)
+        changes.failure = localRefusal; model.submitAuthor(request); runCurrent()
+        assertNull(model.state.value.authorUnknown); assertFalse(model.state.value.stale)
+        assertNotNull("The dialog stays", model.state.value.authorDialog)
+        assertEquals(1, changes.deletes)
+    }
+
+    /** Guard (#428): a cancelled caller job stays a cancellation: M5b1's uncertainty, no refusal line. */
+    @Test fun issue428ACancelledDirectAuthorJobStaysACancellation() = runTest(dispatcher) {
+        open(); val edit = choose(); model.updateAuthorBody(edit, "Cancelled")
+        changes.cancelWrite = true; model.submitAuthor(edit); runCurrent()
+        assertNotNull("Edit: may have committed", model.state.value.authorUnknown)
+        assertNull("Edit: no refusal line", model.state.value.error)
+        assertEquals(1, changes.edits)
+    }
+
+    @Test fun issue428ACancelledDirectDeleteJobStaysACancellation() = runTest(dispatcher) {
+        open(); val delete = choose(AuthorChangeKind.DELETE)
+        changes.cancelWrite = true; model.submitAuthor(delete); runCurrent()
+        assertNotNull("Delete: may have committed", model.state.value.authorUnknown)
+        assertNull("Delete: no refusal line", model.state.value.error)
+        assertEquals(1, changes.deletes)
     }
 
     /** Guard (TL, #426 A): only the exact code is definite; a 403 with no code (a proxy) stays possibly committed. */

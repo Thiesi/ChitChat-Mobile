@@ -40,6 +40,32 @@ verification changed" with nothing in the server's logs.
   - A refusal before any request never sets uncertainty, because the posting markers are set only inside the action.
   - Uploads never set `stale` on failure.
 
+## #428: a confirmed result survives a flag; a flag before the request is a typed refusal (TL, 2026-12-09)
+
+- **Part 1: after success, identity only.** `authorized()` used to drop a result the server had confirmed whenever
+  another call had flagged the session while it was out (a concurrent `403 csrf_failed` sets `refreshRequired`; a
+  failed vault save sets `storageWarning`). A delivered message then left its draft behind with no marker, and a second
+  Send posted it twice. The check after success is now `ensureSameSession`: generation, phase, account and session
+  version. The flag stays set (row 6 still shows and the next request is refused until Refresh session); only a flagged
+  session isn't persisted. A changed identity still drops the result.
+- **Part 1b: the same for three later steps.** `recoveryKeyCreated`, `recoveryConsumed` and `acceptRules`'s state write
+  use the identity-only check. Replace has already rotated the key on the server, so dropping the one-shot key lost a
+  secret. These write memory only, so there is no persist to skip. The key display may appear while row 6 is up.
+- **Part 2: a flag before the request names its reason.** In `authorized()`, `refreshedAccess()` and `openAccess()`, a
+  flag on an unchanged session throws `SessionState.flagRefusal()`: storage gives `FailureKind.STORAGE` with code
+  `session_storage_unavailable`; a needed refresh gives code `session_refresh_required`. Neither has a status, so no
+  server-status branch (401, 4xx, 5xx, 429) and no "session expired" branch can match. `ApiFailure.isLocalRefusal()`
+  recognizes the three local codes. A changed identity and a cancelled caller job stay `CancellationException`.
+  `openAccess`'s busy, bootstrap, policy-change and missing-token cases stay `EXPIRED` (follow-up issue), as does a
+  pre-request token change (a cancellation).
+- **Definite only for the write's own request.** Both actors treat a local refusal as definite only while that write's
+  own POST was the call refused (room: `authorPosting`/`reactionPosting` for mutations, `postInFlight` for sends; DM: a
+  non-null `write`): content kept, no unknown state, history as current, nothing resent. A follow-up read refused after
+  an acknowledged write keeps the ordinary path and marks history stale.
+- **Copy.** Only existing strings: every `needsSessionRefresh` mapper keeps its #426 choice. The session-storage
+  refusal maps to `session_storage_failed` on Account (export and account actions) and Guidelines; a file sink's
+  `STORAGE` keeps each site's file wording.
+
 The original record follows.
 
 

@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.account
 
+import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -119,7 +120,9 @@ private fun AccountContent(model: AccountViewModel, session: SessionState, onRef
 /** The export's errors: its own file and network wording, then the shared account errors. */
 @Composable
 internal fun exportError(failure: ApiFailure) = when (failure.kind) {
-    FailureKind.STORAGE -> stringResource(R.string.export_save_failed)
+    // #428: the session's own storage refusal before any request, not the chosen file failing.
+    FailureKind.STORAGE -> stringResource(if (failure.code == LocalRefusal.SESSION_STORAGE_UNAVAILABLE)
+        R.string.session_storage_failed else R.string.export_save_failed)
     FailureKind.TOO_LARGE -> stringResource(R.string.export_too_large)
     FailureKind.NETWORK, FailureKind.TIMEOUT -> stringResource(R.string.export_network_failed)
     else -> accountError(failure)
@@ -140,5 +143,6 @@ internal fun accountError(failure: ApiFailure, refreshShown: Boolean = true) = s
     failure.code == "step_up_required" -> R.string.step_up_retry_rejected
     // #426: the short line where Refresh session isn't on screen (a dialog, an ended session).
     failure.needsSessionRefresh() -> if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short
+    failure.code == LocalRefusal.SESSION_STORAGE_UNAVAILABLE -> R.string.session_storage_failed // #428: before any request
     else -> R.string.request_rejected
 })

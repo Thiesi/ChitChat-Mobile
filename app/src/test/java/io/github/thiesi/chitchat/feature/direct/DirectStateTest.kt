@@ -506,6 +506,29 @@ class DirectStateTest {
         assertFalse("Nothing more until Refresh session", thread.canSend())
     }
 
+    /**
+     * #428 (TL): a DM send whose session was flagged between the readiness check and the request is refused by the app
+     * before anything goes out: no uncertainSend, not stale, the draft kept, never resent.
+     */
+    @Test fun issue428ALocallyRefusedDirectSendKeepsTheDraftAndNothingIsUnknown() = runTest(dispatcher) {
+        open(); thread.updateDraft("Fixture")
+        api.sendFailure = ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED); thread.send(); runCurrent()
+        assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED, thread.state.value.error?.code)
+        assertNull("A local refusal, never a server status", thread.state.value.error?.status)
+        assertFalse("Definite, never unknown", thread.state.value.uncertainSend)
+        assertFalse("Not stale", thread.state.value.stale)
+        assertEquals("The draft stays", "Fixture", thread.state.value.draft)
+        runCurrent(); assertEquals("Never resent", 1, api.sends)
+    }
+
+    /** Guard (#428): a cancelled caller job stays a cancellation: the DM actor's unknown delivery, no refusal line. */
+    @Test fun issue428ACancelledDirectSendJobStaysACancellation() = runTest(dispatcher) {
+        open(); thread.updateDraft("Fixture"); api.cancelSend = true; thread.send(); runCurrent()
+        assertTrue("May have been delivered", thread.state.value.uncertainSend)
+        assertNull("No refusal line", thread.state.value.error)
+        assertEquals(1, api.sends)
+    }
+
     /** #323b1: direct_message_send's own 429 (server or local gate) is definite: its line, the draft kept, no resend. */
     @Test fun aRateLimitedDirectSendShowsItsLineKeepsTheDraftAndNeverResends() = runTest(dispatcher) {
         open(); thread.updateDraft("Unsent fixture")
@@ -705,6 +728,7 @@ class DirectStateTest {
         var gate: CompletableDeferred<Unit>? = null; var searchGate: CompletableDeferred<Unit>? = null
         /** #428: runs once the server confirmed the send, before the result comes back (another call flags the session). */
         var onSent: (() -> Unit)? = null
+        var cancelSend = false
         var gated = ""; var ignoreCancellation = false; var sendFailure: ApiFailure? = null
         var failAfterSend = false; var historyFailure: ApiFailure? = null; var onRead: (() -> Unit)? = null
         var readFailure: ApiFailure? = null; var blockFailure: ApiFailure? = null
@@ -730,7 +754,9 @@ class DirectStateTest {
             return DirectPage(page, page.firstOrNull()?.id, page.size == limit)
         }
         override suspend fun send(peerId: Long, body: String, replyId: Long?): Long {
-            sends++; sentBodies += body; sentReply = replyId; await("send"); sendFailure?.let { throw it }
+            sends++; sentBodies += body; sentReply = replyId; await("send")
+            if (cancelSend) throw kotlinx.coroutines.CancellationException("Caller job cancelled") // #428 guard: what a cancelled caller job throws.
+            sendFailure?.let { throw it }
             rows += row(99, peerId, outgoing = true)
             onSent?.invoke()
             if (failAfterSend) historyFailure = ApiFailure(FailureKind.HTTP, 500)

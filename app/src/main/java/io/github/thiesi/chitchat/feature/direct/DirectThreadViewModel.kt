@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.feature.direct
 
 import io.github.thiesi.chitchat.core.session.isCsrfRefusal
+import io.github.thiesi.chitchat.core.session.isLocalRefusal
 import io.github.thiesi.chitchat.core.session.notReadyFailure
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
 
@@ -598,7 +599,11 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
                 // endpoints call SessionManager::requireCsrf right after requireMethod, before the database, the
                 // limiter or any service (rooms/edit-message, delete-own-message, react, unreact; direct-messages/
                 // edit, delete, react, unreact: :18-19), so nothing was written. Any other 403 stays uncertain.
-                if (failure.isRulesRefusal() || failure.isCsrfRefusal() || mutationLimited) { authorPosting = null; reactionPosting = null }
+                // #428 (TL): the app's own refusal of this write's own request (a flag set since the readiness check) is
+                // raised before anything is sent: definite for every write. A refusal after the write was acknowledged
+                // (write cleared by then) keeps the ordinary path.
+                val refusedLocally = pending != null && failure.isLocalRefusal()
+                if (failure.isRulesRefusal() || failure.isCsrfRefusal() || mutationLimited || refusedLocally) { authorPosting = null; reactionPosting = null }
                 if (mutationLimited) {
                     // Its line, not the error; nothing changed on the server, so history isn't marked stale.
                     mutable.value = mutable.value.copy(
@@ -620,7 +625,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
                     failure.status == 403 && failure.code != "csrf_failed") || failure.kind == FailureKind.INCOMPATIBLE && pending == null
                 // #439 (TL): a refusal before anything went out, or the server's CSRF refusal, changed nothing on the
                 // server: history stays as current as it was and Send stays offered. Uncertainty keeps M5b1's rules.
-                val unchanged = refusedBeforeRequest == seq || failure.isCsrfRefusal()
+                val unchanged = refusedBeforeRequest == seq || failure.isCsrfRefusal() || refusedLocally
                 mutable.value = mutable.value.copy(error = failure.takeUnless { pending == Write.READ },
                     stale = mutable.value.stale || !unchanged,
                     sendLimit = mutable.value.sendLimit.takeUnless { pending == Write.SEND },

@@ -313,7 +313,7 @@ class DirectReactionStateTest {
         var reacts=0; var sends=0; var reads=0; var blocks=0; var authors=0; var histories=0
         var reactionFailure: ApiFailure?=null; var historyFailure: ApiFailure?=null; var sendFailure: ApiFailure?=null
         var readFailure: ApiFailure?=null; var blockFailure: ApiFailure?=null; var authorFailure: ApiFailure?=null
-        var failGetAfterReaction=false
+        var failGetAfterReaction=false; var cancelReaction=false
         var gate: CompletableDeferred<Unit>?=null; var readGate: CompletableDeferred<Unit>?=null
         override suspend fun context(peerId: Long)=DirectContext(MessagePerson(peerId,"Peer"),relationship,privacy,
             DisplayPreferences(),session.value.chatPolicy?.mutedEverywhere)
@@ -331,6 +331,8 @@ class DirectReactionStateTest {
         }
         override suspend fun setDirect(expected: SessionState,original: DirectMessage,emoji: ReactionEmoji,selected: Boolean): List<MessageReaction> = withContext(NonCancellable) {
             reacts++; gate?.await(); val peer=if(original.outgoing) original.recipient.id else original.sender.id
+            if(cancelReaction) throw kotlinx.coroutines.CancellationException("Caller job cancelled") // #428 guard: what a cancelled caller job throws.
+            reactionFailure?.takeIf { it.code==io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED }?.let { throw it } // Refused before the request.
             val current=rows[peer].orEmpty().first { it.id==original.id }
             val users=current.reactions.firstOrNull { it.emoji==emoji.value }?.users.orEmpty().filterNot { it.id==7L } +
                 if(selected) listOf(MessagePerson(7,"Viewer")) else emptyList()
@@ -374,6 +376,44 @@ class DirectReactionStateTest {
         assertFalse("$path: not stale",model.state.value.stale)
         assertEquals("$path: the chip is unchanged",before,model.state.value.messages.map { it.id to it.reactions })
         runCurrent(); assertEquals("$path: one request, nothing resent",1,api.reacts)
+    }
+
+    // #428 (TL): the app's own refusal of the reaction's own request is definite; a cancelled job stays a cancellation.
+    @Test fun issue428ALocallyRefusedDirectReactIsDefinite()=runTest(dispatcher) { localRefusedReaction("DM react", desired = true) }
+
+    @Test fun issue428ALocallyRefusedDirectUnreactIsDefinite()=runTest(dispatcher) {
+        api.rows[8]=listOf(message(reactions=listOf(reaction(7))))
+        localRefusedReaction("DM unreact", desired = false, ReactionEmoji.THUMBS_UP)
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.localRefusedReaction(path: String, desired: Boolean,
+        emoji: ReactionEmoji = ReactionEmoji.HEART) {
+        open(); val before=model.state.value.messages.map { it.id to it.reactions }
+        api.reactionFailure=ApiFailure(FailureKind.HTTP, code=io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED)
+        val request=begin()
+        assertTrue("$path: the choice is allowed",model.canSetReaction(request,emoji,desired))
+        model.setReaction(request,emoji,desired); runCurrent()
+        assertNull("$path: definite, no reaction uncertainty",model.state.value.reactionUnknown)
+        assertFalse("$path: not stale",model.state.value.stale)
+        assertEquals("$path: the chip is unchanged",before,model.state.value.messages.map { it.id to it.reactions })
+        runCurrent(); assertEquals("$path: one request, nothing resent",1,api.reacts)
+    }
+
+    @Test fun issue428ACancelledDirectReactionJobStaysACancellation()=runTest(dispatcher) {
+        open(); api.cancelReaction=true
+        model.setReaction(begin(),ReactionEmoji.HEART,true); runCurrent()
+        assertNotNull("May have committed",model.state.value.reactionUnknown)
+        assertNull("No refusal line",model.state.value.error)
+        assertEquals(1,api.reacts)
+    }
+
+    @Test fun issue428ACancelledDirectUnreactJobStaysACancellation()=runTest(dispatcher) {
+        api.rows[8]=listOf(message(reactions=listOf(reaction(7))))
+        open(); api.cancelReaction=true
+        model.setReaction(begin(),ReactionEmoji.THUMBS_UP,false); runCurrent()
+        assertNotNull("May have committed",model.state.value.reactionUnknown)
+        assertNull("No refusal line",model.state.value.error)
+        assertEquals(1,api.reacts)
     }
 
     /** Guard (TL, #426 A): a 403 with no code on a direct reaction stays possibly committed. */

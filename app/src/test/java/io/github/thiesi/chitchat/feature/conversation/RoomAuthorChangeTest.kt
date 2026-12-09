@@ -432,7 +432,7 @@ class RoomAuthorChangeTest {
         var writeFailure: ApiFailure? = null; var historyFailure: ApiFailure? = null; var sendFailure: ApiFailure? = null
         var failGetAfterWrite = false
         var commitBeforeFailure = true
-        var gate: CompletableDeferred<Unit>? = null
+        var gate: CompletableDeferred<Unit>? = null; var cancelWrite = false; var historyFailureAfterWrite: ApiFailure? = null
         var readGate: CompletableDeferred<Unit>? = null
         override suspend fun context(roomId: Long) = ConversationContext(RoomInfo(roomId, "fixture", "Fixture", "", "private", 0, 0, 7,
             "member", false, "none", 0, 0, mute), ChatPolicy(emptySet(), null, DisplayPreferences()))
@@ -453,10 +453,12 @@ class RoomAuthorChangeTest {
         override suspend fun deleteRoom(expected: SessionState, original: RoomMessage): RoomMessage = write(original, "", true)
         private suspend fun write(original: RoomMessage, body: String, deleted: Boolean): RoomMessage {
             writes++; lastBody = body; gate?.let { withContext(NonCancellable) { it.await() } }
+            if (cancelWrite) throw kotlinx.coroutines.CancellationException("Caller job cancelled") // #428 guard: what a cancelled caller job throws.
             if (!commitBeforeFailure) writeFailure?.let { throw it }
             val result = message(original.id, original.roomId, body = body, deleted = deleted, type = original.type)
             rows[original.roomId] = rows[original.roomId].orEmpty().map { if (it.id == result.id) result else it }
             if (failGetAfterWrite) historyFailure = ApiFailure(FailureKind.NETWORK)
+            historyFailureAfterWrite?.let { historyFailure = it }
             writeFailure?.let { throw it }
             return result
         }
@@ -506,6 +508,51 @@ class RoomAuthorChangeTest {
         assertNull(model.state.value.authorUnknown); assertFalse(model.state.value.stale)
         assertNotNull("The dialog stays", model.state.value.authorDialog)
         runCurrent(); assertEquals(1, fake.writes)
+    }
+
+    // #428 (TL): the app's own refusal of the write's own request (a flag set since the readiness check) is definite.
+    private val localRefusal = ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED)
+
+    @Test fun issue428ALocallyRefusedEditIsDefiniteAndLeavesHistoryCurrent() = runTest(dispatcher) {
+        open(); fake.writeFailure = localRefusal
+        val request = begin(); model.updateAuthorBody(request, "Refused edit"); model.submitAuthor(request); runCurrent()
+        assertNull("Definite: no author uncertainty", model.state.value.authorUnknown)
+        assertEquals("The edit dialog keeps its text", "Refused edit", model.state.value.authorDialog?.body)
+        assertEquals("Its line names why", io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED, model.state.value.error?.code)
+        assertNull("A local refusal, never a server status", model.state.value.error?.status)
+        assertFalse(model.state.value.stale)
+        runCurrent(); assertEquals("Nothing resent", 1, fake.writes)
+    }
+
+    @Test fun issue428ALocallyRefusedDeleteIsDefinite() = runTest(dispatcher) {
+        open(); fake.writeFailure = localRefusal
+        val request = begin(AuthorChangeKind.DELETE); model.submitAuthor(request); runCurrent()
+        assertNull(model.state.value.authorUnknown); assertFalse(model.state.value.stale)
+        assertNotNull("The dialog stays", model.state.value.authorDialog)
+        runCurrent(); assertEquals(1, fake.writes)
+    }
+
+    /** Guard (#428): a cancelled caller job stays a cancellation: M5b1's uncertainty, no refusal line. */
+    @Test fun issue428ACancelledEditJobStaysACancellation() = runTest(dispatcher) { cancelledAuthorJob(AuthorChangeKind.EDIT) }
+
+    @Test fun issue428ACancelledDeleteJobStaysACancellation() = runTest(dispatcher) { cancelledAuthorJob(AuthorChangeKind.DELETE) }
+
+    private fun kotlinx.coroutines.test.TestScope.cancelledAuthorJob(kind: AuthorChangeKind) {
+        open(); fake.cancelWrite = true
+        val request = begin(kind); if (kind == AuthorChangeKind.EDIT) model.updateAuthorBody(request, "Cancelled")
+        model.submitAuthor(request); runCurrent()
+        assertNotNull("$kind: may have committed", model.state.value.authorUnknown)
+        assertNull("$kind: no refusal line", model.state.value.error)
+        assertEquals(1, fake.writes)
+    }
+
+    /** #428: a follow-up read's local refusal after an acknowledged write keeps the ordinary path: history is stale. */
+    @Test fun issue428AFollowUpReadRefusedLocallyAfterAnAcknowledgedEditMarksHistoryStale() = runTest(dispatcher) {
+        open(); val request = begin(); model.updateAuthorBody(request, "Saved edit")
+        fake.historyFailureAfterWrite = localRefusal; model.submitAuthor(request); runCurrent()
+        assertNull("The edit was acknowledged", model.state.value.authorUnknown)
+        assertTrue("History may not show it yet", model.state.value.stale)
+        assertEquals(1, fake.writes)
     }
 
     /** Guard (TL, #426 A): only the exact code is definite; a 403 with no code (a proxy) stays possibly committed. */

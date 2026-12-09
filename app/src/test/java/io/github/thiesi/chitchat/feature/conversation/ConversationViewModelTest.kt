@@ -275,6 +275,26 @@ class ConversationViewModelTest {
         assertFalse("Nothing more until Refresh session", model.canSend())
     }
 
+    /** #428 (TL): the app's own refusal of the send's own request (a flag set since the readiness check) is definite. */
+    @Test fun issue428ALocallyRefusedSendKeepsTheDraftAndNothingIsUnknown() = runTest(dispatcher) {
+        open(); model.updateDraft("Fixture")
+        fake.sendFailure = ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED); model.send(); advanceUntilIdle()
+        assertEquals("Its line names why", io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED, model.state.value.error?.code)
+        assertNull("A local refusal, never a server status", model.state.value.error?.status)
+        assertFalse("Definite, never unknown", model.state.value.uncertainSend)
+        assertFalse("History as current as it was", model.state.value.stale)
+        assertEquals("The draft stays", "Fixture", model.state.value.draft)
+        assertEquals("Never resent", 1, fake.sends)
+    }
+
+    /** Guard (#428): a cancelled caller job stays a cancellation, never a refusal line. */
+    @Test fun issue428ACancelledSendJobStaysACancellation() = runTest(dispatcher) {
+        open(); model.updateDraft("Fixture"); fake.cancelSend = true; model.send(); advanceUntilIdle()
+        assertNull("No refusal line", model.state.value.error)
+        assertEquals("The draft stays", "Fixture", model.state.value.draft)
+        assertEquals(1, fake.sends)
+    }
+
     @Test fun muteNonmemberAndReadonlyGuestCannotPost() = runTest(dispatcher) {
         fake.mute = RoomMute(1, "room", 42, null, "Fixture reason"); open()
         model.updateDraft("Fixture"); model.send(); advanceUntilIdle(); assertEquals(0, fake.sends)
@@ -427,6 +447,7 @@ class ConversationViewModelTest {
         var sendFailure: ApiFailure? = null; var historyFailure: ApiFailure? = null
         /** #428: runs once the server confirmed the send, before the result comes back (another call flags the session). */
         var onSent: (() -> Unit)? = null
+        var cancelSend = false
         var readFailure: ApiFailure? = null
         var gate: CompletableDeferred<Unit>? = null
         var sends = 0; var reads = 0; var lastRead = 0L; var readResult: Long? = null; var lastBody = ""
@@ -444,6 +465,7 @@ class ConversationViewModelTest {
         override suspend fun pings(roomId: Long) = pingList
         override suspend fun send(roomId: Long, body: String, replyId: Long?): SendResult {
             sends++; lastBody = body; gate?.let { withContext(NonCancellable) { it.await() } }
+            if (cancelSend) throw kotlinx.coroutines.CancellationException("Caller job cancelled") // #428 guard: what a cancelled caller job throws.
             sendFailure?.let { throw it }
             onSent?.invoke()
             // The server changes independently; a cancelled native response must still be rejected.

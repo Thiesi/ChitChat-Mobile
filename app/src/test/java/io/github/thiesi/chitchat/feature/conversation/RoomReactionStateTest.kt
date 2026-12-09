@@ -336,7 +336,7 @@ class RoomReactionStateTest {
         var member = true; var mute: RoomMute? = null
         var writes = 0; var reads = 0; var sends = 0; var histories = 0
         var failure: ApiFailure? = null; var getFailure: ApiFailure? = null; var sendFailure: ApiFailure? = null
-        var authorFailure: ApiFailure? = null
+        var authorFailure: ApiFailure? = null; var cancelWrite = false
         var failGetAfterWrite = false
         var gate: CompletableDeferred<Unit>? = null; var historyGate: CompletableDeferred<Unit>? = null
         var readGate: CompletableDeferred<Unit>? = null
@@ -356,6 +356,8 @@ class RoomReactionStateTest {
         override suspend fun setRoom(expected: SessionState, original: RoomMessage, emoji: ReactionEmoji,
             selected: Boolean): List<MessageReaction> = withContext(NonCancellable) {
             writes++; gate?.await()
+            if (cancelWrite) throw kotlinx.coroutines.CancellationException("Caller job cancelled") // #428 guard: what a cancelled caller job throws.
+            failure?.takeIf { it.code == io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED }?.let { throw it } // Refused before the request.
             val current = rows[original.roomId].orEmpty().first { it.id == original.id }
             val users = current.reactions.firstOrNull { it.emoji == emoji.value }?.users.orEmpty().filterNot { it.id == 7L } +
                 if (selected) listOf(MessagePerson(7, "Fixture")) else emptyList()
@@ -404,6 +406,42 @@ class RoomReactionStateTest {
         emoji: ReactionEmoji = ReactionEmoji.HEART) {
         open(); val before = model.state.value.messages.map { it.id to it.reactions }
         fake.failure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed")
+        val request = begin()
+        assertTrue("$path: the choice is allowed", model.canSetReaction(request, emoji, desired))
+        model.setReaction(request, emoji, desired); runCurrent()
+        assertNull("$path: definite, no reaction uncertainty", model.state.value.reactionUnknown)
+        assertFalse("$path: not stale", model.state.value.stale)
+        assertEquals("$path: the chip is unchanged", before, model.state.value.messages.map { it.id to it.reactions })
+        runCurrent(); assertEquals("$path: one request, nothing resent", 1, fake.writes)
+    }
+
+    // #428 (TL): the app's own refusal of the reaction's own request is definite; a cancelled job stays a cancellation.
+    @Test fun issue428ALocallyRefusedRoomReactIsDefinite() = runTest(dispatcher) { localRefusedReaction("room react", desired = true) }
+
+    @Test fun issue428ALocallyRefusedRoomUnreactIsDefinite() = runTest(dispatcher) {
+        fake.rows[42] = listOf(message(reactions = listOf(reaction(7, flag = false))))
+        localRefusedReaction("room unreact", desired = false, ReactionEmoji.THUMBS_UP)
+    }
+
+    @Test fun issue428ACancelledRoomReactJobStaysACancellation() = runTest(dispatcher) { cancelledReaction(true, ReactionEmoji.HEART) }
+
+    @Test fun issue428ACancelledRoomUnreactJobStaysACancellation() = runTest(dispatcher) {
+        fake.rows[42] = listOf(message(reactions = listOf(reaction(7, flag = false))))
+        cancelledReaction(false, ReactionEmoji.THUMBS_UP)
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.cancelledReaction(desired: Boolean, emoji: ReactionEmoji) {
+        open(); fake.cancelWrite = true
+        model.setReaction(begin(), emoji, desired); runCurrent()
+        assertNotNull("desired=$desired: may have committed", model.state.value.reactionUnknown)
+        assertNull("desired=$desired: no refusal line", model.state.value.error)
+        assertEquals(1, fake.writes)
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.localRefusedReaction(path: String, desired: Boolean,
+        emoji: ReactionEmoji = ReactionEmoji.HEART) {
+        open(); val before = model.state.value.messages.map { it.id to it.reactions }
+        fake.failure = ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED)
         val request = begin()
         assertTrue("$path: the choice is allowed", model.canSetReaction(request, emoji, desired))
         model.setReaction(request, emoji, desired); runCurrent()

@@ -2804,6 +2804,92 @@ class SessionRepositoryTest {
         assertTrue(sessions.state.value.refreshRequired)
     }
 
+    // #428 part 2: a flag on an unchanged session is the app's own typed refusal, chosen by its reason, never "expired".
+    private suspend fun refusal(block: suspend () -> Unit): ApiFailure {
+        try { block() } catch (failure: ApiFailure) { return failure }
+        fail("Refused"); error("unreachable")
+    }
+
+    @Test fun issue428AFlaggedSessionIsRefusedWithItsReasonNeverAsExpired() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { error("csrf_failed", 403) }
+        flagMeanwhile(storage = false)
+        val refused = refusal { sessions.openAccess() }
+        assertEquals("Not EXPIRED, so no session_expired branch", FailureKind.HTTP, refused.kind)
+        assertNull("Never a server status (no 401, no 4xx branch)", refused.status)
+        assertEquals(LocalRefusal.SESSION_REFRESH_REQUIRED, refused.code)
+        assertTrue(refused.isLocalRefusal()); assertTrue(refused.needsSessionRefresh()); assertFalse(refused.isCsrfRefusal())
+        assertEquals("refreshedAccess too", LocalRefusal.SESSION_REFRESH_REQUIRED, refusal { sessions.refreshedAccess() }.code)
+    }
+
+    @Test fun issue428AStorageFlaggedSessionIsRefusedAsStorageWithItsCode() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { json(mfaStatus) }
+        flagMeanwhile(storage = true)
+        val refused = refusal { sessions.openAccess() }
+        assertEquals(FailureKind.STORAGE, refused.kind); assertNull(refused.status)
+        assertEquals(LocalRefusal.SESSION_STORAGE_UNAVAILABLE, refused.code); assertTrue(refused.isLocalRefusal())
+    }
+
+    /** A flag set between openAccess and the request (the window #428 names) is refused before anything goes out. */
+    @Test fun issue428AFlagSetAfterOpenAccessRefusesTheRequestBeforeItGoesOut() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { error("csrf_failed", 403) }
+        val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val access = sessions.openAccess()
+        flagMeanwhile(storage = false); drain()
+        val refused = refusal { sessions.authorized(access, RateBudget.ROOM_SEND) { sendRoomMessage(42, "Hello", access.csrf, access.userId) } }
+        assertEquals(LocalRefusal.SESSION_REFRESH_REQUIRED, refused.code); assertNull(refused.status)
+        assertEquals("Through the repository too", LocalRefusal.SESSION_REFRESH_REQUIRED, refusal { rooms.send(42, "Hello", null) }.code)
+        assertEquals("Nothing went out", 0, requests("/api/v1/rooms/send.php"))
+    }
+
+    /** Account family: the account repository's access refuses with the same local code, before any request. */
+    @Test fun issue428AnAccountWriteOnAFlaggedSessionIsRefusedLocally() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        keyedLogin(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { error("csrf_failed", 403) }
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        flagMeanwhile(storage = false); drain()
+        val refused = refusal { access.createRecoveryKey() }
+        assertEquals(LocalRefusal.SESSION_REFRESH_REQUIRED, refused.code); assertNull(refused.status)
+        assertEquals("Nothing went out", 0, requests("/api/v1/account/recovery-key.php"))
+    }
+
+    /** Guard: a changed identity before the request still cancels (account scoping), never a refusal line. */
+    @Test fun issue428AnIdentityChangeBeforeTheRequestStillCancels() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
+            java.util.concurrent.CountDownLatch(0)) { json(bootstrapBody()) }
+        val access = sessions.openAccess()
+        sessions.signOut()
+        try { sessions.authorized(access) { verificationMethods() }; fail("Cancelled") } catch (_: CancellationException) { }
+    }
+
+    /** Guard: a cancelled caller job stays a CancellationException, never the typed refusal. */
+    @Test fun issue428ACancelledCallerJobStaysACancellation() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holdingSend(arrived, release) { json(mfaStatus) }
+        val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val sent = async(Dispatchers.IO) { rooms.send(42, "Hello", null) }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        sent.cancel()
+        val outcome = withContext(Dispatchers.IO) { withTimeout(10_000) { runCatching { sent.await() } } }
+        release.countDown()
+        assertTrue("A cancellation, not a refusal: $outcome", outcome.exceptionOrNull() is CancellationException)
+        assertFalse(sessions.state.value.refreshRequired); assertNull(sessions.state.value.error)
+    }
+
     private class MemoryVault : SessionVault {
         var saved: SavedSession? = null
         var failWrites = false

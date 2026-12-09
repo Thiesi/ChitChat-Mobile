@@ -839,7 +839,9 @@ class SessionRepository internal constructor(
             throw CancellationException("Session changed before access")
         val active = runtime ?: throw ApiFailure(FailureKind.EXPIRED)
         if (current.phase != SessionPhase.AUTHENTICATED || current.user == null || current.busy || active.bootstrapActive || active.policyChanging ||
-            current.refreshRequired || active.csrf == null) throw ApiFailure(FailureKind.EXPIRED)
+            active.csrf == null) throw ApiFailure(FailureKind.EXPIRED)
+        // #428: a flagged session is the app's own refusal naming why (storage, a needed refresh), never "expired".
+        if (current.refreshRequired) throw current.flagRefusal()
         // P-182: against a server that needs an update nothing NEW starts. Work that already holds access finishes under
         // its own rules (a POST is never cancelled); Check again is the ordinary refresh bootstrap.
         if (current.updateRequired) throw ApiFailure(FailureKind.INCOMPATIBLE)
@@ -847,7 +849,7 @@ class SessionRepository internal constructor(
             invalidate(active, ApiFailure(FailureKind.EXPIRED))
             throw ApiFailure(FailureKind.EXPIRED)
         }
-        if (current.storageWarning) throw ApiFailure(FailureKind.STORAGE)
+        if (current.storageWarning) throw current.flagRefusal()
         if (clock.millis() < current.retryAtMillis) throw ApiFailure(FailureKind.HTTP, 429,
             retryAfterSeconds = (current.retryAtMillis - clock.millis() + 999) / 1000)
         SessionAccess(current.generation, current.user.id, current.user.sessionVersion, active.api, active.csrf!!)
@@ -864,7 +866,9 @@ class SessionRepository internal constructor(
             !it.busy || it.generation != expected.generation || it.user?.id != expected.user?.id ||
                 it.user?.sessionVersion != expected.user?.sessionVersion
         } } ?: throw ApiFailure(FailureKind.TIMEOUT)
-        mutable.value.let { if (it.refreshRequired || it.storageWarning) throw CancellationException("Session is no longer current") }
+        // #428: a changed identity still cancels (openAccess below); a flag on the same session is the typed refusal.
+        mutable.value.let { if ((it.refreshRequired || it.storageWarning) && it.generation == expected.generation &&
+            it.user?.id == expected.user?.id && it.user?.sessionVersion == expected.user?.sessionVersion) throw it.flagRefusal() }
         val access = openAccess(expected)
         // A session read that failed in transit keeps the session usable (#426), but this caller asked for fresh policy.
         mutable.value.let { if (ran && it.bootstrapSequence == before) throw it.error ?: ApiFailure(FailureKind.TIMEOUT) }
@@ -1012,7 +1016,10 @@ class SessionRepository internal constructor(
     internal suspend fun <T> authorized(access: SessionAccess, budget: RateBudget? = null,
         alsoGatedBy: RateBudget? = null, operation: suspend SessionHttp.() -> T): T {
         lock.withLock {
-            ensureCurrent(access)
+            // #428: a changed identity cancels (account scoping); a flag set on the same session since openAccess is the
+            // typed local refusal, so the caller's line names why and its write is definitely not sent.
+            ensureSameSession(access)
+            mutable.value.let { if (it.refreshRequired || it.storageWarning) throw it.flagRefusal() }
             val active = runtime ?: throw CancellationException("Session retired")
             if (!active.withinLifetime(clock.millis())) {
                 invalidate(active, ApiFailure(FailureKind.EXPIRED))
