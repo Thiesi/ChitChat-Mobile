@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.direct
 
+import io.github.thiesi.chitchat.core.session.isCsrfRefusal
 import io.github.thiesi.chitchat.core.session.notReadyFailure
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
 
@@ -206,6 +207,8 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
     }
     fun connectionLost() { mutable.value = mutable.value.copy(stale = true) }
     fun invalidate() { if (currentIdentity()) { requested++; drain() } }
+    /** #439: the attempt (its [sequence]) refused by the app itself before any request went out. */
+    private var refusedBeforeRequest = -1L
     private fun currentIdentity() = identity != null && identity == session.value.directIdentity()
     private fun ready() = currentIdentity() && !session.value.busy && !session.value.refreshRequired &&
         !session.value.storageWarning && System.currentTimeMillis() >= session.value.retryAtMillis
@@ -221,7 +224,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             if (!ready()) throw session.value.notReadyFailure() // #426: says why, never csrf_failed
             validatedDirectPrivacy(session.value.privacy)
         }
-        reviewAccess()
+        try { reviewAccess() } catch (failure: ApiFailure) { refusedBeforeRequest = seq; throw failure } // #439
         if (!current(seq, peer, expected)) throw CancellationException("Thread retired")
         return call().also {
             if (!current(seq, peer, expected)) throw CancellationException("Thread retired")
@@ -571,10 +574,10 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
         val pending = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (!current(seq, peer, expected)) return@launch
-                if (preserveAttachmentReview) {
+                if (preserveAttachmentReview) try {
                     if (!ready()) throw session.value.notReadyFailure() // #426: says why, never csrf_failed
                     validatedDirectPrivacy(session.value.privacy)
-                }
+                } catch (failure: ApiFailure) { refusedBeforeRequest = seq; throw failure } // #439
                 operation(peer)
             } catch (_: CancellationException) { if (current(seq, peer, expected)) mutable.value = mutable.value.copy(
                 stale = true, uncertainSend = mutable.value.uncertainSend || write == Write.SEND,
@@ -611,7 +614,11 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
                 }
                 val inaccessible = pending == null && (failure.status == 404 ||
                     failure.status == 403 && failure.code != "csrf_failed") || failure.kind == FailureKind.INCOMPATIBLE && pending == null
-                mutable.value = mutable.value.copy(error = failure.takeUnless { pending == Write.READ }, stale = true,
+                // #439 (TL): a refusal before anything went out, or the server's CSRF refusal, changed nothing on the
+                // server: history stays as current as it was and Send stays offered. Uncertainty keeps M5b1's rules.
+                val unchanged = refusedBeforeRequest == seq || failure.isCsrfRefusal()
+                mutable.value = mutable.value.copy(error = failure.takeUnless { pending == Write.READ },
+                    stale = mutable.value.stale || !unchanged,
                     sendLimit = mutable.value.sendLimit.takeUnless { pending == Write.SEND },
                     context = mutable.value.context.takeUnless { inaccessible },
                     messages = if (inaccessible) emptyList() else mutable.value.messages,

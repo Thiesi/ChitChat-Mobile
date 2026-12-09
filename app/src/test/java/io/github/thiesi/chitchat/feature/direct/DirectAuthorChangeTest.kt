@@ -435,4 +435,13 @@ class DirectAuthorChangeTest {
             MessagePerson(if (outgoing) 7 else peer, "Sender"), MessagePerson(if (outgoing) peer else 7, "Recipient"),
             body, read, "2026-10-20T10:00:00Z", outgoing, false, edited, canEdit, canDelete, reply, emptyList(), emptyList(), null)
     }
+
+    /** #439 (TL): a CSRF-refused edit leaves history current; its uncertainty keeps M5b1's rule (O3b3b's guard). */
+    @Test fun issue439ACsrfRefusedDirectEditLeavesHistoryCurrent() = runTest(dispatcher) {
+        open(); val request = choose(); model.updateAuthorBody(request, "Refused edit")
+        changes.failure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed"); model.submitAuthor(request); runCurrent()
+        assertFalse(model.state.value.stale)
+        assertNotNull("Unchanged: only the rules refusal is definite for an edit", model.state.value.authorUnknown)
+        assertEquals(1, changes.edits)
+    }
 }

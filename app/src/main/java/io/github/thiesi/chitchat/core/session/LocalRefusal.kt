@@ -26,4 +26,10 @@ internal fun SessionState.notReadyFailure(nowMillis: Long = System.currentTimeMi
 }
 
 /** A server `csrf_failed` or the local refusal while a refresh is needed: both are ended by Refresh session. */
-internal fun ApiFailure.needsSessionRefresh() = code == "csrf_failed" || code == LocalRefusal.SESSION_REFRESH_REQUIRED
+internal /**
+ * #426/#439: the server's CSRF refusal. The backend checks the token before any work, so nothing was written; like the app's
+ * own refusals before a request, it leaves a conversation's history as current as it was (Send stays offered).
+ */
+fun ApiFailure.isCsrfRefusal() = status == 403 && code == "csrf_failed"
+
+fun ApiFailure.needsSessionRefresh() = code == "csrf_failed" || code == LocalRefusal.SESSION_REFRESH_REQUIRED

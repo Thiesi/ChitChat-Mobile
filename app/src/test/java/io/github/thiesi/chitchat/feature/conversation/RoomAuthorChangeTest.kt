@@ -478,4 +478,23 @@ class RoomAuthorChangeTest {
             hints: AuthorMessageActions? = AuthorMessageActions(true, true), type: String = "text", quote: MessageReply? = null) = RoomMessage(id, room, sender, "Fixture", type,
             body.takeUnless { deleted }, deleted, "2026-10-22 12:00:00+00", replyTo = quote, authorActions = hints)
     }
+
+    /** #439 (TL): an edit the app refused before any request leaves history current and nothing uncertain. */
+    @Test fun issue439AnEditRefusedBeforeAnyRequestLeavesHistoryCurrent() = runTest(dispatcher) {
+        open(); val ready = fake.session.value
+        val request = begin(); model.updateAuthorBody(request, "Waiting edit"); model.submitAuthor(request)
+        fake.session.value = ready.copy(busy = true); advanceTimeBy(30_001); runCurrent()
+        assertEquals("session_not_ready", model.state.value.error?.code)
+        assertFalse(model.state.value.stale); assertNull("Nothing went out", model.state.value.authorUnknown)
+        assertEquals(0, fake.writes)
+    }
+
+    /** #439 (TL): a CSRF-refused edit leaves history current; its uncertainty keeps M5b1's rule (O3b3b's guard). */
+    @Test fun issue439ACsrfRefusedEditLeavesHistoryCurrent() = runTest(dispatcher) {
+        open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed")
+        val request = begin(); model.updateAuthorBody(request, "Refused edit"); model.submitAuthor(request); runCurrent()
+        assertFalse(model.state.value.stale)
+        assertNotNull("Unchanged: only the rules refusal is definite for an edit", model.state.value.authorUnknown)
+        assertEquals(1, fake.writes)
+    }
 }

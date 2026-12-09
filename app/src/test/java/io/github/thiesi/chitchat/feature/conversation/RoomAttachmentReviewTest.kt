@@ -162,6 +162,7 @@ class RoomAttachmentReviewTest {
         assertFalse(model.state.value.busy)
         assertEquals(RoomAttachmentReviewPhase.FAILED, review().phase)
         assertFalse(accept()); assertEquals(RoomAttachmentPhase.UNKNOWN, view().phase)
+        assertFalse("#439: refused before any request, so history isn't marked stale", model.state.value.stale)
     }
 
     @Test fun closingAnInFlightCheckCancelsOnlyItsGetWithoutGrantingConsent() = runTest(dispatcher) {
