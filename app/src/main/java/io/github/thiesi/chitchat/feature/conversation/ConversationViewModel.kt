@@ -641,7 +641,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         rememberDraft()
         request { current ->
             mutable.value = mutable.value.copy(notice = "sent")
-            reload(current, forceLatest = true)
+            reload(current, forceLatest = true, fresh = false) // #447: a confirmed upload, ACK in hand.
         }
         return true
     }
@@ -882,7 +882,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
                 authorDialog = null, authorWriting = false, stale = true,
                 notice = if (request.kind == AuthorChangeKind.EDIT) "author_edited" else "author_deleted")
             val revision = requestedSync
-            synchronizeWindow(mutable.value, sequence, current)
+            synchronizeWindow(mutable.value, sequence, fresh = false, current = current)
             appliedSync = maxOf(appliedSync, revision); attemptedSync = maxOf(attemptedSync, revision)
         }
     }
@@ -894,7 +894,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val editor = mutable.value.authorDialog?.takeIf { it.request.original.roomId == original.roomId &&
             it.request.original.id == original.messageId && it.request.kind == original.kind }
         mutationRequest(original.roomId) { current ->
-            if (mutable.value.loaded) synchronizeWindow(mutable.value, sequence, current)
+            if (mutable.value.loaded) synchronizeWindow(mutable.value, sequence, current = current)
             else reload(current) // Does not grant uncertain-send consent.
             current()
             if (unknownAuthors[original.roomId] === original) {
@@ -972,7 +972,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
             mutable.value = mutable.value.copy(messages = applyRoomReactionResult(mutable.value.messages, request.original, result),
                 reactionDialog = null, reactionWriting = false, stale = true, notice = "reaction_changed")
             val revision = requestedSync
-            synchronizeWindow(mutable.value, sequence, current)
+            synchronizeWindow(mutable.value, sequence, fresh = false, current = current)
             appliedSync = maxOf(appliedSync, revision); attemptedSync = maxOf(attemptedSync, revision)
         }
     }
@@ -995,7 +995,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
             mutable.value.authorDialog != null) return
         val dialog = mutable.value.reactionDialog
         mutationRequest(original.roomId) { current ->
-            if (mutable.value.loaded) synchronizeWindow(mutable.value, sequence, current) else reload(current)
+            if (mutable.value.loaded) synchronizeWindow(mutable.value, sequence, current = current) else reload(current)
             current()
             if (unknownReactions[original.roomId] === original) {
                 unknownReactions.remove(original.roomId)
@@ -1108,7 +1108,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
     private suspend fun refreshWindow(current: () -> Unit, explicit: Boolean = false) {
         val value = mutable.value
         if (value.loaded && !value.latestWindow && !(explicit && value.uncertainSend))
-            synchronizeWindow(value, sequence, current)
+            synchronizeWindow(value, sequence, current = current)
         else reload(current, explicitReconciliation = explicit)
     }
 
@@ -1294,7 +1294,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
                     mutable.value = mutable.value.copy(messages = messages, scrollRequest = mutable.value.scrollRequest + 1,
                         olderCursor = if (combined.size > 500) messages.firstOrNull()?.id else existing.olderCursor,
                         mayHaveOlder = existing.mayHaveOlder || combined.size > 500)
-                } else reload(current, forceLatest = true)
+                } else reload(current, forceLatest = true, fresh = false) // #447: a confirmed send, ACK in hand.
                 is SendResult.Ping -> mutable.value = mutable.value.copy(pings = (mutable.value.pings + result.ping)
                     .distinctBy { it.id }.filterNot { it.sender.id in currentPolicy(value.context!!).policy.ignoredUserIds }.sortedBy { it.id }.takeLast(100))
             }
@@ -1423,10 +1423,12 @@ class ConversationViewModel internal constructor(private val operations: Convers
         viewport(viewport, visibleNewest, mutable.value.atLatest)
     }
 
-    private suspend fun reload(current: () -> Unit, forceLatest: Boolean = false, explicitReconciliation: Boolean = false) {
+    /** [fresh] = false (#447) only after a confirmed write: the ACK is in hand, so the row needs no fresh policy. */
+    private suspend fun reload(current: () -> Unit, forceLatest: Boolean = false, explicitReconciliation: Boolean = false,
+                               fresh: Boolean = true) {
         val revision = requestedSync
         val roomId = checkNotNull(mutable.value.roomId)
-        val snapshotContext = operations.context(roomId)
+        val snapshotContext = operations.context(roomId, fresh)
         current()
         val page = operations.history(roomId)
         current()
@@ -1481,7 +1483,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         syncJob = viewModelScope.launch {
             try {
                 withTimeout(60_000) {
-                    synchronizeWindow(original, attempt) { ensureCurrent(expected, attempt, roomId) }
+                    synchronizeWindow(original, attempt, fresh = false) { ensureCurrent(expected, attempt, roomId) }
                 }
                 appliedSync = revision
             } catch (_: TimeoutCancellationException) {
@@ -1504,10 +1506,14 @@ class ConversationViewModel internal constructor(private val operations: Convers
         }
     }
 
-    private suspend fun synchronizeWindow(original: ConversationUiState, attempt: Long, current: () -> Unit) {
+    /**
+     * [fresh] = false (#447) for invalidation syncs and the reloads after confirmed writes: they join a running bootstrap
+     * and read the session's current policy, never starting one. Entry, explicit refresh and unknown-write checks stay fresh.
+     */
+    private suspend fun synchronizeWindow(original: ConversationUiState, attempt: Long, fresh: Boolean = true, current: () -> Unit) {
         current()
         val roomId = checkNotNull(original.roomId)
-        val snapshotContext = operations.context(roomId)
+        val snapshotContext = operations.context(roomId, fresh)
         current()
         val lower = original.olderCursor ?: original.messages.firstOrNull()?.id ?: 1L
         val upper = original.fixedUpper ?: original.messages.lastOrNull()?.id

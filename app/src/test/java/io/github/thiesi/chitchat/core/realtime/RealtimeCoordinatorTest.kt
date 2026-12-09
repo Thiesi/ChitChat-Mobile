@@ -398,6 +398,87 @@ class RealtimeCoordinatorTest {
         assertEquals("A new identity, the same", 1L, h.version())
     }
 
+    // #447: invalidation syncs no longer bootstrap, so the coordinator reads the session once per reconnect after a break.
+    private fun TestScope.failEnd(h: Harness) {
+        h.api.streams.last().signals.close(ApiFailure(FailureKind.NETWORK)); runCurrent()
+    }
+    private fun Harness.completeBootstrap() {
+        sessions.state.value = sessions.state.value.copy(bootstrapSequence = sessions.state.value.bootstrapSequence + 1)
+    }
+
+    @Test fun aFailureThenTheNextOpenedRefreshesTheSessionOnceAndReconcilesAfterIt() = runTest {
+        val h = Harness(this); h.start(); delivered(h)
+        cleanEnd(h); val revision = h.version()
+        assertEquals("Start and a clean end", 0, h.sessions.refreshes)
+        var atRefresh = -1L
+        h.sessions.onRefresh = { atRefresh = h.version(); h.completeBootstrap() }
+        failEnd(h)
+        assertEquals("Not at the failed end", 0, h.sessions.refreshes)
+        assertEquals(revision + 1, h.version())
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(3, h.api.streams.size); assertEquals(RealtimePhase.LIVE, h.model.state.value.phase)
+        assertEquals("One refresh at the next Opened", 1, h.sessions.refreshes)
+        assertEquals("The Opened's reconcile waits for it", revision + 1, atRefresh)
+        assertEquals("and follows it", revision + 2, h.version())
+        cleanEnd(h); cleanEnd(h)
+        assertEquals("Clean ends after it read nothing", 1, h.sessions.refreshes)
+    }
+
+    @Test fun theTickForegroundAndCleanEndsNeverRefreshTheSession() = runTest {
+        val h = Harness(this); h.start(); delivered(h)
+        val revision = h.version()
+        repeat(65) { cleanEnd(h) } // 65 s of one-second clean ends, so the 60 s tick runs without the 40 s watchdog.
+        assertEquals("The tick reconciled", revision + 1, h.version())
+        h.model.setForeground(false); runCurrent(); h.model.setForeground(true); runCurrent()
+        assertEquals(RealtimePhase.LIVE, h.model.state.value.phase)
+        assertEquals("ON_START owns the foreground return's bootstrap", 0, h.sessions.refreshes)
+    }
+
+    @Test fun networkBackAfterOfflineRefreshesOnce() = runTest {
+        val h = Harness(this); h.start(); delivered(h)
+        h.model.setNetworkAvailable(false); runCurrent(); h.model.setNetworkAvailable(true); runCurrent()
+        assertEquals(RealtimePhase.LIVE, h.model.state.value.phase)
+        assertEquals(1, h.sessions.refreshes)
+    }
+
+    @Test fun aBootstrapCompletedSinceTheBreakMeansNoRefreshAndTheOpenedReconcilesAtOnce() = runTest {
+        val h = Harness(this); h.start(); delivered(h)
+        cleanEnd(h); val revision = h.version()
+        failEnd(h)
+        h.completeBootstrap() // S4's revalidate, ON_START or Check again got there first.
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(0, h.sessions.refreshes)
+        assertEquals("At the failed end and at the Opened, as before", revision + 2, h.version())
+    }
+
+    @Test fun twoFailuresBeforeAnOpenedGiveOneRefresh() = runTest {
+        val h = Harness(this); h.start(); delivered(h)
+        h.api.nextStreamFailure = ApiFailure(FailureKind.NETWORK)
+        failEnd(h)
+        advanceTimeBy(1_000); runCurrent() // The reconnect attempt fails before any Opened.
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(RealtimePhase.LIVE, h.model.state.value.phase)
+        assertEquals(1, h.sessions.refreshes)
+    }
+
+    @Test fun anIdentityChangeBetweenTheBreakAndTheOpenedMeansNoRefresh() = runTest {
+        val h = Harness(this); h.start(); delivered(h)
+        failEnd(h)
+        h.sessions.state.value = h.sessions.state.value.copy(generation = 2); runCurrent()
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(RealtimePhase.LIVE, h.model.state.value.phase)
+        assertEquals("The new identity came from its own bootstrap", 0, h.sessions.refreshes)
+    }
+
+    @Test fun aNeededRefreshStopsTheStreamSoTheCoordinatorNeverRefreshesInIt() = runTest {
+        val h = Harness(this); h.start(); delivered(h)
+        failEnd(h)
+        h.sessions.state.value = h.sessions.state.value.copy(refreshRequired = true); runCurrent()
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(RealtimePhase.ERROR, h.model.state.value.phase)
+        assertEquals("No stream, no Opened, no coordinator refresh; Refresh session heals it", 0, h.sessions.refreshes)
+    }
+
     private class Harness(private val scope: TestScope) {
         val sessions = Sessions()
         val api = Operations(sessions)
@@ -419,7 +500,9 @@ class RealtimeCoordinatorTest {
         override suspend fun completeRecovery(code: String) = Unit
         /** What a tap on Refresh session does here; the real refresh is SessionRepositoryTest's. */
         var onRefresh: () -> Unit = {}
-        override suspend fun refresh() = onRefresh()
+        /** Every refresh(), the coordinator's own (#447) and a test's tap alike. */
+        var refreshes = 0
+        override suspend fun refresh() { refreshes++; onRefresh() }
         override suspend fun signOut() = Unit
         override suspend fun selectAuthFlow(flow: AuthFlow) = Unit
         override suspend fun prepareRegistration() = Unit

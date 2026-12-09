@@ -1963,6 +1963,78 @@ class SessionRepositoryTest {
         assertEquals(count, server.requestCount)
     }
 
+    // #447: an invalidation sync's read (fresh = false) joins a running bootstrap and never starts one.
+    private val policyWith8 get() = bootstrapBody(user, c).dropLast(1) + """, "ignored_user_ids":[8]}"""
+    private val roomList = """{"rooms":[${roomFixture.dropLast(1)},"last_read_message_id":0,"unread_count":2}]}"""
+    private fun take() = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+    @Test fun anInvalidationReadNeverStartsABootstrapAndReadsTheCurrentPolicy() = runTest {
+        login()
+        val conversations = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        server.enqueue(json(policyWith8)); sessions.refresh(); take()
+        val count = server.requestCount
+        server.enqueue(json(roomList))
+        assertEquals(setOf(8L), conversations.context(42, fresh = false).policy.ignoredUserIds)
+        assertEquals("/api/v1/rooms/list.php", take().url.encodedPath)
+        assertEquals("No session.php", count + 1, server.requestCount)
+        assertFalse(sessions.state.value.busy)
+    }
+
+    @Test fun anInvalidationReadJoinsABootstrapAlreadyRunningAndUsesItsPolicy() = runTest {
+        login()
+        val conversations = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        server.enqueue(json(policyWith8)); sessions.refresh(); take()
+        val count = server.requestCount
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+            .body(bootstrapBody(user, c).dropLast(1) + """, "ignored_user_ids":[9]}""").bodyDelay(400, TimeUnit.MILLISECONDS).build())
+        val running = async { sessions.refresh() }
+        assertEquals("/api/v1/session.php", withContext(Dispatchers.IO) { take() }.url.encodedPath)
+        assertTrue(sessions.state.value.busy)
+        server.enqueue(json(roomList))
+        val joined = async { conversations.context(42, fresh = false) }
+        running.await()
+        assertEquals("The joined bootstrap's policy", setOf(9L), joined.await().policy.ignoredUserIds)
+        assertEquals("/api/v1/rooms/list.php", withContext(Dispatchers.IO) { take() }.url.encodedPath)
+        assertEquals("One session.php, shared", count + 2, server.requestCount)
+    }
+
+    /**
+     * #447 (TL's (B)): a needed refresh (here failed()'s csrf_failed, SessionRepository's csrf = null always comes with the
+     * flag) refuses invalidation and fresh reads alike with no request; an ordinary refresh heals it.
+     */
+    @Test fun aNeededRefreshRefusesInvalidationAndFreshReadsAlikeUntilAnOrdinaryRefreshHealsIt() = runTest {
+        login()
+        val conversations = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        server.enqueue(json(policyWith8)); sessions.refresh(); take()
+        server.enqueue(error("csrf_failed", 403))
+        try { conversations.send(42, "Private fixture"); fail("Expected refresh") } catch (_: ApiFailure) { }
+        take()
+        assertTrue(sessions.state.value.refreshRequired)
+        val count = server.requestCount
+        for (fresh in listOf(false, true)) {
+            try { conversations.context(42, fresh); fail("Expected the flag refusal, fresh = $fresh") }
+            catch (failure: ApiFailure) { assertEquals(LocalRefusal.SESSION_REFRESH_REQUIRED, failure.code) }
+        }
+        assertEquals("Neither read sent anything", count, server.requestCount)
+        server.enqueue(json(policyWith8)); sessions.refresh(); take()
+        assertFalse(sessions.state.value.refreshRequired)
+        server.enqueue(json(roomList))
+        assertEquals(setOf(8L), conversations.context(42, fresh = false).policy.ignoredUserIds)
+        assertEquals("/api/v1/rooms/list.php", take().url.encodedPath)
+    }
+
+    /** #447, TL condition 3: without a sync's bootstrap, a 401 on an invalidation read still ends the session. */
+    @Test fun aSessionEndedOnAnInvalidationReadTakesTheSessionEndedPath() = runTest {
+        login()
+        val conversations = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        server.enqueue(json(policyWith8)); sessions.refresh(); take()
+        server.enqueue(error("unauthenticated", 401))
+        try { conversations.context(42, fresh = false); fail("Expected invalidation") } catch (_: ApiFailure) { }
+        assertEquals("/api/v1/rooms/list.php", take().url.encodedPath)
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertNull(sessions.state.value.chatPolicy); assertNull(vault.saved)
+    }
+
     @Test fun delayedConversationPolicyCannotRepopulateAfterLogout() = runTest {
         login()
         val conversations = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)

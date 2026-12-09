@@ -439,6 +439,16 @@ class ConversationRealtimeTest {
         }
     }
 
+    /** #447: entry is fresh; an invalidation sync and the one an ignore change queues are not, and still apply the policy. */
+    @Test fun invalidationSyncsReadTheCurrentPolicyWithoutABootstrap() = runTest(dispatcher) {
+        open(); assertEquals("Entry", listOf(true), api.fresh)
+        model.invalidate(); runCurrent()
+        assertEquals("An event or hint", listOf(true, false), api.fresh)
+        api.session.value = api.session.value.copy(chatPolicy = ChatPolicy(setOf(8), null, DisplayPreferences())); runCurrent()
+        assertEquals("The sync an ignore change queues", listOf(true, false, false), api.fresh)
+        assertEquals(setOf(8L), model.state.value.context?.policy?.ignoredUserIds)
+    }
+
     @Test fun failedRevisionDoesNotSpinButNewInvalidationRetries() = runTest(dispatcher) {
         open(); api.windowFailure = ApiFailure(FailureKind.HTTP, 429, "rate_limited")
         model.invalidate(); runCurrent(); advanceTimeBy(5_000); runCurrent()
@@ -479,6 +489,9 @@ class ConversationRealtimeTest {
         var mutedEverywhere: RoomMute? = null
         override suspend fun context(roomId: Long) = ConversationContext(RoomInfo(roomId, "lounge", "Lounge", "", "public", 0, 0,
             7, "member", false, "none", 2, 1), ChatPolicy(emptySet(), mutedEverywhere, DisplayPreferences()))
+        /** #447: the model's context reads' freshness (true = a bootstrap), in order; the test helpers' direct reads aren't. */
+        val fresh = mutableListOf<Boolean>()
+        override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext { this.fresh += fresh; return context(roomId) }
         override suspend fun history(roomId: Long, beforeId: Long?, limit: Int): MessagePage {
             val page = rows(roomId).filter { beforeId == null || it.id < beforeId }.takeLast(limit)
             return MessagePage(page, if (beforeId == null) firstRaw ?: page.firstOrNull()?.id else page.firstOrNull()?.id, page.size == limit)

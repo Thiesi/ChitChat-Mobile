@@ -364,6 +364,46 @@ class DirectStateTest {
         assertFalse(thread.state.value.newerAvailable); assertEquals(0, api.sends)
     }
 
+    /** #447: entry, Refresh and Latest are fresh; events, a foreground return and the reloads after a send, read or block aren't. */
+    @Test fun aThreadReadsAFreshPolicyOnlyAtEntryAndOnExplicitTaps() = runTest(dispatcher) {
+        open(); assertEquals("Entry", listOf(true), api.fresh)
+        thread.invalidate(); runCurrent(); assertEquals("An event or hint", false, api.fresh.last())
+        thread.background(); thread.foreground(); runCurrent(); assertEquals("A foreground return (ON_START owns it)", false, api.fresh.last())
+        thread.refresh(); runCurrent(); assertEquals("Refresh", true, api.fresh.last())
+        thread.latest(); runCurrent(); assertEquals("Latest", true, api.fresh.last())
+        thread.viewport(DirectAnchor(18, 0), setOf(18), 18, true); runCurrent(); assertEquals(1, api.reads)
+        assertEquals("After a confirmed whole-peer read", false, api.fresh.last())
+        thread.updateDraft("Fixture"); thread.send(); runCurrent(); assertEquals(1, api.sends)
+        assertEquals("After a confirmed send", false, api.fresh.last())
+        thread.setBlocked(true); runCurrent(); assertEquals(1, api.blocks)
+        assertEquals("After a confirmed block", false, api.fresh.last())
+    }
+    /** #447 (TL): entry is decided at open(); a loaded thread whose rows all vanish is no new entry. */
+    @Test fun aLoadedThreadWhoseRowsAllVanishIsNoNewEntry() = runTest(dispatcher) {
+        open(); api.rows = emptyList()
+        thread.invalidate(); runCurrent()
+        assertTrue(thread.state.value.messages.isEmpty()); assertTrue(thread.state.value.loaded)
+        api.rows = listOf(row(19)); thread.invalidate(); runCurrent()
+        assertEquals(listOf(true, false, false), api.fresh)
+        thread.open(9); runCurrent()
+        assertEquals("Another peer is an entry", true, api.fresh.last())
+    }
+    @Test fun retryReadIsAnExplicitTapAndReadsAFreshPolicy() = runTest(dispatcher) {
+        open(); api.readFailure = ApiFailure(FailureKind.TIMEOUT)
+        thread.viewport(DirectAnchor(18, 0), setOf(18), 18, true); runCurrent(); assertTrue(thread.state.value.uncertainRead)
+        api.readFailure = null; val before = api.fresh.size
+        thread.retryRead(); runCurrent()
+        assertEquals(true, api.fresh.drop(before).first())
+    }
+    /** #447: the inbox's entry and Refresh are fresh; events and a foreground return of a loaded inbox aren't. */
+    @Test fun theInboxReadsAFreshPolicyOnlyAtEntryAndOnRefresh() = runTest(dispatcher) {
+        inbox.foreground(); runCurrent(); assertEquals("Entry", listOf(true), api.inboxFresh)
+        inbox.invalidate(); runCurrent(); assertEquals("An event", false, api.inboxFresh.last())
+        inbox.refresh(); runCurrent(); assertEquals("Refresh", true, api.inboxFresh.last())
+        inbox.background(); inbox.foreground(); runCurrent(); assertEquals("A foreground return", false, api.inboxFresh.last())
+        assertEquals(4, api.inboxFresh.size)
+    }
+
     @Test fun readFailureDoesNotHotRetryAndExplicitRetryReconcilesBeforeAnotherPost() = runTest(dispatcher) {
         open(); api.readFailure = ApiFailure(FailureKind.TIMEOUT)
         thread.viewport(DirectAnchor(18, 0), setOf(18), 18, true); runCurrent()
@@ -742,6 +782,10 @@ class DirectStateTest {
         override suspend fun inbox(): DirectInbox {
             inboxes++; await("inbox"); return DirectInbox(emptyList(), privacy, DisplayPreferences())
         }
+        /** #447: the models' context and inbox reads' freshness (true = a bootstrap), in order. */
+        val fresh = mutableListOf<Boolean>(); val inboxFresh = mutableListOf<Boolean>()
+        override suspend fun context(peerId: Long, fresh: Boolean): DirectContext { this.fresh += fresh; return context(peerId) }
+        override suspend fun inbox(fresh: Boolean): DirectInbox { inboxFresh += fresh; return inbox() }
         var searchFailure: ApiFailure? = null
         override suspend fun search(prefix: String, limit: Int): List<MessagePerson> {
             if (ignoreCancellation) withContext(NonCancellable) { searchGate?.await() } else searchGate?.await()

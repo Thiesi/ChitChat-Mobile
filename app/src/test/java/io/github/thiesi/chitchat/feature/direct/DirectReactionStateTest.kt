@@ -160,6 +160,18 @@ class DirectReactionStateTest {
         assertNull(model.state.value.reactionUnknown); assertEquals(1,api.reacts)
     }
 
+    /** #447: the reload after a confirmed reaction reads no fresh policy (the ACK is in hand); Check history does. */
+    @Test fun theReloadAfterAConfirmedReactionIsNotFreshButCheckHistoryIs()=runTest(dispatcher) {
+        open(); api.fresh.clear()
+        model.setReaction(begin(),ReactionEmoji.THUMBS_UP,true); runCurrent()
+        assertEquals(1,api.reacts); assertEquals("Add",listOf(false),api.fresh)
+        api.reactionFailure=ApiFailure(FailureKind.HTTP,500,"publication_failed")
+        model.setReaction(begin(),ReactionEmoji.HEART,true); runCurrent(); val pending=checkNotNull(model.state.value.reactionUnknown)
+        api.reactionFailure=null; api.fresh.clear()
+        model.checkReactionHistory(api.session.value,pending); runCurrent()
+        assertEquals("Check history",listOf(true),api.fresh)
+    }
+
     @Test fun committedButUnconfirmedChoiceNeedsExplicitGetThenReviewAndNewChoice()=runTest(dispatcher) {
         open(); api.reactionFailure=ApiFailure(FailureKind.HTTP,500,"publication_failed"); val old=begin()
         model.setReaction(old,ReactionEmoji.HEART,true); runCurrent(); val pending=checkNotNull(model.state.value.reactionUnknown)
@@ -317,6 +329,9 @@ class DirectReactionStateTest {
         var gate: CompletableDeferred<Unit>?=null; var readGate: CompletableDeferred<Unit>?=null
         override suspend fun context(peerId: Long)=DirectContext(MessagePerson(peerId,"Peer"),relationship,privacy,
             DisplayPreferences(),session.value.chatPolicy?.mutedEverywhere)
+        /** #447: the model's context reads' freshness (true = a bootstrap), in order. */
+        val fresh = mutableListOf<Boolean>()
+        override suspend fun context(peerId: Long, fresh: Boolean): DirectContext { this.fresh += fresh; return context(peerId) }
         override suspend fun history(peerId: Long,beforeId: Long?,limit: Int): DirectPage {
             histories++; historyFailure?.let { throw it }
             val page=rows.getOrPut(peerId) { listOf(message(peer=peerId)) }.filter { beforeId==null || it.id<beforeId }.takeLast(limit)

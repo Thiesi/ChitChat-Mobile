@@ -9,8 +9,9 @@ import io.github.thiesi.chitchat.core.session.SessionRepository
 internal class SessionConversationRepository(private val sessions: SessionRepository) : ConversationOperations {
     override val session = sessions.state
 
-    override suspend fun context(roomId: Long): ConversationContext {
-        val access = sessions.refreshedAccess()
+    override suspend fun context(roomId: Long): ConversationContext = context(roomId, fresh = true)
+    override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext {
+        val access = if (fresh) sessions.refreshedAccess() else sessions.joinedAccess()
         val policy = session.value.chatPolicy ?: throw ApiFailure(FailureKind.INCOMPATIBLE)
         return sessions.authorized(access) {
             val room = rooms().firstOrNull { it.id == roomId } ?: room(roomId)

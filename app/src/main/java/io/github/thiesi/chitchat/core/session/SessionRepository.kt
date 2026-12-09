@@ -904,6 +904,30 @@ class SessionRepository internal constructor(
         return access
     }
 
+    /**
+     * #447: an invalidation sync's access (an event, the periodic tick, a reconcile hint, the reload after a confirmed write).
+     * It joins a bootstrap already running and reads the policy that bootstrap leaves, but never starts one, so a live
+     * conversation doesn't re-read session.php (busy, "Updating…", Send disabled) every time something arrives. A flagged
+     * session refuses exactly as [refreshedAccess] does. A csrf == null session always carries refreshRequired (every
+     * place that clears it sets the flag in the same step: the cancelled bootstrap, failed(), an interrupted policy write,
+     * an uncertain reset cancel), so it refuses here and on [refreshedAccess] alike until an ordinary refresh heals it.
+     * Fresh policy comes from entry, explicit reads, the foreground return (ON_START) and the coordinator's one refresh
+     * per failed reconnect.
+     */
+    internal suspend fun joinedAccess(expected: SessionState = mutable.value): SessionAccess {
+        val running = lock.withLock { runtime?.bootstrapJob?.takeIf { it.isActive } }
+        if (running != null) {
+            join(running)
+            withTimeoutOrNull(30_000) { state.first {
+                !it.busy || it.generation != expected.generation || it.user?.id != expected.user?.id ||
+                    it.user?.sessionVersion != expected.user?.sessionVersion
+            } } ?: throw ApiFailure(FailureKind.TIMEOUT)
+        }
+        mutable.value.let { if ((it.refreshRequired || it.storageWarning) && it.generation == expected.generation &&
+            it.user?.id == expected.user?.id && it.user?.sessionVersion == expected.user?.sessionVersion) throw it.flagRefusal() }
+        return openAccess(expected)
+    }
+
     internal fun ensureCurrent(access: SessionAccess) {
         ensureSameSession(access)
         val current = mutable.value

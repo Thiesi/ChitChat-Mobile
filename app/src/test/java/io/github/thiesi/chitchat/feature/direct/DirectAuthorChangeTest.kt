@@ -130,6 +130,24 @@ class DirectAuthorChangeTest {
         assertNull(model.state.value.authorUnknown); assertEquals(1, changes.edits)
     }
 
+    /** #447: the reload after a confirmed edit reads no fresh policy (the ACK is in hand); Check history does. */
+    @Test fun theReloadAfterAConfirmedEditIsNotFreshButCheckHistoryIs() = runTest(dispatcher) {
+        open(); api.fresh.clear()
+        val edit = choose(); model.updateAuthorBody(edit, "Edited fixture"); model.submitAuthor(edit); runCurrent()
+        assertEquals(1, changes.edits); assertEquals("Edit", listOf(false), api.fresh)
+        val old = choose(); model.updateAuthorBody(old, "Possibly committed")
+        changes.failure = ApiFailure(FailureKind.HTTP, 500); changes.commitBeforeFailure = true
+        model.submitAuthor(old); runCurrent(); val marker = checkNotNull(model.state.value.authorUnknown)
+        changes.failure = null; api.fresh.clear()
+        model.checkAuthorHistory(api.session.value, marker); runCurrent()
+        assertEquals("Check history", listOf(true), api.fresh)
+    }
+    @Test fun theReloadAfterAConfirmedDeleteIsNotFresh() = runTest(dispatcher) {
+        open(); api.fresh.clear()
+        model.submitAuthor(choose(AuthorChangeKind.DELETE)); runCurrent()
+        assertEquals(1, changes.deletes); assertEquals(listOf(false), api.fresh)
+    }
+
     /** #70/#284 (PL ruling B): the dialog's recovery flag starts on entering unknown, survives Check, edits and Review. */
     @Test fun theRecoveryPathIsMarkedFromUnknownUntilTheDialogCloses() = runTest(dispatcher) {
         open(); val owner = api.session.value; val old = choose()
@@ -391,6 +409,9 @@ class DirectAuthorChangeTest {
         var histories = 0; var sends = 0; var reads = 0; var blocks = 0
         override suspend fun context(peerId: Long) = DirectContext(MessagePerson(peerId, "Peer"), relationship,
             privacy, DisplayPreferences(), mute)
+        /** #447: the model's context reads' freshness (true = a bootstrap), in order. */
+        val fresh = mutableListOf<Boolean>()
+        override suspend fun context(peerId: Long, fresh: Boolean): DirectContext { this.fresh += fresh; return context(peerId) }
         override suspend fun history(peerId: Long, beforeId: Long?, limit: Int): DirectPage {
             histories++; historyFailure?.let { throw it }
             val page = rows.filter { peerId in setOf(it.sender.id, it.recipient.id) && (beforeId == null || it.id < beforeId) }.takeLast(limit)

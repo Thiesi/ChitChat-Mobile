@@ -11,14 +11,16 @@ import io.github.thiesi.chitchat.core.session.SessionRepository
 internal class SessionDirectRepository(private val sessions: SessionRepository) : DirectOperations {
     override val session = sessions.state
 
-    override suspend fun inbox(): DirectInbox {
-        val access = sessions.refreshedAccess()
+    override suspend fun inbox(): DirectInbox = inbox(fresh = true)
+    override suspend fun inbox(fresh: Boolean): DirectInbox {
+        val access = if (fresh) sessions.refreshedAccess() else sessions.joinedAccess()
         val privacy = privacy()
         val display = session.value.chatPolicy?.display ?: throw ApiFailure(FailureKind.INCOMPATIBLE)
         return sessions.authorized(access) { DirectInbox(directConversations(access.userId), privacy, display) }
     }
-    override suspend fun context(peerId: Long): DirectContext {
-        val access = sessions.refreshedAccess()
+    override suspend fun context(peerId: Long): DirectContext = context(peerId, fresh = true)
+    override suspend fun context(peerId: Long, fresh: Boolean): DirectContext {
+        val access = if (fresh) sessions.refreshedAccess() else sessions.joinedAccess()
         val privacy = privacy()
         val policy = session.value.chatPolicy ?: throw ApiFailure(FailureKind.INCOMPATIBLE)
         return sessions.authorized(access) {

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
+import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,9 +32,10 @@ import org.junit.Test
 
 /**
  * #429, the issue's own check: the real coordinator, the reconcile-hint path RealtimeConsumers runs
- * ([followReconcileHints]) and the real ConversationViewModel. Every conversation sync starts with context(), which is
- * where SessionConversationRepository bootstraps the session (refreshedAccess, session.php), so counting context()
- * counts session reads. The server ends a stream after 25 s; a clean end must cause no sync.
+ * ([followReconcileHints]) and the real ConversationViewModel. Every conversation sync starts with context(). The server
+ * ends a stream after 25 s; a clean end must cause no sync. #447: only a fresh context (fresh = true) bootstraps the
+ * session in SessionConversationRepository (refreshedAccess, session.php), so [Conversations.freshContexts] plus the
+ * coordinator's [Sessions.refreshes] count session reads; an invalidation sync's context joins and never starts one.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealtimeReconcileWiringTest {
@@ -46,7 +48,8 @@ class RealtimeReconcileWiringTest {
 
     @Test fun threeCleanStreamEndsSyncNothingAndAFailedOneSyncs() = runTest(dispatcher) {
         val streams = Streams(api.session)
-        val coordinator = RealtimeCoordinator(streams, Sessions(api.session), backgroundScope, object : Clock() {
+        val sessions = Sessions(api.session)
+        val coordinator = RealtimeCoordinator(streams, sessions, backgroundScope, object : Clock() {
             override fun getZone(): ZoneId = ZoneOffset.UTC
             override fun withZone(zone: ZoneId): Clock = this
             override fun instant(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
@@ -75,13 +78,45 @@ class RealtimeReconcileWiringTest {
         advanceTimeBy(1_000); runCurrent()
         assertEquals("And its next Opened, as before #429", settled + 2, api.contexts)
         assertTrue("A failure marks the screen stale", lost > 0)
+        assertEquals("#447: one session read for the reconnect, the coordinator's", 1, sessions.refreshes)
+        assertEquals("#447: its syncs join it and start none; only entry was fresh", 1, api.freshContexts)
+    }
+
+    /** #447: with a conversation open and LIVE, events and the 60 s tick sync without any session read. */
+    @Test fun eventsAndTheTickSyncWithoutReadingTheSession() = runTest(dispatcher) {
+        val streams = Streams(api.session)
+        val sessions = Sessions(api.session)
+        val coordinator = RealtimeCoordinator(streams, sessions, backgroundScope, object : Clock() {
+            override fun getZone(): ZoneId = ZoneOffset.UTC
+            override fun withZone(zone: ZoneId): Clock = this
+            override fun instant(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }, uuid = { "connection" }, backoff = { 1_000 })
+        model = ConversationViewModel(api, coordinator)
+        model.foreground(); model.open(42, interacted = true); runCurrent()
+        backgroundScope.launch {
+            followReconcileHints(coordinator.state, api.session.value.generation, { true }, lost = {}, invalidate = { model.invalidate() })
+        }
+        coordinator.setForeground(true); runCurrent()
+        val settled = api.contexts
+        assertEquals("Entry", 1, api.freshContexts)
+        for (id in 1L..3L) {
+            streams.opened.last().trySend(RealtimeSignal.Event(RealtimeEvent(id, "future_event", null, null,
+                JsonObject(emptyMap()), Instant.EPOCH, position = id))); runCurrent()
+        }
+        assertTrue("Events with no subscriber reconcile, so the screen syncs", api.contexts > settled)
+        val afterEvents = api.contexts
+        repeat(65) { streams.opened.last().close(); runCurrent(); advanceTimeBy(1_000); runCurrent() }
+        assertTrue("The 60 s tick syncs", api.contexts > afterEvents)
+        assertEquals("No sync read the session", 1, api.freshContexts)
+        assertEquals("Neither did the coordinator", 0, sessions.refreshes)
     }
 
     private class Sessions(override val state: MutableStateFlow<SessionState>) : SessionController {
         override suspend fun connect(server: ServerAddress?) = Unit
         override suspend fun signIn(username: String, password: String, restore: Boolean) = Unit
         override suspend fun completeRecovery(code: String) = Unit
-        override suspend fun refresh() = Unit
+        var refreshes = 0
+        override suspend fun refresh() { refreshes++ }
         override suspend fun signOut() = Unit
         override suspend fun selectAuthFlow(flow: AuthFlow) = Unit
         override suspend fun prepareRegistration() = Unit
@@ -103,7 +138,11 @@ class RealtimeReconcileWiringTest {
     private class Conversations : ConversationOperations {
         override val session = MutableStateFlow(SessionState(generation = 1, phase = SessionPhase.AUTHENTICATED,
             user = SessionUser(7, "Viewer", listOf("member"), 1, false)))
-        var contexts = 0
+        var contexts = 0; var freshContexts = 0
+        override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext {
+            if (fresh) freshContexts++
+            return context(roomId)
+        }
         private val rows = listOf(message(2), message(3))
         override suspend fun context(roomId: Long): ConversationContext {
             contexts++

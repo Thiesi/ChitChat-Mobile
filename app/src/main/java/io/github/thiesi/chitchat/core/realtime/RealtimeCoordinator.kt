@@ -66,6 +66,12 @@ class RealtimeCoordinator(
     private val seen = LinkedHashSet<Long>()
     /** The last frame position on the current connection; it must never decrease within one. */
     private var connectionPosition = -1L
+    /**
+     * #447: the session's bootstrapSequence when the stream last broke (a failed iteration, a terminal error, the network
+     * lost), or null. The next accepted Opened refreshes the session once if no bootstrap has completed since (S4's
+     * revalidate, ON_START, Check again). It keeps the earliest value, so two failures before an Opened give one refresh.
+     */
+    private var revalidateAfter: Long? = null
 
     private val actor = scope.launch { for (action in mailbox) if (!closed) action() }
     private val observer = scope.launch { sessions.state.collect { execute { sessionChanged(sessions.state.value) } } }
@@ -135,6 +141,7 @@ class RealtimeCoordinator(
     fun setNetworkAvailable(value: Boolean) = submit {
         if (network != value) {
             network = value
+            if (!value) brokeAt() // #447: a lost network is a broken stream; its next Opened revalidates once.
             if (!value) retirePresence() // A pruned lease must not be recreated by passive connectivity restoration.
             transport()
         }
@@ -185,6 +192,7 @@ class RealtimeCoordinator(
             epoch++; ticket++; usersSequence++; streamJob?.cancel(); usersJob?.cancel(); usersJob = null; usersDirty = false
             identity = next; connection = uuid(); acquiredConnection = null; eligible = false; terminal = false
             expiredRoom = null
+            revalidateAfter = null // #447: a new identity comes from its own bootstrap.
             inactive = false
             mutable.value = RealtimeState(generation = value.generation); seen.clear()
         }
@@ -230,7 +238,9 @@ class RealtimeCoordinator(
                                 RealtimeSignal.Opened -> {
                                     failures = 0; opened = true
                                     mutable.value = mutable.value.copy(phase = RealtimePhase.LIVE, error = null)
-                                    if (reconcileOnOpen) reconcile()
+                                    // #447: after a break the session is read once first, and this reconcile follows it,
+                                    // so the syncs read the new policy instead of racing the bootstrap.
+                                    if (!revalidateOnce(expected, token) && reconcileOnOpen) reconcile()
                                 }
                                 is RealtimeSignal.Event -> accept(signal.value, expected.user)
                                 RealtimeSignal.SessionInvalidated -> Unit // The shared session repository invalidates authentication.
@@ -243,6 +253,7 @@ class RealtimeCoordinator(
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: ApiFailure) {
                     execute { if (token == epoch && actualIdentity(expected)) {
+                        brokeAt() // #447: here too, because a terminal failure leaves the loop before the end-of-iteration mark.
                         terminal = failure.kind in setOf(FailureKind.INCOMPATIBLE, FailureKind.TOO_LARGE, FailureKind.REDIRECT, FailureKind.TLS)
                         mutable.value = mutable.value.copy(error = failure, phase = if (terminal) RealtimePhase.ERROR else RealtimePhase.RECONNECTING)
                     } }
@@ -250,6 +261,8 @@ class RealtimeCoordinator(
                     wait = maxOf(backoff(failures++), (failure.retryAfterSeconds ?: 0).coerceIn(0, 86_400) * 1_000)
                 }
                 reconcileOnOpen = !clean
+                // #447: an iteration that ended without its own accepted Opened (or an Opened then an exception) broke.
+                if (!clean) execute { if (token == epoch && actualIdentity(expected)) brokeAt() }
                 execute { if (token == epoch && actualIdentity(expected) && !terminal) {
                     mutable.value = mutable.value.copy(phase = RealtimePhase.RECONNECTING); if (!clean) reconcile()
                 } }
@@ -353,6 +366,28 @@ class RealtimeCoordinator(
     private fun active() = !closed && foreground && network && identity?.let(::actualIdentity) == true
     private fun current(write: Write) = active() && actualIdentity(write.identity) && ticket == write.ticket && connection == write.connection
     private fun reconcile() { mutable.value = mutable.value.copy(reconcileVersion = mutable.value.reconcileVersion + 1) }
+    private fun brokeAt() { if (revalidateAfter == null) revalidateAfter = sessions.state.value.bootstrapSequence }
+
+    /**
+     * #447: one fresh session read per reconnect after a break, at the accepted Opened (the caller has checked token, epoch
+     * and identity). Invalidation syncs no longer bootstrap, so this is how a reconnect picks up policy changed meanwhile.
+     * Skipped when a bootstrap completed since the break; refresh() joins one that's running. No retry of its own: a failed
+     * refresh waits for the next break. Fenced again to the same identity (server, generation, account, version) before
+     * it starts. Returns true when it took over the Opened's reconcile, which then follows the refresh (same job only).
+     */
+    private fun revalidateOnce(expected: Identity, token: Long): Boolean {
+        val since = revalidateAfter ?: return false
+        revalidateAfter = null
+        if (sessions.state.value.bootstrapSequence != since) return false
+        scope.launch {
+            var still = false
+            execute { still = token == epoch && actualIdentity(expected) }
+            if (!still) return@launch
+            try { sessions.refresh() } catch (cancelled: CancellationException) { throw cancelled } catch (_: ApiFailure) { }
+            execute { if (token == epoch && actualIdentity(expected) && active()) reconcile() }
+        }
+        return true
+    }
     private fun submit(action: () -> Unit) { if (!closed && mailbox.trySend(action).isFailure) scope.launch { if (!closed) mailbox.send(action) } }
     private suspend fun execute(action: () -> Unit) {
         if (closed) return

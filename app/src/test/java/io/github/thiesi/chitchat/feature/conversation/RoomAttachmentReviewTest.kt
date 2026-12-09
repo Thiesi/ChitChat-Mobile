@@ -91,9 +91,10 @@ class RoomAttachmentReviewTest {
 
     @Test fun noMatchNeedsExplicitRiskChoiceAndNeverPosts() = runTest(dispatcher) {
         unknown(); api.rows = emptyList(); api.mayHaveOlder = true
-        val before = api.calls.size
+        val before = api.calls.size; val freshBefore = api.fresh.size
         assertTrue(check()); runCurrent()
         assertEquals(listOf("context:42", "history:42", "pings:42"), api.calls.drop(before))
+        assertEquals("#447: the explicit check reads a fresh policy", listOf(true), api.fresh.drop(freshBefore))
         val checked = review()
         assertEquals(RoomAttachmentReviewPhase.DUPLICATE_RISK, checked.phase)
         assertEquals(RoomAttachmentPhase.UNKNOWN, view().phase)
@@ -342,6 +343,9 @@ class RoomAttachmentReviewTest {
         var mayHaveOlder = false
         var sends = 0
         var reads = 0
+        /** #447: the model's context reads' freshness (true = a bootstrap), in order. */
+        val fresh = mutableListOf<Boolean>()
+        override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext { this.fresh += fresh; return context(roomId) }
         override suspend fun context(roomId: Long): ConversationContext {
             calls += "context:$roomId"
             return ConversationContext(RoomInfo(roomId, "room", "Room", "", "public", 0, 0, 7, "member", false,

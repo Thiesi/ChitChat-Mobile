@@ -53,6 +53,14 @@ interface DirectOperations {
     val session: StateFlow<SessionState>
     suspend fun inbox(): DirectInbox
     suspend fun context(peerId: Long): DirectContext
+    /**
+     * #447: fresh = false is an invalidation sync's read (events, the periodic tick, reconcile hints, the reload after a
+     * confirmed write or read). It joins a running bootstrap and reads the session's current policy without starting one.
+     * Entry, explicit reads and unknown-write reconciliation stay fresh. A fake that doesn't distinguish inherits the
+     * fresh read.
+     */
+    suspend fun inbox(fresh: Boolean): DirectInbox = inbox()
+    suspend fun context(peerId: Long, fresh: Boolean): DirectContext = context(peerId)
     suspend fun search(prefix: String, limit: Int = 20): List<MessagePerson>
     suspend fun history(peerId: Long, beforeId: Long? = null, limit: Int = 50): DirectPage
     suspend fun window(peerId: Long, lower: Long, upper: Long? = null): DirectWindow =
