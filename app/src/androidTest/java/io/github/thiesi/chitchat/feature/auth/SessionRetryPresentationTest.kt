@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.auth
 
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -32,6 +31,7 @@ import io.github.thiesi.chitchat.core.settings.SettingsStore
 import io.github.thiesi.chitchat.core.settings.ThemePreference
 import io.github.thiesi.chitchat.feature.account.TestChitChatApp
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
+import io.github.thiesi.chitchat.testing.showContent
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -104,7 +104,7 @@ class SessionRetryPresentationTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                activity.setContent { Box(Modifier.fillMaxSize().testTag("retry_host")) { TestChitChatApp(settings, auth) } }
+                activity.showContent { Box(Modifier.fillMaxSize().testTag("retry_host")) { TestChitChatApp(settings, auth) } }
             }
             // The start itself settles first; the failed state is then set directly, so no lifecycle event retries it.
             compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.ANONYMOUS }
