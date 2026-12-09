@@ -520,18 +520,36 @@ class ConversationRealtimeTest {
         assertTrue("No re-queue for an explicit read", api.windows.isEmpty())
     }
 
-    /** #449 (3c): a confirmed send's reload refused as busy queues a sync; the send stays confirmed and isn't resent. */
-    @Test fun aConfirmedSendWhoseReloadIsRefusedAsBusyQueuesOneSyncAndResendsNothing() = runTest(dispatcher) {
+    /**
+     * #449 (TL and PL): a confirmed send off the latest window whose latest reload is refused as busy re-runs that reload
+     * once after the update: the window lands at latest with the sent message; the send stays confirmed, nothing resent.
+     */
+    @Test fun aSendOffLatestWhoseReloadIsRefusedAsBusyJumpsToLatestOnceAfterTheUpdate() = runTest(dispatcher) {
         open(); assertTrue(model.adoptTarget(target())); assertFalse(model.state.value.latestWindow)
-        val stale = model.state.value.stale
+        val stale = model.state.value.stale; val windows = api.windows.size; val reads = api.fresh.size
         api.onContext = { fresh -> if (!fresh) { api.onContext = null; refuseBusy() } }
         model.updateDraft("Private fixture send"); model.send(); runCurrent()
         assertEquals(1, api.sends); assertEquals("", model.state.value.draft); assertEquals("sent", model.state.value.notice)
         assertNull(model.state.value.error); assertNull(model.state.value.syncError); assertEquals(stale, model.state.value.stale)
-        assertFalse(model.state.value.uncertainSend)
-        val windows = api.windows.size
+        assertFalse(model.state.value.uncertainSend); assertFalse(model.state.value.latestWindow)
+        assertEquals("The refused reload", listOf(false), api.fresh.drop(reads))
         endBusy(); runCurrent(); advanceTimeBy(5_000); runCurrent()
-        assertEquals("One queued sync", windows + 1, api.windows.size); assertEquals("Nothing resent", 1, api.sends)
+        assertEquals("Exactly one latest reload", listOf(false, false), api.fresh.drop(reads))
+        assertTrue(model.state.value.latestWindow); assertNull(model.state.value.fixedUpper)
+        assertTrue("The sent message is in the window", model.state.value.messages.any { it.id == 4L })
+        assertEquals("sent", model.state.value.notice); assertNull(model.state.value.error)
+        assertEquals("No separate window sync", windows, api.windows.size); assertEquals("Nothing resent", 1, api.sends)
+    }
+
+    /** #449 (TL and PL): a later explicit choice of window before the wait ends (here a target) skips the jump. */
+    @Test fun aTargetOpenedBeforeTheWaitEndsSkipsThePendingJump() = runTest(dispatcher) {
+        open(); assertTrue(model.adoptTarget(target(3))); val reads = api.fresh.size
+        api.onContext = { fresh -> if (!fresh) { api.onContext = null; refuseBusy() } }
+        model.updateDraft("Private fixture send"); model.send(); runCurrent(); assertEquals(1, api.sends)
+        endBusy(); assertTrue(model.adoptTarget(target(2))); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals("No jump", listOf(false), api.fresh.drop(reads))
+        assertFalse(model.state.value.latestWindow); assertEquals(2L, model.state.value.highlightedMessageId)
+        assertEquals(1, api.sends)
     }
 
     @Test fun failedRevisionDoesNotSpinButNewInvalidationRetries() = runTest(dispatcher) {

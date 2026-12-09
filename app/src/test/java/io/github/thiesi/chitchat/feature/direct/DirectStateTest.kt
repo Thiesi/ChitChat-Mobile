@@ -468,16 +468,21 @@ class DirectStateTest {
         assertEquals("No re-queue for an explicit read", listOf(true, true), api.fresh)
     }
 
-    /** #449 (3c): a confirmed DM send's reload refused as busy queues one sync; the send stays confirmed, nothing resent. */
-    @Test fun aConfirmedDirectSendWhoseReloadIsRefusedAsBusyQueuesOneSyncAndResendsNothing() = runTest(dispatcher) {
-        open(); val stale = thread.state.value.stale
+    /** #449 (TL and PL): a DM send off the latest window whose latest reload is refused as busy jumps once after it. */
+    @Test fun aDirectSendOffLatestWhoseReloadIsRefusedAsBusyJumpsToLatestOnceAfterTheUpdate() = runTest(dispatcher) {
+        open(); assertTrue(thread.adoptTarget(target())); assertFalse(thread.state.value.latestWindow)
+        val stale = thread.state.value.stale; val reads = api.fresh.size
         api.onContext = ::refuseOnceWhenNotFresh
         thread.updateDraft("Private fixture send"); thread.send(); runCurrent()
         assertEquals(1, api.sends); assertEquals("", thread.state.value.draft); assertFalse(thread.state.value.uncertainSend)
         assertNull(thread.state.value.error); assertEquals(stale, thread.state.value.stale)
-        assertEquals(listOf(true, false), api.fresh)
+        assertEquals("The refused reload", listOf(false), api.fresh.drop(reads))
+        assertFalse(thread.state.value.messages.any { it.id == 99L })
         endBusy(); runCurrent(); advanceTimeBy(5_000); runCurrent()
-        assertEquals("One queued sync", listOf(true, false, false), api.fresh); assertEquals("Nothing resent", 1, api.sends)
+        assertEquals("Exactly one latest reload", listOf(false, false), api.fresh.drop(reads))
+        assertTrue(thread.state.value.latestWindow); assertNull(thread.state.value.fixedUpper)
+        assertTrue("The sent message is in the window", thread.state.value.messages.any { it.id == 99L })
+        assertNull(thread.state.value.error); assertEquals("Nothing resent", 1, api.sends)
     }
 
     /** #449: the inbox's background sync waits silently too and runs once; a genuine re-run failure shows (PL). */

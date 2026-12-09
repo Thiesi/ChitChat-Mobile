@@ -185,6 +185,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
     fun background() {
         active = false
         busyWait?.cancel(); busyWait = null // #449: foreground() queues its own sync again.
+        latestWait?.cancel(); latestWait = null
         dropWaiting() // Waiting never outlives the foreground or the conversation on screen.
         authorPosting?.let(::rememberUnknownAuthor)
         reactionPosting?.let(::rememberUnknownReaction)
@@ -207,6 +208,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
      */
     fun leavePane(owner: Any = Unit) {
         if (paneOwner !== owner) return
+        latestWait?.cancel(); latestWait = null // #449: leaving skips a pending jump.
         dropWaiting()
         if ((uploadPosting == null && write == null) || !currentIdentity()) { background(); return }
         active = false; visibleNewest = null; viewport = null
@@ -276,6 +278,34 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
     }
 
     /**
+     * #449 (TL and PL): the latest reload after a confirmed send or upload is how the person sees their message land, so
+     * a busy refusal re-runs that same reload once after the update, fenced like the original (owner, pane, peer,
+     * session; another conversation fails the fence) and skipped after a later explicit choice of window (Latest, Older,
+     * a target) or on leaving. A second busy refusal queues a plain sync and never jumps again; a genuine failure is any
+     * post-write reload's failure.
+     */
+    private var windowChoices = 0L
+    private var latestWait: Job? = null
+    private suspend fun latestAfterWrite(stale: Boolean, again: Boolean = false, reloadLatest: suspend () -> Unit) {
+        try { reloadLatest() } catch (failure: ApiFailure) {
+            if (!failure.sessionBusy) throw failure
+            mutable.value = mutable.value.copy(stale = stale)
+            if (!again) latestWhenNotBusy(reloadLatest) else { requested++; syncWhenNotBusy() }
+        }
+    }
+    private fun latestWhenNotBusy(reloadLatest: suspend () -> Unit) {
+        latestWait?.cancel()
+        val owner = identity; val peer = mutable.value.peerId; val pane = paneOwner; val choices = windowChoices
+        latestWait = viewModelScope.launch {
+            session.first { !it.busy || it.directIdentity() != owner }
+            latestWait = null
+            if (!active || paneOwner !== pane || windowChoices != choices || mutable.value.peerId != peer ||
+                identity != owner || !ready()) return@launch
+            start { latestAfterWrite(mutable.value.stale, again = true, reloadLatest) }
+        }
+    }
+
+    /**
      * #449 (3c, TL and PL): a confirmed write's reload refused because the session is busy queues a sync instead of
      * failing. The write stays confirmed and nothing is resent; [stale] is what the thread showed before the write's own
      * reload, so no false stale line stands in for the update.
@@ -288,7 +318,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
         }
     }
     fun refresh() { start { peer -> reload(peer, latest = mutable.value.uncertainSend, consent = true) } }
-    fun latest() { start { peer -> reload(peer, latest = true, consent = true) } }
+    fun latest() { windowChoices++; start { peer -> reload(peer, latest = true, consent = true) } }
 
     /** Same-peer reply adoption; it is neither a whole-peer read nor an unknown-send history check. */
     fun canAdoptTarget(snapshot: TargetSnapshot.DirectMessage): Boolean = active && ready() &&
@@ -344,6 +374,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
     }
 
     private fun installTarget(fresh: TargetSnapshot.DirectMessage): Boolean {
+        windowChoices++ // #449: a later explicit choice of window skips a pending jump.
         val target = fresh.request.target as? MessageTarget.DirectMessage ?: return false
         val value = mutable.value
         sequence++; job?.cancel(); job = null // No active write: preserve queued invalidation counters.
@@ -767,6 +798,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
         seen = seen.intersect(rows.map { it.id }.toSet())
     }
     fun older() {
+        windowChoices++
         val before = mutable.value.olderCursor ?: return
         if (!mutable.value.mayHaveOlder || mutable.value.stale || mutable.value.attachmentReview != null) return
         start { peer ->
@@ -933,7 +965,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             mutable.value = mutable.value.copy(draft = "", composerReply = null, sending = false, uncertainSend = false,
                 checkedUnknown = false, confirmedSendId = confirmed, sendLimit = null)
             rememberDraft()
-            reloadAfterWrite(mutable.value.stale) { reload(peer, latest = true, fresh = false) } // #447: a confirmed send, ACK and ID in hand.
+            latestAfterWrite(mutable.value.stale) { reload(peer, latest = true, fresh = false) } // #447: a confirmed send, ACK and ID in hand.
         }
     }
     /**
@@ -1160,7 +1192,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
     }
     private fun retireAttachments() { attachments.keys.toList().forEach { removeAttachmentWork(it) } }
     private fun retireOwnerWork() {
-        busyWait?.cancel(); busyWait = null
+        busyWait?.cancel(); busyWait = null; latestWait?.cancel(); latestWait = null
         dropWaiting()
         retireAttachments(); retire()
         // Old transport remains charged through actual stop, without owning successor serialization.
@@ -1309,7 +1341,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
         rememberDraft()
         // #447: a confirmed upload, ACK in hand.
         start { originalPeer ->
-            reloadAfterWrite(mutable.value.stale) { reload(originalPeer, latest = true, consent = false, reconcileBlock = false, fresh = false) } }
+            latestAfterWrite(mutable.value.stale) { reload(originalPeer, latest = true, consent = false, reconcileBlock = false, fresh = false) } }
         return true
     }
     internal fun checkAttachmentHistory(expected: SessionState, peer: Long, entryId: String,
