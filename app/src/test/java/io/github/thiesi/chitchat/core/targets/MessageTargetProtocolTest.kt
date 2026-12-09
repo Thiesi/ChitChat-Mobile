@@ -8,6 +8,7 @@ import io.github.thiesi.chitchat.core.server.ServerAddress
 import io.github.thiesi.chitchat.core.session.*
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
@@ -210,7 +211,9 @@ class MessageTargetProtocolTest {
         val request = TargetRequest(login(), MessageTarget.RoomMessage(42, 18))
         server.enqueue(json(bootstrap(), delay = 500)); val pending = async { repository.lookup(request) }
         withContext(Dispatchers.IO) { take() }; pending.cancelAndJoin()
-        assertFalse(sessions.state.value.busy); assertTrue(sessions.state.value.refreshRequired)
+        // #426: the cancelled caller only stopped waiting; the runtime's bootstrap finishes and leaves the session usable.
+        withContext(Dispatchers.IO) { withTimeout(5_000) { sessions.state.first { !it.busy } } }
+        assertFalse(sessions.state.value.refreshRequired)
         server.enqueue(json(bootstrap())); sessions.refresh(); take()
         roomContext(); roomPage(); assertTrue(repository.lookup(request).available); assertGets(5)
     }

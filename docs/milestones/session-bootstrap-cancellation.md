@@ -1,5 +1,40 @@
 # Cancellation-safe shared policy bootstrap
 
+## #426: the bootstrap belongs to the runtime (TL ruling, 2026-12-09)
+
+The contract below (a cancelled caller cleared CSRF and required revalidation) stranded real sessions: a send stops
+the conversation's sync (`ConversationViewModel.stopSync`), which cancelled the sync's bootstrap mid-GET, set
+`refreshRequired`, and the send was then refused locally. The owner saw "Live updates stopped" and "Session
+verification changed" with nothing in the server's logs.
+
+- **One shared bootstrap.** `SessionRepository.launchBootstrap` starts one `Deferred` on the runtime's own scope
+  (`SupervisorJob`), or returns the one already running. `connect` and `refreshFor` only `await` it (`join`), so
+  concurrent callers make one `session.php` GET.
+- **Callers can't cancel it.** A caller's cancellation ends only its own wait (rethrown to that caller). The
+  bootstrap finishes and sets every state itself; a bootstrap nobody awaits any more still completes, with no
+  unhandled exception (an `async`'s failure stays in its `Deferred`).
+- **Only retirement cancels it.** Replacing or clearing `runtime` (sign-out, a session change, choosing another
+  server, an ended session) cancels that runtime's scope. The fenced cleanup below still runs there and never touches
+  the successor; a waiter whose bootstrap was retired returns normally, as an invalidated bootstrap always did.
+- **Transient failures don't strand the session.** A dropped connection or a timeout on an ordinary authorized call
+  belongs to that screen: no `refreshRequired`, nothing cleared, nothing resent (each write keeps its own
+  possibly-committed handling). A later session read or anti-bot check that fails in transit keeps the token it already
+  had. Only login, restore, register, reset, MFA, logout and account closure rotate the session (`SessionManager.php`
+  at v3.22.1); none is an ordinary call, and their paths keep the old rule. A real server `csrf_failed` and an
+  ambiguous registration or reset still require a refresh.
+- **Stale sockets.** Both servers close an idle HTTP/1.1 connection after 5 s (Apache's KeepAliveTimeout), and OkHttp
+  checks a pooled socket thoroughly only before a non-GET after 10 s idle. The pool keeps idle connections 3 s
+  (`POOL_KEEP_ALIVE_SECONDS`), which covers every method. As a backstop, `StaleGetRetry` sends a GET once more, exactly
+  once, only when it failed with an IOException on a reused connection before any response was read and the call isn't
+  cancelled (facts from `StaleSocketEvents`, OkHttp's own `connectStart`/`responseHeadersStart`). Never any other
+  method, never a timeout.
+- **A bootstrap that ends its own session finishes the teardown.** `invalidate` clears `runtime`, which cancels the
+  bootstrap's own scope. Once the reply has arrived, the reply and any refusal are applied under `NonCancellable`; an
+  outside retirement is still caught by the `runtime !== active` fence.
+
+The original record follows.
+
+
 Discovered while implementing native DM navigation after M4a. Cancelling a real TLS-backed `DirectOperations.context` during its shared `session.php` bootstrap left `SessionState.busy=true` indefinitely; ordinary refresh then refused to run. The deliberate failing regression XML is preserved under ignored `.tooling/bootstrap-cancel-initial-failure`. Room and DM contexts share this path; no backend change or new authentication mechanism is needed.
 
 Bootstrap cancellation now performs local state cleanup in `NonCancellable` under the existing mutex, only if its exact runtime still owns the session. It releases busy and clears CSRF/requires a fresh ordinary bootstrap because response headers/cookies may already have arrived. A cancelled initial connection leaves the CONNECTING state so it can be retried; authenticated identity is not silently logged out. Cancellation is rethrown, not swallowed or retried. Cleanup cannot mutate a signed-out/replacement runtime. Cookies/TLS/rate limits and POST retry rules are unchanged; no credentials/content are logged.

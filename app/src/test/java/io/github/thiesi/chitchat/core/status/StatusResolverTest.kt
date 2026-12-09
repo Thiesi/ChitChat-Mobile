@@ -20,15 +20,24 @@ class StatusResolverTest {
         }
         assertEquals(StatusNotice.StorageWarning, resolve(OFFLINE, all))
         assertEquals(StatusNotice.Offline, resolve(OFFLINE) { all().copy(storageWarning = false) })
-        assertEquals(StatusNotice.SecureConnectionFailed, resolve(ERROR) { all().copy(storageWarning = false, errorKind = FailureKind.TLS) })
-        assertEquals(StatusNotice.Incompatible, resolve(ERROR) { all().copy(storageWarning = false, errorKind = FailureKind.INCOMPATIBLE) })
-        assertEquals(StatusNotice.Incompatible, resolve(ERROR) { all().copy(storageWarning = false, errorKind = FailureKind.REDIRECT) })
-        assertEquals(StatusNotice.LiveUpdatesStopped, resolve(ERROR) { all().copy(storageWarning = false, errorKind = FailureKind.NETWORK) })
+        assertEquals(StatusNotice.SecureConnectionFailed, resolve(ERROR) { all().copy(storageWarning = false, refreshRequired = false, errorKind = FailureKind.TLS) })
+        assertEquals(StatusNotice.Incompatible, resolve(ERROR) { all().copy(storageWarning = false, refreshRequired = false, errorKind = FailureKind.INCOMPATIBLE) })
+        assertEquals(StatusNotice.Incompatible, resolve(ERROR) { all().copy(storageWarning = false, refreshRequired = false, errorKind = FailureKind.REDIRECT) })
+        assertEquals(StatusNotice.LiveUpdatesStopped, resolve(ERROR) { all().copy(storageWarning = false, refreshRequired = false, errorKind = FailureKind.NETWORK) })
         assertEquals(StatusNotice.RefreshRequired, resolve(LIVE) { all().copy(storageWarning = false) })
         assertEquals(StatusNotice.RateLimited(Wait.Seconds(10)), resolve(LIVE) { all().copy(storageWarning = false, refreshRequired = false) })
         assertEquals(StatusNotice.Screen("rooms_uncertain"), resolve(LIVE) { all().copy(storageWarning = false, refreshRequired = false, retryAtMillis = 0) })
         assertEquals(StatusNotice.Syncing, resolve(LIVE) { copy(syncing = true, stale = true) })
         assertEquals(StatusNotice.Stale, resolve(LIVE) { copy(stale = true) })
+    }
+
+    /** #426: a stream held back by a needed refresh shows row 6 (its button recovers), never "Live updates stopped". */
+    @Test fun aStreamHeldBackByANeededRefreshShowsRefreshRequired() {
+        for (kind in listOf(FailureKind.EXPIRED, FailureKind.NETWORK, FailureKind.TIMEOUT, FailureKind.HTTP))
+            assertEquals(StatusNotice.RefreshRequired, resolve(ERROR) { copy(refreshRequired = true, errorKind = kind) })
+        assertEquals("Offline still outranks it", StatusNotice.Offline, resolve(OFFLINE) { copy(refreshRequired = true) })
+        assertEquals("Storage still outranks it", StatusNotice.StorageWarning,
+            resolve(ERROR) { copy(refreshRequired = true, storageWarning = true) })
     }
 
     @Test fun reconnectingShowsOnlyAfterFiveSeconds() {

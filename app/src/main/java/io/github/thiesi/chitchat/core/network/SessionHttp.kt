@@ -45,7 +45,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.ConnectionPool
 import okhttp3.CookieJar
 import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -82,7 +81,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     @Volatile internal var onRulesRefused: ((Any?) -> Unit)? = null
     private val jar = OriginCookieJar(origin)
     private val client = base.newBuilder()
-        .dispatcher(Dispatcher()).connectionPool(ConnectionPool())
+        .dispatcher(Dispatcher()).connectionPool(sessionConnectionPool()).eventListener(StaleSocketEvents)
         .cookieJar(jar).cache(null)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS)
@@ -91,7 +90,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             if (url.scheme != "https" || url.host != origin.host || url.port != origin.port ||
                 !url.encodedPath.startsWith("/api/v1/")) throw ApiFailure(FailureKind.REDIRECT)
             chain.proceed(chain.request().newBuilder().header("User-Agent", userAgent).build())
-        }.build()
+        }.addInterceptor(StaleGetRetry).build()
 
     fun restoreCookies(cookies: List<String>) = jar.restore(cookies)
     fun savedCookies() = jar.export()
