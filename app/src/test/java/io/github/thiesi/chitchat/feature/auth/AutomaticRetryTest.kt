@@ -33,10 +33,12 @@ class AutomaticRetryTest {
     private class Sessions(initial: SessionState) : SessionController {
         override val state = MutableStateFlow(initial)
         var connects = 0
+        val servers = mutableListOf<ServerAddress?>()
         var gate: CompletableDeferred<Unit>? = null
         var outcome: SessionState = offline
         override suspend fun connect(server: ServerAddress?) {
             connects++
+            servers += server
             state.value = SessionState(server, phase = SessionPhase.CONNECTING)
             gate?.await()
             state.value = outcome
@@ -58,6 +60,16 @@ class AutomaticRetryTest {
     private val network = NetworkReturns()
     private fun model(sessions: Sessions, configuration: ConfigurationReturn = ConfigurationReturn()) =
         AuthViewModel(sessions, configuration, network.returns)
+
+    /** A model whose composition already selected the server (its own start lands offline again), counts reset. */
+    private fun started(sessions: Sessions): AuthViewModel {
+        val gate = sessions.gate
+        sessions.gate = null
+        val model = model(sessions)
+        model.selectServer(server)
+        sessions.gate = gate; sessions.connects = 0; sessions.servers.clear()
+        return model
+    }
 
     @Before fun start() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @After fun finish() { Dispatchers.resetMain() }
@@ -93,8 +105,21 @@ class AutomaticRetryTest {
         assertEquals(1, sessions.connects)
     }
 
+    @Test fun aReopenedActivityNeverRetriesBeforeItsServerIsSelected() {
+        // The repository outlives the Activity: still offline from the last start when a new model is made.
+        val sessions = Sessions(offline)
+        val model = model(sessions)
+        model.stopped(changingConfigurations = false); model.foreground() // ON_START, before the first composition.
+        network.available(false); network.available(true) // An edge before it too.
+        assertEquals("No connect(null): it would forget the server and clear the saved session", 0, sessions.connects)
+        model.selectServer(server) // The composition's start.
+        assertEquals(listOf<ServerAddress?>(server), sessions.servers)
+        network.available(false); network.available(true)
+        assertEquals("Retried once selected, with the server", listOf<ServerAddress?>(server, server), sessions.servers)
+    }
+
     @Test fun offThenOnRetriesOnceAndOnThenOnNever() {
-        val sessions = Sessions(offline); model(sessions)
+        val sessions = Sessions(offline); started(sessions)
         network.available(true); network.available(true)
         assertEquals("The baseline and a repeat are no edge", 0, sessions.connects)
         network.available(false); network.available(true)
@@ -104,13 +129,13 @@ class AutomaticRetryTest {
     }
 
     @Test fun anOfflineBaselineThenAvailableIsAnEdge() {
-        val sessions = Sessions(offline); model(sessions)
+        val sessions = Sessions(offline); started(sessions)
         network.available(false); network.available(true)
         assertEquals(1, sessions.connects)
     }
 
     @Test fun aStopResetsTheBaseline() {
-        val sessions = Sessions(offline); model(sessions)
+        val sessions = Sessions(offline); started(sessions)
         network.available(false)
         network.stopped() // The app left the foreground.
         network.available(true) // The next start's baseline, not an edge.
@@ -119,7 +144,7 @@ class AutomaticRetryTest {
 
     @Test fun aGenuineReturnRetriesOnceAndARecreationDoesNot() {
         val sessions = Sessions(offline)
-        val model = model(sessions)
+        val model = started(sessions)
         model.stopped(changingConfigurations = false); model.foreground()
         assertEquals("A foreground return", 1, sessions.connects)
         model.stopped(changingConfigurations = true); model.foreground()
@@ -130,7 +155,8 @@ class AutomaticRetryTest {
         for (failure in listOf(ApiFailure(FailureKind.HTTP, 503, "service_unavailable", 30), ApiFailure(FailureKind.HTTP, 429, "rate_limited", 30),
             ApiFailure(FailureKind.TLS), ApiFailure(FailureKind.STORAGE), ApiFailure(FailureKind.EXPIRED), ApiFailure(FailureKind.HTTP, 401))) {
             val sessions = Sessions(SessionState(phase = SessionPhase.INVALIDATED, error = failure))
-            val model = model(sessions)
+            sessions.outcome = sessions.state.value
+            val model = started(sessions)
             network.available(false); network.available(true)
             model.stopped(changingConfigurations = false); model.foreground()
             assertEquals("${failure.kind} ${failure.status}", 0, sessions.connects)
@@ -141,7 +167,7 @@ class AutomaticRetryTest {
     // TL condition 2: never two connects at once.
     @Test fun anAutomaticTriggerDuringATappedConnectIsDropped() {
         val sessions = Sessions(offline).apply { gate = CompletableDeferred() }
-        val model = model(sessions)
+        val model = started(sessions)
         model.reconnect() // The person's tap: CONNECTING, still in flight.
         network.available(false); network.available(true)
         model.stopped(changingConfigurations = false); model.foreground()
@@ -152,7 +178,7 @@ class AutomaticRetryTest {
 
     @Test fun aTapDuringAnAutomaticConnectIsIgnored() {
         val sessions = Sessions(offline).apply { gate = CompletableDeferred() }
-        val model = model(sessions)
+        val model = started(sessions)
         network.available(false); network.available(true) // The automatic connect, still in flight.
         model.reconnect()
         assertEquals(1, sessions.connects)

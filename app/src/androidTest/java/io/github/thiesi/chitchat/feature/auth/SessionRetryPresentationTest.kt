@@ -3,7 +3,7 @@ package io.github.thiesi.chitchat.feature.auth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -55,9 +55,19 @@ class SessionRetryPresentationTest {
     @Test fun presentationDark() = presentation(dark = true)
 
     private fun text(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
-    private fun bounds(id: Int): Rect = compose.onNode(hasText(text(id))).performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-    private fun lineBounds(): Rect = compose.onNodeWithTag("session_retry_automatic").performScrollTo().assertIsDisplayed()
-        .fetchSemanticsNode().boundsInRoot
+    private fun titled(id: Int) = compose.onNode(hasText(text(id)))
+    private fun line() = compose.onNodeWithTag("session_retry_automatic")
+    /**
+     * Top and bottom in the content's own coordinates, unclipped. Read every compared node with no scroll in between:
+     * after a scroll each sits at another offset, and boundsInRoot is clipped to the viewport (the font200 failure).
+     */
+    private fun span(node: SemanticsNodeInteraction): ClosedFloatingPointRange<Float> = node.fetchSemanticsNode()
+        .let { it.positionInRoot.y..it.positionInRoot.y + it.size.height }
+    /** Scrolled into view and whole on screen: its clipped bounds keep its full height. */
+    private fun assertWhole(node: SemanticsNodeInteraction, what: String) {
+        val shown = node.performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("$what whole on screen", shown.size.height.toFloat(), shown.boundsInRoot.height, 1f)
+    }
 
     private fun presentation(dark: Boolean) {
         val label = if (dark) "dark" else "light"
@@ -67,13 +77,17 @@ class SessionRetryPresentationTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("session_retry_automatic").fetchSemanticsNodes().isNotEmpty() }
             val line = compose.onNodeWithTag("session_retry_automatic").fetchSemanticsNode()
             assertNull("No live region on the line (PL)", line.config.getOrNull(SemanticsProperties.LiveRegion))
-            // The order, each whole on screen in turn (the title, the line, Reconnect, Clear local session).
-            val title = bounds(R.string.session_not_available)
-            val retry = lineBounds()
-            val reconnect = bounds(R.string.reconnect)
-            val clear = bounds(R.string.clear_local_session)
+            // The order (the title, the line, Reconnect, Clear local session), read together; then each whole on screen in turn.
+            val title = span(titled(R.string.session_not_available))
+            val retry = span(line())
+            val reconnect = span(titled(R.string.reconnect))
+            val clear = span(titled(R.string.clear_local_session))
             assertTrue("Order: title $title, line $retry, Reconnect $reconnect, Clear $clear ($label, $name)",
-                title.bottom <= retry.top && retry.bottom <= reconnect.top && reconnect.bottom <= clear.top)
+                title.endInclusive <= retry.start && retry.endInclusive <= reconnect.start && reconnect.endInclusive <= clear.start)
+            assertWhole(titled(R.string.session_not_available), "The title ($label, $name)")
+            assertWhole(line(), "The line ($label, $name)")
+            assertWhole(titled(R.string.reconnect), "Reconnect ($label, $name)")
+            assertWhole(titled(R.string.clear_local_session), "Clear local session ($label, $name)")
             compose.onNode(hasText(text(R.string.session_not_available))).performScrollTo() // The title, then what follows it.
             capture("auth-invalidated-network-$label-$name")
             if (!dark && fontScale == 1f) {
@@ -81,9 +95,9 @@ class SessionRetryPresentationTest {
                 compose.runOnIdle { sessions.state.value = sessions.state.value.copy(
                     closure = ClosureState.EndedWithRefusal(sessions.state.value.server!!.value, 7, ClosureResult.LastSuperAdmin)) }
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("delete_account_ended_refusal").fetchSemanticsNodes().isNotEmpty() }
-                val caption = compose.onNodeWithTag("delete_account_ended_refusal").fetchSemanticsNode().boundsInRoot
-                val after = lineBounds()
-                assertTrue("The caption comes first: caption $caption, line $after", caption.bottom <= after.top)
+                val caption = span(compose.onNodeWithTag("delete_account_ended_refusal"))
+                val after = span(line())
+                assertTrue("The caption comes first: caption $caption, line $after", caption.endInclusive <= after.start)
                 compose.onNode(hasText(text(R.string.session_not_available))).performScrollTo() // The title, then what follows it.
                 capture("auth-invalidated-network-endedrefusal-light-default")
             }

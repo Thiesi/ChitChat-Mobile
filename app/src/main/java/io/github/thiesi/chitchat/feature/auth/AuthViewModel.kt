@@ -46,10 +46,13 @@ class AuthViewModel(
     /**
      * #430: one connect for a start that failed in transit, on the phone reconnecting or a genuine foreground return.
      * The same connect as Reconnect, and never beside another: while any operation runs (a Reconnect tap, an earlier
-     * automatic attempt) the trigger is dropped, as a tap during this one is (reconnect()'s own guard).
+     * automatic attempt) the trigger is dropped, as a tap during this one is (reconnect()'s own guard). Nor before the
+     * first composition selected the server: the repository outlives this model, so a reopened Activity's ON_START or a
+     * network edge can find it INVALIDATED while [selected] is still null, and connect(null) would forget the server and
+     * clear the saved session. The composition's own selectServer() connects then anyway.
      */
     private fun retryAutomatically() {
-        if (!state.value.retriesAutomatically() || operation?.isActive == true) return
+        if (!initialized || !state.value.retriesAutomatically() || operation?.isActive == true) return
         operation = viewModelScope.launch { sessions.connect(selected) }
     }
 
