@@ -1,0 +1,128 @@
+package io.github.thiesi.chitchat.app
+
+import io.github.thiesi.chitchat.core.conversation.*
+import io.github.thiesi.chitchat.core.network.ApiFailure
+import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.network.SessionUser
+import io.github.thiesi.chitchat.core.realtime.*
+import io.github.thiesi.chitchat.core.rooms.RoomInfo
+import io.github.thiesi.chitchat.core.server.ServerAddress
+import io.github.thiesi.chitchat.core.session.AuthFlow
+import io.github.thiesi.chitchat.core.session.SessionController
+import io.github.thiesi.chitchat.core.session.SessionPhase
+import io.github.thiesi.chitchat.core.session.SessionState
+import io.github.thiesi.chitchat.feature.conversation.ConversationViewModel
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.*
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * #429, the issue's own check: the real coordinator, the reconcile-hint path RealtimeConsumers runs
+ * ([followReconcileHints]) and the real ConversationViewModel. Every conversation sync starts with context(), which is
+ * where SessionConversationRepository bootstraps the session (refreshedAccess, session.php), so counting context()
+ * counts session reads. The server ends a stream after 25 s; a clean end must cause no sync.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RealtimeReconcileWiringTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val api = Conversations()
+    private lateinit var model: ConversationViewModel
+
+    @Before fun start() { Dispatchers.setMain(dispatcher) }
+    @After fun stop() { model.cancel(); Dispatchers.resetMain() }
+
+    @Test fun threeCleanStreamEndsSyncNothingAndAFailedOneSyncs() = runTest(dispatcher) {
+        val streams = Streams(api.session)
+        val coordinator = RealtimeCoordinator(streams, Sessions(api.session), backgroundScope, object : Clock() {
+            override fun getZone(): ZoneId = ZoneOffset.UTC
+            override fun withZone(zone: ZoneId): Clock = this
+            override fun instant(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }, uuid = { "connection" }, backoff = { 1_000 })
+        model = ConversationViewModel(api, coordinator)
+        model.foreground(); model.open(42, interacted = true); runCurrent()
+        var lost = 0
+        backgroundScope.launch {
+            followReconcileHints(coordinator.state, api.session.value.generation, { true },
+                lost = { lost++ }, invalidate = { model.invalidate() })
+        }
+        coordinator.setForeground(true); runCurrent()
+        assertEquals(1, streams.opened.size)
+        val settled = api.contexts
+
+        repeat(3) {
+            streams.opened.last().close(); runCurrent(); advanceTimeBy(1_000); runCurrent()
+        }
+        assertEquals(4, streams.opened.size)
+        assertEquals(RealtimePhase.LIVE, coordinator.state.value.phase)
+        assertEquals("Three clean ends: no conversation sync, so no session read", settled, api.contexts)
+        assertEquals(0, lost)
+
+        streams.opened.last().close(ApiFailure(FailureKind.NETWORK)); runCurrent()
+        assertEquals("A failed end still syncs", settled + 1, api.contexts)
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals("And its next Opened, as before #429", settled + 2, api.contexts)
+        assertTrue("A failure marks the screen stale", lost > 0)
+    }
+
+    private class Sessions(override val state: MutableStateFlow<SessionState>) : SessionController {
+        override suspend fun connect(server: ServerAddress?) = Unit
+        override suspend fun signIn(username: String, password: String, restore: Boolean) = Unit
+        override suspend fun completeRecovery(code: String) = Unit
+        override suspend fun refresh() = Unit
+        override suspend fun signOut() = Unit
+        override suspend fun selectAuthFlow(flow: AuthFlow) = Unit
+        override suspend fun prepareRegistration() = Unit
+        override suspend fun register(username: String, password: String, birthDate: String?) = Unit
+    }
+
+    /** Each stream opens, then runs until the test closes it: normally (the server's 25 s end) or with a failure. */
+    private class Streams(override val session: MutableStateFlow<SessionState>) : RealtimeOperations {
+        val opened = mutableListOf<Channel<RealtimeSignal>>()
+        override suspend fun stream(afterId: Long, receive: suspend (RealtimeSignal) -> Unit) {
+            val signals = Channel<RealtimeSignal>(Channel.UNLIMITED); opened += signals
+            receive(RealtimeSignal.Opened); for (signal in signals) receive(signal)
+        }
+        override suspend fun heartbeat(connectionId: String, roomId: Long?, interacted: Boolean) =
+            PresenceStatus(roomId, 0, null, false, 45)
+        override suspend fun presence(roomId: Long) = emptyList<PresenceUser>()
+    }
+
+    private class Conversations : ConversationOperations {
+        override val session = MutableStateFlow(SessionState(generation = 1, phase = SessionPhase.AUTHENTICATED,
+            user = SessionUser(7, "Viewer", listOf("member"), 1, false)))
+        var contexts = 0
+        private val rows = listOf(message(2), message(3))
+        override suspend fun context(roomId: Long): ConversationContext {
+            contexts++
+            return ConversationContext(RoomInfo(roomId, "lounge", "Lounge", "", "public", 0, 0, 7, "member", false, "none", 2, 1),
+                ChatPolicy(emptySet(), null, DisplayPreferences()))
+        }
+        override suspend fun history(roomId: Long, beforeId: Long?, limit: Int): MessagePage {
+            val page = rows.filter { beforeId == null || it.id < beforeId }.takeLast(limit)
+            return MessagePage(page, page.firstOrNull()?.id, page.size == limit)
+        }
+        override suspend fun window(roomId: Long, lowerInclusive: Long, upperInclusive: Long?) =
+            WindowSnapshot(rows.filter { it.id >= lowerInclusive && (upperInclusive == null || it.id <= upperInclusive) },
+                true, lowerInclusive, true)
+        override suspend fun pings(roomId: Long) = emptyList<RoomPing>()
+        override suspend fun send(roomId: Long, body: String, replyId: Long?): SendResult = error("No send in this test")
+        override suspend fun read(roomId: Long, messageId: Long) = messageId
+    }
+
+    companion object {
+        private fun message(id: Long) = RoomMessage(id, 42, 8, "Fixture user", "text", "Fixture $id", false, "2026-10-20T12:00:00Z")
+    }
+}
