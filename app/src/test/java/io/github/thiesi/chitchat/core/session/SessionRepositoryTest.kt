@@ -1623,14 +1623,22 @@ class SessionRepositoryTest {
         sessions.register("Alice", "fixture-password", null)
         server.takeRequest(5, TimeUnit.SECONDS); server.takeRequest(5, TimeUnit.SECONDS); idle()
         assertEquals(1L, sessions.state.value.registrationAttempt)
+        val first = sessions.state.value.registrationRefusal
+        assertSame("register()'s own refusal is the error", sessions.state.value.error, first)
         server.enqueue(error("username_taken", 409))
         server.enqueue(json("""{"challenge":null}"""))
         sessions.register("Alice", "fixture-password", null)
         server.takeRequest(5, TimeUnit.SECONDS); server.takeRequest(5, TimeUnit.SECONDS); idle()
         assertEquals("The same refusal twice is two attempts", 2L, sessions.state.value.registrationAttempt)
+        assertNotSame("A new submit replaces the recorded refusal", first, sessions.state.value.registrationRefusal)
+        assertSame(sessions.state.value.error, sessions.state.value.registrationRefusal)
+        // TL: no stale place survives a new session (connect; invalidate and sign-out build a fresh state the same way).
         anonymous()
         assertEquals(0L, sessions.state.value.registrationAttempt)
         assertNull(sessions.state.value.error)
+        assertNull(sessions.state.value.registrationRefusal)
+        sessions.selectAuthFlow(AuthFlow.REGISTER)
+        assertNull(sessions.state.value.registrationRefusalPlace())
     }
 
     @Test fun registrationDisabledIsEnforcedBelowTheUi() = runTest {
