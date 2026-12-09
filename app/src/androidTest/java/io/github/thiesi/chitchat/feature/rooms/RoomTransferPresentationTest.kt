@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +30,7 @@ import androidx.compose.ui.unit.height
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.scrollEdgeDividers
 import androidx.compose.material3.MaterialTheme
 import io.github.thiesi.chitchat.core.rooms.RoomTransferMember
@@ -150,9 +150,9 @@ class RoomTransferPresentationTest {
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.rooms_presence_disclosure))
                         RoomTransferSection(transfer, owner, enabled = true, onOpen = {}, onRetry = {})
-                        if (!owner) TextButton(onClick = {}) { Text(stringResource(R.string.rooms_leave)) }
+                        if (!owner) LanternTextButton(onClick = {}) { Text(stringResource(R.string.rooms_leave)) }
                     }
-                }, confirmButton = { TextButton(onClick = {}) { Text(stringResource(R.string.rooms_close)) } })
+                }, confirmButton = { LanternTextButton(onClick = {}) { Text(stringResource(R.string.rooms_close)) } })
             }
         }
     }

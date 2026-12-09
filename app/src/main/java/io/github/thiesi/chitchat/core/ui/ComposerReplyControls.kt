@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.core.ui
 
 import androidx.compose.material3.MaterialTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.clickable
@@ -49,13 +50,13 @@ internal fun ComposerReplyOptions(title: String, preview: String, canCancel: Boo
         title = { Text(title) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(preview, modifier = Modifier.testTag("composer_reply_preview"))
-            if (onOpenOriginal != null) TextButton(onClick = onOpenOriginal, modifier = Modifier.fillMaxWidth()) {
+            if (onOpenOriginal != null) LanternTextButton(onClick = onOpenOriginal, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.message_target_open_quote))
             }
-            TextButton(onClick = onCancel, enabled = canCancel,
+            LanternTextButton(onClick = onCancel, enabled = canCancel,
                 modifier = Modifier.fillMaxWidth().testTag("composer_reply_remove")) {
                 Text(stringResource(R.string.composer_reply_remove))
             }
         } },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.rooms_close)) } })
+        confirmButton = { LanternTextButton(onClick = onDismiss) { Text(stringResource(R.string.rooms_close)) } })
 }

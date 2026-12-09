@@ -13,7 +13,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 
 /**
  * A report-shaped form dialog (TL): the reporting form isn't on main yet, so this stands in for its shape (a context line,
@@ -37,8 +37,8 @@ internal fun ReportShapedFormDialog() {
     var details by remember { mutableStateOf("") }
     FormDialog(onDismissRequest = {}, title = { Text("Report this message") }, modifier = Modifier.testTag("fixture_dialog"),
         bodyArrangement = Arrangement.spacedBy(12.dp),
-        dismissButton = { TextButton(onClick = {}, modifier = Modifier.testTag("fixture_cancel")) { Text("Cancel") } },
-        confirmButton = { TextButton(onClick = {}, modifier = Modifier.testTag("fixture_send")) { Text("Send report") } }) {
+        dismissButton = { LanternTextButton(onClick = {}, modifier = Modifier.testTag("fixture_cancel")) { Text("Cancel") } },
+        confirmButton = { LanternTextButton(onClick = {}, modifier = Modifier.testTag("fixture_send")) { Text("Send report") } }) {
         Text("Bob")
         Text("check out my channel, link in bio, cheap followers", maxLines = 1)
         Text("What's wrong?")
@@ -60,8 +60,8 @@ internal fun ReportShapedFormDialog() {
 @Composable
 internal fun CompareDialog(form: Boolean) {
     val title: @Composable () -> Unit = { Text("Confirm it\u2019s you to export your personal data", Modifier.testTag("compare_title")) }
-    val dismiss: @Composable () -> Unit = { TextButton(onClick = {}, modifier = Modifier.testTag("compare_cancel")) { Text("Cancel") } }
-    val confirm: @Composable () -> Unit = { TextButton(onClick = {}, modifier = Modifier.testTag("compare_confirm")) { Text("Verify and continue") } }
+    val dismiss: @Composable () -> Unit = { LanternTextButton(onClick = {}, modifier = Modifier.testTag("compare_cancel")) { Text("Cancel") } }
+    val confirm: @Composable () -> Unit = { LanternTextButton(onClick = {}, modifier = Modifier.testTag("compare_confirm")) { Text("Verify and continue") } }
     val text = "Re-enter your current password. The server grants sensitive actions for a short time in this session."
     val body: @Composable () -> Unit = {
         Text(text, Modifier.testTag("compare_body"))

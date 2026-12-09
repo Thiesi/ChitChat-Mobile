@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.MessageInput
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -57,7 +58,7 @@ class NativeInputDialogJourneyTest {
                     }
                 }
                 if (modal) AlertDialog(onDismissRequest = { modal = false }, title = { Text("Input action") },
-                    confirmButton = { TextButton(onClick = { modal = false },
+                    confirmButton = { LanternTextButton(onClick = { modal = false },
                         modifier = Modifier.testTag("input_close")) { Text("Close") } })
             }
         }

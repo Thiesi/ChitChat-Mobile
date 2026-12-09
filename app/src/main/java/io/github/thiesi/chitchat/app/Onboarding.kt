@@ -15,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +40,7 @@ import io.github.thiesi.chitchat.core.session.AuthFlow
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
@@ -62,7 +62,7 @@ internal fun LinkOfferLine(host: String, onUse: () -> Unit, onDismiss: () -> Uni
                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.prefill_dismiss), androidx.compose.ui.Modifier.size(24.dp))
             }
         }
-        androidx.compose.material3.TextButton(onClick = onUse, modifier = androidx.compose.ui.Modifier.heightIn(min = 48.dp).testTag("prefill_offer_use")) {
+        LanternTextButton(onClick = onUse, modifier = androidx.compose.ui.Modifier.heightIn(min = 48.dp).testTag("prefill_offer_use")) {
             Text(stringResource(R.string.prefill_use))
         }
     }
@@ -88,7 +88,7 @@ internal fun WelcomeScreen(onStart: () -> Unit) {
 @Composable
 internal fun PreviewDisclosure() {
     var open by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = true }, Modifier.heightIn(min = 48.dp).testTag("onboarding_preview")) {
+    LanternTextButton(onClick = { open = true }, Modifier.heightIn(min = 48.dp).testTag("onboarding_preview")) {
         Text(stringResource(R.string.onboarding_preview))
     }
     if (open) ModalBottomSheet(onDismissRequest = { open = false }) {
@@ -112,19 +112,16 @@ internal fun PolicyRows(session: SessionState, server: String?,
     onPolicy: (io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit, tagPrefix: String) {
     val installation = session.installationName ?: breakableHost(server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty())
     val policies = session.public?.policies ?: return
-    if (policies.privacy != null) TextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.PRIVACY) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_privacy_policy"),
-        shape = io.github.thiesi.chitchat.core.theme.Lantern.wrappingButton) {
+    if (policies.privacy != null) LanternTextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.PRIVACY) },
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_privacy_policy")) {
         Text(stringResource(R.string.policy_privacy_title, installation))
     }
-    if (policies.rules != null) TextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.RULES) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_rules"),
-        shape = io.github.thiesi.chitchat.core.theme.Lantern.wrappingButton) {
+    if (policies.rules != null) LanternTextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.RULES) },
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_rules")) {
         Text(stringResource(R.string.policy_rules_title, installation))
     }
-    if (policies.terms != null) TextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.TERMS) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_terms"),
-        shape = io.github.thiesi.chitchat.core.theme.Lantern.wrappingButton) {
+    if (policies.terms != null) LanternTextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.TERMS) },
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_terms")) {
         Text(stringResource(R.string.policy_terms_title, installation))
     }
 }
@@ -185,10 +182,10 @@ internal fun ServerFound(session: SessionState, server: String?, onChoose: (Auth
                 modifier = Modifier.fillMaxWidth().testTag("onboarding_sign_in").semantics { emphasis = "primary" }) {
                 Text(stringResource(R.string.onboarding_sign_in))
             }
-            TextButton(onClick = { onChoose(AuthFlow.RESTORE) }, Modifier.heightIn(min = 48.dp).testTag("onboarding_restore")) {
+            LanternTextButton(onClick = { onChoose(AuthFlow.RESTORE) }, Modifier.heightIn(min = 48.dp).testTag("onboarding_restore")) {
                 Text(stringResource(R.string.onboarding_restore))
             }
-            TextButton(onClick = onOtherServer, Modifier.heightIn(min = 48.dp).testTag("onboarding_other_server")) {
+            LanternTextButton(onClick = onOtherServer, Modifier.heightIn(min = 48.dp).testTag("onboarding_other_server")) {
                 Text(stringResource(R.string.server_update_other_server))
             }
         }

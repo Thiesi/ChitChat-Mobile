@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.core.ui
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import android.content.ClipData
@@ -15,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
@@ -45,11 +45,11 @@ internal fun MessageActions(available: Boolean, canReply: Boolean, canCopy: Bool
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             if (!available) Text(stringResource(R.string.message_actions_unavailable))
             else if (!canReply) Text(stringResource(R.string.message_reply_disabled))
-            TextButton(onClick = onReply, enabled = available && canReply,
+            LanternTextButton(onClick = onReply, enabled = available && canReply,
                 modifier = Modifier.fillMaxWidth().testTag("message_reply_action")) {
                 Text(stringResource(R.string.message_reply_action))
             }
-            TextButton(onClick = onCopy, enabled = available && canCopy,
+            LanternTextButton(onClick = onCopy, enabled = available && canCopy,
                 modifier = Modifier.fillMaxWidth().testTag("message_copy_action")) {
                 Text(stringResource(R.string.message_copy_action))
             }
@@ -57,36 +57,36 @@ internal fun MessageActions(available: Boolean, canReply: Boolean, canCopy: Bool
                 val apk = io.github.thiesi.chitchat.core.media.FileNames.isApkLike(attachment.attachment)
                 val photo = attachment.attachment.previewable && !apk
                 val usable = available && rememberTransfersUsable(transfers)
-                TextButton(onClick = { onDismiss(); transfers.save(attachment) }, enabled = usable,
+                LanternTextButton(onClick = { onDismiss(); transfers.save(attachment) }, enabled = usable,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_save_action")) {
                     Text(stringResource(if (photo) R.string.action_save_photo else R.string.action_save_file))
                 }
-                if (!apk) TextButton(onClick = { onDismiss(); transfers.hand(attachment, io.github.thiesi.chitchat.core.media.TransferPurpose.SHARE) },
+                if (!apk) LanternTextButton(onClick = { onDismiss(); transfers.hand(attachment, io.github.thiesi.chitchat.core.media.TransferPurpose.SHARE) },
                     enabled = usable, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_share_action")) {
                     Text(stringResource(if (photo) R.string.action_share_photo else R.string.action_share_file))
                 }
             }
             // Enabled even while another report is sending: a tap then explains why, a disabled row wouldn't (PL).
             onReport?.let { report ->
-                TextButton(onClick = report, enabled = available,
+                LanternTextButton(onClick = report, enabled = available,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_report_action")) {
                     Text(stringResource(R.string.report_action))
                 }
             }
             onEdit?.let { action ->
-                TextButton(onClick = action, enabled = available && canEdit,
+                LanternTextButton(onClick = action, enabled = available && canEdit,
                     modifier = Modifier.fillMaxWidth().testTag("message_edit_action")) {
                     Text(stringResource(R.string.message_edit_action))
                 }
             }
             onDelete?.let { action ->
-                TextButton(onClick = action, enabled = available && canDelete,
+                LanternTextButton(onClick = action, enabled = available && canDelete,
                     modifier = Modifier.fillMaxWidth().testTag("message_delete_action")) {
                     Text(stringResource(R.string.message_delete_action))
                 }
             }
             onReactions?.let { action ->
-                TextButton(onClick = action, enabled = available && canReact,
+                LanternTextButton(onClick = action, enabled = available && canReact,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_reactions_action")) {
                     Text(stringResource(R.string.room_reactions))
                 }
@@ -97,7 +97,7 @@ internal fun MessageActions(available: Boolean, canReply: Boolean, canCopy: Bool
                     // A changed destination retires its pointer/semantics node, rather than
                     // updating the handler underneath a press on the previous address.
                     key(link.target) {
-                        TextButton(onClick = { onOpenLink(link.target) },
+                        LanternTextButton(onClick = { onOpenLink(link.target) },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_link:$index")) {
                             Text(stringResource(R.string.message_open_link, link.target))
                         }
@@ -105,7 +105,7 @@ internal fun MessageActions(available: Boolean, canReply: Boolean, canCopy: Bool
                 }
             }
         } },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+        confirmButton = { LanternTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }
 
 /** Explicit user export only. Do not copy automatically, log contents, or clear another app's clip. */

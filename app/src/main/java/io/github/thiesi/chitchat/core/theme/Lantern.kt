@@ -64,11 +64,16 @@ internal object Lantern {
     /** Composer field corners: min(height / 2, 24dp), so a tall field never turns into a circle (P-216). */
     val field = RoundedCornerShape(24.dp) // Compose clamps each corner to half the shorter side.
     /**
-     * Buttons whose label can wrap: min(height / 2, 24dp), so it's the full pill at one 48dp line and a rounded rectangle
-     * when wrapped. M3 buttons clip their content to this shape, so the corner must not reach the label (P-78). With
-     * TextButton's 12dp/8dp content padding that holds up to about 34dp.
+     * Every button whose label can wrap (PrimaryButton, LanternOutlinedButton, LanternTextButton): min(height / 2, 28dp), so
+     * it's the full pill at one line (the 52dp primary too, 26dp) and a rounded rectangle when wrapped (#397, P-78).
+     *
+     * M3 buttons clip their content to this shape, so the corner must not reach the label. With corner radius r and content
+     * padding (h, v), the content's corner stays inside the shape while (r - h)² + (r - v)² <= r². At r = 28dp:
+     * TextButton's 12dp/8dp gives 16² + 20² = 656 <= 784, Button's 24dp/8dp gives 4² + 20² = 416 <= 784
+     * (WrappingButtonGeometryTest). A site with its own smaller padding must check the inequality itself.
      */
-    val wrappingButton = RoundedCornerShape(24.dp)
+    val wrappingButtonCorner = 28.dp
+    val wrappingButton = RoundedCornerShape(wrappingButtonCorner)
     val target = 48.dp
     /** Received image frames and file cards: 14dp inner corners (files-media.md). */
     val frame = RoundedCornerShape(14.dp)

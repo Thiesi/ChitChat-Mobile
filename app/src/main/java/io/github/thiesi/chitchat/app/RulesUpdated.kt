@@ -17,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,13 +44,13 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.policies.PolicyDocumentName
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
+import io.github.thiesi.chitchat.core.ui.noBreakDate
 import io.github.thiesi.chitchat.feature.policies.PolicyDocumentViewModel
 import io.github.thiesi.chitchat.feature.policies.RulesUpdateViewModel
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * "{installation} updated its rules" (play-readiness.md §1, mockup `RulesUpdated`, O3b3a): a full-screen dialog over the
@@ -85,7 +84,7 @@ internal fun RulesUpdatedDialog(session: SessionState, server: String?, model: R
                             // Plain text, never formatted; semantics keep the whole summary in both states (PL, O3b3a).
                             Text(summary, Modifier.testTag("rules_updated_summary").clearAndSetSemantics { contentDescription = summary },
                                 maxLines = if (expanded) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis)
-                            if (summary.lines().size > 6 || summary.length > 360) TextButton(onClick = { expanded = !expanded },
+                            if (summary.lines().size > 6 || summary.length > 360) LanternTextButton(onClick = { expanded = !expanded },
                                 Modifier.heightIn(min = 48.dp).testTag("rules_updated_show_all")) {
                                 Text(stringResource(if (expanded) R.string.rules_updated_show_less else R.string.rules_updated_show_all))
                             }
@@ -102,7 +101,7 @@ internal fun RulesUpdatedDialog(session: SessionState, server: String?, model: R
                         modifier = Modifier.fillMaxWidth().testTag("rules_updated_agree")) {
                         Text(stringResource(if (ui.saving) R.string.guidelines_saving else R.string.guidelines_agree))
                     }
-                    TextButton(onClick = { model.notNow(session) }, enabled = !ui.saving,
+                    LanternTextButton(onClick = { model.notNow(session) }, enabled = !ui.saving,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("rules_updated_not_now")) {
                         Text(stringResource(R.string.rules_updated_not_now))
                     }
@@ -135,7 +134,7 @@ internal fun RulesBanner(session: SessionState, server: String?, onReview: () ->
                 Modifier.padding(top = ((firstLine - 16.dp) / 2).coerceAtLeast(0.dp)).size(16.dp), tint = colors.textMuted)
             Text(sentence, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
         }
-        TextButton(onClick = onReview, Modifier.heightIn(min = 48.dp).testTag("rules_banner_review")) {
+        LanternTextButton(onClick = onReview, Modifier.heightIn(min = 48.dp).testTag("rules_banner_review")) {
             Text(stringResource(R.string.rules_banner_review))
         }
     }
@@ -146,5 +145,5 @@ private fun installationName(session: SessionState, server: String?): String = s
 
 @Composable
 private fun updatedOn(updatedAt: String?): String? = updatedAt
-    ?.let { runCatching { OffsetDateTime.parse(it).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrNull() }
+    ?.let { runCatching { noBreakDate(OffsetDateTime.parse(it)) }.getOrNull() }
     ?.let { stringResource(R.string.policy_updated, it) }
