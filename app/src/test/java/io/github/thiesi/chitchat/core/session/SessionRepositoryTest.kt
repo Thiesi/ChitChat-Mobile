@@ -2729,7 +2729,7 @@ class SessionRepositoryTest {
             catch (failure: ApiFailure) { assertEquals("csrf_failed", failure.code) }
         assertTrue(if (storage) sessions.state.value.storageWarning else sessions.state.value.refreshRequired)
     }
-    private suspend fun replacedKeyUnderAFlag(storage: Boolean) {
+    private suspend fun kotlinx.coroutines.test.TestScope.replacedKeyUnderAFlag(storage: Boolean) {
         server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
         keyedLogin(); drain()
         val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
