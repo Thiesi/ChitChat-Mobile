@@ -227,10 +227,12 @@ class ConversationViewModelTest {
         model.send(); fake.session.value = ready.copy(busy = true); advanceTimeBy(30_001); runCurrent()
         assertEquals("Still connecting after the wait", io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY,
             model.state.value.error?.code)
-        fake.session.value = ready; runCurrent()
+        // A failed request marks history stale (existing rule), which turns Send off until an explicit refresh.
+        fake.session.value = ready; model.refresh(); advanceUntilIdle(); assertFalse(model.state.value.stale)
         model.send(); fake.session.value = ready.copy(refreshRequired = true); advanceUntilIdle()
         assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED, model.state.value.error?.code)
-        fake.session.value = ready; runCurrent()
+        // A failed request marks history stale (existing rule), which turns Send off until an explicit refresh.
+        fake.session.value = ready; model.refresh(); advanceUntilIdle(); assertFalse(model.state.value.stale)
         model.send(); fake.session.value = ready.copy(storageWarning = true); advanceUntilIdle()
         assertEquals(FailureKind.STORAGE, model.state.value.error?.kind)
         assertEquals(0, fake.sends)
