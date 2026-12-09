@@ -18,7 +18,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,13 +47,13 @@ import io.github.thiesi.chitchat.core.policies.PolicyDocumentName
 import io.github.thiesi.chitchat.core.policies.link
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
+import io.github.thiesi.chitchat.core.ui.noBreakDate
 import io.github.thiesi.chitchat.feature.policies.GuidelinesViewModel
 import io.github.thiesi.chitchat.feature.policies.PolicyDocumentViewModel
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * "Before you chat" (play-readiness.md §1, mockups `Guidelines` and `GuidelinesServer`): full screen between sign-in
@@ -114,7 +113,7 @@ internal fun GuidelinesScreen(session: SessionState, server: String?, model: Gui
                     modifier = Modifier.fillMaxWidth().testTag("guidelines_agree")) {
                     Text(stringResource(if (saving) R.string.guidelines_saving else R.string.guidelines_agree))
                 }
-                TextButton(onClick = onSignOut, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("guidelines_sign_out")) {
+                LanternTextButton(onClick = onSignOut, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("guidelines_sign_out")) {
                     Text(stringResource(R.string.sign_out))
                 }
             }
@@ -140,7 +139,7 @@ internal fun DocumentRow(label: String, caption: String?, tag: String, enabled: 
 /** "Updated {date}" in the device's medium date format, as on the document screen; nothing when the date is unreadable. */
 @Composable
 private fun updatedCaption(updatedAt: String?): String? = updatedAt
-    ?.let { runCatching { OffsetDateTime.parse(it).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrNull() }
+    ?.let { runCatching { noBreakDate(OffsetDateTime.parse(it)) }.getOrNull() }
     ?.let { stringResource(R.string.policy_updated, it) }
 
 /** The existing status ladder for a refused or unconfirmed accept, and a failed local save. The screen stays. */

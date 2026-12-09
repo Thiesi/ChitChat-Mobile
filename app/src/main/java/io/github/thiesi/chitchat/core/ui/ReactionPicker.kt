@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.core.ui
 
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,11 +69,11 @@ internal fun MessageReactionPicker(requestKey: Any, messageId: Long, groups: Lis
                     rateLine?.invoke(RateLineSlot(PickerLinePadding))
                     }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    if (unknownMessageId != null) TextButton(onClick = onCheck, enabled = canCheck && !busy,
+                    if (unknownMessageId != null) LanternTextButton(onClick = onCheck, enabled = canCheck && !busy,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reaction_check_history")) {
                         Text(stringResource(R.string.reaction_check_history))
                     }
-                    else if (checked || changed) TextButton(onClick = onReview, enabled = canReview && !busy,
+                    else if (checked || changed) LanternTextButton(onClick = onReview, enabled = canReview && !busy,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reaction_review")) {
                         Text(stringResource(R.string.reaction_review))
                     }
@@ -93,7 +93,7 @@ internal fun MessageReactionPicker(requestKey: Any, messageId: Long, groups: Lis
                         val selected = group?.selectedBy(viewer) == true
                         val label = reactionLabel(emoji)
                         Column {
-                            TextButton(onClick = { onChoose(emoji, !selected) }, enabled = groups != null && !busy &&
+                            LanternTextButton(onClick = { onChoose(emoji, !selected) }, enabled = groups != null && !busy &&
                                 unknownMessageId == null && !checked && !changed && canChoose(emoji, !selected),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reaction_choice:${emoji.name}")
                                     .semantics { this.selected = selected }) {
@@ -103,7 +103,7 @@ internal fun MessageReactionPicker(requestKey: Any, messageId: Long, groups: Lis
                         }
                     }
                     if (!groups.isNullOrEmpty()) item(key = "people") {
-                        TextButton(onClick = { people = true }, enabled = !busy,
+                        LanternTextButton(onClick = { people = true }, enabled = !busy,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reaction_people")) {
                             Text(stringResource(R.string.reaction_people))
                         }
@@ -111,7 +111,7 @@ internal fun MessageReactionPicker(requestKey: Any, messageId: Long, groups: Lis
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { if (people) people = false else onDismiss() }, enabled = !busy,
+        confirmButton = { LanternTextButton(onClick = { if (people) people = false else onDismiss() }, enabled = !busy,
             modifier = Modifier.heightIn(min = 48.dp).testTag("reaction_close")) {
             Text(stringResource(if (people) R.string.reaction_back else R.string.rooms_close))
         } })
