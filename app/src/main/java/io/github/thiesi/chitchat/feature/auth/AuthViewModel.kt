@@ -13,7 +13,10 @@ import io.github.thiesi.chitchat.core.session.SessionPhase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-class AuthViewModel(private val sessions: SessionController) : ViewModel() {
+class AuthViewModel(
+    private val sessions: SessionController,
+    private val configurationReturn: ConfigurationReturn = ConfigurationReturn(),
+) : ViewModel() {
     val state = sessions.state
     private var selected: ServerAddress? = null
     private var initialized = false
@@ -128,8 +131,16 @@ class AuthViewModel(private val sessions: SessionController) : ViewModel() {
         operation = viewModelScope.launch { sessions.refresh() }
     }
 
+    /** Every Activity ON_STOP (#448): a configuration change arms one skipped foreground refresh. */
+    fun stopped(changingConfigurations: Boolean) = configurationReturn.stopped(changingConfigurations)
+
+    /**
+     * Every Activity ON_START. A genuine foreground return revalidates the session once (#447); a configuration
+     * recreation isn't a return, so it skips only that refresh (#448). Registration and reset preparation are unchanged.
+     */
     fun foreground() {
-        if (state.value.phase in setOf(SessionPhase.AUTHENTICATED, SessionPhase.GUEST)) refresh()
+        val recreated = configurationReturn.consume()
+        if (state.value.phase in setOf(SessionPhase.AUTHENTICATED, SessionPhase.GUEST)) { if (!recreated) refresh() }
         else if (state.value.authFlow == AuthFlow.REGISTER && state.value.registration == RegistrationPreparation.IDLE) prepareRegistration()
         else if (state.value.authFlow == AuthFlow.RESET && state.value.reset.pending == null &&
             state.value.reset.preparation == RegistrationPreparation.IDLE) prepareReset()
@@ -147,8 +158,8 @@ class AuthViewModel(private val sessions: SessionController) : ViewModel() {
     }
 
     companion object {
-        fun factory(sessions: SessionController): ViewModelProvider.Factory = viewModelFactory {
-            initializer { AuthViewModel(sessions) }
+        fun factory(sessions: SessionController, configurationReturn: ConfigurationReturn = ConfigurationReturn()): ViewModelProvider.Factory =
+            viewModelFactory { initializer { AuthViewModel(sessions, configurationReturn) }
         }
     }
 }

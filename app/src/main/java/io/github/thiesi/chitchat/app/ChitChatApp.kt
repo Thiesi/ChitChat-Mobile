@@ -197,6 +197,9 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
         if (state.hasLoadedSettings) auth.selectServer(state.settings.server)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { auth.foreground() }
+    // #448: a configuration change's ON_STOP arms one skipped foreground refresh; any other ON_STOP disarms it.
+    val stoppingActivity = LocalActivity.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { auth.stopped(stoppingActivity?.isChangingConfigurations == true) }
     val windowDark = LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     val dark = effectiveDark(state.settings.theme, deviceIsDark(), state.hasLoadedSettings, windowDark)
     LaunchedEffect(dark) { onThemeChanged(dark) }

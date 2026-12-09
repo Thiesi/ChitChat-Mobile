@@ -2,6 +2,7 @@ package io.github.thiesi.chitchat.app
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.Lifecycle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -224,6 +225,22 @@ class NavShellJourneyTest {
         compose.activityRule.scenario.onActivity { install(it) }
         compose.openTab("activity").assertIsSelected(); compose.onNodeWithTag("notification_list").assertExists()
         compose.openTab("you").performClick(); compose.onNodeWithTag("you_session").assertExists()
+    }
+
+    /** #448: a configuration recreation re-reads nothing; a genuine background and return revalidates exactly once (#447). */
+    @Test fun aRecreationIsNotAForegroundReturnButAGenuineBackgroundIs() {
+        signedIn()
+        val before = compose.runOnIdle { sessions.refreshes }
+        // ActivityScenario.recreate() goes through Activity.recreate(), which sets isChangingConfigurations for the old
+        // Activity's ON_STOP, exactly as a rotation does; that's the signal ChitChatApp hands to auth.stopped().
+        compose.activityRule.scenario.recreate()
+        compose.activityRule.scenario.onActivity { install(it) }
+        compose.openTab("rooms").assertIsSelected()
+        compose.runOnIdle { assertEquals("A recreation isn't a return", before, sessions.refreshes) }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(5_000) { sessions.refreshes != before }
+        compose.runOnIdle { assertEquals("A genuine return revalidates once", before + 1, sessions.refreshes) }
     }
 
     @Test fun signOutFromAnyTabReturnsToOnboardingAndRetiresEverySavedStack() {
