@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class DirectInboxState(val inbox: DirectInbox? = null, val busy: Boolean = false, val stale: Boolean = true,
@@ -72,11 +73,13 @@ class DirectInboxViewModel(private val operations: DirectOperations,
         if (!active || !ready() || mutable.value.busy || requested <= attempted ||
             !explicit && realtime?.state?.value?.phase == RealtimePhase.OFFLINE) return
         attempted = requested
+        val revision = attempted
         // #447: an invalidation sync (event, tick, hint) joins a running bootstrap and never starts one; entry and Refresh
         // stay fresh.
         val fresh = explicit || entryPending
         entryPending = false
         val seq = ++sequence; val expected = identity
+        val before = mutable.value
         mutable.value = mutable.value.copy(busy = true, error = null, stale = true)
         val pending = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -84,12 +87,35 @@ class DirectInboxViewModel(private val operations: DirectOperations,
                 val inbox = operations.inbox(fresh)
                 if (current(seq, expected)) mutable.value = mutable.value.copy(inbox = inbox, stale = false)
             } catch (_: CancellationException) { /* Original account/request only. */ }
-            catch (failure: ApiFailure) { if (current(seq, expected)) mutable.value = mutable.value.copy(
-                error = failure, stale = true, inbox = mutable.value.inbox.takeUnless { failure.kind == FailureKind.INCOMPATIBLE }) }
+            catch (failure: ApiFailure) { if (current(seq, expected)) {
+                // #449: an invalidation sync refused only because the session is busy shows what it showed before and runs
+                // again once the update ends; entry and Refresh are explicit and keep their error (TL).
+                if (failure.sessionBusy && !fresh) {
+                    mutable.value = mutable.value.copy(error = before.error, stale = before.stale)
+                    attempted = minOf(attempted, revision - 1)
+                    syncWhenNotBusy()
+                } else mutable.value = mutable.value.copy(
+                    error = failure, stale = true, inbox = mutable.value.inbox.takeUnless { failure.kind == FailureKind.INCOMPATIBLE })
+            } }
             finally { if (current(seq, expected)) { mutable.value = mutable.value.copy(busy = false); job = null; drain() } }
         }
         job = pending; pending.start()
     }
+    /**
+     * #449: one wait per busy refusal for the update to end, not left to the session collector, which may never see a
+     * distinct busy=false (a StateFlow conflates equal states, TL). With the collector's drain() the sync runs once.
+     */
+    private var busyWait: Job? = null
+    private fun syncWhenNotBusy() {
+        if (busyWait?.isActive == true) return
+        val owner = identity
+        busyWait = viewModelScope.launch {
+            session.first { !it.busy || it.directIdentity() != owner }
+            busyWait = null
+            drain()
+        }
+    }
+
     fun updateQuery(value: String) {
         searchJob?.cancel(); searchSequence++
         mutable.value = mutable.value.copy(query = value, results = emptyList(), searched = false,
@@ -117,7 +143,7 @@ class DirectInboxViewModel(private val operations: DirectOperations,
             finally { if (valid()) mutable.value = mutable.value.copy(searching = false) }
         }
     }
-    private fun retire() { sequence++; searchSequence++; job?.cancel(); searchJob?.cancel(); requested = 0; attempted = 0 }
+    private fun retire() { sequence++; searchSequence++; job?.cancel(); searchJob?.cancel(); busyWait?.cancel(); busyWait = null; requested = 0; attempted = 0 }
     companion object {
         fun factory(operations: DirectOperations, realtime: RealtimeController? = null): ViewModelProvider.Factory = viewModelFactory {
             initializer { DirectInboxViewModel(operations, realtime) }

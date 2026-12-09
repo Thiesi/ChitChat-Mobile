@@ -449,6 +449,91 @@ class ConversationRealtimeTest {
         assertEquals(setOf(8L), model.state.value.context?.policy?.ignoredUserIds)
     }
 
+    /** #449: the app's own refusal while the session is busy, as SessionRepository.openAccess raises it. */
+    private fun refuseBusy(): Nothing {
+        api.session.value = api.session.value.copy(busy = true)
+        throw ApiFailure(FailureKind.EXPIRED, sessionBusy = true)
+    }
+    private fun endBusy(refreshRequired: Boolean = false) {
+        api.session.value = api.session.value.copy(busy = false, refreshRequired = refreshRequired)
+    }
+
+    /** #449: a background sync refused because the session is busy shows nothing and runs exactly once after the update. */
+    @Test fun aSyncRefusedWhileTheSessionIsBusyWaitsSilentlyAndRunsOnceAfterTheUpdate() = runTest(dispatcher) {
+        open(); api.onWindow = { api.onWindow = null; refuseBusy() }
+        model.invalidate(); runCurrent()
+        assertEquals(1, api.windows.size)
+        assertFalse("No false stale line", model.state.value.stale); assertNull(model.state.value.syncError)
+        endBusy(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals("Exactly one re-run", 2, api.windows.size)
+        assertFalse(model.state.value.stale); assertNull(model.state.value.syncError)
+    }
+
+    /**
+     * #449, TL condition 1: busy goes true and back to a state equal to the start before the session collector runs, so
+     * the collector sees no distinct emission; the model's own wait still runs the sync exactly once.
+     */
+    @Test fun aBusySpellTheSessionCollectorNeverSeesStillRunsTheSyncOnce() = runTest(dispatcher) {
+        open(); val start = api.session.value
+        api.onWindow = {
+            api.onWindow = null
+            launch { api.session.value = start } // Queued before the collector's resumption below.
+            refuseBusy()
+        }
+        model.invalidate(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals(start, api.session.value)
+        assertEquals("Exactly one re-run", 2, api.windows.size)
+        assertFalse(model.state.value.stale); assertNull(model.state.value.syncError)
+    }
+
+    /** #449 (PL): the marker hides only the busy refusal; a genuine failure of the re-run shows stale and the error. */
+    @Test fun aReRunThatGenuinelyFailsAfterABusyRefusalShowsStaleAndTheError() = runTest(dispatcher) {
+        open(); api.onWindow = { api.onWindow = null; refuseBusy() }
+        model.invalidate(); runCurrent(); assertNull(model.state.value.syncError)
+        api.windowFailure = ApiFailure(FailureKind.NETWORK)
+        endBusy(); runCurrent()
+        assertEquals(2, api.windows.size)
+        assertTrue(model.state.value.stale); assertEquals(FailureKind.NETWORK, model.state.value.syncError?.kind)
+    }
+
+    /** #449: an update that ends flagged leaves the session not ready, so nothing re-runs. */
+    @Test fun aBusyRefusalWhoseUpdateEndsFlaggedRunsNothing() = runTest(dispatcher) {
+        open(); api.onWindow = { api.onWindow = null; refuseBusy() }
+        model.invalidate(); runCurrent()
+        endBusy(refreshRequired = true); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals(1, api.windows.size); assertNull(model.state.value.syncError)
+    }
+
+    /** #449 guard: a genuine EXPIRED (a flag or an ended session, no marker) still shows stale and the error. */
+    @Test fun aRefusalWithoutTheBusyMarkerStillShowsStaleAndTheError() = runTest(dispatcher) {
+        open(); api.windowFailure = ApiFailure(FailureKind.EXPIRED)
+        model.invalidate(); runCurrent()
+        assertTrue(model.state.value.stale); assertEquals(FailureKind.EXPIRED, model.state.value.syncError?.kind)
+    }
+
+    /** #449, TL condition 2: Refresh is explicit; its busy refusal shows as before. */
+    @Test fun refreshRefusedWhileTheSessionIsBusyStillShowsTheError() = runTest(dispatcher) {
+        open(); api.onContext = { api.onContext = null; refuseBusy() }
+        model.refresh(); runCurrent()
+        assertEquals(true, model.state.value.error?.sessionBusy)
+        endBusy(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertTrue("No re-queue for an explicit read", api.windows.isEmpty())
+    }
+
+    /** #449 (3c): a confirmed send's reload refused as busy queues a sync; the send stays confirmed and isn't resent. */
+    @Test fun aConfirmedSendWhoseReloadIsRefusedAsBusyQueuesOneSyncAndResendsNothing() = runTest(dispatcher) {
+        open(); assertTrue(model.adoptTarget(target())); assertFalse(model.state.value.latestWindow)
+        val stale = model.state.value.stale
+        api.onContext = { fresh -> if (!fresh) { api.onContext = null; refuseBusy() } }
+        model.updateDraft("Private fixture send"); model.send(); runCurrent()
+        assertEquals(1, api.sends); assertEquals("", model.state.value.draft); assertEquals("sent", model.state.value.notice)
+        assertNull(model.state.value.error); assertNull(model.state.value.syncError); assertEquals(stale, model.state.value.stale)
+        assertFalse(model.state.value.uncertainSend)
+        val windows = api.windows.size
+        endBusy(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals("One queued sync", windows + 1, api.windows.size); assertEquals("Nothing resent", 1, api.sends)
+    }
+
     @Test fun failedRevisionDoesNotSpinButNewInvalidationRetries() = runTest(dispatcher) {
         open(); api.windowFailure = ApiFailure(FailureKind.HTTP, 429, "rate_limited")
         model.invalidate(); runCurrent(); advanceTimeBy(5_000); runCurrent()
@@ -491,13 +576,19 @@ class ConversationRealtimeTest {
             7, "member", false, "none", 2, 1), ChatPolicy(emptySet(), mutedEverywhere, DisplayPreferences()))
         /** #447: the model's context reads' freshness (true = a bootstrap), in order; the test helpers' direct reads aren't. */
         val fresh = mutableListOf<Boolean>()
-        override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext { this.fresh += fresh; return context(roomId) }
+        override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext {
+            this.fresh += fresh; onContext?.invoke(fresh); return context(roomId)
+        }
+        /** #449: runs inside the model's context and window reads (after recording them), e.g. to refuse as busy. */
+        var onContext: ((Boolean) -> Unit)? = null
+        var onWindow: (() -> Unit)? = null
         override suspend fun history(roomId: Long, beforeId: Long?, limit: Int): MessagePage {
             val page = rows(roomId).filter { beforeId == null || it.id < beforeId }.takeLast(limit)
             return MessagePage(page, if (beforeId == null) firstRaw ?: page.firstOrNull()?.id else page.firstOrNull()?.id, page.size == limit)
         }
         override suspend fun window(roomId: Long, lowerInclusive: Long, upperInclusive: Long?): WindowSnapshot {
             windows += WindowCall(roomId, lowerInclusive, upperInclusive)
+            onWindow?.invoke()
             val result = answer?.invoke(lowerInclusive, upperInclusive) ?: WindowSnapshot(rows(roomId).filter {
                 it.id >= lowerInclusive && (upperInclusive == null || it.id <= upperInclusive) }, true, lowerInclusive, true)
             windowGate?.let { withContext(NonCancellable) { it.await() } }

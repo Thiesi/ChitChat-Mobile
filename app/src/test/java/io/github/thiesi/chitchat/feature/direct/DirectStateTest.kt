@@ -404,6 +404,113 @@ class DirectStateTest {
         assertEquals(4, api.inboxFresh.size)
     }
 
+    /** #449: the app's own refusal while the session is busy, as SessionRepository.openAccess raises it. */
+    private fun refuseBusy(): Nothing {
+        api.session.value = api.session.value.copy(busy = true)
+        throw ApiFailure(FailureKind.EXPIRED, sessionBusy = true)
+    }
+    private fun endBusy(refreshRequired: Boolean = false) {
+        api.session.value = api.session.value.copy(busy = false, refreshRequired = refreshRequired)
+    }
+    private fun refuseOnceWhenNotFresh(fresh: Boolean) { if (!fresh) { api.onContext = null; api.onInbox = null; refuseBusy() } }
+
+    /** #449: a thread's background sync refused because the session is busy shows nothing and runs once after the update. */
+    @Test fun aThreadSyncRefusedWhileTheSessionIsBusyWaitsSilentlyAndRunsOnce() = runTest(dispatcher) {
+        open(); api.onContext = ::refuseOnceWhenNotFresh
+        thread.invalidate(); runCurrent()
+        assertEquals(listOf(true, false), api.fresh)
+        assertFalse("No false stale line", thread.state.value.stale); assertNull(thread.state.value.error)
+        endBusy(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals("Exactly one re-run", listOf(true, false, false), api.fresh)
+        assertFalse(thread.state.value.stale); assertNull(thread.state.value.error)
+    }
+
+    /** #449, TL condition 1: busy ends in a state equal to the start before the collector runs; the wait still re-runs once. */
+    @Test fun aThreadBusySpellTheCollectorNeverSeesStillRunsTheSyncOnce() = runTest(dispatcher) {
+        open(); val start = api.session.value
+        api.onContext = { fresh -> if (!fresh) { api.onContext = null; launch { api.session.value = start }; refuseBusy() } }
+        thread.invalidate(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals(start, api.session.value)
+        assertEquals("Exactly one re-run", listOf(true, false, false), api.fresh)
+        assertFalse(thread.state.value.stale); assertNull(thread.state.value.error)
+    }
+
+    /** #449 (PL): the marker hides only the busy refusal; a genuine failure of the re-run shows stale and the error. */
+    @Test fun aThreadReRunThatGenuinelyFailsAfterABusyRefusalShowsStaleAndTheError() = runTest(dispatcher) {
+        open(); api.onContext = ::refuseOnceWhenNotFresh
+        thread.invalidate(); runCurrent(); assertNull(thread.state.value.error)
+        api.historyFailure = ApiFailure(FailureKind.NETWORK)
+        endBusy(); runCurrent()
+        assertEquals(listOf(true, false, false), api.fresh)
+        assertTrue(thread.state.value.stale); assertEquals(FailureKind.NETWORK, thread.state.value.error?.kind)
+    }
+
+    @Test fun aThreadBusyRefusalWhoseUpdateEndsFlaggedRunsNothing() = runTest(dispatcher) {
+        open(); api.onContext = ::refuseOnceWhenNotFresh
+        thread.invalidate(); runCurrent()
+        endBusy(refreshRequired = true); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals(listOf(true, false), api.fresh); assertNull(thread.state.value.error)
+    }
+
+    /** #449 guard: a refusal without the marker (a flag, an ended session) still shows stale and the error. */
+    @Test fun aThreadRefusalWithoutTheBusyMarkerStillShowsStaleAndTheError() = runTest(dispatcher) {
+        open(); api.onContext = { fresh -> if (!fresh) { api.onContext = null; throw ApiFailure(FailureKind.EXPIRED) } }
+        thread.invalidate(); runCurrent()
+        assertTrue(thread.state.value.stale); assertEquals(FailureKind.EXPIRED, thread.state.value.error?.kind)
+    }
+
+    /** #449, TL condition 2: Refresh is explicit; its busy refusal shows as before and queues nothing. */
+    @Test fun threadRefreshRefusedWhileTheSessionIsBusyStillShowsTheError() = runTest(dispatcher) {
+        open(); api.onContext = { api.onContext = null; refuseBusy() }
+        thread.refresh(); runCurrent()
+        assertEquals(true, thread.state.value.error?.sessionBusy)
+        endBusy(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals("No re-queue for an explicit read", listOf(true, true), api.fresh)
+    }
+
+    /** #449 (3c): a confirmed DM send's reload refused as busy queues one sync; the send stays confirmed, nothing resent. */
+    @Test fun aConfirmedDirectSendWhoseReloadIsRefusedAsBusyQueuesOneSyncAndResendsNothing() = runTest(dispatcher) {
+        open(); val stale = thread.state.value.stale
+        api.onContext = ::refuseOnceWhenNotFresh
+        thread.updateDraft("Private fixture send"); thread.send(); runCurrent()
+        assertEquals(1, api.sends); assertEquals("", thread.state.value.draft); assertFalse(thread.state.value.uncertainSend)
+        assertNull(thread.state.value.error); assertEquals(stale, thread.state.value.stale)
+        assertEquals(listOf(true, false), api.fresh)
+        endBusy(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals("One queued sync", listOf(true, false, false), api.fresh); assertEquals("Nothing resent", 1, api.sends)
+    }
+
+    /** #449: the inbox's background sync waits silently too and runs once; a genuine re-run failure shows (PL). */
+    @Test fun anInboxSyncRefusedWhileBusyWaitsSilentlyRunsOnceAndAGenuineReRunFailureShows() = runTest(dispatcher) {
+        inbox.foreground(); runCurrent(); assertEquals(listOf(true), api.inboxFresh)
+        val stale = inbox.state.value.stale
+        api.onInbox = ::refuseOnceWhenNotFresh
+        inbox.invalidate(); runCurrent()
+        assertEquals(stale, inbox.state.value.stale); assertNull(inbox.state.value.error)
+        api.inboxFailure = ApiFailure(FailureKind.NETWORK)
+        endBusy(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals("Exactly one re-run", listOf(true, false, false), api.inboxFresh)
+        assertTrue(inbox.state.value.stale); assertEquals(FailureKind.NETWORK, inbox.state.value.error?.kind)
+    }
+
+    /** #449, TL condition 1, inbox: no distinct emission for the collector; the wait still re-runs once. */
+    @Test fun anInboxBusySpellTheCollectorNeverSeesStillRunsTheSyncOnce() = runTest(dispatcher) {
+        inbox.foreground(); runCurrent(); val start = api.session.value
+        api.onInbox = { fresh -> if (!fresh) { api.onInbox = null; launch { api.session.value = start }; refuseBusy() } }
+        inbox.invalidate(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals("Exactly one re-run", listOf(true, false, false), api.inboxFresh); assertNull(inbox.state.value.error)
+    }
+
+    /** #449, TL condition 2: the inbox's Refresh is explicit; its busy refusal shows as before. */
+    @Test fun inboxRefreshRefusedWhileTheSessionIsBusyStillShowsTheError() = runTest(dispatcher) {
+        inbox.foreground(); runCurrent()
+        api.onInbox = { api.onInbox = null; refuseBusy() }
+        inbox.refresh(); runCurrent()
+        assertEquals(true, inbox.state.value.error?.sessionBusy)
+        endBusy(); runCurrent(); advanceTimeBy(5_000); runCurrent()
+        assertEquals("No re-queue for an explicit read", listOf(true, true), api.inboxFresh)
+    }
+
     @Test fun readFailureDoesNotHotRetryAndExplicitRetryReconcilesBeforeAnotherPost() = runTest(dispatcher) {
         open(); api.readFailure = ApiFailure(FailureKind.TIMEOUT)
         thread.viewport(DirectAnchor(18, 0), setOf(18), 18, true); runCurrent()
@@ -784,8 +891,15 @@ class DirectStateTest {
         }
         /** #447: the models' context and inbox reads' freshness (true = a bootstrap), in order. */
         val fresh = mutableListOf<Boolean>(); val inboxFresh = mutableListOf<Boolean>()
-        override suspend fun context(peerId: Long, fresh: Boolean): DirectContext { this.fresh += fresh; return context(peerId) }
-        override suspend fun inbox(fresh: Boolean): DirectInbox { inboxFresh += fresh; return inbox() }
+        override suspend fun context(peerId: Long, fresh: Boolean): DirectContext {
+            this.fresh += fresh; onContext?.invoke(fresh); return context(peerId)
+        }
+        override suspend fun inbox(fresh: Boolean): DirectInbox {
+            inboxFresh += fresh; onInbox?.invoke(fresh); inboxFailure?.let { throw it }; return inbox()
+        }
+        /** #449: run inside the models' context and inbox reads (after recording them), e.g. to refuse as busy. */
+        var onContext: ((Boolean) -> Unit)? = null; var onInbox: ((Boolean) -> Unit)? = null
+        var inboxFailure: ApiFailure? = null
         var searchFailure: ApiFailure? = null
         override suspend fun search(prefix: String, limit: Int): List<MessagePerson> {
             if (ignoreCancellation) withContext(NonCancellable) { searchGate?.await() } else searchGate?.await()

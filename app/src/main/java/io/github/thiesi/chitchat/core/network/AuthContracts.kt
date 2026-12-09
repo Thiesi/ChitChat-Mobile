@@ -194,6 +194,12 @@ class ApiFailure(
     val localGate: Boolean = false,
     /** #323b3: with [localGate], the budget whose known wait refused (a send can be gated by more than one). */
     val gatedBudget: io.github.thiesi.chitchat.core.session.RateBudget? = null,
+    /**
+     * #449: the app's own refusal while the session is busy (a bootstrap or a policy write is running); no request was
+     * made. The kind stays [FailureKind.EXPIRED] so every other consumer is unchanged; only background syncs and the
+     * reloads after a confirmed write read it, to wait for the update instead of failing. Never logged or shown.
+     */
+    val sessionBusy: Boolean = false,
 ) : java.io.IOException(kind.name)
 
 internal fun requireValidCsrf(value: String) {
