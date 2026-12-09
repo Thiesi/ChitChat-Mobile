@@ -491,6 +491,21 @@ class DirectStateTest {
         assertEquals(2, api.sends); assertEquals("", thread.state.value.draft)
     }
 
+    /**
+     * #428: a DM send the server confirmed while another call flagged the session is adopted by the DM actor (its fence
+     * is identity-only): the draft clears and no uncertainSend.
+     */
+    @Test fun issue428ADirectSendConfirmedIntoAFlaggedSessionIsAdoptedNotLeftAsADraft() = runTest(dispatcher) {
+        open(); thread.updateDraft("Fixture"); val ready = api.session.value
+        api.onSent = { api.session.value = ready.copy(refreshRequired = true) }
+        thread.send(); runCurrent()
+        assertEquals(1, api.sends)
+        assertEquals("The confirmed send clears its draft", "", thread.state.value.draft)
+        assertFalse("Delivered, never uncertain", thread.state.value.uncertainSend)
+        assertTrue("The flag stays set", api.session.value.refreshRequired)
+        assertFalse("Nothing more until Refresh session", thread.canSend())
+    }
+
     /** #323b1: direct_message_send's own 429 (server or local gate) is definite: its line, the draft kept, no resend. */
     @Test fun aRateLimitedDirectSendShowsItsLineKeepsTheDraftAndNeverResends() = runTest(dispatcher) {
         open(); thread.updateDraft("Unsent fixture")
@@ -688,6 +703,8 @@ class DirectStateTest {
         var contexts = 0; var inboxes = 0; var sends = 0; var reads = 0; var blocks = 0; var sentReply: Long? = null
         val sentBodies = mutableListOf<String>()
         var gate: CompletableDeferred<Unit>? = null; var searchGate: CompletableDeferred<Unit>? = null
+        /** #428: runs once the server confirmed the send, before the result comes back (another call flags the session). */
+        var onSent: (() -> Unit)? = null
         var gated = ""; var ignoreCancellation = false; var sendFailure: ApiFailure? = null
         var failAfterSend = false; var historyFailure: ApiFailure? = null; var onRead: (() -> Unit)? = null
         var readFailure: ApiFailure? = null; var blockFailure: ApiFailure? = null
@@ -715,6 +732,7 @@ class DirectStateTest {
         override suspend fun send(peerId: Long, body: String, replyId: Long?): Long {
             sends++; sentBodies += body; sentReply = replyId; await("send"); sendFailure?.let { throw it }
             rows += row(99, peerId, outgoing = true)
+            onSent?.invoke()
             if (failAfterSend) historyFailure = ApiFailure(FailureKind.HTTP, 500)
             return 99
         }

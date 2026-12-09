@@ -871,10 +871,20 @@ class SessionRepository internal constructor(
     }
 
     internal fun ensureCurrent(access: SessionAccess) {
+        ensureSameSession(access)
+        val current = mutable.value
+        if (current.refreshRequired || current.storageWarning) throw CancellationException("Session is no longer current")
+    }
+
+    /**
+     * #428: the caller's identity only (generation, phase, account, session version). A refresh or storage flag set while
+     * a request was out doesn't change who the result belongs to.
+     */
+    private fun ensureSameSession(access: SessionAccess) {
         val current = mutable.value
         if (current.generation != access.generation || current.phase != SessionPhase.AUTHENTICATED ||
-            current.user?.id != access.userId || current.user.sessionVersion != access.sessionVersion ||
-            current.refreshRequired || current.storageWarning) throw CancellationException("Session is no longer current")
+            current.user?.id != access.userId || current.user.sessionVersion != access.sessionVersion)
+            throw CancellationException("Session is no longer current")
     }
 
     /** One explicit preference POST, serialized against bootstrap without holding a network lock. */
@@ -1020,9 +1030,14 @@ class SessionRepository internal constructor(
         try {
             val result = access.api.operation()
             lock.withLock {
-                ensureCurrent(access)
+                // #428: the server confirmed this call, so its result is returned whenever the identity is unchanged, even
+                // if another call flagged the session meanwhile (a csrf_failed, a vault failure). Dropping it would leave a
+                // delivered message's draft behind with no marker, and a second Send would post it twice. The flag stays
+                // set; only a flagged session isn't persisted. A changed identity still drops the result (account scoping).
+                ensureSameSession(access)
                 val active = runtime ?: throw CancellationException("Session retired")
-                persist(active, mutable.value.user, finishOperation = false)
+                if (!mutable.value.refreshRequired && !mutable.value.storageWarning)
+                    persist(active, mutable.value.user, finishOperation = false)
             }
             return result
         } catch (failure: ApiFailure) {

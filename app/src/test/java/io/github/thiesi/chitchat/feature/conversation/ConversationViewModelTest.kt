@@ -260,6 +260,21 @@ class ConversationViewModelTest {
         assertEquals(2, fake.sends); assertEquals("", model.state.value.draft)
     }
 
+    /**
+     * #428: a send the server confirmed while another call flagged the session (a csrf_failed elsewhere) is adopted: the
+     * repository returns it, and this actor's own fence is identity-only. Never a kept draft with no marker.
+     */
+    @Test fun issue428ASendConfirmedIntoAFlaggedSessionIsAdoptedNotLeftAsADraft() = runTest(dispatcher) {
+        open(); model.updateDraft("Fixture"); val ready = fake.session.value
+        fake.onSent = { fake.session.value = ready.copy(refreshRequired = true) }
+        model.send(); advanceUntilIdle()
+        assertEquals(1, fake.sends)
+        assertEquals("The confirmed send clears its draft", "", model.state.value.draft)
+        assertFalse("Delivered, never uncertain", model.state.value.uncertainSend)
+        assertTrue("The flag stays set", fake.session.value.refreshRequired)
+        assertFalse("Nothing more until Refresh session", model.canSend())
+    }
+
     @Test fun muteNonmemberAndReadonlyGuestCannotPost() = runTest(dispatcher) {
         fake.mute = RoomMute(1, "room", 42, null, "Fixture reason"); open()
         model.updateDraft("Fixture"); model.send(); advanceUntilIdle(); assertEquals(0, fake.sends)
@@ -410,6 +425,8 @@ class ConversationViewModelTest {
         var latest = listOf(message(2), message(3)); var older = listOf(message(1))
         var result: SendResult = SendResult.Message(message(4))
         var sendFailure: ApiFailure? = null; var historyFailure: ApiFailure? = null
+        /** #428: runs once the server confirmed the send, before the result comes back (another call flags the session). */
+        var onSent: (() -> Unit)? = null
         var readFailure: ApiFailure? = null
         var gate: CompletableDeferred<Unit>? = null
         var sends = 0; var reads = 0; var lastRead = 0L; var readResult: Long? = null; var lastBody = ""
@@ -428,6 +445,7 @@ class ConversationViewModelTest {
         override suspend fun send(roomId: Long, body: String, replyId: Long?): SendResult {
             sends++; lastBody = body; gate?.let { withContext(NonCancellable) { it.await() } }
             sendFailure?.let { throw it }
+            onSent?.invoke()
             // The server changes independently; a cancelled native response must still be rejected.
             (result as? SendResult.Message)?.let { latest = latest + it.message }
             return result

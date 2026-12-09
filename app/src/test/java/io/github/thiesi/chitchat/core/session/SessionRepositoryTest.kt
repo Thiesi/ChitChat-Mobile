@@ -2628,6 +2628,88 @@ class SessionRepositoryTest {
         assertNull("No check during the server's wait", server.takeRequest(500, TimeUnit.MILLISECONDS))
     }
 
+    // #428 part 1: a result the server confirmed is returned whenever the identity is unchanged.
+    private val sentRoomMessage = """{"id":80,"room_id":42,"sender_id":7,"username":"Alice","type":"text","body":"Hello","deleted":false,"created_at":"2026-07-17 08:00:00+00"}"""
+    /** verificationMethods reads two endpoints; one body answers both (unknown keys are ignored). */
+    private val mfaStatus = """{"mfa":{"enabled":false,"recovery_codes_remaining":0},"has_password":true}"""
+
+    /**
+     * Routes by path so concurrent calls get their own replies: the room send waits at the server until [release] (its 201
+     * is held while another call runs), every other path gets [other], logout gets 200.
+     */
+    private fun holdingSend(arrived: java.util.concurrent.CountDownLatch, release: java.util.concurrent.CountDownLatch,
+        other: () -> MockResponse) = object : mockwebserver3.Dispatcher() {
+        override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
+            "/api/v1/rooms/send.php" -> { arrived.countDown(); release.await(10, TimeUnit.SECONDS); json("""{"message":$sentRoomMessage}""", 201) }
+            "/api/v1/logout.php" -> json("""{"status":"logged_out"}""")
+            else -> other()
+        }
+    }
+    private fun requests(path: String) = drain().count { it.url.encodedPath == path }
+
+    @Test fun issue428ASendConfirmedWhileAnotherCallHitCsrfFailedIsReturnedAndTheFlagStays() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holdingSend(arrived, release) { error("csrf_failed", 403) }
+        val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val sent = async(Dispatchers.IO) { rooms.send(42, "Hello", null) }
+        withContext(Dispatchers.IO) { assertTrue("The send is out", arrived.await(10, TimeUnit.SECONDS)) }
+        // Another call, made while the send's 201 is still on its way, is refused by the server and flags the session.
+        val other = sessions.openAccess()
+        try { sessions.authorized(other) { verificationMethods() }; fail("csrf_failed") }
+        catch (failure: ApiFailure) { assertEquals("csrf_failed", failure.code) }
+        assertTrue(sessions.state.value.refreshRequired)
+        val savedBefore = vault.saved
+        release.countDown()
+        val result = withContext(Dispatchers.IO) { withTimeout(10_000) { sent.await() } }
+        assertEquals("#428: the confirmed send comes back, never dropped", 80L,
+            (result as io.github.thiesi.chitchat.core.conversation.SendResult.Message).message.id)
+        assertTrue("The flag stays set", sessions.state.value.refreshRequired)
+        assertSame("A flagged session isn't persisted", savedBefore, vault.saved)
+        assertEquals("Row 6 still shows", io.github.thiesi.chitchat.core.status.StatusNotice.RefreshRequired,
+            io.github.thiesi.chitchat.core.status.resolveStatus(io.github.thiesi.chitchat.core.status.StatusInputs(
+                io.github.thiesi.chitchat.core.realtime.RealtimePhase.LIVE, sessions.state.value.error?.kind,
+                refreshRequired = sessions.state.value.refreshRequired)))
+        try { sessions.openAccess(); fail("Still refused until Refresh session") } catch (_: ApiFailure) { }
+        assertEquals("Sent once, never resent", 1, requests("/api/v1/rooms/send.php"))
+    }
+
+    @Test fun issue428ASendConfirmedWhileAnotherCallsVaultSaveFailedIsReturned() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holdingSend(arrived, release) { json(mfaStatus) }
+        val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val sent = async(Dispatchers.IO) { rooms.send(42, "Hello", null) }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        vault.failWrites = true // The other call succeeds, but saving the session afterwards fails.
+        sessions.authorized(sessions.openAccess()) { verificationMethods() }
+        assertTrue(sessions.state.value.storageWarning)
+        release.countDown()
+        val result = withContext(Dispatchers.IO) { withTimeout(10_000) { sent.await() } }
+        assertEquals(80L, (result as io.github.thiesi.chitchat.core.conversation.SendResult.Message).message.id)
+        assertTrue("The flag stays set", sessions.state.value.storageWarning)
+        assertEquals(1, requests("/api/v1/rooms/send.php"))
+    }
+
+    @Test fun issue428ASignOutWhileTheSendIsOutStillDropsItsResult() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holdingSend(arrived, release) { json(bootstrapBody()) }
+        val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val sent = async(Dispatchers.IO) { runCatching { rooms.send(42, "Hello", null) } }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        sessions.signOut()
+        assertNotEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        release.countDown()
+        val outcome = withContext(Dispatchers.IO) { withTimeout(10_000) { sent.await() } }
+        assertTrue("A changed identity still drops the result: ${outcome}", outcome.exceptionOrNull() is CancellationException)
+        assertNull("Nothing reaches the signed-out session", sessions.state.value.user)
+        assertNull(vault.saved)
+    }
+
     private class MemoryVault : SessionVault {
         var saved: SavedSession? = null
         var failWrites = false
