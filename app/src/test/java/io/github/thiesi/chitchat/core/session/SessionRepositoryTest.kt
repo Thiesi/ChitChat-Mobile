@@ -2439,6 +2439,7 @@ class SessionRepositoryTest {
      * refreshRequired. A request that never reached the server is not a session failure.
      */
     @Test fun issue426AGetOnASocketTheServerClosedLeavesTheSessionUsable() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1) // Both servers speak HTTP/1.1 only (ops); h2's reader sees a close at once.
         login()
         server.enqueue(closingAfter(bootstrapBody(user, b)))
         sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
@@ -2453,6 +2454,7 @@ class SessionRepositoryTest {
 
     /** The same stale socket under the anti-bot challenge, the first GET after Server found (#426, Create greyed out). */
     @Test fun issue426TheChallengeOnASocketTheServerClosedStillPreparesRegistration() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1) // Both servers speak HTTP/1.1 only (ops); h2's reader sees a close at once.
         server.enqueue(closingAfter(bootstrapBody()))
         sessions.connect(address()); server.takeRequest(5, TimeUnit.SECONDS)
         assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
