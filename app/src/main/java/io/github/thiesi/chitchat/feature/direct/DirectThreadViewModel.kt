@@ -594,7 +594,11 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
                 // before any work (direct-messages/edit.php, delete.php, react.php and unreact.php, :23–24 before the
                 // service at :29). A proxy's or any other 429 keeps M5b1's possibly-committed handling.
                 val mutationLimited = (pending == Write.AUTHOR || pending == Write.REACTION) && failure.isRateBudgetRefusal()
-                if (failure.isRulesRefusal() || mutationLimited) { authorPosting = null; reactionPosting = null }
+                // #426 A (TL, v3.22.1): the server's exact 403 csrf_failed is definite too. All eight mutation
+                // endpoints call SessionManager::requireCsrf right after requireMethod, before the database, the
+                // limiter or any service (rooms/edit-message, delete-own-message, react, unreact; direct-messages/
+                // edit, delete, react, unreact: :18-19), so nothing was written. Any other 403 stays uncertain.
+                if (failure.isRulesRefusal() || failure.isCsrfRefusal() || mutationLimited) { authorPosting = null; reactionPosting = null }
                 if (mutationLimited) {
                     // Its line, not the error; nothing changed on the server, so history isn't marked stale.
                     mutable.value = mutable.value.copy(

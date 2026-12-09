@@ -489,12 +489,30 @@ class RoomAuthorChangeTest {
         assertEquals(0, fake.writes)
     }
 
-    /** #439 (TL): a CSRF-refused edit leaves history current; its uncertainty keeps M5b1's rule (O3b3b's guard). */
-    @Test fun issue439ACsrfRefusedEditLeavesHistoryCurrent() = runTest(dispatcher) {
+    /** #426 A (TL): edit-message.php checks CSRF before any work, so csrf_failed is definite: text kept, nothing unknown. */
+    @Test fun issue426ACsrfRefusedEditIsDefiniteAndLeavesHistoryCurrent() = runTest(dispatcher) {
         open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed")
         val request = begin(); model.updateAuthorBody(request, "Refused edit"); model.submitAuthor(request); runCurrent()
-        assertFalse(model.state.value.stale)
-        assertNotNull("Unchanged: only the rules refusal is definite for an edit", model.state.value.authorUnknown)
+        assertNull("Definite: no author uncertainty", model.state.value.authorUnknown)
+        assertEquals("The edit dialog keeps its text", "Refused edit", model.state.value.authorDialog?.body)
+        assertFalse(model.state.value.stale); assertFalse(model.state.value.uncertainSend)
+        runCurrent(); assertEquals("Nothing resent", 1, fake.writes)
+    }
+
+    /** #426 A (TL): delete-own-message.php checks CSRF before any work too. */
+    @Test fun issue426ACsrfRefusedDeleteIsDefinite() = runTest(dispatcher) {
+        open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed")
+        val request = begin(AuthorChangeKind.DELETE); model.submitAuthor(request); runCurrent()
+        assertNull(model.state.value.authorUnknown); assertFalse(model.state.value.stale)
+        assertNotNull("The dialog stays", model.state.value.authorDialog)
+        runCurrent(); assertEquals(1, fake.writes)
+    }
+
+    /** Guard (TL, #426 A): only the exact code is definite; a 403 with no code (a proxy) stays possibly committed. */
+    @Test fun aForbiddenEditWithNoCodeStillLeavesAuthorUncertainty() = runTest(dispatcher) {
+        open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 403, null)
+        val request = begin(); model.updateAuthorBody(request, "Maybe committed"); model.submitAuthor(request); runCurrent()
+        assertNotNull("M5b1: may have committed", model.state.value.authorUnknown)
         assertEquals(1, fake.writes)
     }
 }

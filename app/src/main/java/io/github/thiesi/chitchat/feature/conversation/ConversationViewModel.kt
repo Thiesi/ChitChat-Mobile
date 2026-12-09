@@ -1069,7 +1069,11 @@ class ConversationViewModel internal constructor(private val operations: Convers
                     // history and the reload after an acknowledged write keep the ordinary error path (review of 37d5a33
                     // and 2f560da), and a Check 429 never clears an unresolved uncertainty (M5b1).
                     val mutationLimited = failure.isRateBudgetRefusal() && (authorPosting != null || reactionPosting != null)
-                    if (failure.isRulesRefusal() || mutationLimited) { authorPosting = null; reactionPosting = null }
+                    // #426 A (TL, v3.22.1): the server's exact 403 csrf_failed is definite too. All eight mutation
+                    // endpoints call SessionManager::requireCsrf right after requireMethod, before the database, the
+                    // limiter or any service (rooms/edit-message, delete-own-message, react, unreact; direct-messages/
+                    // edit, delete, react, unreact: :18-19), so nothing was written. Any other 403 stays uncertain.
+                    if (failure.isRulesRefusal() || failure.isCsrfRefusal() || mutationLimited) { authorPosting = null; reactionPosting = null }
                     if (mutationLimited)
                         // Its line, not the error; nothing changed on the server, so history isn't marked stale.
                         mutable.value = mutable.value.copy(
