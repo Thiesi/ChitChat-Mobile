@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.app.SettingsViewModel
@@ -83,8 +84,9 @@ class RegistrationRefusalTest {
     private fun submit(failure: ApiFailure) {
         val attempt = sessions.state.value.registrationAttempt
         sessions.nextRegistrationFailure = failure
-        compose.onNodeWithTag("registration_password").performScrollTo().performTextInput("fixture-password")
-        compose.onNodeWithTag("registration_confirmation").performScrollTo().performTextInput("fixture-password")
+        // Replaced, not appended: a step may have typed into Password since the refusal cleared it (the fake checks the exact password).
+        compose.onNodeWithTag("registration_password").performScrollTo().performTextReplacement("fixture-password")
+        compose.onNodeWithTag("registration_confirmation").performScrollTo().performTextReplacement("fixture-password")
         compose.onNodeWithTag("registration_confirmation").performImeAction() // Done brings the block back (#275).
         compose.onNodeWithTag("registration_submit").assertIsEnabled().performClick()
         compose.waitUntil(5_000) { sessions.state.value.registrationAttempt == attempt + 1 && !sessions.state.value.busy }

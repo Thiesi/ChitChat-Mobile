@@ -59,6 +59,12 @@ unchanged. Part A already prepares a fresh anti-bot check after every definite r
   publishes a new object and stays on the top line with its own mapping, so no "Your account wasn’t created…" line can
   follow a check that never submitted. The solver's `408 registration_challenge_timeout` comes only from preparing and
   maps to `registration_check_timeout`, which names the Refresh anti-bot check row a FAILED form always shows.
+- **The top line never says "wasn't created" (TL, PL; review).** By construction, not by a server inventory (the
+  minimum backend is v3.10.0): on the registration form's top line, any `registration_*` code without a place (a
+  preparation failure, register() with a 401 or 5xx carrying one, an older or newer server's code) maps by the row the
+  form renders in the same composition. With Refresh anti-bot check (IDLE, FAILED): `registration_check_timeout`.
+  Without it (PREPARING, READY, as after a 401's automatic fresh check): `registration_check_resubmit` ("Submit again
+  once Create my account is available"). 429, 503 and `registration_disabled` keep their own lines.
 - **One carrier per place.** Each line is one persistent node composed with the form: while its refusal is current, a
   polite live region whose description is the line. `SessionState.registrationAttempt` counts the Create taps that
   reached `register` (a POST, or an expired local proof with nothing sent). Its parity flips one trailing space, so each
@@ -70,11 +76,19 @@ unchanged. Part A already prepares a fresh anti-bot check after every definite r
   until the next tap.
 - **No focus, no keyboard.** The refused field and its line, or the in-flow block, come into view once per refused tap
   (`BringIntoViewRequester`). Nothing requests focus or the IME.
+- **Where the bring lands (PL's D).** One bring per refused tap, its rect chosen from the sizes laid out at the bring
+  (`refusalBringRect`): a field Column that fits the viewport comes whole; a taller one gets a viewport-high slice ending
+  at its line's bottom, so the line is whole at the viewport's bottom with as much of the field as fits; a line taller
+  than the viewport gets a viewport-high slice from its top. A rect exactly the viewport's height has one placement;
+  the default spec otherwise aligns a taller child's nearer edge, which depends on where the scroll started (#444 CI:
+  Password at 200% was top-aligned, its line 86 px below the viewport). With nothing focused the screen's spec falls
+  through to the default (ScreenKeepInView: `val field = fieldInViewport() ?: return fallback…`).
 - **Expired local proof.** Nothing is sent: `registration_challenge_expired` shows in the block and a fresh check
   follows at once (`prepareRegistration(keepError = true)`). If that check fails too, its failure replaces the block's
   line on the top line and the form shows Refresh anti-bot check (FAILED). The solver's 408 stays FAILED.
 - **Copy (PL).** `registration_check_failed` and `registration_too_fast` now say the account wasn't created and when to
-  tap again; `registration_check_timeout` is new; `status_stopped_body` uses a typographic apostrophe.
+  tap again (register()'s own refusal only); `registration_check_timeout` and `registration_check_resubmit` are new;
+  `status_stopped_body` uses a typographic apostrophe.
 
 ## #428: a confirmed result survives a flag; a flag before the request is a typed refusal (TL, 2026-12-09)
 

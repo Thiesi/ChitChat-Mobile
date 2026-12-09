@@ -4,6 +4,7 @@ import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.session.AuthFlow
 import io.github.thiesi.chitchat.core.session.LocalRefusal
+import io.github.thiesi.chitchat.core.session.RegistrationPreparation
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import org.junit.Assert.assertEquals
@@ -89,6 +90,49 @@ class RegistrationRefusalPlaceTest {
     @Test fun theSolversTimeoutHasItsOwnTopLineString() {
         assertEquals(io.github.thiesi.chitchat.R.string.registration_check_timeout,
             authErrorText(http(408, "registration_challenge_timeout"), SessionPhase.ANONYMOUS, refreshRequired = false))
+    }
+
+    /** TL, PL: "wasn't created" only from register()'s own refusal; any other registration_* code is neutral by the row. */
+    @Test fun anUnownedRegistrationCodeOnTheTopLineIsNeutralAndNamesOnlyAShownControl() {
+        fun at(state: SessionState) = registrationTopLineText(state.error!!, state)
+        val failed = http(400, "registration_challenge_failed")
+        // A preparation failure: FAILED, with the Refresh anti-bot check row.
+        assertEquals(io.github.thiesi.chitchat.R.string.registration_check_timeout,
+            at(prepare(failed).copy(registration = RegistrationPreparation.FAILED)))
+        // register() with a 401 carrying one: a definite reply, so a fresh check follows (PREPARING, then READY): no row.
+        val unauthorized = http(401, "registration_challenge_failed")
+        for (no in listOf(RegistrationPreparation.PREPARING, RegistrationPreparation.READY))
+            assertEquals(no.name, io.github.thiesi.chitchat.R.string.registration_check_resubmit, at(register(unauthorized).copy(registration = no)))
+        // The same error after that fresh check failed: FAILED, the row is back.
+        assertEquals(io.github.thiesi.chitchat.R.string.registration_check_timeout,
+            at(register(unauthorized).copy(registration = RegistrationPreparation.FAILED)))
+        // register() with a 5xx carrying one: uncertain, FAILED (registration_unknown shows beside it).
+        val unknown = register(http(502, "registration_rejected")).copy(registration = RegistrationPreparation.FAILED,
+            registrationMayHaveSucceeded = true)
+        assertNull(unknown.registrationRefusalPlace())
+        assertEquals(io.github.thiesi.chitchat.R.string.registration_check_timeout, at(unknown))
+        // An unowned registration_too_fast is neutral too.
+        assertEquals(io.github.thiesi.chitchat.R.string.registration_check_timeout,
+            at(prepare(http(400, "registration_too_fast")).copy(registration = RegistrationPreparation.IDLE)))
+        // register()'s own refusal keeps "wasn't created" (the block's line), and other codes keep their mapping.
+        for (owned in listOf(failed, http(400, "registration_too_fast")))
+            assertNull(owned.code, at(register(owned).copy(registration = RegistrationPreparation.READY)))
+        for (other in listOf(http(403, "registration_disabled"), http(429, "registration_rate_limited"),
+            http(503, "registration_unavailable"), http(409, "username_taken"), ApiFailure(FailureKind.NETWORK)))
+            assertNull("${other.status} ${other.code}", at(prepare(other).copy(registration = RegistrationPreparation.FAILED)))
+        // Sign-in and other flows are untouched.
+        assertNull(at(prepare(failed).copy(authFlow = AuthFlow.SIGN_IN, registration = RegistrationPreparation.FAILED)))
+    }
+
+    /** The PL's D: one bring's rect from the sizes at the bring (null brings the whole Column). */
+    @Test fun theBringFitsTheColumnOrEndsAtTheLineOrStartsAtALongLine() {
+        assertNull("fits", refusalBringRect(320f, 152f, 116f, 36f, 284f))
+        assertNull("exactly fits", refusalBringRect(320f, 284f, 116f, 36f, 284f))
+        assertEquals("taller: the viewport-high slice ending at the line's bottom",
+            androidx.compose.ui.geometry.Rect(0f, 86f, 320f, 348f), refusalBringRect(320f, 348f, 92f, 256f, 262f))
+        assertEquals("the line alone taller: the viewport-high slice from its top",
+            androidx.compose.ui.geometry.Rect(0f, 92f, 320f, 354f), refusalBringRect(320f, 400f, 92f, 308f, 262f))
+        assertNull("no viewport measured", refusalBringRect(320f, 348f, 92f, 256f, 0f))
     }
 
     @Test fun signInResetAndOtherPhasesAreUntouched() {

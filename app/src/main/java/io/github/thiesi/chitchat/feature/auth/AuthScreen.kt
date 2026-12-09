@@ -51,6 +51,7 @@ import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.session.AuthFlow
+import io.github.thiesi.chitchat.core.session.RegistrationPreparation
 import kotlinx.coroutines.delay
 
 @Composable
@@ -79,7 +80,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 // Rules acceptance at registration (play-readiness.md §1): the account wasn't created.
                 "rules_version_outdated" -> stringResource(R.string.registration_rules_outdated, installationOf(state))
                 "rules_acceptance_required" -> stringResource(R.string.registration_rules_required)
-                else -> labelled(authErrorText(failure, state.phase, state.refreshRequired))
+                else -> labelled(registrationTopLineText(failure, state) ?: authErrorText(failure, state.phase, state.refreshRequired))
             })
         }
         if (state.registrationMayHaveSucceeded) Text(stringResource(R.string.registration_unknown))
@@ -295,6 +296,25 @@ private fun labelled(id: Int): String =
  * AUTHENTICATED, and ANONYMOUS only while a refresh is needed (AuthScreen shows the button only then). Elsewhere (the MFA step, whose action is "Cancel this attempt",
  * an ended session's Reconnect, a guest visit) the line states what's true and names no control.
  */
+/**
+ * #426 B (TL, PL): "Your account wasn't created…" comes only from register()'s own refusal, which the form shows on its
+ * field or in the block. On the registration form's top line, any other `registration_*` code (a preparation failure,
+ * register() with a 401 or 5xx carrying one, an older or newer server's code) gets neutral copy, chosen from the state
+ * the form renders in the same composition: with the Refresh anti-bot check row (IDLE, FAILED) the line names it,
+ * otherwise (PREPARING, READY) it names Create without promising it's there now. Null leaves [authErrorText]'s mapping.
+ */
+internal fun registrationTopLineText(failure: ApiFailure, state: SessionState): Int? {
+    if (state.phase != SessionPhase.ANONYMOUS || state.authFlow != AuthFlow.REGISTER) return null
+    if (state.registrationRefusalPlace() != null || failure.kind != FailureKind.HTTP) return null
+    val code = failure.code ?: return null
+    if (!code.startsWith("registration_") || code == "registration_disabled" || failure.status == 429 ||
+        failure.status == 503) return null
+    return when (state.registration) {
+        RegistrationPreparation.IDLE, RegistrationPreparation.FAILED -> R.string.registration_check_timeout
+        else -> R.string.registration_check_resubmit
+    }
+}
+
 internal fun authErrorText(failure: ApiFailure, phase: SessionPhase, refreshRequired: Boolean): Int {
     val refreshShown = phase == SessionPhase.AUTHENTICATED || (phase == SessionPhase.ANONYMOUS && refreshRequired)
     return when {

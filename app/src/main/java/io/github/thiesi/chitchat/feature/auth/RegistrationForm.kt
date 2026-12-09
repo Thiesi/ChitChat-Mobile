@@ -117,16 +117,24 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
     val passwordView = remember { BringIntoViewRequester() }
     val birthDateView = remember { BringIntoViewRequester() }
     var brought by rememberSaveable(state.registrationAttempt) { mutableStateOf(false) }
+    // Each field's Column and line, as laid out (not state): the bring's target is chosen from their sizes at the bring.
+    val laidOut = remember { RefusalPlace.entries.associateWith { FieldLayout() } }
+    val pinned = io.github.thiesi.chitchat.core.ui.LocalPinnedActions.current
     LaunchedEffect(shown, state.registrationAttempt) {
-        // Once per refused tap: the field and its line come into view. Never a focus or keyboard request.
+        // Once per refused tap: the field and its line come into view (PL's D). Never a focus or keyboard request.
         val view = when (shown) {
             RefusalPlace.USERNAME -> usernameView
             RefusalPlace.PASSWORD -> passwordView
             RefusalPlace.BIRTH_DATE -> birthDateView
             RefusalPlace.BLOCK, null -> null
         }
-        if (view != null && !brought) { brought = true; view.bringIntoView() }
+        if (view != null && !brought) {
+            brought = true
+            view.bringIntoView(laidOut.getValue(shown!!).bringRect(pinned?.frame))
+        }
     }
+    fun column(at: RefusalPlace) = Modifier.onGloballyPositioned { laidOut.getValue(at).column = it }
+    fun line(at: RefusalPlace) = Modifier.onGloballyPositioned { laidOut.getValue(at).line = it }
     val submit = {
         attempted = true
         if (ready && problem == null) {
@@ -140,23 +148,23 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.create_account_title), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.registration_policy))
-        Column(Modifier.fillMaxWidth().bringIntoViewRequester(usernameView)) {
+        Column(Modifier.fillMaxWidth().bringIntoViewRequester(usernameView).then(column(RefusalPlace.USERNAME))) {
             OutlinedTextField(username, { username = it; clearAt(RefusalPlace.USERNAME) }, Modifier.fillMaxWidth()
                 .testTag("registration_username").semantics { contentType = ContentType.NewUsername },
                 label = { Text(stringResource(R.string.username)) }, enabled = enabled, singleLine = true,
                 isError = (attempted && problem == RegistrationProblem.USERNAME) || lineAt(RefusalPlace.USERNAME) != null,
                 supportingText = { Text(stringResource(R.string.username_policy)) },
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next), shape = MaterialTheme.shapes.medium)
-            RefusalLine(lineAt(RefusalPlace.USERNAME), parity, "registration_username_refusal")
+            RefusalLine(lineAt(RefusalPlace.USERNAME), parity, "registration_username_refusal", line(RefusalPlace.USERNAME))
         }
-        Column(Modifier.fillMaxWidth().bringIntoViewRequester(passwordView)) {
+        Column(Modifier.fillMaxWidth().bringIntoViewRequester(passwordView).then(column(RefusalPlace.PASSWORD))) {
             OutlinedTextField(password, { password = it; clearAt(RefusalPlace.PASSWORD) }, Modifier.fillMaxWidth()
                 .testTag("registration_password").semantics { contentType = ContentType.NewPassword },
                 label = { Text(stringResource(R.string.password)) }, enabled = enabled, singleLine = true,
                 isError = (attempted && problem == RegistrationProblem.PASSWORD) || lineAt(RefusalPlace.PASSWORD) != null,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Next), shape = MaterialTheme.shapes.medium)
-            RefusalLine(lineAt(RefusalPlace.PASSWORD), parity, "registration_password_refusal")
+            RefusalLine(lineAt(RefusalPlace.PASSWORD), parity, "registration_password_refusal", line(RefusalPlace.PASSWORD))
         }
         OutlinedTextField(confirmation, { confirmation = it }, Modifier.fillMaxWidth().testTag("registration_confirmation"),
             label = { Text(stringResource(R.string.confirm_password)) }, enabled = enabled, singleLine = true,
@@ -170,11 +178,11 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
             RegistrationProblem.CONFIRMATION -> R.string.password_mismatch
         }))
         Text(stringResource(R.string.birth_date_explanation))
-        Column(Modifier.fillMaxWidth().bringIntoViewRequester(birthDateView)) {
+        Column(Modifier.fillMaxWidth().bringIntoViewRequester(birthDateView).then(column(RefusalPlace.BIRTH_DATE))) {
             LanternOutlinedButton(onClick = { focus.clearFocus(); keyboard?.hide(); pickerOpen = true }, enabled = enabled) {
                 Text(birthDate?.let { stringResource(R.string.selected_birth_date, it.toString()) } ?: stringResource(R.string.add_birth_date))
             }
-            RefusalLine(lineAt(RefusalPlace.BIRTH_DATE), parity, "registration_birth_date_refusal")
+            RefusalLine(lineAt(RefusalPlace.BIRTH_DATE), parity, "registration_birth_date_refusal", line(RefusalPlace.BIRTH_DATE))
         }
         if (birthDate != null) TextButton(onClick = { birthDate = null; clearAt(RefusalPlace.BIRTH_DATE) }, enabled = enabled) {
             Text(stringResource(R.string.remove_birth_date))
@@ -314,6 +322,37 @@ private fun CreateBlock(state: SessionState, onPolicy: ((io.github.thiesi.chitch
     }
 }
 
+/** A refusable field's Column and its line as last laid out (layout coordinates; not state). */
+private class FieldLayout {
+    var column: androidx.compose.ui.layout.LayoutCoordinates? = null
+    var line: androidx.compose.ui.layout.LayoutCoordinates? = null
+
+    /** The bring's rect in the Column's coordinates from their sizes now and the scroller's [frame]; null brings the Column. */
+    fun bringRect(frame: androidx.compose.ui.layout.LayoutCoordinates?): androidx.compose.ui.geometry.Rect? {
+        val box = column?.takeIf { it.isAttached } ?: return null
+        val drawn = line?.takeIf { it.isAttached } ?: return null
+        val viewport = frame?.takeIf { it.isAttached } ?: return null
+        return refusalBringRect(box.size.width.toFloat(), box.size.height.toFloat(),
+            box.localPositionOf(drawn, androidx.compose.ui.geometry.Offset.Zero).y, drawn.size.height.toFloat(),
+            viewport.size.height.toFloat())
+    }
+}
+
+/**
+ * #426 B, the PL's D: where one bring puts a refused field and its line, in the field Column's coordinates. Null brings
+ * the whole Column: it fits the viewport, so the field and its line are whole. Otherwise a rect exactly the viewport's
+ * height, which the default bring-into-view spec can place only one way, edge to edge: ending at the Column's bottom
+ * (the line's), so the line is whole at the viewport's bottom with as much of the field as fits above it; or, when the
+ * line alone is taller than the viewport, starting at the line's top, so the start of the sentence shows. A nearer-edge
+ * rule (the default for a taller child) would otherwise depend on where the scroll started.
+ */
+internal fun refusalBringRect(width: Float, columnHeight: Float, lineTop: Float, lineHeight: Float, viewport: Float):
+    androidx.compose.ui.geometry.Rect? = when {
+    viewport <= 0f || columnHeight <= viewport -> null
+    lineHeight <= viewport -> androidx.compose.ui.geometry.Rect(0f, columnHeight - viewport, width, columnHeight)
+    else -> androidx.compose.ui.geometry.Rect(0f, lineTop, width, lineTop + viewport)
+}
+
 /** #426 B: where Create shows a refusal of this form, or null when the screen's top line shows it. */
 internal enum class RefusalPlace { USERNAME, PASSWORD, BIRTH_DATE, BLOCK }
 
@@ -368,12 +407,12 @@ private fun refusalText(state: SessionState): String {
  * twice. Otherwise it lays out at zero height with no description (no swipe stop), and clearing it is silent.
  */
 @Composable
-private fun RefusalLine(text: String?, parity: Boolean, tag: String, block: Boolean = false) {
+private fun RefusalLine(text: String?, parity: Boolean, tag: String, modifier: Modifier = Modifier, block: Boolean = false) {
     val spoken = text?.let { if (parity) "$it " else it }
     // A field's line: bodySmall, 16dp in, 4dp below the field (PL). The block's: body text, the block's 12dp gap below it.
     val drawn = if (block) Modifier.padding(bottom = 12.dp) else Modifier.padding(start = 16.dp, top = 4.dp)
     val style = if (block) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodySmall
-    Text(text.orEmpty(), Modifier.fillMaxWidth().then(if (text != null) drawn else ZeroFootprintStrip).clearAndSetSemantics {
+    Text(text.orEmpty(), modifier.fillMaxWidth().then(if (text != null) drawn else ZeroFootprintStrip).clearAndSetSemantics {
         if (spoken != null) contentDescription = spoken
         liveRegion = LiveRegionMode.Polite
         testTag = tag
