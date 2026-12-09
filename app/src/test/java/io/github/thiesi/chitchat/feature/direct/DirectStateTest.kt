@@ -477,20 +477,6 @@ class DirectStateTest {
         assertEquals("Nothing resends after I agree", 1, api.sends)
     }
 
-    /** #439 (TL): the server's CSRF refusal is checked before any work: history stays current, Send works after Refresh session. */
-    @Test fun issue439ACsrfRefusedDirectSendLeavesHistoryCurrentAndSendsAfterRefreshSession() = runTest(dispatcher) {
-        open(); thread.updateDraft("Fixture"); val ready = api.session.value
-        api.sendFailure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed"); thread.send(); runCurrent()
-        assertEquals("csrf_failed", thread.state.value.error?.code)
-        assertFalse(thread.state.value.stale); assertFalse(thread.state.value.uncertainSend)
-        assertEquals("Fixture", thread.state.value.draft)
-        api.sendFailure = null; api.session.value = ready.copy(refreshRequired = true); runCurrent()
-        api.session.value = ready; runCurrent()
-        assertTrue("Send is offered again", thread.canSend())
-        thread.send(); runCurrent()
-        assertEquals(2, api.sends); assertEquals("", thread.state.value.draft)
-    }
-
     /** #323b1: direct_message_send's own 429 (server or local gate) is definite: its line, the draft kept, no resend. */
     @Test fun aRateLimitedDirectSendShowsItsLineKeepsTheDraftAndNeverResends() = runTest(dispatcher) {
         open(); thread.updateDraft("Unsent fixture")

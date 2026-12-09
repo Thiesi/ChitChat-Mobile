@@ -31,14 +31,6 @@ verification changed" with nothing in the server's logs.
 - **A bootstrap that ends its own session finishes the teardown.** `invalidate` clears `runtime`, which cancels the
   bootstrap's own scope. Once the reply has arrived, the reply and any refusal are applied under `NonCancellable`; an
   outside retirement is still caught by the `runtime !== active` fence.
-- **#439, folded into A (TL).** A conversation write refused before any request goes out leaves history as current as
-  it was (`stale` unchanged), so Send stays offered once the session is ready. That covers the app's own not-ready,
-  refresh-needed, wait-timeout and storage refusals. The server's `403 csrf_failed` is treated the same way, because
-  the backend checks the token before any work. This applies to room sends and other requests, room edits, deletes
-  and reactions, and DM sends, edits, reactions and attachment checks.
-  - Author and reaction uncertainty keeps M5b1's rule: only the rules refusal is definite there (O3b3b).
-  - A refusal before any request never sets uncertainty, because the posting markers are set only inside the action.
-  - Uploads never set `stale` on failure.
 
 The original record follows.
 

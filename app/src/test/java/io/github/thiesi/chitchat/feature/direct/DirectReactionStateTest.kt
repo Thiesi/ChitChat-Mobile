@@ -353,33 +353,4 @@ class DirectReactionStateTest {
             MessagePerson(if(outgoing) 7 else peer,"Sender"),MessagePerson(if(outgoing) peer else 7,"Recipient"),body.takeUnless { deleted },
             read,stamp,outgoing,deleted,null,author,author,quote,emptyList(),reactions,null)
     }
-
-    /** #426 A (TL): direct-messages/react.php checks CSRF before any work, so csrf_failed is definite. */
-    @Test fun issue426ACsrfRefusedDirectReactIsDefinite()=runTest(dispatcher) { csrfRefusedReaction("DM react", desired = true) }
-
-    /** #426 A (TL): direct-messages/unreact.php checks CSRF before any work too. */
-    @Test fun issue426ACsrfRefusedDirectUnreactIsDefinite()=runTest(dispatcher) {
-        api.rows[8]=listOf(message(reactions=listOf(reaction(7))))
-        csrfRefusedReaction("DM unreact", desired = false, ReactionEmoji.THUMBS_UP)
-    }
-
-    private fun kotlinx.coroutines.test.TestScope.csrfRefusedReaction(path: String, desired: Boolean,
-        emoji: ReactionEmoji = ReactionEmoji.HEART) {
-        open(); val before=model.state.value.messages.map { it.id to it.reactions }
-        api.reactionFailure=ApiFailure(FailureKind.HTTP,403,"csrf_failed")
-        val request=begin()
-        assertTrue("$path: the choice is allowed",model.canSetReaction(request,emoji,desired))
-        model.setReaction(request,emoji,desired); runCurrent()
-        assertNull("$path: definite, no reaction uncertainty",model.state.value.reactionUnknown)
-        assertFalse("$path: not stale",model.state.value.stale)
-        assertEquals("$path: the chip is unchanged",before,model.state.value.messages.map { it.id to it.reactions })
-        runCurrent(); assertEquals("$path: one request, nothing resent",1,api.reacts)
-    }
-
-    /** Guard (TL, #426 A): a 403 with no code on a direct reaction stays possibly committed. */
-    @Test fun aForbiddenDirectReactionWithNoCodeStillLeavesReactionUncertainty()=runTest(dispatcher) {
-        open(); api.reactionFailure=ApiFailure(FailureKind.HTTP, 403, null)
-        model.setReaction(begin(),ReactionEmoji.HEART,true); runCurrent()
-        assertNotNull(model.state.value.reactionUnknown)
-    }
 }

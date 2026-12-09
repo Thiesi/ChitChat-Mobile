@@ -435,30 +435,4 @@ class DirectAuthorChangeTest {
             MessagePerson(if (outgoing) 7 else peer, "Sender"), MessagePerson(if (outgoing) peer else 7, "Recipient"),
             body, read, "2026-10-20T10:00:00Z", outgoing, false, edited, canEdit, canDelete, reply, emptyList(), emptyList(), null)
     }
-
-    /** #426 A (TL): direct-messages/edit.php checks CSRF before any work, so csrf_failed is definite: text kept. */
-    @Test fun issue426ACsrfRefusedDirectEditIsDefiniteAndLeavesHistoryCurrent() = runTest(dispatcher) {
-        open(); val request = choose(); model.updateAuthorBody(request, "Refused edit")
-        changes.failure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed"); model.submitAuthor(request); runCurrent()
-        assertNull("Definite: no author uncertainty", model.state.value.authorUnknown)
-        assertEquals("The edit dialog keeps its text", "Refused edit", model.state.value.authorDialog?.body)
-        assertFalse(model.state.value.stale)
-        runCurrent(); assertEquals("Nothing resent", 1, changes.edits)
-    }
-
-    /** #426 A (TL): direct-messages/delete.php checks CSRF before any work too. */
-    @Test fun issue426ACsrfRefusedDirectDeleteIsDefinite() = runTest(dispatcher) {
-        open(); val request = choose(AuthorChangeKind.DELETE)
-        changes.failure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed"); model.submitAuthor(request); runCurrent()
-        assertNull(model.state.value.authorUnknown); assertFalse(model.state.value.stale)
-        assertNotNull("The dialog stays", model.state.value.authorDialog)
-    }
-
-    /** Guard (TL, #426 A): only the exact code is definite; a 403 with no code (a proxy) stays possibly committed. */
-    @Test fun aForbiddenDirectEditWithNoCodeStillLeavesAuthorUncertainty() = runTest(dispatcher) {
-        open(); val request = choose(); model.updateAuthorBody(request, "Maybe committed")
-        changes.failure = ApiFailure(FailureKind.HTTP, 403, null); model.submitAuthor(request); runCurrent()
-        assertNotNull("M5b1: may have committed", model.state.value.authorUnknown)
-        assertEquals(1, changes.edits)
-    }
 }

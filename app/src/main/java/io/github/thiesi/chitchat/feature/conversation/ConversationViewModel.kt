@@ -1,7 +1,5 @@
 package io.github.thiesi.chitchat.feature.conversation
 
-import io.github.thiesi.chitchat.core.session.isCsrfRefusal
-import io.github.thiesi.chitchat.core.session.notReadyFailure
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
 
 import io.github.thiesi.chitchat.core.media.AttachmentMemoryBudget
@@ -1039,15 +1037,12 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val attempt = ++sequence
         mutable.value = mutable.value.copy(busy = true, error = null)
         mutationJob = viewModelScope.launch {
-            var started = false // #439: nothing can have gone out before the action starts.
             try {
                 withTimeout(60_000) {
-                    // #426: the app's own refusal names why (still connecting, a needed refresh, storage), never csrf_failed.
                     val currentSession = withTimeoutOrNull(30_000) { session.first { !it.busy || it.identity() != expected } }
-                        ?: throw session.value.notReadyFailure()
+                        ?: throw ApiFailure(FailureKind.TIMEOUT)
                     ensureCurrent(expected, attempt, roomId)
-                    if (!ready(currentSession)) throw currentSession.notReadyFailure()
-                    started = true
+                    if (!ready(currentSession)) throw ApiFailure(FailureKind.HTTP, code = "csrf_failed")
                     action { ensureCurrent(expected, attempt, roomId) }
                     // #323b2: a confirmed edit, delete or reaction ends any wait line.
                     if (isCurrent(expected, attempt, roomId)) mutable.value = mutable.value.copy(mutationLimit = null)
@@ -1069,11 +1064,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
                     // history and the reload after an acknowledged write keep the ordinary error path (review of 37d5a33
                     // and 2f560da), and a Check 429 never clears an unresolved uncertainty (M5b1).
                     val mutationLimited = failure.isRateBudgetRefusal() && (authorPosting != null || reactionPosting != null)
-                    // #426 A (TL, v3.22.1): the server's exact 403 csrf_failed is definite too. All eight mutation
-                    // endpoints call SessionManager::requireCsrf right after requireMethod, before the database, the
-                    // limiter or any service (rooms/edit-message, delete-own-message, react, unreact; direct-messages/
-                    // edit, delete, react, unreact: :18-19), so nothing was written. Any other 403 stays uncertain.
-                    if (failure.isRulesRefusal() || failure.isCsrfRefusal() || mutationLimited) { authorPosting = null; reactionPosting = null }
+                    if (failure.isRulesRefusal() || mutationLimited) { authorPosting = null; reactionPosting = null }
                     if (mutationLimited)
                         // Its line, not the error; nothing changed on the server, so history isn't marked stale.
                         mutable.value = mutable.value.copy(
@@ -1081,10 +1072,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
                             mutationLimitRepeats = mutable.value.mutationLimitRepeats + 1)
                     else if (failure.status in setOf(403, 404) && failure.code in setOf("room_forbidden", "room_not_found"))
                         clearUnauthorized(failure)
-                    // #439 (TL): a refusal before anything went out, or the server's CSRF refusal, changed nothing on the
-                    // server, so history stays as current as it was. Uncertainty keeps M5b1's rules (O3b3b's guard).
-                    else mutable.value = mutable.value.copy(error = failure,
-                        stale = mutable.value.stale || (started && !failure.isCsrfRefusal()))
+                    else mutable.value = mutable.value.copy(error = failure, stale = true)
                 }
             } finally {
                 if (isCurrent(expected, attempt, roomId)) {
@@ -1566,15 +1554,12 @@ class ConversationViewModel internal constructor(private val operations: Convers
         identity = expected
         mutable.value = mutable.value.copy(busy = true, sending = sending, error = null, validation = null, notice = null)
         job = viewModelScope.launch {
-            var started = false // #439: nothing can have gone out before the action starts.
             try {
-                // #426: the app's own refusal names why (still connecting, a needed refresh, storage, the wait), never
-                // csrf_failed. Nothing has been sent yet.
                 val currentSession = withTimeoutOrNull(30_000) { session.first { !it.busy || it.identity() != expected } }
-                    ?: throw session.value.notReadyFailure()
+                    ?: throw ApiFailure(FailureKind.TIMEOUT)
                 ensureCurrent(expected, attempt, roomId)
-                if (!ready(currentSession)) throw currentSession.notReadyFailure()
-                started = true
+                if (!ready(currentSession)) throw ApiFailure(FailureKind.HTTP,
+                    if (currentSession.retryAtMillis > System.currentTimeMillis()) 429 else null, "csrf_failed")
                 action { ensureCurrent(expected, attempt, roomId) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: ApiFailure) {
@@ -1596,10 +1581,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
                         // in its own words (ChitChat #326); the draft stays as it is.
                         clearUnauthorized(if (sending && failure.code == "room_not_found")
                             ApiFailure(failure.kind, failure.status, ROOM_UNAVAILABLE_ON_SEND) else failure, unknownWrite = false)
-                    // #439 (TL): a refusal before anything went out, or the server's CSRF refusal, changed nothing on the
-                    // server: history stays as current as it was and Send stays offered (the draft, reply and file stay).
-                    else mutable.value = mutable.value.copy(error = failure,
-                        stale = mutable.value.stale || (started && !failure.isCsrfRefusal()), sendLimit = null,
+                    else mutable.value = mutable.value.copy(error = failure, stale = true, sendLimit = null,
                         uncertainSend = mutable.value.uncertainSend || (postInFlight && failure.ambiguous()),
                         reconciledAfterUncertain = false)
                 }

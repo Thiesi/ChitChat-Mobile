@@ -218,48 +218,6 @@ class ConversationViewModelTest {
         model.send(); advanceUntilIdle(); assertEquals(0, fake.sends)
     }
 
-    /** #426: the app's own refusal says why, by the reason at throw time; never the server's csrf_failed, nothing sent. */
-    @Test fun issue426ALocalRefusalSaysWhyAndNeverClaimsCsrfFailed() = runTest(dispatcher) {
-        // Send is offered only while the session is ready; these refusals come from a session that stopped being ready
-        // between the tap and the request (the launched request hasn't run yet under the test dispatcher).
-        open(); model.updateDraft("Fixture")
-        val ready = fake.session.value
-        model.send(); fake.session.value = ready.copy(busy = true); advanceTimeBy(30_001); runCurrent()
-        assertEquals("Still connecting after the wait", io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY,
-            model.state.value.error?.code)
-        // #439: nothing went out, so history isn't marked stale and Send is offered again once the session is ready.
-        assertFalse(model.state.value.stale)
-        fake.session.value = ready; advanceUntilIdle(); assertTrue("Send is offered again", model.canSend())
-        model.send(); fake.session.value = ready.copy(refreshRequired = true); advanceUntilIdle()
-        assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED, model.state.value.error?.code)
-        assertFalse(model.state.value.stale)
-        fake.session.value = ready; advanceUntilIdle(); assertTrue(model.canSend())
-        model.send(); fake.session.value = ready.copy(storageWarning = true); advanceUntilIdle()
-        assertEquals(FailureKind.STORAGE, model.state.value.error?.kind)
-        assertFalse(model.state.value.stale)
-        assertEquals(0, fake.sends)
-        assertFalse("Nothing was sent: never an unknown delivery", model.state.value.uncertainSend)
-        assertEquals("The draft stays", "Fixture", model.state.value.draft)
-        fake.session.value = ready; advanceUntilIdle()
-        model.send(); advanceUntilIdle()
-        assertEquals("It goes out once the session is ready, with no history refresh", 1, fake.sends)
-    }
-
-    /** #439 (TL): the server's CSRF refusal is checked before any work: history stays current, Send works after Refresh session. */
-    @Test fun issue439ACsrfRefusedSendLeavesHistoryCurrentAndSendsAfterRefreshSession() = runTest(dispatcher) {
-        open(); model.updateDraft("Fixture"); val ready = fake.session.value
-        fake.sendFailure = ApiFailure(FailureKind.HTTP, 403, "csrf_failed"); model.send(); advanceUntilIdle()
-        assertEquals("csrf_failed", model.state.value.error?.code)
-        assertFalse(model.state.value.stale); assertFalse(model.state.value.uncertainSend)
-        assertEquals("Fixture", model.state.value.draft)
-        // The repository flags the session; Refresh session clears it.
-        fake.sendFailure = null; fake.session.value = ready.copy(refreshRequired = true); runCurrent()
-        fake.session.value = ready; advanceUntilIdle()
-        assertTrue("Send is offered again", model.canSend())
-        model.send(); advanceUntilIdle()
-        assertEquals(2, fake.sends); assertEquals("", model.state.value.draft)
-    }
-
     @Test fun muteNonmemberAndReadonlyGuestCannotPost() = runTest(dispatcher) {
         fake.mute = RoomMute(1, "room", 42, null, "Fixture reason"); open()
         model.updateDraft("Fixture"); model.send(); advanceUntilIdle(); assertEquals(0, fake.sends)

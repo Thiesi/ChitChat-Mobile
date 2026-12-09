@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.account
 
-import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.LocalActivity
@@ -80,8 +79,7 @@ private fun AccountContent(model: AccountViewModel, session: SessionState, onRef
         if (state.stage != ExportStage.VERIFYING) state.error?.let { InlineError(exportError(it)) }
         if (state.recoveryMayBeSpent) Text(stringResource(R.string.recovery_may_be_spent))
         if (session.refreshRequired || session.storageWarning) {
-            // #426 (PL): no failed action here, so the state itself, beside its button.
-            Text(stringResource(if (session.refreshRequired) R.string.status_refresh_title else R.string.session_storage_warning))
+            Text(stringResource(R.string.session_refresh_needed))
             TextButton(onClick = onRefresh, enabled = !session.busy && now >= session.retryAtMillis) {
                 Text(stringResource(R.string.refresh_session))
             }
@@ -127,7 +125,7 @@ internal fun exportError(failure: ApiFailure) = when (failure.kind) {
 
 /** Account actions other than the export (Replace or Create key, and later Delete account): no export wording. */
 @Composable
-internal fun accountError(failure: ApiFailure, refreshShown: Boolean = true) = stringResource(when {
+internal fun accountError(failure: ApiFailure) = stringResource(when {
     failure.kind == FailureKind.EXPIRED || failure.status == 401 -> R.string.session_not_available
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error
@@ -138,7 +136,6 @@ internal fun accountError(failure: ApiFailure, refreshShown: Boolean = true) = s
     failure.code == "step_up_invalid_credentials" -> R.string.step_up_wrong_password
     failure.code == "invalid_recovery_code" -> R.string.invalid_recovery_code
     failure.code == "step_up_required" -> R.string.step_up_retry_rejected
-    // #426: the short line where Refresh session isn't on screen (a dialog, an ended session).
-    failure.needsSessionRefresh() -> if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short
+    failure.code == "csrf_failed" -> R.string.session_refresh_needed
     else -> R.string.request_rejected
 })

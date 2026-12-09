@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.account
 
-import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
 import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
@@ -90,14 +89,13 @@ fun TypingPreferenceCard(model: TypingPreferenceViewModel, session: SessionState
 
 @Composable
 private fun typingError(failure: ApiFailure) = stringResource(when {
-    failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error_refresh
+    failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error
     failure.kind == FailureKind.INCOMPATIBLE -> R.string.incompatible_server
     failure.kind == FailureKind.EXPIRED || failure.status == 401 -> R.string.session_not_available
     failure.status == 429 -> R.string.rate_limited
     failure.status == 503 -> R.string.server_unavailable
-    failure.needsSessionRefresh() -> R.string.session_refresh_needed
-    failure.kind == FailureKind.STORAGE -> R.string.session_storage_failed // openAccess: before any request
+    failure.code == "csrf_failed" || failure.kind == FailureKind.STORAGE -> R.string.session_refresh_needed
     else -> R.string.request_rejected
 })

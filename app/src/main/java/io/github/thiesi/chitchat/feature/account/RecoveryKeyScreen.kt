@@ -137,7 +137,7 @@ fun RecoveryKeyScreen(model: RecoveryKeyViewModel, session: SessionState, instal
     if (state.stage == RecoveryKeyStage.VERIFYING && methods != null) StepUpDialog(
         title = stringResource(if (state.replacing) R.string.step_up_title_replace_recovery_key
             else R.string.step_up_title_create_recovery_key), methods = methods, busy = state.verificationBusy,
-        errorMessage = state.error?.let { accountError(it, refreshShown = false) }, onVerify = model::verify, onCancel = model::cancelVerification)
+        errorMessage = state.error?.let { accountError(it) }, onVerify = model::verify, onCancel = model::cancelVerification)
 }
 
 /** The result table's lines (recovery-key.md). Create again is an explicit new request; nothing is resent on its own. */

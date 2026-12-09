@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.app
 
-import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -152,7 +151,7 @@ internal fun guidelinesFailure(failure: ApiFailure): String = stringResource(whe
     failure.kind == FailureKind.INCOMPATIBLE -> R.string.incompatible_server
     failure.status == 429 -> R.string.rate_limited
     failure.status == 503 || (failure.status ?: 0) >= 500 -> R.string.server_unavailable
-    failure.needsSessionRefresh() -> R.string.session_refresh_needed_short // #426: no Refresh session here
+    failure.code == "csrf_failed" -> R.string.session_refresh_needed
     else -> R.string.request_rejected
 })
 

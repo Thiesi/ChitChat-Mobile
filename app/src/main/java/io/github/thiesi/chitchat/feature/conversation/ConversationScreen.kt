@@ -1,7 +1,5 @@
 package io.github.thiesi.chitchat.feature.conversation
 
-import io.github.thiesi.chitchat.core.session.LocalRefusal
-import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.ui.mutationNotice
 import io.github.thiesi.chitchat.core.ui.rateFitTimeline
 import io.github.thiesi.chitchat.core.ui.rateWaitState
@@ -774,7 +772,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         val pending = state.reactionUnknown?.takeIf { it.roomId == roomId && it.messageId == request.original.id }
         RoomReactionPicker(dialog, model.reactionCurrentRow(request), displayedSession.user?.id ?: 0, state.busy,
             pending, canCheck = ready && !state.busy && !state.reading, canReview = model.canReviewReactions(request),
-            error = state.error?.let { conversationError(it, refreshShown = false) },
+            error = state.error?.let { conversationError(it) },
             canChoose = { emoji, selected -> model.canSetReaction(request, emoji, selected) },
             onChoose = { emoji, selected -> if (paneInteractive()) model.setReaction(request, emoji, selected) },
             onCheck = { if (paneInteractive() && pending != null) model.checkReactionHistory(request.expected, pending) },
@@ -799,7 +797,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 pending != null -> ready && !state.busy && !state.reading
                 dialog.checked -> model.canReviewAuthor(request)
                 else -> model.authorAvailable(request)
-            }, currentPreview = model.authorCurrentPreview(request), error = state.error?.let { conversationError(it, refreshShown = false) },
+            }, currentPreview = model.authorCurrentPreview(request), error = state.error?.let { conversationError(it) },
             // #323b2: never on the Check history path (PL).
             rateLine = { slot -> if (pending == null) io.github.thiesi.chitchat.core.ui.RateWaitDialogLine(displayedSession,
                 mutationNotice(displayedSession, state.mutationLimit, io.github.thiesi.chitchat.core.session.RateBudget.ROOM_MESSAGE_MUTATION),
@@ -829,7 +827,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 RoomAttachmentReviewPhase.DUPLICATE_RISK -> AttachmentReviewPhase.DUPLICATE_RISK
                 RoomAttachmentReviewPhase.FAILED -> AttachmentReviewPhase.FAILED
             }, review.evidence.map { AttachmentEvidenceRow(it, it.filename, displayTime(it.sentAt, state.context)) },
-            review.error?.let { conversationError(it, refreshShown = false) }, canAct,
+            review.error?.let { conversationError(it) }, canAct,
             onConfirm = { key -> (key as? RoomAttachmentEvidence)?.let {
                 model.confirmAttachmentEvidence(displayedSession, roomId, completionEntryId, review, it, isCurrentEntry) } },
             onReject = { model.rejectAttachmentEvidence(displayedSession, roomId, completionEntryId, review, isCurrentEntry) },
@@ -956,7 +954,7 @@ private fun displayTime(value: String, context: ConversationContext?) =
     io.github.thiesi.chitchat.core.ui.messageTime(value, context?.policy?.display)
 
 @Composable
-private fun conversationError(error: ApiFailure, refreshShown: Boolean = true) = stringResource(when {
+private fun conversationError(error: ApiFailure) = stringResource(when {
     error.code == "invalid_reply_target" -> R.string.composer_reply_invalid
     error.code == "ping_target_not_found" -> R.string.conversation_ping_target
     error.code == "cannot_ping_self" -> R.string.conversation_ping_self
@@ -966,15 +964,12 @@ private fun conversationError(error: ApiFailure, refreshShown: Boolean = true) =
     error.code == "guest_read_only" -> R.string.conversation_guest_readonly
     error.status in setOf(403, 404) && error.code != "csrf_failed" -> R.string.conversation_unavailable
     error.status == 429 -> R.string.rate_limited
-    error.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready
     error.kind == FailureKind.TLS -> R.string.tls_error
     error.kind == FailureKind.REDIRECT -> R.string.redirect_error
     error.kind in setOf(FailureKind.INCOMPATIBLE, FailureKind.TOO_LARGE) -> R.string.incompatible_server
     error.kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT) -> R.string.conversation_network
     error.kind == FailureKind.EXPIRED || error.status == 401 -> R.string.session_expired
-    // #426: the short line in dialogs, where Refresh session isn't on screen; storage fails at openAccess, before a request.
-    error.needsSessionRefresh() -> if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short
-    error.kind == FailureKind.STORAGE -> R.string.session_storage_failed
+    error.code == "csrf_failed" || error.kind == FailureKind.STORAGE -> R.string.session_refresh_needed
     error.status == 503 -> R.string.server_unavailable
     else -> R.string.request_rejected
 })

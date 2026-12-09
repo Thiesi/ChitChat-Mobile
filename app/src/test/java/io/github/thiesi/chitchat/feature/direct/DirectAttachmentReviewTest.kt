@@ -167,8 +167,6 @@ class DirectAttachmentReviewTest {
         assertFalse(model.state.value.busy)
         assertEquals(DirectAttachmentReviewPhase.FAILED, review().phase)
         assertFalse(accept()); assertEquals(DirectAttachmentPhase.UNKNOWN, view().phase)
-        assertEquals("session_refresh_required", model.state.value.error?.code)
-        assertFalse("#439: refused before any request, so history isn't marked stale", model.state.value.stale)
     }
 
     @Test fun closingAnInFlightCheckCancelsOnlyItsGetWithoutGrantingConsent() = runTest(dispatcher) {

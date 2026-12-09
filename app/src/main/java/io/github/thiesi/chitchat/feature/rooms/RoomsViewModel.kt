@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.rooms
 
-import io.github.thiesi.chitchat.core.session.notReadyFailure
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -356,9 +355,9 @@ class RoomsViewModel(private val operations: RoomOperations, private val realtim
             try {
                 // App-level foreground validation owns the session. Never race a POST against it.
                 val ready = withTimeoutOrNull(30_000) { session.first { !it.busy || it.identity() != expected } }
-                    ?: throw session.value.notReadyFailure() // #426: still connecting, never a network failure
+                    ?: throw ApiFailure(FailureKind.TIMEOUT)
                 if (ready.identity() != expected || attempt != sequence) throw CancellationException("Session changed")
-                if (ready.refreshRequired || ready.storageWarning) throw ready.notReadyFailure()
+                if (ready.refreshRequired || ready.storageWarning) throw ApiFailure(FailureKind.HTTP, code = "csrf_failed")
                 if (ready.retryAtMillis > System.currentTimeMillis()) throw ApiFailure(FailureKind.HTTP, 429)
                 mutationInFlight = mutation
                 action { ensureCurrent(expected, attempt) }

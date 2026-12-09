@@ -64,13 +64,7 @@
     <string name="redirect_error">The server redirected this API request. Check the server address; credentials were not forwarded.</string>
     <string name="incompatible_server">The server returned an incompatible response. Check that it supports the ChitChat v3.2.1 API.</string>
     <string name="session_expired">This session expired or changed. Sign in again.</string>
-    <string name="network_error">The request could not be confirmed. Check your connection, then try again.</string>
-    <!-- #426 (PL): where a refresh is needed but Refresh session isn't on screen (the MFA step, an ended session). -->
-    <string name="network_error_unconfirmed">The request could not be confirmed.</string>
-    <!-- #426: only where a dropped connection still needs a refresh (sign-in and registration, the policy POSTs). -->
-    <string name="network_error_refresh">The request could not be confirmed. Check your connection, then refresh the session before trying again.</string>
-    <!-- #426 (PL): a dialog whose POST still needs a refresh after a dropped connection; names no button. -->
-    <string name="network_error_refresh_short">The request could not be confirmed, and your session needs a refresh before you try again.</string>
+    <string name="network_error">The request could not be confirmed. Check your connection, then refresh the session before trying again.</string>
     <string name="rate_limited">Too many attempts. Please wait before trying again.</string>
     <plurals name="retry_after">
         <item quantity="one">Try again in %1$d second.</item>
@@ -79,11 +73,7 @@
     <string name="server_unavailable">The server is temporarily unavailable. Please try again later.</string>
     <string name="invalid_credentials">The username or password is incorrect.</string>
     <string name="invalid_recovery_code">This recovery code is invalid or has already been used.</string>
-    <string name="session_refresh_needed">That didn\'t go through because your session needs a refresh. Tap Refresh session, then try again.</string>
-    <!-- #426: where Refresh session isn't on screen (a dialog over the status slot). -->
-    <string name="session_refresh_needed_short">That didn\'t go through because your session needs a refresh.</string>
-    <string name="session_not_ready">Nothing was sent: still connecting to the server. Try again in a moment.</string>
-    <string name="session_storage_failed">That didn\'t go through: this phone\'s secure storage didn\'t respond. Try again.</string>
+    <string name="session_refresh_needed">Session verification changed. Refresh before trying again; the previous request will not be replayed.</string>
     <string name="mfa_restart_needed">Cancel this attempt and start sign-in again before using a recovery code.</string>
     <string name="account_banned">This account is banned on this server.</string>
     <string name="mfa_setup_required">This server requires MFA setup in the browser before this account can sign in.</string>
@@ -207,9 +197,9 @@
     <string name="status_tls_title">Can’t connect securely to %1$s.</string>
     <string name="status_tls_body">The certificate couldn’t be verified; this can’t be bypassed.</string>
     <string name="status_incompatible_title">%1$s sent something ChitChat doesn’t understand.</string>
-    <string name="status_incompatible_body">Live updates are off until you try again.</string>
+    <string name="status_incompatible_body">Live updates are off; use Refresh to update.</string>
     <string name="status_stopped_title">Live updates stopped.</string>
-    <string name="status_stopped_body">New messages won\'t appear on their own until you try again.</string>
+    <string name="status_stopped_body">Use Refresh to update, or try again.</string>
     <string name="status_refresh_title">Your session needs a refresh.</string>
     <string name="status_unreachable_title">Can’t reach %1$s.</string>
     <string name="status_unreachable_body">We’ll keep trying.</string>
