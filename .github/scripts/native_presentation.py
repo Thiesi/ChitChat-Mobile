@@ -160,19 +160,23 @@ SEARCH_NAME = re.compile(r"search-(light|dark)-(default|font200)-results\.png")
 LICENCES_DESTINATION = ROOT / "app/build/reports/androidTests/licences-presentation"
 LICENCES_NAME = re.compile(r"licences-(light|dark)-(default|font200)-(list|detail|psl-detail)\.png")
 THEME_NAME = re.compile(r"theme-(light|dark|black)-(default|font200)-(?:"
-    r"(?:server|auth|home|settings|rooms|room|direct|thread|activity|account|search)\.png|configuration\.json)")
+    r"(?:server|auth|home|settings|rooms|room|direct|thread|activity|account|search|"
+    r"room-attach-(?:photo|privacy|sending|unknown|too-large|settings)|room-marker-(?:failed|uncertain))\.png|"
+    r"configuration\.json)")
+# Six cases, nineteen PNG scenes and one manifest each. A Python row reads the test's scene names, so a new scene
+# without a collector change fails there instead of leaving the folder silently uncollected (2026-11-12 to 2026-12-09).
+THEME_MAX_FILES = 120
 
 
 def collect_theme():
-    # Six new presentation cases: eleven PNG scenes and one scalar manifest each.
-    files = list(islice(SOURCE.rglob("ccm-theme-presentation/*"), 73))
-    if (not files or len(files) > 72 or len({p.name for p in files}) != len(files)
+    files = list(islice(SOURCE.rglob("ccm-theme-presentation/*"), THEME_MAX_FILES + 1))
+    if (not files or len(files) > THEME_MAX_FILES or len({p.name for p in files}) != len(files)
         or any(THEME_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous theme presentation output")
     THEME_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, THEME_DESTINATION / path.name)
-    print(f"Theme presentation files collected: {len(files)} of 72.")
+    print(f"Theme presentation files collected: {len(files)} of {THEME_MAX_FILES}.")
 
 
 def collect_push():
