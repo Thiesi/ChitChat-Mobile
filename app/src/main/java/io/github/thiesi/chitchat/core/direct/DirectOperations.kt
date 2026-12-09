@@ -57,7 +57,8 @@ interface DirectOperations {
      * #447: fresh = false is an invalidation sync's read (events, the periodic tick, reconcile hints, the reload after a
      * confirmed write or read). It joins a running bootstrap and reads the session's current policy without starting one.
      * Entry, explicit reads and unknown-write reconciliation stay fresh. A fake that doesn't distinguish inherits the
-     * fresh read.
+     * fresh read. A wrapper written with `by` delegation forwards these overloads to its delegate as well: one that
+     * overrides inbox() or context(peerId) must override these too, or the models (which call only these) bypass it.
      */
     suspend fun inbox(fresh: Boolean): DirectInbox = inbox()
     suspend fun context(peerId: Long, fresh: Boolean): DirectContext = context(peerId)
