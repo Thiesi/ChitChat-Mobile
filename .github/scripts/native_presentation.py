@@ -148,7 +148,7 @@ TRANSFER_NAME = re.compile(r"transfer-(light|dark)-(default|font200)-(row|none|f
 SEARCH_DESTINATION = ROOT / "app/build/reports/androidTests/search-presentation"
 SEARCH_NAME = re.compile(r"search-(light|dark)-(default|font200)-results\.png")
 LICENCES_DESTINATION = ROOT / "app/build/reports/androidTests/licences-presentation"
-LICENCES_NAME = re.compile(r"licences-(light|dark)-(default|font200)-(list|detail)\.png")
+LICENCES_NAME = re.compile(r"licences-(light|dark)-(default|font200)-(list|detail|psl-detail)\.png")
 THEME_NAME = re.compile(r"theme-(light|dark|black)-(default|font200)-(?:"
     r"(?:server|auth|home|settings|rooms|room|direct|thread|activity|account|search)\.png|configuration\.json)")
 
@@ -191,15 +191,16 @@ def collect_status():
 
 
 def collect_licences():
-    # Two presentation cases (light, dark): list and detail at default and 2.0 font each.
-    files = list(islice(SOURCE.rglob("ccm-licences-presentation/*"), 9))
-    if (not files or len(files) > 8 or len({p.name for p in files}) != len(files)
+    # Two presentation cases (light, dark): list and detail at default and 2.0 font each, plus the Public Suffix
+    # List detail at light default and dark 2.0 (#451).
+    files = list(islice(SOURCE.rglob("ccm-licences-presentation/*"), 11))
+    if (not files or len(files) > 10 or len({p.name for p in files}) != len(files)
         or any(LICENCES_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous licences presentation output")
     LICENCES_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, LICENCES_DESTINATION / path.name)
-    print(f"Licences presentation captures collected: {len(files)} of 8.")
+    print(f"Licences presentation captures collected: {len(files)} of 10.")
 
 
 def collect_search():

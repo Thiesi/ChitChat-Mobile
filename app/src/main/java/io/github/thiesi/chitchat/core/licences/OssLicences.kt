@@ -33,15 +33,21 @@ object OssLicences {
      * Reflows a plain-text licence for a phone screen without changing a word: blank lines separate
      * paragraphs, single line breaks inside a paragraph become spaces, and indentation is trimmed. A
      * centred heading (indented by [HEADING_INDENT] or more) stays a paragraph of its own.
+     *
+     * Plain-text decoration isn't shown; the bundled file stays byte-exact (#451). A box line
+     * ("*  text  *", or an empty "*    *") shows only its inner text, and a rule line (3 or more of one
+     * of '-', '=' or '*', tested after the box border is stripped) ends the paragraph instead, so a
+     * heading it underlines reads on its own. No other line loses a character.
      */
     fun paragraphs(text: String): List<String> {
         val result = mutableListOf<String>()
         val current = StringBuilder()
         fun flush() { if (current.isNotEmpty()) { result += current.toString(); current.clear() } }
-        for (raw in text.replace("\r\n", "\n").replace('\u000C', '\n').lines()) {
+        for (source in text.replace("\r\n", "\n").replace('\u000C', '\n').lines()) {
+            val raw = boxInner(source) ?: source
             val line = raw.trim()
             when {
-                line.isEmpty() -> flush()
+                line.isEmpty() || RULE.matches(line) -> flush()
                 raw.length - raw.trimStart().length >= HEADING_INDENT -> { flush(); result += line }
                 else -> { if (current.isNotEmpty()) current.append(' '); current.append(line) }
             }
@@ -50,7 +56,13 @@ object OssLicences {
         return result
     }
 
+    /** The inside of a box line, or null when [line] isn't one. */
+    private fun boxInner(line: String): String? =
+        BOX.matchEntire(line)?.let { it.groups[1]?.value ?: it.groups[2]?.value.orEmpty() }
+
     private const val HEADING_INDENT = 10
+    private val RULE = Regex("""-{3,}|={3,}|\*{3,}""")
+    private val BOX = Regex("""\*(\s.*\s)\*|\*(\s*)\*""")
 
     /** A licence text bundled next to the list, by its file name in [OssLicence.texts]. */
     fun text(assets: AssetManager, file: String): String =

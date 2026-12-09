@@ -62,3 +62,20 @@ This page records licence facts that need more than the dependency's metadata.
 `com.google.protobuf:protobuf-java` (via Tink) and AndroidX's repackaged
 `datastore-preferences-external-protobuf` are BSD-3-Clause. The entry reproduces the notice with
 "Copyright 2008 Google Inc.".
+
+## Public Suffix List (in OkHttp)
+
+- **What ships:** OkHttp 5.4.0's `okhttp-android` AAR bundles Mozilla's Public Suffix List as
+  `assets/PublicSuffixDatabase.list`, a compiled form OkHttp generates from `public_suffix_list.dat`. The list is
+  under MPL-2.0; we ship the file as is, unmodified, and MPL-2.0 applies to that file only (our code is a Larger
+  Work, §3.3). `:app:checkLicenceCoverage` checks Maven artifacts, not files inside them, so this was found by a
+  manual audit of the release APK (#451).
+- **Version:** decoding the shipped asset (rules, then exceptions) gives exactly the 9,764 rules and 8 exceptions
+  of `VERSION 2024-11-26_09-06-27_UTC`, `COMMIT bf32ba1ae6228a185ebf297d636f1c6541149c45`, the source copy in
+  OkHttp's repository at tag `parent-5.4.0`; upstream's file at that commit has the same rules.
+- **Notice:** the entry "Public Suffix List (in OkHttp)" shows a notice first (the list's Exhibit A header, copied
+  verbatim, and where the Source Code Form is, §3.2(a)), then the MPL-2.0 text from mozilla.org, byte-exact.
+- **On an OkHttp update:** `OssLicencesTest` fails until the notice names the new version. Decode the new asset,
+  match its version and commit again, and update the notice, the entry's version and the source link.
+- **Display:** the licence screen doesn't show plain-text rule lines or box borders (MPL's underlines and its
+  §6/§7 asterisk boxes); the bundled files stay byte-exact.

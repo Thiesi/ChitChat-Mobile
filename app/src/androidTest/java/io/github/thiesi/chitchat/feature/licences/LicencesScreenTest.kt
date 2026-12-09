@@ -33,6 +33,8 @@ class LicencesScreenTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val licences = OssLicences.load(context.assets)
     private val fcm = licences.indexOfFirst { "org.unifiedpush.android:embedded-fcm-distributor" in it.covers }
+    // Its notice comes before the MPL text, which reads without its underlines and boxes (#451).
+    private val psl = licences.indexOfFirst { it.name == "Public Suffix List (in OkHttp)" }
 
     private var opened = -1
     private var detail by mutableStateOf<Int?>(null)
@@ -85,6 +87,15 @@ class LicencesScreenTest {
             detail = fcm
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("licence_source").fetchSemanticsNodes().isNotEmpty() }
             capture("licences-$label-$name-detail")
+            if ((!dark && name == "default") || (dark && name == "font200")) {
+                assertTrue("The Public Suffix List entry exists", psl >= 0)
+                detail = psl
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithText("Shipped unmodified", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodesWithText("Mozilla Public License Version 2.0").fetchSemanticsNodes().isNotEmpty()
+                }
+                capture("licences-$label-$name-psl-detail")
+            }
         }
     }
 
