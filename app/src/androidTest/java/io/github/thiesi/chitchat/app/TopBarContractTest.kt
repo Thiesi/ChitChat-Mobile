@@ -37,6 +37,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * P-222 (#459): every top-bar title is at most two lines, never ellipsized, never broken mid-word, with its full text
@@ -159,17 +161,36 @@ class TopBarContractTest {
         }
     }
 
-    private fun capture(name: String) {
-        compose.waitForIdle()
+    private fun save(name: String, bitmap: Bitmap) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { java.io.File(it) }
             ?: checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
         val folder = java.io.File(output, "ccm-bar-presentation")
         check(folder.isDirectory || folder.mkdirs())
+        java.io.File(folder, "$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    private fun capture(name: String) {
+        compose.waitForIdle()
         val bitmap = compose.onNodeWithTag("bar").captureToImage().asAndroidBitmap()
-        try {
-            java.io.File(folder, "$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        } finally { bitmap.recycle() }
+        try { save(name, bitmap) } finally { bitmap.recycle() }
+    }
+
+    /**
+     * The bar's own content: the captured bar from the top of the title's 64dp box down, so without the window inset
+     * above it (TopAppBar's default windowInsets padding). That inset can still be 0 on the relaunch's first layout
+     * (seen on API35 at 1bc855f: the first frame was the settled bar minus its 24px status-bar band, every row equal),
+     * which is the platform delivering insets, not the title. Returns the content and the inset's height in pixels.
+     */
+    private fun barContent(): Pair<Bitmap, Int> {
+        val bar = node("bar")
+        val title = node("bar_title")
+        val minBar = (64 * context.resources.displayMetrics.density).roundToInt() // TopAppBarExpandedHeight.roundToPx()
+        val room = (minBar - ceil(layout(title).getLineBottom(0)).toInt()).coerceAtLeast(0) // BarTitle's padding.
+        val inset = (title.positionInRoot.y - bar.positionInRoot.y).roundToInt() - room / 2
+        val image = compose.onNodeWithTag("bar").captureToImage().asAndroidBitmap()
+        // Not recycled here: with no inset, createBitmap can return the captured bitmap itself.
+        return Bitmap.createBitmap(image, 0, inset, image.width, image.height - inset) to inset
     }
 
     private fun capturesThenContract(scale: Float, name: String) = host(scale, scenes.first().second) { _, case ->
@@ -195,8 +216,10 @@ class TopBarContractTest {
             try {
                 scenario.recreate()
                 // The relaunched instance's first composition and layout, with no frame advanced: a layout that needed a
-                // recomposition or a later frame to place the controls would show them off the first line here.
-                capture("bar-privacy-security-font200-firstframe")
+                // recomposition or a later frame to place the controls would show them off the first line here. The capture
+                // is the bar's own content, below any window inset (barContent), so it compares like with like (PL, TL).
+                val (first, firstInset) = barContent()
+                save("bar-privacy-security-font200-firstframe", first)
                 assertEquals("The relaunch re-showed the content", 1, reshows)
                 assertTrue("Privacy and security wraps at 2.0", layout(node("bar_title")).lineCount == 2)
                 assertContract(wrapped, 2f)
@@ -209,6 +232,15 @@ class TopBarContractTest {
                 compose.mainClock.advanceTimeByFrame()
                 assertEquals(2, layout(node("bar_title")).lineCount)
                 assertContract(wrapped, 2f)
+                // The settled bar, clock running again: its content is the first frame's, pixel for pixel.
+                compose.mainClock.autoAdvance = true
+                compose.waitForIdle()
+                val (settled, settledInset) = barContent()
+                try {
+                    assertTrue("The first frame's bar content (inset $firstInset px) equals the settled one's (inset " +
+                        "$settledInset px): ${first.width}×${first.height} vs ${settled.width}×${settled.height}", first.sameAs(settled))
+                } finally { settled.recycle() }
+                first.recycle()
             } finally {
                 compose.mainClock.autoAdvance = true
             }
