@@ -88,7 +88,7 @@ class RealtimeContractsTest {
         skipped(envelope(type = "global_broadcast", room = "42"), type = "global_broadcast")
         skipped(envelope().replace("\"actor_user_id\":7,", ""))
         skipped(envelope(payload = "[1]")); skipped("invalid private fixture"); skipped("[]")
-        skipped(envelope(), id = "0", position = 0); skipped(envelope(id = 0), id = "9223372036854775807")
+        skipped(envelope(id = 0), id = "0", position = 0); skipped(envelope(id = 0), id = "9223372036854775807")
     }
     @Test fun withoutAValidFramePositionAMalformedFrameStaysTerminal() {
         for (id in listOf(null, "", "-1", "1e1", "4.2", " 41", "9223372036854775808")) {
