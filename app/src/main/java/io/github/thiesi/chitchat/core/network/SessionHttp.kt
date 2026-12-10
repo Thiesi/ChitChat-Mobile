@@ -92,6 +92,28 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             chain.proceed(chain.request().newBuilder().header("User-Agent", userAgent).build())
         }.addInterceptor(StaleGetRetry).build()
 
+    /**
+     * #434: transfers have their own dispatchers, so they never take the slots of the event stream and API calls, which
+     * stay on [client]'s (OkHttp's 5 per host). Both derived clients share [client]'s jar, pool, interceptors, origin
+     * policy and retirement; only the slot accounting differs. Picture loads (display downloads, preview revalidation)
+     * run at most [IMAGE_CALLS] at once; uploads and streamed Save/Share/Open keep OkHttp's limits on their own
+     * dispatcher, so they never wait behind pictures. A queued call's callTimeout only starts once it runs (OkHttp 5.4.0
+     * `RealCall.AsyncCall.run` enters the timeout; `enqueue` doesn't), so a call waiting for a slot never times out.
+     */
+    private val images = client.newBuilder()
+        .dispatcher(Dispatcher().apply { maxRequests = IMAGE_CALLS; maxRequestsPerHost = IMAGE_CALLS }).build()
+    private val files = client.newBuilder().dispatcher(Dispatcher()).build()
+
+    /** The dispatcher each kind of call runs on (#434). */
+    internal enum class Lane { API, IMAGES, FILES }
+    private fun dispatcher(lane: Lane) = when (lane) {
+        Lane.API -> client.dispatcher
+        Lane.IMAGES -> images.dispatcher
+        Lane.FILES -> files.dispatcher
+    }
+    /** The calls running on [lane] now, for tests (#434). */
+    internal fun runningCalls(lane: Lane): List<Call> = dispatcher(lane).runningCalls()
+
     fun restoreCookies(cookies: List<String>) = jar.restore(cookies)
     fun savedCookies() = jar.export()
     /** Set by [retireExcept]: no new request starts on this client (TL, #296). */
@@ -100,14 +122,18 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     /**
      * Retirement that spares only an in-flight account deletion (D1, TL C1 and #296): the jar is retired (that request's
      * cookies were attached when it was sent), every other queued and running call is cancelled at once (the event
-     * stream, GETs, sends, uploads), and no new request starts. Only the executor shutdown and the pool eviction wait for
-     * [close], which the deletion calls when it settles.
+     * stream, GETs, sends, uploads, downloads), and no new request starts. Only the executor shutdown and the pool
+     * eviction wait for [close], which the deletion calls when it settles. The deletion runs on the API dispatcher; every
+     * call on the transfer dispatchers is cancelled (#434).
      */
     fun retireExcept() {
         retiring = true
         jar.retire()
-        (client.dispatcher.queuedCalls() + client.dispatcher.runningCalls())
-            .filter { it.request().tag(ClosureCall::class.java) == null }.forEach(Call::cancel)
+        Lane.entries.forEach { lane ->
+            val dispatcher = dispatcher(lane)
+            (dispatcher.queuedCalls() + dispatcher.runningCalls())
+                .filter { lane != Lane.API || it.request().tag(ClosureCall::class.java) == null }.forEach(Call::cancel)
+        }
     }
 
     /** Tags the one request [retireExcept] spares. */
@@ -116,8 +142,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     // Not `retiring`: sign-out sends its prepared logout and revoke after close (they carry their own cookies).
     fun close() {
         jar.retire()
-        client.dispatcher.cancelAll()
-        client.dispatcher.executorService.shutdown()
+        Lane.entries.map(::dispatcher).forEach { it.cancelAll(); it.executorService.shutdown() }
         client.connectionPool.evictAll()
     }
 
@@ -709,9 +734,8 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             .addFormDataPart("file", upload.filename, upload.claimBody()).build()
         val request = Request.Builder().url(origin.resolve("api/v1/$path")!!)
             .header("Accept", "application/json").header("X-CSRF-Token", csrf).post(upload.wrapMultipart(body)).build()
-        // Same runtime/jar/pool/dispatcher. One bounded write budget, no follow-up GET or replay.
-        val transport = client.newBuilder().writeTimeout(120, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build()
-        val call = transport.newCall(request)
+        // Same runtime/jar/pool and retirement, on the files dispatcher (#434). No follow-up GET or replay.
+        val call = uploadTransport().newCall(request)
         upload.bindCall(call)
         val raw = try { execute(call, upload = upload) }
         finally {
@@ -788,6 +812,18 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         }
     }
 
+    /**
+     * Uploads are bounded by progress, as downloads are (#434): each write must move within 30 seconds, and the whole
+     * call may take an hour (the person can cancel). The 10-second connect and 20-second read (the reply after the body)
+     * are unchanged.
+     */
+    internal fun uploadTransport(): OkHttpClient = files.newBuilder()
+        .writeTimeout(UPLOAD_WRITE_IDLE_SECONDS, TimeUnit.SECONDS).callTimeout(60, TimeUnit.MINUTES).build()
+
+    /** Display loads on the images dispatcher (ten minutes), Save/Share/Open on the files dispatcher (an hour) (#434). */
+    internal fun downloadTransport(streamed: Boolean): OkHttpClient = (if (streamed) files else images).newBuilder()
+        .readTimeout(30, TimeUnit.SECONDS).callTimeout(if (streamed) 60L else 10L, TimeUnit.MINUTES).build()
+
     /** A received file's reply (F1): 304 for a still-valid preview, or every byte streamed to the sink and hashed. */
     internal class DownloadReply(val notModified: Boolean, val etag: String?, val sha256: String?)
 
@@ -809,10 +845,8 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         // gzip nor decompress a reply (review, #306). A server that compresses anyway fails the checks: never shown as good.
         val request = Request.Builder().url(origin.resolve(path)!!).header("Accept", "*/*").header("Accept-Encoding", "identity")
             .apply { ifNoneMatch?.let { header("If-None-Match", it) } }.build()
-        // Shares this runtime's jar, dispatcher and pool (so retirement cancels it); idle-bounded rather than 25 s overall.
-        val transport = client.newBuilder().readTimeout(30, TimeUnit.SECONDS)
-            .callTimeout(if (streamed) 60L else 10L, TimeUnit.MINUTES).build()
-        val call = transport.newCall(request)
+        // Shares this runtime's jar and pool, and retirement cancels it; idle-bounded rather than 25 s overall.
+        val call = downloadTransport(streamed).newCall(request)
         val started = requestScope()
         // OkHttp calls exactly one callback per enqueued call, including after cancel. A cancelled download returns only
         // once that callback (the producer writing into the caller's sink) has ended, so the caller never frees memory or
@@ -973,6 +1007,10 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
 
     companion object {
         internal const val EXPORT_MAX_BYTES = 16L * 1024 * 1024
+        /** Picture loads at once per runtime (#434). */
+        internal const val IMAGE_CALLS = 3
+        /** An upload's write must move within this (#434). */
+        internal const val UPLOAD_WRITE_IDLE_SECONDS = 30L
         internal const val RULES_ACCEPTANCE_REQUIRED = "rules_acceptance_required"
         /** A download whose length isn't the file the metadata describes (F1): never shown, saved or shared. */
         internal const val LENGTH_MISMATCH = "length_mismatch"

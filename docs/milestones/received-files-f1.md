@@ -11,6 +11,9 @@ availability disclosures stay accurate. The contract is the released v3.10.0 one
 - **`SessionHttp.download`** makes one GET on the runtime's own client (its jar, dispatcher and pool, so retirement
   cancels it; same-origin and no redirects, as for every request). It's idle-bounded at 30 s per read and 10 minutes
   overall, rather than the 25 s total of small JSON.
+  - **#434 (2026-12-10):** display loads now run on the runtime's picture dispatcher (at most 3 at once) and streamed
+    downloads on its transfer dispatcher, never the API one, so pictures can't hold up a send, a GET or the event
+    stream. The jar, pool and retirement stay shared.
   - The body is streamed to a sink in 64 KiB chunks and hashed on the way.
   - It must be exactly the expected length: the `Content-Length` must match and the body may not run short or long. Any
     other length is `INCOMPATIBLE` with the code `length_mismatch`.

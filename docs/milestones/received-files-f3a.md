@@ -22,6 +22,9 @@ TL's F3 rulings of 2026-11-19.
     screen never hides a frame its successor shows.
   - **Hidden or released never cancels** a load that has started; it only makes the held image evictable. A rotation
     never downloads twice.
+  - **#434 (2026-12-10, TL):** that stays. Picture loads run at most three at once on their own dispatcher, so loads for
+    rows that left the screen can only delay other pictures (the frame shows its loading state a little longer), never a
+    send, a GET or the event stream. Nothing cancels a queued load either; a second rule would add little.
   - **A new visit** is a pane for a different nav entry than the last one opened. A rotation or a return from the
     background reopens the same entry and isn't a new visit.
 - **Revalidation refinement (TL):** a fresh 200 is the validation for the visit it was **sent** in. In that visit there's

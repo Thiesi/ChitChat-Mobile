@@ -29,6 +29,11 @@ shares the runtime's pool, dispatcher, jar and cancellation, with a bounded
 Native deadlines are unchanged. JSON responses/errors retain the common1MiB bound
 and M5g2a metadata, including proxy HTML413 and JSON429 hints. No error is retried.
 
+**#434 (2026-12-10):** the upload's derived client now runs on the runtime's transfer
+dispatcher (shared with streamed Save/Share/Open), not the API one; pool, jar,
+cancellation and retirement stay shared. The fixed 120 seconds became 30 seconds of
+write idle and 60 minutes overall; connect and read are unchanged.
+
 Known Unavailable/Invalid/zero policies and known size/type violations fail locally
 without spending an upload attempt or invalidating the session. Unknown implies
 no invented limit/type list. Missing/octet-stream MIME leaves detection to the

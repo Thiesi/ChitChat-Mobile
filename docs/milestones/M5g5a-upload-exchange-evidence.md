@@ -41,6 +41,13 @@ independent of caller cancellation. No polling, extra deadline, POST retry, glob
 operation lock or replacement dispatcher/pool/jar is added. Existing120s call/write,
 10s connect/20s read and1MiB JSON/error bounds remain unchanged.
 
+**#434 (2026-12-10):** uploads now run on the runtime's transfer dispatcher (with streamed Save/Share/Open), apart
+from the API and event-stream dispatcher and from the capped picture dispatcher, so a send or the stream never waits
+behind a transfer. Their budget is bounded by progress: each write must move within 30 s and the call may take
+60 minutes (the person can cancel); the 10 s connect and 20 s read stay. The jar, pool, origin policy, cancellation
+and retirement stay shared, and everything above (one-shot body, no replay, whole-body facts, the actual stop
+boundary) is unchanged. The text above records this slice as merged.
+
 The writer marks itself active before accessing the delegate. A completed callback
 that wins before entry prevents any later writer/source read. After both stops,
 clear the wrapped-body and attempt byte references before signaling completion.
