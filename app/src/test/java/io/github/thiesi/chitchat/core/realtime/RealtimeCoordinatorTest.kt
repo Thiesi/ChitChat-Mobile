@@ -224,6 +224,93 @@ class RealtimeCoordinatorTest {
         advanceTimeBy(60_000); runCurrent(); assertEquals("No automatic reconnect loop", 1, h.api.streams.size)
     }
 
+    // #432: a certificate failure gets one automatic attempt per foreground entry or network change ---------------------
+
+    private fun notice(h: Harness) = io.github.thiesi.chitchat.core.status.resolveStatus(
+        io.github.thiesi.chitchat.core.status.StatusInputs(h.model.state.value.phase, errorKind = h.model.state.value.error?.kind))
+
+    private fun TestScope.certificateFailure(): Harness {
+        val h = Harness(this); h.api.nextStreamFailure = ApiFailure(FailureKind.TLS); h.start()
+        assertEquals(RealtimePhase.ERROR, h.model.state.value.phase)
+        assertEquals(io.github.thiesi.chitchat.core.status.StatusNotice.SecureConnectionFailed, notice(h))
+        advanceTimeBy(60_000); runCurrent(); assertEquals("Terminal: no loop", 1, h.api.attempts)
+        return h
+    }
+
+    /** PL (A): row 3 stays while the attempt runs; a failed attempt leaves the state exactly as it was. */
+    @Test fun aForegroundEntryRetriesACertificateFailureOnceWithRowThreeKept() = runTest {
+        val h = certificateFailure(); val failure = h.model.state.value.error
+        h.model.setForeground(false); runCurrent()
+        val gate = CompletableDeferred<Unit>(); h.api.streamGate = gate; h.api.nextStreamFailure = ApiFailure(FailureKind.TLS)
+        h.model.setForeground(true); runCurrent()
+        assertEquals("One attempt", 2, h.api.attempts)
+        assertEquals(RealtimePhase.ERROR, h.model.state.value.phase); assertSame(failure, h.model.state.value.error)
+        assertEquals(io.github.thiesi.chitchat.core.status.StatusNotice.SecureConnectionFailed, notice(h))
+        gate.complete(Unit); runCurrent()
+        assertEquals(RealtimePhase.ERROR, h.model.state.value.phase)
+        assertSame("Unchanged, so nothing is re-announced", failure, h.model.state.value.error)
+        advanceTimeBy(60_000); runCurrent(); assertEquals("No loop after the attempt", 2, h.api.attempts)
+    }
+
+    @Test fun aNetworkChangeRetriesACertificateFailureAndAnOpenedGoesLive() = runTest {
+        val h = certificateFailure()
+        val gate = CompletableDeferred<Unit>(); h.api.streamGate = gate
+        h.model.networkChanged(); runCurrent()
+        assertEquals(2, h.api.attempts); assertEquals(RealtimePhase.ERROR, h.model.state.value.phase)
+        assertEquals(io.github.thiesi.chitchat.core.status.StatusNotice.SecureConnectionFailed, notice(h))
+        gate.complete(Unit); runCurrent()
+        assertEquals(RealtimePhase.LIVE, h.model.state.value.phase); assertNull(h.model.state.value.error)
+        h.model.networkChanged(); runCurrent(); assertEquals("Nothing to retry while LIVE", 1, h.api.streams.size)
+    }
+
+    @Test fun aDifferentFailureDuringTheAttemptTakesItsOwnPath() = runTest {
+        val h = certificateFailure()
+        h.api.nextStreamFailure = ApiFailure(FailureKind.NETWORK); h.model.networkChanged(); runCurrent()
+        assertEquals(RealtimePhase.RECONNECTING, h.model.state.value.phase)
+        assertEquals(FailureKind.NETWORK, h.model.state.value.error?.kind)
+        advanceTimeBy(1_000); runCurrent(); assertEquals("It reconnects as a network failure", 3, h.api.attempts)
+    }
+
+    /** TL condition 2: backgrounded, or before any foreground, a network change starts nothing and changes nothing. */
+    @Test fun aNetworkChangeOutsideTheForegroundDoesNothing() = runTest {
+        val h = certificateFailure()
+        h.model.setForeground(false); runCurrent(); val before = h.model.state.value
+        h.model.networkChanged(); runCurrent()
+        assertEquals(1, h.api.attempts); assertSame(before, h.model.state.value)
+        val fresh = Harness(this); runCurrent(); val initial = fresh.model.state.value
+        fresh.model.networkChanged(); runCurrent()
+        assertEquals(0, fresh.api.attempts); assertSame(initial, fresh.model.state.value)
+    }
+
+    @Test fun onlyACertificateFailureIsRetriedAutomatically() = runTest {
+        val h = Harness(this); h.api.nextStreamFailure = ApiFailure(FailureKind.INCOMPATIBLE); h.start()
+        assertEquals(RealtimePhase.ERROR, h.model.state.value.phase)
+        h.model.networkChanged(); h.model.setForeground(false); runCurrent(); h.model.setForeground(true); runCurrent()
+        assertEquals(1, h.api.attempts); assertEquals(FailureKind.INCOMPATIBLE, h.model.state.value.error?.kind)
+    }
+
+    /** The explicit Retry is unchanged: it leaves ERROR for its own connecting phase. */
+    @Test fun theExplicitRetryAfterACertificateFailureIsUnchanged() = runTest {
+        val h = certificateFailure()
+        val gate = CompletableDeferred<Unit>(); h.api.streamGate = gate
+        h.model.retry(); runCurrent()
+        assertEquals(2, h.api.attempts); assertNotEquals(RealtimePhase.ERROR, h.model.state.value.phase)
+        gate.complete(Unit); runCurrent(); assertEquals(RealtimePhase.LIVE, h.model.state.value.phase)
+    }
+
+    /** An attempt stopped by a background before it settles leaves the failure terminal, as it was. */
+    @Test fun anAttemptStoppedBeforeItSettlesLeavesTheFailureTerminal() = runTest {
+        val h = certificateFailure()
+        h.api.streamGate = CompletableDeferred(); h.model.networkChanged(); runCurrent(); assertEquals(2, h.api.attempts)
+        h.model.setForeground(false); runCurrent()
+        val gate = CompletableDeferred<Unit>(); h.api.streamGate = gate
+        h.model.setForeground(true); runCurrent()
+        assertEquals("The next foreground entry is the next attempt", 3, h.api.attempts)
+        assertEquals(RealtimePhase.ERROR, h.model.state.value.phase)
+        assertEquals(io.github.thiesi.chitchat.core.status.StatusNotice.SecureConnectionFailed, notice(h))
+        gate.complete(Unit); runCurrent(); assertEquals(RealtimePhase.LIVE, h.model.state.value.phase)
+    }
+
     @Test fun slowConsumerOverflowRecordsReconciliationBeforeCursor() = runTest {
         val h = Harness(this); h.start()
         val blocked = CompletableDeferred<Unit>()
@@ -556,8 +643,11 @@ class RealtimeCoordinatorTest {
         /** The next stream returns normally without its Opened (#429: that's a failure, not a clean end). */
         var nextOpenless = false
         var nextStatus: PresenceStatus? = null; var writeGate: CompletableDeferred<Unit>? = null
+        /** Holds the next stream attempt open before it settles (#432: the attempt is running). */
+        var streamGate: CompletableDeferred<Unit>? = null
         override suspend fun stream(afterId: Long, receive: suspend (RealtimeSignal) -> Unit) {
-            attempts++; nextStreamFailure?.let { nextStreamFailure = null; throw it }
+            attempts++; streamGate?.let { streamGate = null; it.await() }
+            nextStreamFailure?.let { nextStreamFailure = null; throw it }
             if (nextOpenless) { nextOpenless = false; return }
             val stream = Stream(afterId, receive); streams += stream; active++; maximumActive = maxOf(maximumActive, active)
             try { receive(RealtimeSignal.Opened); for (signal in stream.signals) receive(signal) }

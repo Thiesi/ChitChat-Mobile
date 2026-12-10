@@ -329,6 +329,16 @@ class ConversationRealtimeTest {
         model.acknowledgeDuplicateRisk(); assertFalse(model.state.value.uncertainSend); assertEquals(1, api.sends)
     }
 
+    /** #432 (TL condition 4): a dropped TLS socket on a send is NETWORK, so it still lands in the unknown-delivery path. */
+    @Test fun aDroppedTlsSocketOnASendStaysAnUnknownDelivery() = runTest(dispatcher) {
+        val kind = io.github.thiesi.chitchat.core.network.transportKind(javax.net.ssl.SSLException("Read error: Connection reset by peer"))
+        assertEquals(FailureKind.NETWORK, kind)
+        open(); model.updateDraft("Keep TLS draft"); api.sendFailure = ApiFailure(kind)
+        model.send(); runCurrent()
+        assertTrue(model.state.value.uncertainSend); assertEquals("Keep TLS draft", model.state.value.draft)
+        assertFalse(model.canSend()); assertEquals(1, api.sends)
+    }
+
     @Test fun automaticSyncPreservesReadFailureDividerPrivatePingsAndUnsentDraft() = runTest(dispatcher) {
         open(); val divider = model.state.value.unreadDividerId
         val failure = ApiFailure(FailureKind.HTTP, 500, "fixture"); api.readFailure = failure

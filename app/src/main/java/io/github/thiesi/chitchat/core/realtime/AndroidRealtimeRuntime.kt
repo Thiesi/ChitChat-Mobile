@@ -15,6 +15,8 @@ internal class AndroidRealtimeRuntime(
     private val lifecycle: Lifecycle,
     private val onForeground: (Boolean) -> Unit,
     private val onNetworkAvailable: (Boolean) -> Unit,
+    /** #432: a handover to a different default network (see [DefaultNetworkTracker]). */
+    private val onNetworkChanged: () -> Unit = {},
 ) : DefaultLifecycleObserver {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
@@ -27,12 +29,15 @@ internal class AndroidRealtimeRuntime(
         // Availability is not Internet validation: private self-hosted HTTPS may be LAN-only.
         // TLS/HTTP remain authoritative for whether the selected installation is reachable.
         var current = connectivity.activeNetwork
+        val tracker = DefaultNetworkTracker(current)
         onNetworkAvailable(current != null)
         val listener = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 if (callback !== this) return
                 current = network
+                val changed = tracker.available(network)
                 onNetworkAvailable(true)
+                if (changed) onNetworkChanged()
             }
             override fun onLost(network: Network) {
                 if (callback !== this || current != network) return
@@ -58,5 +63,19 @@ internal class AndroidRealtimeRuntime(
     fun close() {
         stop()
         lifecycle.removeObserver(this)
+    }
+}
+
+/**
+ * #432: a Wi-Fi to mobile handover never reaches onNetworkAvailable as a change: the new network's onAvailable arrives
+ * while one is still in use, and the old one's onLost is then ignored. [available] is true when the default network that
+ * became available differs from the last one that did (kept across a loss), so a handover reads as a change; the same
+ * network returning, or the first network after none, does not.
+ */
+internal class DefaultNetworkTracker<N : Any>(private var last: N?) {
+    fun available(network: N): Boolean {
+        val changed = last != null && last != network
+        last = network
+        return changed
     }
 }

@@ -93,3 +93,29 @@ signed-in sessions on the web showed the incompatible notice instead of signing 
   unchanged.
 - **An unknown `error` code** reconnects like the known `stream_error` and `internal_error` (NETWORK, the existing capped
   backoff); only a known code is kept as the failure's code.
+
+## Certificate failures and dropped TLS sockets (#432)
+
+Before #432 any `SSLException` in a failure's chain was TLS, and TLS stops the stream until Retry. Conscrypt reports
+plain resets on a TLS socket (a Wi-Fi to mobile handover, a tunnel) as `SSLException`, even during the handshake
+(`SSLHandshakeException`), so a handover showed "The certificate couldn't be verified" and live updates stayed off.
+
+- **TLS needs certificate evidence** anywhere in the chain, causes and suppressed: `SSLPeerUnverifiedException`
+  (OkHttp's hostname mismatch) or a `CertificateException` / `CertPathValidatorException` (the trust manager: unknown
+  CA, expired, not yet valid, path). Conscrypt keeps that exception as the cause of its `SSLHandshakeException` on its
+  engine socket (`ConscryptEngine.handshake` → `SSLUtils.toSSLHandshakeException`, the JNI handshake returning with the
+  verify callback's pending exception) and its file-descriptor socket (`catch (CertificateException e)` → `initCause`).
+  Every other `SSLException` is NETWORK (or TIMEOUT by the existing rule). The bundled platform Conscrypt is a fork whose
+  wrapping wasn't checked per API level.
+- **Known trade-off:** a server with a real protocol or cipher mismatch now reads as "Can't reach {host}. We'll keep
+  trying." and retries with the capped backoff, instead of the certificate notice. It bypasses nothing.
+- **One automatic attempt.** A terminal TLS failure (only TLS; incompatible, redirect and too-large stay terminal) is
+  retried once on the next foreground entry and on a network change while in the foreground. A handover never reached
+  `setNetworkAvailable` (the new network's `onAvailable` arrives while one is in use, and the old one's `onLost` is
+  ignored), so `DefaultNetworkTracker` reports a different default network than the last available one as
+  `networkChanged()`; the same network, or the first after none, is not a change. Backgrounded, a network change does
+  nothing. While the attempt runs the state stays `ERROR` with the TLS failure, so row 3 stays as it was (PL); an
+  accepted Opened goes LIVE, a different failure takes its own path, and a failed attempt leaves the state untouched.
+  An attempt stopped by a background before it settles leaves the failure terminal. No timer, no loop. The explicit
+  Retry is unchanged.
+- **Write uncertainty is unchanged:** every `ambiguous()` set treats TLS and NETWORK alike.

@@ -32,7 +32,6 @@ import java.io.InterruptedIOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -985,22 +984,6 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     @kotlinx.serialization.Serializable
     private class LogoutReply(val status: String)
 
-    private fun transportKind(failure: IOException): FailureKind {
-        // Route exhaustion can wrap TLS failures; never expose raw exception messages.
-        val pending = java.util.ArrayDeque<Throwable>().apply { add(failure) }
-        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
-        var timeout = false
-        while (pending.isNotEmpty() && seen.size < 32) {
-            val current = pending.removeFirst()
-            if (!seen.add(current)) continue
-            if (current is SSLException) return FailureKind.TLS
-            if (current is InterruptedIOException) timeout = true
-            current.cause?.let(pending::add)
-            current.suppressed.take(32).forEach(pending::add)
-        }
-        return if (timeout) FailureKind.TIMEOUT else FailureKind.NETWORK
-    }
-
     private fun httpFailure(status: Int, error: ServerError?, retryHeader: String?): ApiFailure {
         val wait = retryAfter(retryHeader) ?: error?.retryAfterSeconds
             ?.takeIf { status == 429 && it > 0 }?.coerceAtMost(86_400)
@@ -1034,4 +1017,29 @@ internal fun policyDocumentReply(body: String): io.github.thiesi.chitchat.core.p
             io.github.thiesi.chitchat.core.policies.policyUrl(document["url"]) ?: throw ApiFailure(FailureKind.INCOMPATIBLE))
         else -> throw ApiFailure(FailureKind.INCOMPATIBLE)
     }
+}
+
+/**
+ * #432: TLS only with certificate evidence somewhere in the chain (causes and suppressed): OkHttp's hostname mismatch
+ * (SSLPeerUnverifiedException) or the trust manager's CertificateException / CertPathValidatorException (unknown CA,
+ * expired, not yet valid, path). Conscrypt keeps that exception as the cause of its SSLHandshakeException, on both its
+ * engine and file-descriptor sockets. Every other SSLException, a bare SSLHandshakeException included, is a dropped
+ * connection: Conscrypt reports resets on a TLS socket (a Wi-Fi to mobile handover, a tunnel) as SSLException, even
+ * during the handshake. Known trade-off: a real protocol or cipher mismatch reads as unreachable, not as a certificate.
+ * Route exhaustion can wrap the failure; never expose raw exception messages.
+ */
+internal fun transportKind(failure: IOException): FailureKind {
+    val pending = java.util.ArrayDeque<Throwable>().apply { add(failure) }
+    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+    var timeout = false
+    while (pending.isNotEmpty() && seen.size < 32) {
+        val current = pending.removeFirst()
+        if (!seen.add(current)) continue
+        if (current is javax.net.ssl.SSLPeerUnverifiedException || current is java.security.cert.CertificateException ||
+            current is java.security.cert.CertPathValidatorException) return FailureKind.TLS
+        if (current is InterruptedIOException) timeout = true
+        current.cause?.let(pending::add)
+        current.suppressed.take(32).forEach(pending::add)
+    }
+    return if (timeout) FailureKind.TIMEOUT else FailureKind.NETWORK
 }
