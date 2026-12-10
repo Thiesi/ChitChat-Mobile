@@ -58,7 +58,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -534,46 +533,22 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             GuidelinesScreen(session, session.server.value, guidelines, policies, onSignOut = auth::signOut)
         else Scaffold(
             topBar = {
-                if (!compactKeyboard) TopAppBar(
-                    title = { BarTitle(large = tabRoot, title = if (entry?.destination?.route == NOTIFICATIONS_ROUTE) R.string.notifications_title
-                        else if (entry?.destination?.route == SEARCH_ROUTE) R.string.message_search_title
-                        else if (entry?.destination?.route?.startsWith("direct") == true) R.string.dm_title
-                        else if (entry?.destination?.route?.startsWith("conversation/") == true || entry?.destination?.route == NOTIFICATION_ROOM_ROUTE)
-                        R.string.rooms_conversation else when (entry?.destination?.route) {
-                        "settings" -> R.string.settings
-                        "account", NOTIFICATION_ACCOUNT_ROUTE -> R.string.you_privacy_security
-                        RECOVERY_KEY_ROUTE -> R.string.recovery_key_row
-                        DELETE_ACCOUNT_ROUTE -> R.string.delete_account_row
-                        "notification_settings" -> R.string.notification_settings_title
-                        FIND_PEOPLE_ROUTE -> R.string.find_people_title
-                        LICENCES_ROUTE, LICENCE_ROUTE -> R.string.oss_licences_title
-                        POLICY_RULES_ROUTE, SHELL_POLICY_RULES_ROUTE -> R.string.policy_rules_bar
-                        POLICY_PRIVACY_ROUTE, SHELL_POLICY_PRIVACY_ROUTE -> R.string.policy_privacy_bar
-                        POLICY_TERMS_ROUTE, SHELL_POLICY_TERMS_ROUTE -> R.string.policy_terms_bar
-                        ROOMS_ROUTE -> R.string.rooms_title
-                        YOU_ROUTE -> R.string.nav_you
-                        else -> R.string.app_name
-                    }) },
-                    navigationIcon = {
-                        // P-76: pushed destinations get an icon Back; tab roots have none (system Back still works there).
-                        // Find your people is the one exception (O2b): its single exit is Start chatting; system Back does the same.
-                        if (!atHome && !tabRoot && entry?.destination?.route != FIND_PEOPLE_ROUTE) NavBackButton { nav.popBackStack() }
-                    },
-                    actions = {
-                        if (tabRoot && (tab == ShellTab.ROOMS || tab == ShellTab.DIRECT) && search != null &&
-                            searchRoute(displayedSession) != null) LanternTextButton(onClick = {
-                            val source = entry
-                            if (source != null && nav.currentBackStackEntry === source && matchesSearchScope(auth.state.value,
-                                displayedSession.generation, displayedSession.user?.id ?: -1,
-                                displayedSession.user?.sessionVersion ?: -1, displayedSession.server?.value))
-                                searchRoute(displayedSession)?.let { route -> focus.clearFocus(); nav.navigate(route) { launchSingleTop = true } }
-                        }, modifier = Modifier.testTag("message_search_open")) { Text(stringResource(R.string.message_search_title)) }
-                        if (atHome && state.hasLoadedSettings && closure !is io.github.thiesi.chitchat.core.account.ClosureState.Waiting)
-                            LanternTextButton(onClick = { nav.navigate("settings") { launchSingleTop = true } }) {
-                            Text(stringResource(R.string.settings))
-                        }
-                    },
-                )
+                // #459: ShellTopBar keeps Back and the actions on the title's first line when it wraps. That relies on
+                // Material 1.4.0 measuring the title before it places the slots (onBarFirstLine); TopBarContractTest guards it.
+                if (!compactKeyboard) ShellTopBar(entry?.destination?.route, tabRoot,
+                    search = if (tabRoot && (tab == ShellTab.ROOMS || tab == ShellTab.DIRECT) && search != null &&
+                        searchRoute(displayedSession) != null) { {
+                        val source = entry
+                        if (source != null && nav.currentBackStackEntry === source && matchesSearchScope(auth.state.value,
+                            displayedSession.generation, displayedSession.user?.id ?: -1,
+                            displayedSession.user?.sessionVersion ?: -1, displayedSession.server?.value))
+                            searchRoute(displayedSession)?.let { route -> focus.clearFocus(); nav.navigate(route) { launchSingleTop = true } }
+                    } } else null,
+                    settings = if (atHome && state.hasLoadedSettings &&
+                        closure !is io.github.thiesi.chitchat.core.account.ClosureState.Waiting) { {
+                        nav.navigate("settings") { launchSingleTop = true }
+                    } } else null,
+                    onBack = { nav.popBackStack() })
             },
             bottomBar = {
                 // Only on a tab root, and out of layout and semantics while the IME shows (navigation-shell.md).
@@ -1080,6 +1055,46 @@ private fun policyRoute(name: io.github.thiesi.chitchat.core.policies.PolicyDocu
 }
 
 /**
+ * The shell bar's title for [route] (#459, P-222). Tab roots use their tab's name ("Rooms", "Direct", "Activity",
+ * "You"); a pushed Direct or Activity screen keeps "Direct messages" or "Notifications". Every title is a string
+ * resource, so TopBarContractTest can render each one: [BAR_ROUTES] lists every destination it covers.
+ */
+internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
+    route == NOTIFICATIONS_ROUTE -> if (tabRoot) R.string.nav_activity else R.string.notifications_title
+    route == SEARCH_ROUTE -> R.string.message_search_title
+    route == DIRECT_INBOX_ROUTE && tabRoot -> R.string.nav_direct
+    route?.startsWith("direct") == true -> R.string.dm_title
+    route?.startsWith("conversation/") == true || route == NOTIFICATION_ROOM_ROUTE -> R.string.rooms_conversation
+    else -> when (route) {
+        "settings" -> R.string.settings
+        "account", NOTIFICATION_ACCOUNT_ROUTE -> R.string.you_privacy_security
+        RECOVERY_KEY_ROUTE -> R.string.recovery_key_row
+        DELETE_ACCOUNT_ROUTE -> R.string.delete_account_row
+        "notification_settings" -> R.string.notification_settings_title
+        FIND_PEOPLE_ROUTE -> R.string.find_people_title
+        LICENCES_ROUTE, LICENCE_ROUTE -> R.string.oss_licences_title
+        POLICY_RULES_ROUTE, SHELL_POLICY_RULES_ROUTE -> R.string.policy_rules_bar
+        POLICY_PRIVACY_ROUTE, SHELL_POLICY_PRIVACY_ROUTE -> R.string.policy_privacy_bar
+        POLICY_TERMS_ROUTE, SHELL_POLICY_TERMS_ROUTE -> R.string.policy_terms_bar
+        ROOMS_ROUTE -> R.string.rooms_title
+        YOU_ROUTE -> R.string.nav_you
+        else -> R.string.app_name
+    }
+}
+
+/** Whether the shell bar shows its icon Back on [route] (P-76; Find your people is the O2b exception). */
+internal fun barHasBack(route: String?, tabRoot: Boolean) =
+    !(route == null || route == HOME_ROUTE) && !tabRoot && route != FIND_PEOPLE_ROUTE
+
+/** Every destination of the nav graph, in order; BarRoutesTest checks it against the graph's composable() calls. */
+internal val BAR_ROUTES: List<String> = listOf(HOME_ROUTE) +
+    io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = false) } +
+    listOf("server", SERVER_NEW_ROUTE, "settings", YOU_ROUTE, FIND_PEOPLE_ROUTE, "account", DELETE_ACCOUNT_ROUTE) +
+    io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = true) } +
+    listOf(RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
+        NOTIFICATIONS_ROUTE, SEARCH_ROUTE, "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE, DIRECT_INBOX_ROUTE, DIRECT_THREAD_ROUTE)
+
+/**
  * One document screen: opened for the rendered session (server and generation), and dropped when the screen genuinely
  * leaves; a configuration change keeps it (memory only, play-readiness.md §1).
  */
@@ -1352,21 +1367,4 @@ private fun SettingsScreen(state: SettingsUiState, model: SettingsViewModel, can
     }
     if (confirmForget && canChangeServer) ForgetServerDialog(onForget = { confirmForget = false; model.forgetServer() },
         onCancel = { confirmForget = false })
-}
-
-/** Top-bar titles never break mid-word (A-04). The wordmark is a logotype: one line at the
- * display face's 1.0 size, independent of the font scale. Every other title follows the font
- * scale on one ellipsized line and keeps its full text in semantics as a heading.
- */
-@Composable
-internal fun BarTitle(@androidx.annotation.StringRes title: Int, large: Boolean = false) {
-    val text = stringResource(title)
-    if (title == R.string.app_name) {
-        val size = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toSp() }
-        Text(text, Modifier.testTag("bar_wordmark").semantics { heading(); contentDescription = text },
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = size, lineHeight = size * 1.27f),
-            maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
-    } else Text(text, Modifier.testTag("bar_title").semantics { heading() }, maxLines = 1,
-        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        style = if (large) MaterialTheme.typography.headlineSmall else androidx.compose.material3.LocalTextStyle.current)
 }

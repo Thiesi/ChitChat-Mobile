@@ -175,19 +175,27 @@ internal fun PolicyDocumentDialog(documents: PolicyDocumentViewModel, name: Poli
     }
 }
 
-/** The O3a document screen's bar (icon Back, then "Rules", "Privacy policy" or "Terms of service", as in the shell). */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+/**
+ * The O3a document screen's bar: icon Back, then "Rules", "Privacy policy" or "Terms of service", as in the shell.
+ * TitledTopBar keeps Back on the title's first line when it wraps (#459). That relies on Material 1.4.0 measuring the
+ * title before it places the slots (see onBarFirstLine); TopBarContractTest renders this bar and guards it.
+ */
+@Composable
+internal fun DocumentBar(name: PolicyDocumentName, backTag: String, onBack: () -> Unit) {
+    TitledTopBar(io.github.thiesi.chitchat.feature.policies.policyBarTitle(name), navigationIcon = { firstLine ->
+        IconButton(onClick = onBack, firstLine.testTag(backTag)) {
+            Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
+        }
+    })
+}
+
+/** The O3a document screen: [DocumentBar] above the document. */
 @Composable
 private fun DocumentPane(documents: PolicyDocumentViewModel, name: PolicyDocumentName, session: SessionState, server: String?,
     backTag: String, onBack: () -> Unit) {
     val title = stringResource(io.github.thiesi.chitchat.feature.policies.policyBarTitle(name))
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
-        androidx.compose.material3.TopAppBar(title = { BarTitle(io.github.thiesi.chitchat.feature.policies.policyBarTitle(name)) },
-            navigationIcon = {
-            IconButton(onClick = onBack, Modifier.testTag(backTag)) {
-                Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
-            }
-        })
+        DocumentBar(name, backTag, onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
             PolicyRoute(documents, name, session, server)
         }

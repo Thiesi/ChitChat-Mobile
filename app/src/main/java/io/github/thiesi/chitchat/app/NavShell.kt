@@ -232,6 +232,6 @@ private fun ProfileHeader(username: String, roles: List<String>) {
 
 /** P-76: the top bar's Back on pushed destinations, an icon described "Back". */
 @Composable
-internal fun NavBackButton(onBack: () -> Unit) = IconButton(onClick = onBack, Modifier.testTag("nav_back")) {
+internal fun NavBackButton(modifier: Modifier = Modifier, onBack: () -> Unit) = IconButton(onClick = onBack, modifier.testTag("nav_back")) {
     Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
 }

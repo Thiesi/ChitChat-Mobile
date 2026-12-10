@@ -148,6 +148,9 @@ FILES_NAME = re.compile(r"files-(?:(?:light|dark)-(?:default|font200)-"
     r"black-default-(?:normal|notloaded))[.]png")
 A11Y_NAME = re.compile(r"a11y-(light|dark)-(default|font200)-(signin|you|dialog)[.]png")
 YOU_DESTINATION = ROOT / "app/build/reports/androidTests/you-presentation"
+BAR_DESTINATION = ROOT / "app/build/reports/androidTests/bar-presentation"
+BAR_NAME = re.compile(r"bar-((privacy-security|notification-settings|licences|search|rooms-root|direct-root|activity-root)-"
+    r"(default|font200)|privacy-security-font200-firstframe)[.]png")
 YOU_NAME = re.compile(r"you-(light|dark)-(default|font200)-(session|about|header|rootbar|pushedbar|about-termsprivacy|about-all)[.]png")
 NAV_NAME = re.compile(r"nav-((light|dark)-(default|font200)|black-default)\.png")
 DIALOG_DESTINATION = ROOT / "app/build/reports/androidTests/dialog-presentation"
@@ -247,6 +250,19 @@ def collect_you():
     for path in files:
         shutil.copyfile(path, YOU_DESTINATION / path.name)
     print(f"You presentation captures collected: {len(files)} of 25.")
+
+
+def collect_bar():
+    # #459 (P-222): the top bar of seven scenes, light, default and 2.0 at 320x640dp, and the first frame after a 2.0
+    # relaunch (privacy-security), which must equal its settled capture.
+    files = list(islice(SOURCE.rglob("ccm-bar-presentation/*"), 16))
+    if (not files or len(files) > 15 or len({p.name for p in files}) != len(files)
+        or any(BAR_NAME.fullmatch(p.name) is None for p in files)):
+        raise ValueError("Missing or ambiguous bar presentation output")
+    BAR_DESTINATION.mkdir(parents=True, exist_ok=True)
+    for path in files:
+        shutil.copyfile(path, BAR_DESTINATION / path.name)
+    print(f"Bar presentation captures collected: {len(files)} of 15.")
 
 
 def collect_a11y():
@@ -768,6 +784,10 @@ def main() -> int:
         collect_you()
     except Exception as error:
         unavailable("You presentation captures", error)
+    try:
+        collect_bar()
+    except Exception as error:
+        unavailable("Bar presentation captures", error)
     try:
         collect_a11y()
     except Exception as error:
