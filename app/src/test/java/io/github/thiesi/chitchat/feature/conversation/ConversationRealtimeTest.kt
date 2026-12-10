@@ -462,7 +462,7 @@ class ConversationRealtimeTest {
     /** #449: the app's own refusal while the session is busy, as SessionRepository.openAccess raises it. */
     private fun refuseBusy(): Nothing {
         api.session.value = api.session.value.copy(busy = true)
-        throw ApiFailure(FailureKind.EXPIRED, sessionBusy = true)
+        throw io.github.thiesi.chitchat.core.session.busyRefusal() // #442: openAccess's busy refusal
     }
     private fun endBusy(refreshRequired: Boolean = false) {
         api.session.value = api.session.value.copy(busy = false, refreshRequired = refreshRequired)

@@ -69,6 +69,37 @@ class NotificationCenterViewModelTest {
         assertEquals(1, api.ones); assertEquals(0, api.alls); assertEquals(3, api.pages.size)
         assertFalse(model.state.value.busy); assertFalse(model.state.value.unknownRead)
     }
+    /** #442: Mark read's and Mark all's own refusal before the request is definite: read choices stay. */
+    @Test fun issue442ALocalRefusalOfAReadPostIsDefinite() = runTest(dispatcher) {
+        open(); val pages = api.pages.size; api.postFailure = io.github.thiesi.chitchat.core.session.busyRefusal()
+        fun settled(what: String) = model.state.value.let {
+            assertFalse("$what: nothing was sent", it.unknownRead)
+            assertEquals("$what: its line", io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY, it.error?.code)
+            assertFalse("$what: as current as it was", it.stale); assertFalse("$what", it.countStale)
+            assertFalse("$what: not writing", it.writing); assertFalse("$what: not busy", it.busy)
+        }
+        model.markRead(api.session.value, 650); runCurrent(); settled("Mark read")
+        model.confirmAll(choice()); runCurrent(); settled("Mark all") // choice(): Mark all is offered, no refresh between
+        assertEquals(1, api.ones); assertEquals(1, api.alls)
+        // TL: read choices stay end to end: both are offered again with no refresh in between.
+        assertNotNull("Mark all offered again", choice()); model.cancelAll(checkNotNull(model.state.value.allChoice))
+        assertEquals("No refresh in between", pages, api.pages.size)
+        api.postFailure = null; model.markRead(api.session.value, 650); runCurrent()
+        assertEquals("Mark read offered again: it posts", 2, api.ones)
+    }
+    /** Guard (#442): a dropped connection, a 5xx and a server 403 on a read POST stay unknown. */
+    @Test fun issue442AServerOrNetworkFailureOfAReadPostStaysUnknown() = runTest(dispatcher) {
+        for (failure in listOf(ApiFailure(FailureKind.NETWORK), ApiFailure(FailureKind.HTTP, 500, "server_error"),
+            ApiFailure(FailureKind.HTTP, 403, "forbidden"))) {
+            for (all in listOf(false, true)) {
+                // A fresh model per case (the store clears the previous one), so no earlier unknownRead carries over.
+                model = NotificationCenterViewModel(api) { now }; store.put("notices", model)
+                open(); api.postFailure = failure
+                if (all) model.confirmAll(choice()) else model.markRead(api.session.value, 650)
+                runCurrent(); assertTrue("${failure.status ?: failure.kind} all=$all", model.state.value.unknownRead)
+            }
+        }
+    }
     @Test fun allIsExplicitAndIncludesUnloadedAndNewlyArrivedNoticesAtOperationTime() = runTest(dispatcher) {
         open(); val request = choice(); assertEquals(0, api.alls)
         api.rows = listOf(notice(800)) + api.rows

@@ -178,7 +178,7 @@ class RealtimeReconcileWiringTest {
             if (refuseNext && !fresh) {
                 // #449: a bootstrap (e.g. ON_START's) began as this sync asked for access: SessionRepository's busy refusal.
                 refuseNext = false; session.value = session.value.copy(busy = true)
-                throw ApiFailure(FailureKind.EXPIRED, sessionBusy = true)
+                throw io.github.thiesi.chitchat.core.session.busyRefusal() // #442: openAccess's busy refusal
             }
             return context
         }

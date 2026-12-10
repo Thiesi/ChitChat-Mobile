@@ -552,6 +552,42 @@ class RoomAuthorChangeTest {
         runCurrent(); assertEquals(1, fake.writes)
     }
 
+    /** #442: the not-ready refusal of the write's own request is definite, like #428's flags. */
+    @Test fun issue442ANotReadyEditIsDefiniteAndLeavesHistoryCurrent() = runTest(dispatcher) {
+        open(); fake.writeFailure = io.github.thiesi.chitchat.core.session.busyRefusal()
+        val request = begin(); model.updateAuthorBody(request, "Refused edit"); model.submitAuthor(request); runCurrent()
+        assertNull("Definite: no author uncertainty", model.state.value.authorUnknown)
+        assertEquals("The edit dialog keeps its text", "Refused edit", model.state.value.authorDialog?.body)
+        assertEquals("Still connecting", io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY, model.state.value.error?.code)
+        assertFalse(model.state.value.stale)
+        runCurrent(); assertEquals("Nothing resent", 1, fake.writes)
+    }
+
+    @Test fun issue442ANotReadyDeleteIsDefinite() = runTest(dispatcher) {
+        open(); fake.writeFailure = io.github.thiesi.chitchat.core.session.busyRefusal()
+        val request = begin(AuthorChangeKind.DELETE); model.submitAuthor(request); runCurrent()
+        assertNull(model.state.value.authorUnknown); assertFalse(model.state.value.stale)
+        assertNotNull("The dialog stays", model.state.value.authorDialog)
+        runCurrent(); assertEquals(1, fake.writes)
+    }
+
+    /** Guard (#442): a server 403 that isn't csrf or rules, and a dropped connection, stay possibly committed (M5b1). */
+    @Test fun issue442AServerForbiddenEditStaysUncertain() = runTest(dispatcher) { uncertainAuthor(AuthorChangeKind.EDIT, ApiFailure(FailureKind.HTTP, 403, null)) }
+
+    @Test fun issue442ANetworkFailedEditStaysUncertain() = runTest(dispatcher) { uncertainAuthor(AuthorChangeKind.EDIT, ApiFailure(FailureKind.NETWORK)) }
+
+    @Test fun issue442AServerForbiddenDeleteStaysUncertain() = runTest(dispatcher) { uncertainAuthor(AuthorChangeKind.DELETE, ApiFailure(FailureKind.HTTP, 403, null)) }
+
+    @Test fun issue442ANetworkFailedDeleteStaysUncertain() = runTest(dispatcher) { uncertainAuthor(AuthorChangeKind.DELETE, ApiFailure(FailureKind.NETWORK)) }
+
+    private fun kotlinx.coroutines.test.TestScope.uncertainAuthor(kind: AuthorChangeKind, failure: ApiFailure) {
+        open(); fake.writeFailure = failure
+        val request = begin(kind); if (kind == AuthorChangeKind.EDIT) model.updateAuthorBody(request, "Maybe saved")
+        model.submitAuthor(request); runCurrent()
+        assertNotNull("$kind ${failure.kind} ${failure.status}: may have committed", model.state.value.authorUnknown)
+        assertEquals("Never resent", 1, fake.writes)
+    }
+
     /** Guard (#428): a cancelled caller job stays a cancellation: M5b1's uncertainty, no refusal line. */
     @Test fun issue428ACancelledEditJobStaysACancellation() = runTest(dispatcher) { cancelledAuthorJob(AuthorChangeKind.EDIT) }
 

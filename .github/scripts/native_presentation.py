@@ -21,7 +21,8 @@ PUSH_NAME = re.compile(r"push-(light|dark)-(off|waiting|on|refused|needs-setup|e
 STATUS_DESTINATION = ROOT / "app/build/reports/androidTests/status-presentation"
 STATUS_NAME = re.compile(r"status-(light|dark)-(?:(?:default|font200)-"
     r"(?:storage|offline|tls|incompatible|stopped|refresh|rate|rate-unknown|offline-edge|waiting-room|waiting-dm|"
-    r"refusal-refresh|refusal-refresh-short|refusal-storage|refusal-dialog-short)|default-details)\.png")
+    r"refusal-refresh|refusal-refresh-short|refusal-storage|refusal-dialog-short|"
+    r"refusal-not-ready-plain|refusal-export-not-ready|refusal-not-ready-dialog)|default-details)\.png")
 NAV_DESTINATION = ROOT / "app/build/reports/androidTests/nav-presentation"
 ONBOARDING_DESTINATION = ROOT / "app/build/reports/androidTests/onboarding-presentation"
 CLEANUP_DESTINATION = ROOT / "app/build/reports/androidTests/device/completion-cleanup"
@@ -206,15 +207,16 @@ def collect_push():
 
 def collect_status():
     # Two presentation cases (light, dark): eight slot rows and the offline live-edge caption at two font
-    # sizes, plus the Details placement. #428: the four session-refusal lines at two font sizes.
-    files = list(islice(SOURCE.rglob("ccm-status-presentation/*"), 63))
-    if (not files or len(files) > 62 or len({p.name for p in files}) != len(files)
+    # sizes, plus the Details placement. #428: the four session-refusal lines at two font sizes. #442: the three
+    # not-ready lines at two font sizes.
+    files = list(islice(SOURCE.rglob("ccm-status-presentation/*"), 75))
+    if (not files or len(files) > 74 or len({p.name for p in files}) != len(files)
         or any(STATUS_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous status presentation output")
     STATUS_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, STATUS_DESTINATION / path.name)
-    print(f"Status presentation captures collected: {len(files)} of 62.")
+    print(f"Status presentation captures collected: {len(files)} of 74.")
 
 
 def collect_licences():

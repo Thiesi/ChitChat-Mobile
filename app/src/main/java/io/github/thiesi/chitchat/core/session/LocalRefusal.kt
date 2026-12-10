@@ -26,6 +26,12 @@ internal object LocalRefusal {
 internal fun SessionState.notReadyFailure(nowMillis: Long = System.currentTimeMillis()): ApiFailure =
     if (!storageWarning && !refreshRequired && retryAtMillis > nowMillis) ApiFailure(FailureKind.HTTP, 429) else flagRefusal()
 
+/**
+ * #442: the refusal while the session is busy (a bootstrap or a policy write is running). Still connecting, never sent;
+ * [ApiFailure.sessionBusy] lets a background sync wait for the update instead of showing it.
+ */
+internal fun busyRefusal(): ApiFailure = ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_NOT_READY, sessionBusy = true)
+
 /** #428: the refusal for a flagged session (storage, then a needed refresh), otherwise still connecting. Never sent. */
 internal fun SessionState.flagRefusal(): ApiFailure = when {
     storageWarning -> ApiFailure(FailureKind.STORAGE, code = LocalRefusal.SESSION_STORAGE_UNAVAILABLE)

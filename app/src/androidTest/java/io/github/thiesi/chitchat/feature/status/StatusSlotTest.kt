@@ -35,10 +35,13 @@ import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
+import io.github.thiesi.chitchat.core.session.busyRefusal
 import io.github.thiesi.chitchat.core.session.flagRefusal
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.feature.account.accountError
+import io.github.thiesi.chitchat.feature.account.exportError
 import io.github.thiesi.chitchat.feature.account.ignoreError
+import io.github.thiesi.chitchat.feature.notifications.notificationError
 import io.github.thiesi.chitchat.feature.rooms.roomError
 import io.github.thiesi.chitchat.feature.realtime.AnnouncementCard
 import java.time.Instant
@@ -310,14 +313,23 @@ class StatusSlotTest {
     private val storageRefusal = signedIn.copy(storageWarning = true).flagRefusal()
     private val refusalCases = listOf("refusal-refresh" to R.string.session_refresh_needed,
         "refusal-refresh-short" to R.string.session_refresh_needed_short, "refusal-storage" to R.string.session_storage_failed,
-        "refusal-dialog-short" to R.string.session_refresh_needed_short)
+        "refusal-dialog-short" to R.string.session_refresh_needed_short,
+        // #442 (PL): the not-ready lines: a read's plain line, the export's, and the write line in a dialog's narrowest body.
+        "refusal-not-ready-plain" to R.string.session_not_ready_plain, "refusal-export-not-ready" to R.string.export_not_ready,
+        "refusal-not-ready-dialog" to R.string.session_not_ready)
 
-    /** The site mappers: Rooms with and without Refresh session on screen, Account, and a dialog's narrowest body (232 dp). */
+    /**
+     * The site mappers: Rooms with and without Refresh session on screen, Account, and a dialog's narrowest body (232 dp);
+     * #442: NotificationCenter's read line, the export's line and IgnorePerson's write line at 232 dp.
+     */
     @Composable
     private fun RefusalLine(case: String) = when (case) {
         "refusal-refresh" -> InlineError(roomError(refreshRefusal, refreshShown = true))
         "refusal-refresh-short" -> InlineError(roomError(refreshRefusal, refreshShown = false))
         "refusal-storage" -> InlineError(accountError(storageRefusal))
+        "refusal-not-ready-plain" -> InlineError(notificationError(busyRefusal()))
+        "refusal-export-not-ready" -> InlineError(exportError(busyRefusal()))
+        "refusal-not-ready-dialog" -> Column(Modifier.width(232.dp)) { InlineError(ignoreError(busyRefusal())) }
         else -> Column(Modifier.width(232.dp)) { InlineError(ignoreError(refreshRefusal)) }
     }
 

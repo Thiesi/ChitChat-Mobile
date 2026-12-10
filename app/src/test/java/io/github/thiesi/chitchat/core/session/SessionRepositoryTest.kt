@@ -2114,8 +2114,9 @@ class SessionRepositoryTest {
     }
 
     /**
-     * #449: only the refusal while the session is busy (a bootstrap or a policy write running) carries sessionBusy; its kind
-     * stays EXPIRED and nothing is sent. A needed refresh and a signed-out session refuse without it.
+     * #449: only the refusal while the session is busy (a bootstrap or a policy write running) carries sessionBusy; nothing is
+     * sent. #442: it's the session_not_ready local refusal, never EXPIRED. A needed refresh and a signed-out session refuse
+     * without it; signed out stays EXPIRED.
      */
     @Test fun onlyTheRefusalWhileTheSessionIsBusyCarriesTheBusyMarker() = runTest {
         login()
@@ -2126,7 +2127,8 @@ class SessionRepositoryTest {
         assertEquals("/api/v1/session.php", withContext(Dispatchers.IO) { take() }.url.encodedPath)
         assertTrue(sessions.state.value.busy)
         var count = server.requestCount
-        refused().let { assertEquals(FailureKind.EXPIRED, it.kind); assertTrue("During a bootstrap", it.sessionBusy) }
+        refused().let { assertEquals(LocalRefusal.SESSION_NOT_READY, it.code); assertNull(it.status)
+            assertTrue(it.isLocalRefusal()); assertTrue("During a bootstrap", it.sessionBusy) }
         assertEquals("Nothing sent", count, server.requestCount)
         running.await(); assertFalse(sessions.state.value.busy)
         server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/json")
@@ -2135,7 +2137,7 @@ class SessionRepositoryTest {
         assertEquals("POST", withContext(Dispatchers.IO) { take() }.method)
         assertTrue(sessions.state.value.busy)
         count = server.requestCount
-        refused().let { assertEquals(FailureKind.EXPIRED, it.kind); assertTrue("During a policy write", it.sessionBusy) }
+        refused().let { assertEquals(LocalRefusal.SESSION_NOT_READY, it.code); assertTrue("During a policy write", it.sessionBusy) }
         assertEquals("Nothing sent", count, server.requestCount)
         write.await(); assertFalse(sessions.state.value.busy)
         sessions.openAccess() // Ready again: no refusal at all.
@@ -2306,7 +2308,7 @@ class SessionRepositoryTest {
         clock.now += 31_000 // Eliminate cooldown as the reason for denying the competing write.
         val count = server.requestCount
         try { sessions.setTypingPreference(false); fail("Bootstrap still owns the runtime gate") }
-        catch (failure: ApiFailure) { assertEquals(FailureKind.EXPIRED, failure.kind) }
+        catch (failure: ApiFailure) { assertEquals(LocalRefusal.SESSION_NOT_READY, failure.code); assertTrue(failure.sessionBusy) }
         assertEquals(count, server.requestCount); refresh.await()
         assertEquals(true, sessions.state.value.shareTyping)
     }
@@ -2358,8 +2360,9 @@ class SessionRepositoryTest {
     @Test fun ignoreRequiresKnownPolicyAndOriginalSession() = runTest {
         login(); val unknown = sessions.state.value
         val count = server.requestCount
+        // #442 (TL): still connecting, never "expired", and no sessionBusy (no update is running for a sync to wait for).
         try { sessions.setIgnored(8, true, unknown); fail("Unknown is not an empty list") }
-        catch (failure: ApiFailure) { assertEquals(FailureKind.EXPIRED, failure.kind) }
+        catch (failure: ApiFailure) { assertEquals(LocalRefusal.SESSION_NOT_READY, failure.code); assertFalse(failure.sessionBusy) }
         assertEquals(count, server.requestCount)
         server.enqueue(json("""{"status":"logged_out"}""")); sessions.signOut()
         try { sessions.setIgnored(8, true, unknown); fail("Stale callback") } catch (_: Exception) { }
@@ -2425,7 +2428,7 @@ class SessionRepositoryTest {
         assertFalse(sessions.state.value.busy)
         val count = server.requestCount
         try { sessions.setIgnored(8, true, sessions.state.value); fail("Bootstrap owns runtime gate") }
-        catch (failure: ApiFailure) { assertEquals(FailureKind.EXPIRED, failure.kind) }
+        catch (failure: ApiFailure) { assertEquals(LocalRefusal.SESSION_NOT_READY, failure.code); assertTrue(failure.sessionBusy) }
         assertEquals(count, server.requestCount); refresh.await()
     }
 
@@ -2442,6 +2445,33 @@ class SessionRepositoryTest {
         assertEquals("GET", server.takeRequest().method)
         assertEquals(setOf(8L), sessions.state.value.chatPolicy!!.ignoredUserIds)
         assertFalse(sessions.state.value.refreshRequired)
+    }
+
+    /** Guard (#442, M4c3a): a server refusal that doesn't flag the session itself still forces the explicit GET. */
+    @Test fun issue442AServerRefusedIgnoreStillForcesARefresh() = runTest {
+        ignoreReady(); server.enqueue(error("user_not_found", 404))
+        try { sessions.setIgnored(8, true, sessions.state.value); fail("Server refusal") } catch (_: ApiFailure) { }
+        assertFalse(sessions.state.value.busy); assertTrue("Explicit GET first", sessions.state.value.refreshRequired)
+        assertEquals(setOf(9L), sessions.state.value.chatPolicy!!.ignoredUserIds)
+    }
+
+    /**
+     * #442 (Auth pin): the not-ready refusal never lands in state.error, the only input of AuthScreen's line (failLocked
+     * and invalidate set it); the session stays signed in and nothing is sent.
+     */
+    @Test fun issue442ANotReadyRefusalNeverReachesTheAuthLine() = runTest {
+        login(); assertNull(sessions.state.value.error)
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+            .body(bootstrapBody(user, c)).bodyDelay(400, TimeUnit.MILLISECONDS).build())
+        val running = async { sessions.refresh() }
+        assertEquals("/api/v1/session.php", withContext(Dispatchers.IO) { take() }.url.encodedPath)
+        val count = server.requestCount
+        val refused = runCatching { sessions.openAccess() }.exceptionOrNull() as ApiFailure
+        assertEquals(LocalRefusal.SESSION_NOT_READY, refused.code)
+        assertNull("Never the auth line's input", sessions.state.value.error)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        assertEquals("Nothing sent", count, server.requestCount)
+        running.await(); assertNull(sessions.state.value.error)
     }
 
     @Test fun retiringTheDraftCannotFreeBytesHeldByAnActualUploadWriter() = retiringDraftDuringUpload(direct = false)

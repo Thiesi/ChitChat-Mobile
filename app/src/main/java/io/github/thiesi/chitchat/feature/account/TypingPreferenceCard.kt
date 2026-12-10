@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.account
 
+import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
@@ -89,7 +90,11 @@ fun TypingPreferenceCard(model: TypingPreferenceViewModel, session: SessionState
 }
 
 @Composable
-private fun typingError(failure: ApiFailure) = stringResource(when {
+private fun typingError(failure: ApiFailure): String = stringResource(typingErrorRes(failure))
+
+/** #442: the string the mapper shows, as a plain id so JVM tests can read every row. */
+internal fun typingErrorRes(failure: ApiFailure): Int = when {
+    failure.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready // #442 (PL): the POST, never sent
     failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error_refresh
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error
@@ -100,4 +105,4 @@ private fun typingError(failure: ApiFailure) = stringResource(when {
     failure.needsSessionRefresh() -> R.string.session_refresh_needed
     failure.kind == FailureKind.STORAGE -> R.string.session_storage_failed // openAccess: before any request
     else -> R.string.request_rejected
-})
+}

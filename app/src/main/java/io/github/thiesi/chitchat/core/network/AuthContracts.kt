@@ -196,8 +196,8 @@ class ApiFailure(
     val gatedBudget: io.github.thiesi.chitchat.core.session.RateBudget? = null,
     /**
      * #449: the app's own refusal while the session is busy (a bootstrap or a policy write is running); no request was
-     * made. The kind stays [FailureKind.EXPIRED] so every other consumer is unchanged; only background syncs and the
-     * reloads after a confirmed write read it, to wait for the update instead of failing. Never logged or shown.
+     * made. #442: it's the `session_not_ready` local refusal (kind HTTP, no status), so screens say "still connecting";
+     * background syncs and the reloads after a confirmed write read this flag, to wait for the update instead of failing.
      */
     val sessionBusy: Boolean = false,
 ) : java.io.IOException(kind.name)

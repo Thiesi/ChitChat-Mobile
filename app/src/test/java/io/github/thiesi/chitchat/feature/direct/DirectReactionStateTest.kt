@@ -401,10 +401,44 @@ class DirectReactionStateTest {
         localRefusedReaction("DM unreact", desired = false, ReactionEmoji.THUMBS_UP)
     }
 
+    // #442: the not-ready refusal is the same definite local refusal; a server 403 or dropped connection stays uncertain.
+    @Test fun issue442ANotReadyDirectReactIsDefinite()=runTest(dispatcher) { localRefusedReaction("DM react", desired = true, failure = io.github.thiesi.chitchat.core.session.busyRefusal()) }
+
+    @Test fun issue442ANotReadyDirectUnreactIsDefinite()=runTest(dispatcher) {
+        api.rows[8]=listOf(message(reactions=listOf(reaction(7))))
+        localRefusedReaction("DM unreact", desired = false, ReactionEmoji.THUMBS_UP, io.github.thiesi.chitchat.core.session.busyRefusal())
+    }
+
+    @Test fun issue442AServerForbiddenDirectReactStaysUncertain()=runTest(dispatcher) {
+        uncertainReaction(true, ReactionEmoji.HEART, ApiFailure(FailureKind.HTTP, 403, null))
+    }
+
+    @Test fun issue442ANetworkFailedDirectReactStaysUncertain()=runTest(dispatcher) {
+        uncertainReaction(true, ReactionEmoji.HEART, ApiFailure(FailureKind.NETWORK))
+    }
+
+    @Test fun issue442AServerForbiddenDirectUnreactStaysUncertain()=runTest(dispatcher) {
+        api.rows[8]=listOf(message(reactions=listOf(reaction(7))))
+        uncertainReaction(false, ReactionEmoji.THUMBS_UP, ApiFailure(FailureKind.HTTP, 403, null))
+    }
+
+    @Test fun issue442ANetworkFailedDirectUnreactStaysUncertain()=runTest(dispatcher) {
+        api.rows[8]=listOf(message(reactions=listOf(reaction(7))))
+        uncertainReaction(false, ReactionEmoji.THUMBS_UP, ApiFailure(FailureKind.NETWORK))
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.uncertainReaction(desired: Boolean, emoji: ReactionEmoji, failure: ApiFailure) {
+        open(); api.reactionFailure=failure
+        model.setReaction(begin(),emoji,desired); runCurrent()
+        assertNotNull("desired=$desired ${failure.kind} ${failure.status}: may have committed",model.state.value.reactionUnknown)
+        assertEquals("Never resent",1,api.reacts)
+    }
+
     private fun kotlinx.coroutines.test.TestScope.localRefusedReaction(path: String, desired: Boolean,
-        emoji: ReactionEmoji = ReactionEmoji.HEART) {
+        emoji: ReactionEmoji = ReactionEmoji.HEART,
+        failure: ApiFailure = ApiFailure(FailureKind.HTTP, code=io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED)) {
         open(); val before=model.state.value.messages.map { it.id to it.reactions }
-        api.reactionFailure=ApiFailure(FailureKind.HTTP, code=io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED)
+        api.reactionFailure=failure
         val request=begin()
         assertTrue("$path: the choice is allowed",model.canSetReaction(request,emoji,desired))
         model.setReaction(request,emoji,desired); runCurrent()
