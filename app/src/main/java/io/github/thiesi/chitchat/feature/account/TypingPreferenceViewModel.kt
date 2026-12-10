@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.account
 
+import io.github.thiesi.chitchat.core.session.isLocalRefusal
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -55,8 +56,9 @@ class TypingPreferenceViewModel(private val operations: TypingPreferenceOperatio
                 if (sequence == attempt) mutable.value = TypingPreferenceState(unconfirmed = true)
                 throw cancelled
             } catch (failure: ApiFailure) {
+                // #442: the app's own refusal before the request is definite (nothing was sent): its line, not unconfirmed.
                 if (sequence == attempt && operations.session.value.identity() == scope)
-                    mutable.value = TypingPreferenceState(unconfirmed = true, error = failure)
+                    mutable.value = TypingPreferenceState(unconfirmed = !failure.isLocalRefusal(), error = failure)
             }
         }
     }

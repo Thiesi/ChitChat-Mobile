@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.notifications
 
+import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
@@ -162,8 +163,12 @@ internal fun NotificationCount(value: NotificationCenterState) {
 }
 
 @Composable
-private fun notificationError(error: ApiFailure) = stringResource(when {
+internal fun notificationError(error: ApiFailure): String = stringResource(notificationErrorRes(error))
+
+/** #442: the string the mapper shows, as a plain id so JVM tests can read every row. */
+internal fun notificationErrorRes(error: ApiFailure): Int = when {
     error.needsSessionRefresh() -> R.string.session_refresh_needed
+    error.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready_plain // #442 (PL): reads and read-marks
     error.kind == FailureKind.STORAGE -> R.string.session_storage_failed // #426: openAccess, before any request
     error.kind == FailureKind.TLS -> R.string.tls_error
     error.kind == FailureKind.REDIRECT -> R.string.redirect_error
@@ -173,4 +178,4 @@ private fun notificationError(error: ApiFailure) = stringResource(when {
     error.status == 429 -> R.string.rate_limited
     error.status == 503 -> R.string.server_unavailable
     else -> R.string.request_rejected
-})
+}

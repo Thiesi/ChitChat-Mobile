@@ -119,18 +119,28 @@ private fun AccountContent(model: AccountViewModel, session: SessionState, onRef
 
 /** The export's errors: its own file and network wording, then the shared account errors. */
 @Composable
-internal fun exportError(failure: ApiFailure) = when (failure.kind) {
+internal fun exportError(failure: ApiFailure): String = stringResource(exportErrorRes(failure))
+
+/** #442: the export's string as a plain id (JVM tests). */
+internal fun exportErrorRes(failure: ApiFailure): Int = when {
+    // #442 (PL): the file was chosen before any request, so it may be empty (inline and in the export's StepUpDialog).
+    failure.code == LocalRefusal.SESSION_NOT_READY -> R.string.export_not_ready
     // #428: the session's own storage refusal before any request, not the chosen file failing.
-    FailureKind.STORAGE -> stringResource(if (failure.code == LocalRefusal.SESSION_STORAGE_UNAVAILABLE)
-        R.string.session_storage_failed else R.string.export_save_failed)
-    FailureKind.TOO_LARGE -> stringResource(R.string.export_too_large)
-    FailureKind.NETWORK, FailureKind.TIMEOUT -> stringResource(R.string.export_network_failed)
-    else -> accountError(failure)
+    failure.kind == FailureKind.STORAGE -> if (failure.code == LocalRefusal.SESSION_STORAGE_UNAVAILABLE)
+        R.string.session_storage_failed else R.string.export_save_failed
+    failure.kind == FailureKind.TOO_LARGE -> R.string.export_too_large
+    failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.export_network_failed
+    else -> accountErrorRes(failure)
 }
 
 /** Account actions other than the export (Replace or Create key, and later Delete account): no export wording. */
 @Composable
-internal fun accountError(failure: ApiFailure, refreshShown: Boolean = true) = stringResource(when {
+internal fun accountError(failure: ApiFailure, refreshShown: Boolean = true): String = stringResource(accountErrorRes(failure, refreshShown))
+
+/** #442: the string the mapper shows, as a plain id so JVM tests can read every row. */
+internal fun accountErrorRes(failure: ApiFailure, refreshShown: Boolean = true): Int = when {
+    // #442 (PL): every caller is a POST or its step-up (Replace or Create key, Delete account); nothing was sent.
+    failure.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready
     failure.kind == FailureKind.EXPIRED || failure.status == 401 -> R.string.session_not_available
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error
@@ -145,4 +155,4 @@ internal fun accountError(failure: ApiFailure, refreshShown: Boolean = true) = s
     failure.needsSessionRefresh() -> if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short
     failure.code == LocalRefusal.SESSION_STORAGE_UNAVAILABLE -> R.string.session_storage_failed // #428: before any request
     else -> R.string.request_rejected
-})
+}

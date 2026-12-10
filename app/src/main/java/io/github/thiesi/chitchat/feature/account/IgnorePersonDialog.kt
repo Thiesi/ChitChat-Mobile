@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.account
 
+import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
@@ -55,8 +56,12 @@ internal fun IgnorePersonDialog(model: IgnorePersonViewModel, state: IgnorePerso
 }
 
 @Composable
-internal fun ignoreError(failure: ApiFailure) = stringResource(when {
+internal fun ignoreError(failure: ApiFailure): String = stringResource(ignoreErrorRes(failure))
+
+/** #442: the string the mapper shows, as a plain id so JVM tests can read every row. */
+internal fun ignoreErrorRes(failure: ApiFailure): Int = when {
     failure.code == "user_not_found" || failure.status == 404 -> R.string.ignore_person_unavailable
+    failure.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready // #442 (PL): the POST, never sent
     // #426 (PL): the ignore POST is uncertain after a dropped connection and still needs a refresh; a dialog, no button named.
     failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error_refresh_short
     failure.kind == FailureKind.TLS -> R.string.tls_error
@@ -66,4 +71,4 @@ internal fun ignoreError(failure: ApiFailure) = stringResource(when {
     failure.needsSessionRefresh() -> R.string.session_refresh_needed_short // #426: a dialog, no Refresh session
     failure.kind == FailureKind.STORAGE -> R.string.session_storage_failed // openAccess: before any request
     else -> R.string.request_rejected
-})
+}

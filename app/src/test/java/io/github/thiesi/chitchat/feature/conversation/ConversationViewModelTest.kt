@@ -301,6 +301,25 @@ class ConversationViewModelTest {
         assertEquals("Never resent", 1, fake.sends)
     }
 
+    /** #442: the not-ready refusal (a bootstrap or policy write running) is the same definite local refusal. */
+    @Test fun issue442ANotReadySendKeepsTheDraftAndNothingIsUnknown() = runTest(dispatcher) {
+        open(); model.updateDraft("Fixture")
+        fake.sendFailure = io.github.thiesi.chitchat.core.session.busyRefusal(); model.send(); advanceUntilIdle()
+        assertEquals("Still connecting", io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY, model.state.value.error?.code)
+        assertFalse("Definite, never unknown", model.state.value.uncertainSend)
+        assertFalse("History as current as it was", model.state.value.stale)
+        assertEquals("The draft stays", "Fixture", model.state.value.draft)
+        assertEquals("Never resent", 1, fake.sends)
+    }
+
+    /** Guard (#442): a dropped connection on the send itself stays possibly delivered. */
+    @Test fun issue442ANetworkFailureOnASendStaysUncertain() = runTest(dispatcher) {
+        open(); model.updateDraft("Fixture")
+        fake.sendFailure = ApiFailure(FailureKind.NETWORK); model.send(); advanceUntilIdle()
+        assertTrue("May have been delivered", model.state.value.uncertainSend)
+        assertEquals(1, fake.sends)
+    }
+
     /** Guard (#428): a cancelled caller job stays a cancellation, never a refusal line. */
     @Test fun issue428ACancelledSendJobStaysACancellation() = runTest(dispatcher) {
         open(); model.updateDraft("Fixture"); fake.cancelSend = true; model.send(); advanceUntilIdle()

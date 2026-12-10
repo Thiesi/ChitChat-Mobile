@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.notifications
 
+import io.github.thiesi.chitchat.core.session.isLocalRefusal
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -216,7 +217,9 @@ class NotificationCenterViewModel(private val operations: NotificationOperations
                 if (current(token, expected) && !confirmed) mutable.value = mutable.value.copy(unknownRead = true, stale = true)
                 throw cancelled
             } catch (failure: ApiFailure) {
-                if (current(token, expected) && !confirmed) mutable.value = mutable.value.copy(unknownRead = true)
+                // #442: the app's own refusal before the request is definite (nothing was sent), so read choices stay.
+                if (current(token, expected) && !confirmed && !failure.isLocalRefusal())
+                    mutable.value = mutable.value.copy(unknownRead = true)
                 throw failure
             }
         }

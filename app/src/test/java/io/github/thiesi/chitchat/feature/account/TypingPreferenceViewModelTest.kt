@@ -66,6 +66,20 @@ class TypingPreferenceViewModelTest {
         fake.session.value = fake.session.value.copy(shareTyping = true)
         runCurrent(); assertFalse(model.state.value.unconfirmed); assertNull(model.state.value.error)
     }
+    /** #442: the app's own refusal before the request is definite: its line, never unconfirmed; a new choice may post. */
+    @Test fun issue442ALocalRefusalIsDefiniteNotUnconfirmed() = runTest(dispatcher) {
+        fake.failure = io.github.thiesi.chitchat.core.session.busyRefusal()
+        model.change(false); runCurrent()
+        assertFalse("Nothing was sent", model.state.value.unconfirmed)
+        assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY, model.state.value.error?.code)
+        fake.failure = null; model.change(false); runCurrent()
+        assertEquals("A fresh choice posts", 2, fake.calls); assertEquals(false, fake.session.value.shareTyping)
+    }
+    /** Guard (#442): a server refusal stays unconfirmed (the network case is covered above). */
+    @Test fun issue442AServerRefusalStaysUnconfirmed() = runTest(dispatcher) {
+        fake.failure = ApiFailure(FailureKind.HTTP, 500, "server_error")
+        model.change(false); runCurrent(); assertTrue(model.state.value.unconfirmed)
+    }
     @Test fun switchingIdentityCancelsAndClearsPriorFailure() = runTest(dispatcher) {
         fake.hold = true; model.change(false); runCurrent()
         fake.session.value = fake.session.value.copy(generation = 2,

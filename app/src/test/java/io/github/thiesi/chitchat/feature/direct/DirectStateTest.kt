@@ -407,7 +407,7 @@ class DirectStateTest {
     /** #449: the app's own refusal while the session is busy, as SessionRepository.openAccess raises it. */
     private fun refuseBusy(): Nothing {
         api.session.value = api.session.value.copy(busy = true)
-        throw ApiFailure(FailureKind.EXPIRED, sessionBusy = true)
+        throw io.github.thiesi.chitchat.core.session.busyRefusal() // #442: openAccess's busy refusal
     }
     private fun endBusy(refreshRequired: Boolean = false) {
         api.session.value = api.session.value.copy(busy = false, refreshRequired = refreshRequired)
@@ -671,6 +671,34 @@ class DirectStateTest {
         assertFalse("Not stale", thread.state.value.stale)
         assertEquals("The draft stays", "Fixture", thread.state.value.draft)
         runCurrent(); assertEquals("Never resent", 1, api.sends)
+    }
+
+    /** #442: the not-ready refusal is the same definite local refusal for a DM send and a block. */
+    @Test fun issue442ANotReadyDirectSendKeepsTheDraftAndNothingIsUnknown() = runTest(dispatcher) {
+        open(); thread.updateDraft("Fixture")
+        api.sendFailure = io.github.thiesi.chitchat.core.session.busyRefusal(); thread.send(); runCurrent()
+        assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY, thread.state.value.error?.code)
+        assertFalse("Definite, never unknown", thread.state.value.uncertainSend)
+        assertFalse("Not stale", thread.state.value.stale)
+        assertEquals("The draft stays", "Fixture", thread.state.value.draft)
+        runCurrent(); assertEquals("Never resent", 1, api.sends)
+    }
+
+    @Test fun issue442ANotReadyBlockIsDefinite() = runTest(dispatcher) {
+        open(); api.blockFailure = io.github.thiesi.chitchat.core.session.busyRefusal()
+        thread.setBlocked(true); runCurrent()
+        assertFalse("Definite, never unknown", thread.state.value.uncertainBlock)
+        assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY, thread.state.value.error?.code)
+        assertFalse("Not stale", thread.state.value.stale)
+        runCurrent(); assertEquals("Never resent", 1, api.blocks)
+    }
+
+    /** Guard (#442): a dropped connection on a DM send stays possibly delivered. */
+    @Test fun issue442ANetworkFailureOnADirectSendStaysUncertain() = runTest(dispatcher) {
+        open(); thread.updateDraft("Fixture")
+        api.sendFailure = ApiFailure(FailureKind.NETWORK); thread.send(); runCurrent()
+        assertTrue("May have been delivered", thread.state.value.uncertainSend)
+        assertEquals(1, api.sends)
     }
 
     /** Guard (#428): a cancelled caller job stays a cancellation: the DM actor's unknown delivery, no refusal line. */

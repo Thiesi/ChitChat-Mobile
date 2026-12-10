@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.account
 
+import io.github.thiesi.chitchat.core.session.isLocalRefusal
 import io.github.thiesi.chitchat.core.account.IgnoreOperations
 import io.github.thiesi.chitchat.core.conversation.ChatPolicy
 import io.github.thiesi.chitchat.core.conversation.DisplayPreferences
@@ -58,6 +59,21 @@ class IgnorePersonViewModelTest {
         fake.session.value = fake.session.value.copy(refreshRequired = false)
         runCurrent(); assertFalse(model.state.value.unconfirmed); assertNull(model.state.value.error)
     }
+    /** #442: the app's own refusal before the request is definite: its line, never unconfirmed; a new choice may post. */
+    @Test fun issue442ALocalRefusalIsDefiniteNotUnconfirmed() = runTest(dispatcher) {
+        val target = open(); fake.failure = io.github.thiesi.chitchat.core.session.busyRefusal()
+        model.change(target, true); runCurrent()
+        assertFalse("Nothing was sent", model.state.value.unconfirmed)
+        assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY, model.state.value.error?.code)
+        assertFalse("No refresh forced", fake.session.value.refreshRequired)
+        fake.failure = null; fake.result = setOf(8); model.change(target, true); runCurrent()
+        assertEquals("A fresh choice posts", 2, fake.calls.size)
+    }
+    /** Guard (#442): a server refusal stays unconfirmed (the network case is covered above). */
+    @Test fun issue442AServerRefusalStaysUnconfirmed() = runTest(dispatcher) {
+        val target = open(); fake.failure = ApiFailure(FailureKind.HTTP, 500, "server_error")
+        model.change(target, true); runCurrent(); assertTrue(model.state.value.unconfirmed)
+    }
     @Test fun closeDuringPostCancelsWithoutReplayingAndLateTargetCannotCloseSuccessor() = runTest(dispatcher) {
         val old = open(); fake.hold = true
         model.change(old, true); runCurrent(); model.change(old, true); runCurrent()
@@ -99,7 +115,8 @@ class IgnorePersonViewModelTest {
         override suspend fun change(expected: SessionState, userId: Long, ignored: Boolean): Set<Long> {
             this.expected = expected; calls += userId to ignored
             if (hold) awaitCancellation()
-            failure?.let { session.value = session.value.copy(refreshRequired = true); throw it }
+            // As SessionRepository.setIgnored: any failure but the app's own refusal before the request forces a refresh (#442).
+            failure?.let { if (!it.isLocalRefusal()) session.value = session.value.copy(refreshRequired = true); throw it }
             setIds(result); return result
         }
     }

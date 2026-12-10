@@ -84,6 +84,10 @@
     <!-- #426: where Refresh session isn't on screen (a dialog over the status slot). -->
     <string name="session_refresh_needed_short">That didn\'t go through because your session needs a refresh.</string>
     <string name="session_not_ready">Nothing was sent: still connecting to the server. Try again in a moment.</string>
+    <!-- #442 (PL): a read refused while the session is still connecting. -->
+    <string name="session_not_ready_plain">Still connecting to the server. Try again in a moment.</string>
+    <!-- #442 (PL): the export's file is chosen before any request, so it may be empty. -->
+    <string name="export_not_ready">Nothing was exported: still connecting to the server. The file you chose may be empty. Delete it if you don’t need it, then try again in a moment.</string>
     <string name="session_storage_failed">That didn\'t go through: this phone\'s secure storage didn\'t respond. Try again.</string>
     <string name="mfa_restart_needed">Cancel this attempt and start sign-in again before using a recovery code.</string>
     <string name="account_banned">This account is banned on this server.</string>

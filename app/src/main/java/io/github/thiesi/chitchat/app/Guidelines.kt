@@ -149,9 +149,13 @@ private fun updatedCaption(updatedAt: String?): String? = updatedAt
 
 /** The existing status ladder for a refused or unconfirmed accept, and a failed local save. The screen stays. */
 @Composable
-internal fun guidelinesFailure(failure: ApiFailure): String = stringResource(when {
+internal fun guidelinesFailure(failure: ApiFailure): String = stringResource(guidelinesFailureRes(failure))
+
+/** #442: the string the mapper shows, as a plain id so JVM tests can read every row. */
+internal fun guidelinesFailureRes(failure: ApiFailure): Int = when {
     // #428: the session's own storage refusal before the accept POST; a plain STORAGE is the local acceptance save.
     failure.code == LocalRefusal.SESSION_STORAGE_UNAVAILABLE -> R.string.session_storage_failed
+    failure.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready // #442 (PL): the accept POST, never sent
     failure.kind == FailureKind.STORAGE -> R.string.settings_error
     failure.kind == FailureKind.NETWORK || failure.kind == FailureKind.TIMEOUT -> R.string.network_error
     failure.kind == FailureKind.EXPIRED || failure.status == 401 -> R.string.session_expired
@@ -160,7 +164,7 @@ internal fun guidelinesFailure(failure: ApiFailure): String = stringResource(whe
     failure.status == 503 || (failure.status ?: 0) >= 500 -> R.string.server_unavailable
     failure.needsSessionRefresh() -> R.string.session_refresh_needed_short // #426: no Refresh session here
     else -> R.string.request_rejected
-})
+}
 
 /**
  * A server document over the screen it was opened from, full screen (system Back closes it too). The screen below

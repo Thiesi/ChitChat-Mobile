@@ -872,11 +872,14 @@ class SessionRepository internal constructor(
         if (current.phase != SessionPhase.AUTHENTICATED || current.user == null) throw ApiFailure(FailureKind.EXPIRED)
         // #449: bootstrapActive and policyChanging are only ever true while state.busy is, so this refusal always ends in a
         // busy=false state; a background sync waits for it instead of showing a false error.
-        if (current.busy || active.bootstrapActive || active.policyChanging) throw ApiFailure(FailureKind.EXPIRED, sessionBusy = true)
+        // #442: still connecting (session_not_ready), never "expired": nothing was sent and nothing has expired.
+        if (current.busy || active.bootstrapActive || active.policyChanging) throw busyRefusal()
         // #428: a flagged session is the app's own refusal naming why (storage, a needed refresh), never "expired". Before
         // the token check: failLocked clears the token whenever it sets refreshRequired.
         if (current.refreshRequired) throw current.flagRefusal()
-        if (active.csrf == null) throw ApiFailure(FailureKind.EXPIRED)
+        // #442: not reached in practice (a cleared token always comes with refreshRequired, refused above); if it is, it's
+        // the same not-ready refusal, without sessionBusy since no update is running that a sync could wait for.
+        if (active.csrf == null) throw ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_NOT_READY)
         // P-182: against a server that needs an update nothing NEW starts. Work that already holds access finishes under
         // its own rules (a POST is never cancelled); Check again is the ordinary refresh bootstrap.
         if (current.updateRequired) throw ApiFailure(FailureKind.INCOMPATIBLE)
@@ -957,8 +960,8 @@ class SessionRepository internal constructor(
         val active = lock.withLock {
             ensureCurrent(access)
             val active = runtime ?: throw CancellationException("Session retired")
-            if (mutable.value.busy || active.bootstrapActive || active.policyChanging)
-                throw ApiFailure(FailureKind.EXPIRED)
+            // #442: before the try, so the finally below never runs for it; nothing was sent.
+            if (mutable.value.busy || active.bootstrapActive || active.policyChanging) throw busyRefusal()
             active.policyChanging = true
             mutable.value = mutable.value.copy(busy = true, shareTyping = null)
             active
@@ -991,14 +994,20 @@ class SessionRepository internal constructor(
         val active = lock.withLock {
             ensureCurrent(access)
             val active = runtime ?: throw CancellationException("Session retired")
-            if (mutable.value.busy || active.bootstrapActive || active.policyChanging || mutable.value.chatPolicy == null)
-                throw ApiFailure(FailureKind.EXPIRED)
+            // #442: before the try, so the finally below never runs for it; nothing was sent.
+            if (mutable.value.busy || active.bootstrapActive || active.policyChanging) throw busyRefusal()
+            // #442 (TL): reachable only as a race past IgnorePersonViewModel's own chatPolicy != null gate. Nothing was
+            // sent; still connecting (the next bootstrap brings the policy), without sessionBusy.
+            if (mutable.value.chatPolicy == null) throw ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_NOT_READY)
             active.policyChanging = true
             mutable.value = mutable.value.copy(busy = true)
             active
         }
         var confirmed: Set<Long>? = null
         var interrupted = false
+        // #442: authorized's own refusal before the request (a flag set since openAccess). Nothing was sent, so the list
+        // is as confirmed as it was and no refresh is forced; a server refusal keeps M4c3a's explicit-GET rule.
+        var refusedLocally = false
         try {
             val result = authorized(access) { setIgnored(userId, ignored, access.csrf) }
             confirmed = result
@@ -1006,6 +1015,9 @@ class SessionRepository internal constructor(
         } catch (cancelled: CancellationException) {
             interrupted = true
             throw cancelled
+        } catch (failure: ApiFailure) {
+            refusedLocally = failure.isLocalRefusal()
+            throw failure
         } finally {
             withContext(NonCancellable) { lock.withLock {
                 if (runtime === active) {
@@ -1015,7 +1027,7 @@ class SessionRepository internal constructor(
                     mutable.value = mutable.value.copy(busy = false,
                         chatPolicy = if (confirmed != null && policy != null)
                             ChatPolicy(confirmed, policy.mutedEverywhere, policy.display) else policy,
-                        refreshRequired = mutable.value.refreshRequired || confirmed == null)
+                        refreshRequired = mutable.value.refreshRequired || (confirmed == null && !refusedLocally))
                 }
             } }
         }

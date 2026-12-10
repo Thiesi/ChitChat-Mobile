@@ -457,10 +457,34 @@ class RoomReactionStateTest {
         assertEquals(1, fake.writes)
     }
 
+    // #442: the not-ready refusal is the same definite local refusal; a dropped connection stays possibly committed.
+    @Test fun issue442ANotReadyRoomReactIsDefinite() = runTest(dispatcher) { localRefusedReaction("room react", desired = true, failure = io.github.thiesi.chitchat.core.session.busyRefusal()) }
+
+    @Test fun issue442ANotReadyRoomUnreactIsDefinite() = runTest(dispatcher) {
+        fake.rows[42] = listOf(message(reactions = listOf(reaction(7, flag = false))))
+        localRefusedReaction("room unreact", desired = false, ReactionEmoji.THUMBS_UP, io.github.thiesi.chitchat.core.session.busyRefusal())
+    }
+
+    @Test fun issue442ANetworkFailedRoomReactStaysUncertain() = runTest(dispatcher) {
+        open(); fake.failure = ApiFailure(FailureKind.NETWORK)
+        model.setReaction(begin(), ReactionEmoji.HEART, true); runCurrent()
+        assertNotNull("May have committed", model.state.value.reactionUnknown)
+        assertEquals("Never resent", 1, fake.writes)
+    }
+
+    @Test fun issue442ANetworkFailedRoomUnreactStaysUncertain() = runTest(dispatcher) {
+        fake.rows[42] = listOf(message(reactions = listOf(reaction(7, flag = false))))
+        open(); fake.failure = ApiFailure(FailureKind.NETWORK)
+        model.setReaction(begin(), ReactionEmoji.THUMBS_UP, false); runCurrent()
+        assertNotNull("May have committed", model.state.value.reactionUnknown)
+        assertEquals("Never resent", 1, fake.writes)
+    }
+
     private fun kotlinx.coroutines.test.TestScope.localRefusedReaction(path: String, desired: Boolean,
-        emoji: ReactionEmoji = ReactionEmoji.HEART) {
+        emoji: ReactionEmoji = ReactionEmoji.HEART,
+        failure: ApiFailure = ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED)) {
         open(); val before = model.state.value.messages.map { it.id to it.reactions }
-        fake.failure = ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED)
+        fake.failure = failure
         val request = begin()
         assertTrue("$path: the choice is allowed", model.canSetReaction(request, emoji, desired))
         model.setReaction(request, emoji, desired); runCurrent()
