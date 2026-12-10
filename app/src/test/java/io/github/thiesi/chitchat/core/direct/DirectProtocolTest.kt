@@ -120,7 +120,16 @@ class DirectProtocolTest {
         val running = async { sessions.refresh() }
         assertEquals("/api/v1/session.php", withContext(Dispatchers.IO) { take() }.url.encodedPath)
         assertTrue(sessions.state.value.busy)
-        server.enqueue(json("""{"conversations":[]}""")); server.enqueue(json(status))
+        // The two reads below run concurrently, so either may reach the server first: their replies are routed by path,
+        // not taken from the ordered queue (on run 48463763541 block-status.php got the conversations body). The
+        // bootstrap's delayed reply stays with the ordered queue.
+        val replies = mapOf("/api/v1/direct-messages/conversations.php" to """{"conversations":[]}""",
+            "/api/v1/direct-messages/block-status.php" to status)
+        val queue = server.dispatcher
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest) =
+                replies[request.url.encodedPath]?.let { json(it) } ?: queue.dispatch(request)
+        }
         val inbox = async { direct.inbox(fresh = false) }
         val thread = async { direct.context(8, fresh = false) }
         running.await(); inbox.await(); thread.await()
