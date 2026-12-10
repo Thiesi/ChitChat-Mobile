@@ -53,7 +53,7 @@ class RegistrationRateLimitTest {
         override suspend fun saveTheme(theme: ThemePreference) = Unit
     })
 
-    private fun rateLimited(seconds: Int?) = ApiFailure(FailureKind.HTTP, 429, "rate_limited", retryAfterSeconds = seconds)
+    private fun rateLimited(seconds: Long?) = ApiFailure(FailureKind.HTTP, 429, "rate_limited", retryAfterSeconds = seconds)
 
     /** Opens Create and taps it once, refused with [failure]. Returns the prepares that ran before the tap. */
     private fun openAndSubmit(failure: ApiFailure): Int {

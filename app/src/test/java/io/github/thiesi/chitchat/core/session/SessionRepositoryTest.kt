@@ -3016,8 +3016,9 @@ class SessionRepositoryTest {
     @Test fun issue445AnUnavailableRegistrationStaysFailedWithItsRefresh() = runTest {
         anonymous()
         registrationReady()
-        server.enqueue(MockResponse.Builder().code(503).body("""{"error":{"code":"service_unavailable","message":"x","retry_after_seconds":60}}""")
-            .addHeader("Content-Type", "application/json").build())
+        // A 503's wait comes only from Retry-After; the body's retry_after_seconds counts only for a 429 (SessionHttp.httpFailure).
+        server.enqueue(MockResponse.Builder().code(503).body("""{"error":{"code":"service_unavailable","message":"x"}}""")
+            .addHeader("Content-Type", "application/json").addHeader("Retry-After", "60").build())
         sessions.register("Alice", "fixture-password", null); server.takeRequest(5, TimeUnit.SECONDS)
         val state = sessions.state.value
         assertEquals(503, state.error?.status)
