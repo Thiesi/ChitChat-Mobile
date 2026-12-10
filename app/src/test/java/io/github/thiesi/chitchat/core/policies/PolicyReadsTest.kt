@@ -85,7 +85,8 @@ class PolicyReadsTest {
         val state = connect()
         server.enqueue(json("""{"document":{"source":"hosted","url":"https://x/terms.php","html":"<p>x</p>","markdown":"# Terms",
             "lang":"en","translation":null,"version":0,"updated_at":"2026-11-30T12:00:00+00:00","change_summary":null}}"""))
-        assertEquals(PolicyDocument.Hosted("# Terms", null, "2026-11-30T12:00:00+00:00", null),
+        // #435: the wire's "lang":"en" is kept; a null translation is none.
+        assertEquals(PolicyDocument.Hosted("# Terms", null, "2026-11-30T12:00:00+00:00", null, DocumentLanguage.EN, null),
             sessions.policyDocument(PolicyDocumentName.TERMS, state))
         assertEquals("/api/v1/policies/show.php?document=terms", take().target)
         val before = server.requestCount
