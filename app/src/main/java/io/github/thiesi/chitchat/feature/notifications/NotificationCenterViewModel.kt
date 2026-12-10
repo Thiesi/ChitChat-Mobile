@@ -217,9 +217,13 @@ class NotificationCenterViewModel(private val operations: NotificationOperations
                 if (current(token, expected) && !confirmed) mutable.value = mutable.value.copy(unknownRead = true, stale = true)
                 throw cancelled
             } catch (failure: ApiFailure) {
-                // #442: the app's own refusal before the request is definite (nothing was sent), so read choices stay.
-                if (current(token, expected) && !confirmed && !failure.isLocalRefusal())
-                    mutable.value = mutable.value.copy(unknownRead = true)
+                // #442: the app's own refusal before the request is definite: nothing was sent, so nothing is unknown and
+                // the list and count are as current as they were (as room history after #439). Its line only; read
+                // choices stay. Any other failure keeps the unknown read and failed()'s stale marking.
+                if (current(token, expected) && !confirmed && failure.isLocalRefusal()) {
+                    mutable.value = mutable.value.copy(error = failure); return@launch
+                }
+                if (current(token, expected) && !confirmed) mutable.value = mutable.value.copy(unknownRead = true)
                 throw failure
             }
         }

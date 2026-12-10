@@ -75,6 +75,7 @@ class NotificationCenterViewModelTest {
         model.markRead(api.session.value, 650); runCurrent()
         assertFalse("Mark read: nothing was sent", model.state.value.unknownRead)
         assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY, model.state.value.error?.code)
+        assertFalse("As current as it was", model.state.value.stale); assertFalse(model.state.value.countStale)
         model.confirmAll(choice()); runCurrent()
         assertFalse("Mark all: nothing was sent", model.state.value.unknownRead)
         assertEquals(1, api.ones); assertEquals(1, api.alls)
