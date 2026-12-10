@@ -46,7 +46,7 @@ internal object PolicyDocumentFormatting {
      * [minHeadingLevel]: headings above it take it. 2 for a main text (the screen owns the title); 3 for a translation,
      * shown under a level-2 heading of its own (#435, like the server's translation HTML, where # and ## become h3).
      */
-    fun parse(markdown: String, onWork: ((spent: Long, limit: Long) -> Unit)? = null, minHeadingLevel: Int = 2): FormattedDocument {
+    fun parse(markdown: String, minHeadingLevel: Int = 2, onWork: ((spent: Long, limit: Long) -> Unit)? = null): FormattedDocument {
         val text = markdown.replace("\r\n", "\n").replace('\r', '\n')
         if (text.length > MAX_INPUT_CHARS) return literal(text)
         val budget = Budget(text.length)
