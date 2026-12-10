@@ -41,6 +41,8 @@ class RegistrationRefusalPlaceTest {
             http(400, "registration_rejected"),
             http(409, "rules_version_outdated"), http(403, "rules_acceptance_required"),
             http(400, "validation_error"), http(400, null), http(403, "forbidden"), http(404, null),
+            // #445 (TL, PL): register.php's own 429 is definite, its wait in the block, no top countdown.
+            http(429, "rate_limited"), ApiFailure(FailureKind.HTTP, 429, "rate_limited", retryAfterSeconds = 120), http(429, null),
         )
         for (failure in block) assertEquals(failure.code, RefusalPlace.BLOCK, register(failure).registrationRefusalPlace())
     }
@@ -54,7 +56,7 @@ class RegistrationRefusalPlaceTest {
             ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_REFRESH_REQUIRED),
             ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_NOT_READY),
             ApiFailure(FailureKind.STORAGE, code = LocalRefusal.SESSION_STORAGE_UNAVAILABLE),
-            http(401, null), http(429, "rate_limited"), http(503, null), http(500, null),
+            http(401, null), http(503, null), http(500, null), http(503, "service_unavailable"),
             http(403, "registration_disabled"),
         )
         for (failure in top) {
@@ -140,6 +142,9 @@ class RegistrationRefusalPlaceTest {
         assertTrue(register(taken).registrationOwnsError())
         for (flow in listOf(AuthFlow.SIGN_IN, AuthFlow.RESET, AuthFlow.RESTORE))
             assertFalse(flow.name, register(taken, flow = flow).registrationOwnsError())
+        // #445 guard: Sign in's (and every other flow's) 429 stays on the top line with its countdown.
+        for (flow in listOf(AuthFlow.SIGN_IN, AuthFlow.RESET, AuthFlow.RESTORE))
+            assertFalse(flow.name, register(http(429, "rate_limited"), flow = flow).registrationOwnsError())
         for (phase in SessionPhase.entries.filter { it != SessionPhase.ANONYMOUS })
             assertFalse(phase.name, register(taken, phase = phase).registrationOwnsError())
     }

@@ -2957,17 +2957,102 @@ class SessionRepositoryTest {
         assertFalse(sessions.state.value.refreshRequired)
     }
 
-    /** #426 A5: a 429 on register.php waits for the server's time: no automatic check, the refusal stays. */
-    @Test fun issue426ARateLimitedRegistrationWaitsInsteadOfPreparingAtOnce() = runTest {
+    private fun rateLimited(retryAfter: Int?) = MockResponse.Builder().code(429)
+        .body("""{"error":{"code":"rate_limited","message":"x"${retryAfter?.let { ",\"retry_after_seconds\":$it" } ?: ""}}}""")
+        .addHeader("Content-Type", "application/json").build()
+
+    /**
+     * #426 A5, #445 (TL): register.php consumes its limiter before the check and the account, so its 429 is definite:
+     * IDLE (not FAILED), the refusal kept as register()'s own, the server's wait stored, no refresh needed, and nothing
+     * prepared or resent during the wait. Preparing is refused inside the wait; after it, one prepare is exactly one
+     * challenge GET and no register POST.
+     */
+    @Test fun issue445ARateLimitedRegistrationIsIdleAndPreparesOnceOnlyAfterTheWait() = runTest {
         anonymous()
         registrationReady()
-        server.enqueue(MockResponse.Builder().code(429).body("""{"error":{"code":"rate_limited","message":"x","retry_after_seconds":30}}""")
-            .addHeader("Content-Type", "application/json").build())
+        server.enqueue(rateLimited(120))
         sessions.register("Alice", "fixture-password", null)
         assertEquals("/api/v1/register.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
-        assertEquals(429, sessions.state.value.error?.status)
-        assertEquals(RegistrationPreparation.FAILED, sessions.state.value.registration)
-        assertNull("No check during the server's wait", server.takeRequest(500, TimeUnit.MILLISECONDS))
+        val refused = sessions.state.value
+        assertEquals(429, refused.error?.status)
+        assertSame("register()'s own refusal", refused.error, refused.registrationRefusal)
+        assertEquals(RegistrationPreparation.IDLE, refused.registration)
+        assertEquals(clock.now + 120_000, refused.retryAtMillis)
+        assertFalse(refused.refreshRequired)
+        assertFalse("Definite: the account wasn't created", refused.registrationMayHaveSucceeded)
+        assertNull("No check and no resend during the server's wait", server.takeRequest(500, TimeUnit.MILLISECONDS))
+        // Inside the wait a prepare is refused locally: no request, the refusal stays.
+        clock.now += 119_000
+        sessions.prepareRegistration()
+        assertNull("Refused inside the wait", server.takeRequest(300, TimeUnit.MILLISECONDS))
+        assertSame(refused.error, sessions.state.value.error)
+        assertEquals(RegistrationPreparation.IDLE, sessions.state.value.registration)
+        // After the deadline: exactly one challenge GET, no register POST; the refusal goes as the check starts.
+        clock.now += 1_000
+        val before = server.requestCount
+        server.enqueue(json("""{"challenge":null}"""))
+        sessions.prepareRegistration()
+        assertEquals("/api/v1/registration-challenge.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        assertNull("Nothing else", server.takeRequest(300, TimeUnit.MILLISECONDS))
+        assertEquals(before + 1, server.requestCount)
+        assertEquals(RegistrationPreparation.READY, sessions.state.value.registration)
+        assertNull(sessions.state.value.error)
+    }
+
+    /** #445: with no server wait, the app's 30 s default is stored; the refusal is still IDLE and kept. */
+    @Test fun issue445ARateLimitedRegistrationWithoutAServerWaitUsesTheDefault() = runTest {
+        anonymous()
+        registrationReady()
+        server.enqueue(rateLimited(null))
+        sessions.register("Alice", "fixture-password", null); server.takeRequest(5, TimeUnit.SECONDS)
+        val refused = sessions.state.value
+        assertNull(refused.error?.retryAfterSeconds)
+        assertSame(refused.error, refused.registrationRefusal)
+        assertEquals(RegistrationPreparation.IDLE, refused.registration)
+        assertEquals(clock.now + 30_000, refused.retryAtMillis)
+    }
+
+    /** #445 guard (TL): a 503 on register.php stays uncertain: FAILED, a refresh needed, may have succeeded. */
+    @Test fun issue445AnUnavailableRegistrationStaysFailedWithItsRefresh() = runTest {
+        anonymous()
+        registrationReady()
+        // A 503's wait comes only from Retry-After; the body's retry_after_seconds counts only for a 429 (SessionHttp.httpFailure).
+        server.enqueue(MockResponse.Builder().code(503).body("""{"error":{"code":"service_unavailable","message":"x"}}""")
+            .addHeader("Content-Type", "application/json").addHeader("Retry-After", "60").build())
+        sessions.register("Alice", "fixture-password", null); server.takeRequest(5, TimeUnit.SECONDS)
+        val state = sessions.state.value
+        assertEquals(503, state.error?.status)
+        assertEquals(RegistrationPreparation.FAILED, state.registration)
+        assertTrue(state.refreshRequired)
+        assertTrue(state.registrationMayHaveSucceeded)
+        assertEquals(clock.now + 60_000, state.retryAtMillis)
+        assertNull("Nothing prepared or resent", server.takeRequest(500, TimeUnit.MILLISECONDS))
+    }
+
+    /** #445 guard (TL): a 429 from preparing a check isn't register()'s refusal (the top line keeps it) and is FAILED. */
+    @Test fun issue445ARateLimitedPreparationIsNotRegistersRefusal() = runTest {
+        anonymous()
+        sessions.selectAuthFlow(AuthFlow.REGISTER)
+        server.enqueue(rateLimited(120))
+        sessions.prepareRegistration(); server.takeRequest(5, TimeUnit.SECONDS)
+        val state = sessions.state.value
+        assertEquals(429, state.error?.status)
+        assertNull(state.registrationRefusal)
+        assertEquals(RegistrationPreparation.FAILED, state.registration)
+        assertEquals(clock.now + 120_000, state.retryAtMillis)
+    }
+
+    /** #445 guard (TL): Sign in's 429 is unchanged: the session-wide wait, no registration state. */
+    @Test fun issue445SignInsRateLimitIsUnchanged() = runTest {
+        anonymous()
+        server.enqueue(rateLimited(120))
+        sessions.signIn("Alice", "fixture-password"); server.takeRequest(5, TimeUnit.SECONDS)
+        val state = sessions.state.value
+        assertEquals(429, state.error?.status)
+        assertEquals(AuthFlow.SIGN_IN, state.authFlow)
+        assertNull(state.registrationRefusal)
+        assertEquals(clock.now + 120_000, state.retryAtMillis)
+        assertFalse(state.refreshRequired)
     }
 
     // #428 part 1: a result the server confirmed is returned whenever the identity is unchanged.

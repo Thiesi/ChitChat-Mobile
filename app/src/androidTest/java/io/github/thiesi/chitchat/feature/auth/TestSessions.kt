@@ -30,7 +30,11 @@ class TestSessions : SessionController {
     @Volatile var nextRegistrationFailure: ApiFailure? = null
     /** #426 B: the next prepare fails with this (FAILED, a new error object, as SessionRepository's failLocked). */
     @Volatile var nextPrepareFailure: ApiFailure? = null
-    var registrations = 0
+    /** #445: prepares that ran (the fake's challenge GET); one refused inside the server's wait doesn't count. */
+    @Volatile var prepares = 0
+    /** #445: when set, a prepare stays PREPARING until completed (for the ended capture). */
+    @Volatile var prepareHold: CompletableDeferred<Unit>? = null
+    @Volatile var registrations = 0
     var restores = 0
     /** What the step-4a discovery GET finds (O4b2); [discoveryHold] keeps it CHECKING until completed. */
     var resetSupport = ResetSupport.UNSUPPORTED
@@ -134,8 +138,15 @@ class TestSessions : SessionController {
         recoveryKey = io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known(true, "2026-11-18T10:00:00+00:00"),
         reset = ResetState(support = current.reset.support))
     override suspend fun prepareRegistration() {
+        // Like SessionRepository: refused inside the server's wait (#445), and a fresh check clears the old error.
+        if (System.currentTimeMillis() < state.value.retryAtMillis) return
+        prepares++
         val failure = nextPrepareFailure?.also { nextPrepareFailure = null }
-        state.value = if (failure == null) state.value.copy(registration = RegistrationPreparation.READY)
+        prepareHold?.let { hold ->
+            state.value = state.value.copy(registration = RegistrationPreparation.PREPARING, error = null)
+            hold.await()
+        }
+        state.value = if (failure == null) state.value.copy(registration = RegistrationPreparation.READY, error = null)
             else state.value.copy(registration = RegistrationPreparation.FAILED, error = failure)
     }
     override suspend fun register(username: String, password: String, birthDate: String?) {
@@ -146,7 +157,12 @@ class TestSessions : SessionController {
         kotlinx.coroutines.delay(50)
         state.value = state.value.copy(busy = false)
         val refusal = nextRegistrationFailure
-        if (refusal != null) {
+        if (refusal != null && refusal.status == 429) {
+            // #445, like SessionRepository: definite, IDLE, the server's wait (or the app's 30 s) stored; nothing prepared now.
+            nextRegistrationFailure = null
+            state.value = state.value.copy(registration = RegistrationPreparation.IDLE, error = refusal, registrationRefusal = refusal,
+                retryAtMillis = System.currentTimeMillis() + (refusal.retryAfterSeconds ?: 30) * 1000L)
+        } else if (refusal != null) {
             nextRegistrationFailure = null
             state.value = state.value.copy(registration = RegistrationPreparation.READY, error = refusal, registrationRefusal = refusal)
         } else if (failNextRegistration) {

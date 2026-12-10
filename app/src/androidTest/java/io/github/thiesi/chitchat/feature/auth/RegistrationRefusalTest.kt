@@ -46,7 +46,8 @@ import org.junit.Test
  * #426 B (PL, TL): a refusal of the registration form shows on its field or first in the block above Create, on a
  * persistent carrier node. Each refused tap is one change of that node (a trailing space flipped by the attempt's
  * parity), an edit clears its field's line silently, rotation keeps it byte-identical, and nothing requests focus or the
- * keyboard. Transport, session, 429 and 503 refusals stay on the screen's top line.
+ * keyboard. Transport, session and 503 refusals stay on the screen's top line (#445: register()'s own 429 is in the
+ * block, RegistrationRateLimitTest).
  */
 class RegistrationRefusalTest {
     @get:Rule val compose = createComposeRule()
@@ -165,8 +166,7 @@ class RegistrationRefusalTest {
     @Test fun topLineRefusalsLeaveEveryCarrierEmpty() {
         compose.setContent { App() }
         open()
-        for ((failure, text) in listOf(ApiFailure(FailureKind.HTTP, 429, "rate_limited") to R.string.rate_limited,
-            ApiFailure(FailureKind.HTTP, 503, null) to R.string.server_unavailable,
+        for ((failure, text) in listOf(ApiFailure(FailureKind.HTTP, 503, null) to R.string.server_unavailable,
             ApiFailure(FailureKind.HTTP, 403, "registration_disabled") to R.string.registration_disabled)) {
             submit(failure)
             assertOnly(null, null)

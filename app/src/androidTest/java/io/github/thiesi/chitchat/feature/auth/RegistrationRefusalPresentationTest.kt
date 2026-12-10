@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -50,6 +51,8 @@ import io.github.thiesi.chitchat.testing.showContent
  * #426 B for J (PL), at a real Configuration font scale: a refused username under its field (light and dark, default
  * and 200%) and the block's refusal line first above the consent line (light, default and 200%). Each after a real
  * Create tap, with the keyboard hidden and nothing focused. No network.
+ * #445 (PL): register()'s own 429 first in the block, with a known wait of a few minutes and with the unknown form (light
+ * and dark, default and 200%), and the moment the wait has ended: the fresh check preparing, no line (light, both scales).
  */
 class RegistrationRefusalPresentationTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -68,13 +71,29 @@ class RegistrationRefusalPresentationTest {
             refused(false, name, scale, ApiFailure(FailureKind.HTTP, 400, "registration_too_fast"), "block")
     }
 
+    @Test fun rateLimitedKnownAndUnknown() {
+        for (dark in listOf(false, true)) for ((name, scale) in listOf("default" to 1f, "font200" to 2f)) {
+            refused(dark, name, scale, ApiFailure(FailureKind.HTTP, 429, "rate_limited", retryAfterSeconds = 300), "block",
+                captureName = "register-429-known")
+            refused(dark, name, scale, ApiFailure(FailureKind.HTTP, 429, "rate_limited"), "block", captureName = "register-429-unknown")
+        }
+    }
+
+    /** PL J4: the wait (1 s here) has ended and the fresh check is preparing: no line, Create not enabled. */
+    @Test fun rateLimitedEnded() {
+        for ((name, scale) in listOf("default" to 1f, "font200" to 2f))
+            refused(false, name, scale, ApiFailure(FailureKind.HTTP, 429, "rate_limited", retryAfterSeconds = 1), "block",
+                captureName = "register-429-ended", ended = true)
+    }
+
     /** TL, PL: the same fit rule for Password and Birth date at 200% (asserted only; no capture). */
     @Test fun refusedPasswordAndBirthDateAtFont200() {
         refused(false, "font200", 2f, ApiFailure(FailureKind.HTTP, 400, "weak_password"), "password", capture = false)
         refused(false, "font200", 2f, ApiFailure(FailureKind.HTTP, 400, "invalid_birth_date"), "birth_date", capture = false)
     }
 
-    private fun refused(dark: Boolean, name: String, fontScale: Float, failure: ApiFailure, kind: String, capture: Boolean = true) {
+    private fun refused(dark: Boolean, name: String, fontScale: Float, failure: ApiFailure, kind: String, capture: Boolean = true,
+        captureName: String? = null, ended: Boolean = false) {
         val label = if (dark) "dark" else "light"
         FontScaleTestActivity.requestedFontScale = fontScale
         val sessions = TestSessions().apply {
@@ -106,13 +125,32 @@ class RegistrationRefusalPresentationTest {
             compose.onNodeWithTag("registration_confirmation").performScrollTo().performTextInput("fixture-password")
             compose.onNodeWithTag("registration_confirmation").performImeAction()
             sessions.nextRegistrationFailure = failure
+            val hold = if (ended) kotlinx.coroutines.CompletableDeferred<Unit>().also { sessions.prepareHold = it } else null
             compose.onNodeWithTag("registration_submit").performClick()
             compose.waitUntil(5_000) { sessions.state.value.registrationAttempt == 1L && !sessions.state.value.busy }
             compose.waitUntil(5_000) { imeBottom == 0 && imeTarget == 0 }
             compose.waitForIdle()
-            val step = "$label-$name-$kind"
+            val step = "$label-$name-${captureName ?: kind}"
+            if (hold != null) {
+                // #445: the wait ends; the form's one fresh check is preparing (held), and the refusal is gone with it.
+                compose.waitUntil(5_000) { sessions.state.value.registration == io.github.thiesi.chitchat.core.session.RegistrationPreparation.PREPARING }
+                compose.waitForIdle()
+                try {
+                    assertTrue("$step: nothing focused", compose.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty())
+                    compose.onNodeWithTag("registration_submit").assertIsNotEnabled()
+                    val silent = compose.onNodeWithTag("registration_block_refusal", useUnmergedTree = true).fetchSemanticsNode()
+                    assertTrue("$step: no line", silent.size.height <= 1 && SemanticsProperties.ContentDescription !in silent.config)
+                    compose.onNodeWithText(InstrumentationRegistry.getInstrumentation().targetContext
+                        .getString(io.github.thiesi.chitchat.R.string.preparing_registration)).assertExists()
+                    assertEquals("$step: one fresh check, no second register", 1, sessions.registrations)
+                    if (capture) capture("auth-$label-$name-$captureName")
+                } finally { hold.complete(Unit) }
+                return@use
+            }
             assertTrue("$step: nothing focused", compose.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty())
-            compose.onNodeWithTag("registration_submit").assertIsEnabled()
+            // #445: during register()'s own 429 wait there is no check, so Create isn't enabled.
+            if (failure.status == 429) compose.onNodeWithTag("registration_submit").assertIsNotEnabled()
+            else compose.onNodeWithTag("registration_submit").assertIsEnabled()
             val line = compose.onNodeWithTag("registration_${kind}_refusal", useUnmergedTree = true).fetchSemanticsNode()
             assertTrue("$step: the line is drawn", line.size.height > 0)
             if (kind != "block") {
@@ -149,7 +187,7 @@ class RegistrationRefusalPresentationTest {
                 if (!pinned) assertTrue("$step: in flow, the line inside the viewport ($facts viewport=$viewport)",
                     drawn.top >= viewport.top - 1f && drawn.bottom <= viewport.bottom + 1f)
             }
-            if (capture) capture("auth-$label-$name-create-refused-$kind")
+            if (capture) capture("auth-$label-$name-${captureName ?: "create-refused-$kind"}")
         }
     }
 

@@ -917,9 +917,37 @@ class PresentationGateTests(unittest.TestCase):
         for path in files: self.copy.assert_any_call(path, runner.AUTH_DESTINATION / path.name)
         self.assertEqual(13, self.copy.call_count)
 
+    # Every capture the auth presentation tests write (34 on main d9baa2f, from its CI artifact) plus #445's 10.
+    ALL_AUTH = ([f"auth-{t}-{s}-{k}-keyboard.png" for t in ("light", "dark") for s in ("default", "font200") for k in ("signin", "create")]
+        + [f"auth-{t}-font200-create-block.png" for t in ("light", "dark")]
+        + [f"auth-light-font200-consent-{c}.png" for c in ("before-first-tap", "after-first-tap", "scrolled-to-create",
+            "submitted-find-your-people", "termsprivacy-before-first-tap", "all-before-first-tap")]
+        + [f"auth-{t}-{s}-create-termsprivacy-block.png" for t in ("light", "dark") for s in ("default", "font200")]
+        + ["auth-light-font200-create-all-block.png"]
+        + [f"auth-{t}-{s}-create-refused-username.png" for t in ("light", "dark") for s in ("default", "font200")]
+        + [f"auth-light-{s}-create-refused-block.png" for s in ("default", "font200")]
+        + [f"auth-invalidated-network-{t}-{s}.png" for t in ("light", "dark") for s in ("default", "font200")]
+        + [f"auth-invalidated-network-{t}-font200-actions.png" for t in ("light", "dark")]
+        + ["auth-invalidated-network-endedrefusal-light-default.png"]
+        + [f"auth-{t}-{s}-register-429-{w}.png" for t in ("light", "dark") for s in ("default", "font200") for w in ("known", "unknown")]
+        + [f"auth-light-{s}-register-429-ended.png" for s in ("default", "font200")])
+
+    def test_all_forty_four_auth_captures_are_accepted(self):
+        self.results(5)
+        files = [Path(name) for name in self.ALL_AUTH]
+        self.assertEqual(44, len(files)); self.assertEqual(44, len(set(self.ALL_AUTH)))
+        self.auth_files(files)
+        self.assertEqual(5, runner.main()); self.assert_once()
+        for path in files: self.copy.assert_any_call(path, runner.AUTH_DESTINATION / path.name)
+        self.assertEqual(45, self.copy.call_count)
+
     def test_excess_ambiguous_or_foreign_auth_output_is_rejected_before_copy(self):
         self.results(0)
         for files in ([Path(f"auth-light-default-signin-keyboard-{n}.png") for n in range(11)],
+            [Path(name) for name in self.ALL_AUTH] + [Path("auth-light-default-signin-keyboard-extra.png")],
+            # #445: the ended frame is light only; no other 429 state is captured.
+            [Path("auth-dark-default-register-429-ended.png")], [Path("auth-light-default-register-429-pending.png")],
+            [Path("auth-light-default-register-503-known.png")],
             [Path("a/auth-dark-default-signin-keyboard.png"), Path("b/auth-dark-default-signin-keyboard.png")],
             [Path("auth-dark-default-create-block.png")], [Path("auth-light-default-create-all-block.png")],
             [Path("auth-light-font200-consent-terms-before-first-tap.png")], [Path("other.png")],

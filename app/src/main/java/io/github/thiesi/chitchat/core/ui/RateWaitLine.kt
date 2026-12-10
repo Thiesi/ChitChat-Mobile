@@ -57,8 +57,9 @@ val LocalRateLineProbe = staticCompositionLocalOf<((short: Boolean, visible: Str
 private fun SessionState.deadline(notice: RateLimitNotice) =
     rateWaits[notice.budget]?.takeIf { it.generation == generation && it.userId == user?.id }?.untilElapsed
 
+/** #323's wait words for [remaining] milliseconds; also the registration 429 line's (#445, PL). Never ticks by itself. */
 @Composable
-private fun waitWords(remaining: Long) =
+internal fun waitWords(remaining: Long) =
     if (remaining < 60_000) stringResource(R.string.rate_wait_under_minute) else waitText(Wait.of(remaining))
 
 /** A current notice's wait words, null for an unknown wait; frozen per notice. Null result from [current] means over. */

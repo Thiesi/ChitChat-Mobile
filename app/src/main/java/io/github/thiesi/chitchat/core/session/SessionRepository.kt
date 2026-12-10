@@ -673,9 +673,13 @@ class SessionRepository internal constructor(
                     definite = !uncertain && failure.code != "registration_disabled" && failure.status != 429 &&
                         failure.status != 503 && runtime === pending.first && now.phase == SessionPhase.ANONYMOUS &&
                         now.authFlow == AuthFlow.REGISTER && !now.refreshRequired && clock.millis() >= now.retryAtMillis
+                    // #445 (TL): register.php consumes its limiter before the check and the account, so its 429 is
+                    // definite too: IDLE, not FAILED. The form prepares one fresh check once the wait ends (prepare
+                    // refuses inside retryAtMillis); nothing here prepares or resends. A 503 keeps FAILED and its refresh.
+                    val rateLimited = !uncertain && failure.status == 429
                     mutable.value = mutable.value.copy(registrationMayHaveSucceeded = uncertain,
                         registrationRefusal = mutable.value.error?.takeIf { it === failure },
-                        registration = if (definite) RegistrationPreparation.IDLE else RegistrationPreparation.FAILED,
+                        registration = if (definite || rateLimited) RegistrationPreparation.IDLE else RegistrationPreparation.FAILED,
                         public = if (failure.code == "registration_disabled") mutable.value.public?.copy(registrationEnabled = false)
                             else mutable.value.public)
                 }
