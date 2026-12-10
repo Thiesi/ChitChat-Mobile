@@ -10,6 +10,12 @@ sealed interface RealtimeSignal {
     data object Opened : RealtimeSignal
     class Event(val value: RealtimeEvent) : RealtimeSignal
     data object SessionInvalidated : RealtimeSignal
+    /**
+     * #431: a stored event at frame position [position] that failed validation. It is never delivered: the consumer
+     * moves its cursor past it and reconciles over HTTP, exactly as for an unknown event type, so one bad event can't
+     * stop live updates until it leaves the server's retention.
+     */
+    class Skipped(val position: Long) : RealtimeSignal
 }
 
 /** Never generate a string representation of private event payloads. */

@@ -181,12 +181,47 @@ class RealtimeCoordinatorTest {
         assertEquals(1, h.model.state.value.broadcasts.count { it.id == 2L })
     }
 
-    @Test fun malformedKnownPayloadStopsWithoutAdvancingAndRetryIsExplicit() = runTest {
-        val h = Harness(this); h.start(); h.emit(event(3))
-        h.emit(event(4, "global_broadcast"))
-        assertEquals(3L, h.model.state.value.cursor); assertEquals(RealtimePhase.ERROR, h.model.state.value.phase)
-        advanceTimeBy(10_000); runCurrent(); assertEquals(1, h.api.streams.size)
-        h.model.retry(); runCurrent(); assertEquals(2, h.api.streams.size)
+    /** #431: a malformed known payload is skipped: the cursor moves past it, it reconciles, and the stream stays LIVE. */
+    @Test fun aMalformedKnownPayloadIsSkippedAndTheNextEventIsDelivered() = runTest {
+        val h = Harness(this); h.start(); val ids = delivered(h); h.emit(event(3, "rooms_changed"))
+        val revision = h.model.state.value.reconcileVersion
+        h.emit(event(4, "global_broadcast")) // No message: malformed.
+        assertEquals(4L, h.model.state.value.cursor); assertEquals(RealtimePhase.LIVE, h.model.state.value.phase)
+        assertNull(h.model.state.value.error); assertEquals(revision + 1, h.model.state.value.reconcileVersion)
+        assertTrue(h.model.state.value.broadcasts.isEmpty())
+        h.emit(event(5, "rooms_changed")); assertEquals(listOf(3L, 5L), ids); assertEquals(5L, h.model.state.value.cursor)
+        assertEquals(1, h.api.streams.size)
+    }
+
+    /** #431, TL condition 1: the payload check comes before any effect, so the skipped event's id isn't in the seen-set. */
+    @Test fun aSkippedPayloadLeavesTheSeenSetAndDeliveryUntouched() = runTest {
+        val h = Harness(this); h.start(); val ids = delivered(h)
+        h.emit(event(60, "global_broadcast", position = 10)) // Malformed, its data.id above its position.
+        assertTrue(ids.isEmpty()); assertEquals(10L, h.model.state.value.cursor)
+        h.emit(event(60, "rooms_changed", position = 11)) // In the seen-set, this would be dropped as a resend.
+        assertEquals(listOf(60L), ids)
+    }
+
+    /** #431: a decoder-level skip moves the cursor, reconciles once and a reconnect resumes after it. */
+    @Test fun aSkippedFrameMovesTheCursorAndAReconnectResumesAfterIt() = runTest {
+        val h = Harness(this); h.start(); val ids = delivered(h); h.emit(event(5, "rooms_changed"))
+        val revision = h.model.state.value.reconcileVersion
+        h.api.streams.last().signals.trySend(RealtimeSignal.Skipped(7)); runCurrent()
+        assertEquals(7L, h.model.state.value.cursor); assertEquals(revision + 1, h.model.state.value.reconcileVersion)
+        assertEquals(RealtimePhase.LIVE, h.model.state.value.phase); assertEquals(listOf(5L), ids)
+        h.emit(event(8, "rooms_changed")); assertEquals(listOf(5L, 8L), ids)
+        h.api.streams.last().signals.trySend(RealtimeSignal.Skipped(9)); runCurrent()
+        h.api.streams.last().signals.close(); runCurrent(); advanceTimeBy(1_000); runCurrent()
+        assertEquals("Last-Event-ID is the skipped frame's position", 9L, h.api.streams.last().after)
+    }
+
+    /** #431: the order check still applies to a skipped frame; a lower position within a connection stays terminal. */
+    @Test fun aSkippedFrameBelowThePreviousPositionIsStillTheTerminalProtocolBreak() = runTest {
+        val h = Harness(this); h.start(); h.emit(event(5, "rooms_changed"))
+        h.api.streams.last().signals.trySend(RealtimeSignal.Skipped(4)); runCurrent()
+        assertEquals(RealtimePhase.ERROR, h.model.state.value.phase)
+        assertEquals(FailureKind.INCOMPATIBLE, h.model.state.value.error?.kind); assertEquals(5L, h.model.state.value.cursor)
+        advanceTimeBy(60_000); runCurrent(); assertEquals("No automatic reconnect loop", 1, h.api.streams.size)
     }
 
     @Test fun slowConsumerOverflowRecordsReconciliationBeforeCursor() = runTest {

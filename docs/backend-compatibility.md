@@ -207,7 +207,7 @@ event: forced_logout
 data: {"reason":"session_invalidated"}
 ```
 
-Handle it before normal persistent-event parsing. The stream checks account validity on each poll. [SseEncoder](https://github.com/Thiesi/ChitChat/blob/4f53ff497f5572072fddad42d8ac3979e9cdf0d1/src/Realtime/SseEncoder.php#L33).
+Handle it before normal persistent-event parsing. The stream checks account validity on each poll. The reason is an open value: the v3.22.1 server also sends `session_revoked` when this session is removed under signed-in sessions on the web. Since [#431](milestones/M3c1-realtime-protocol.md#skipped-events-and-any-logout-reason-431) the client ends the session for every unnumbered `forced_logout`, whatever its reason, and shows or keeps no reason. [SseEncoder](https://github.com/Thiesi/ChitChat/blob/4f53ff497f5572072fddad42d8ac3979e9cdf0d1/src/Realtime/SseEncoder.php#L33).
 
 The M3c1 [protocol foundation](milestones/M3c1-realtime-protocol.md) also accounts for two implementation details: standard SSE readers can carry a previous ID into that unnumbered control; and `RoomListSignal`'s empty PHP array serializes as `payload:[]`, not only the conceptual `{}`. Persistent forced-logout payloads include the newly assigned `session_version`; an equal/newer freshly authenticated version is not invalidated by a retained old event. The unnumbered server invalidation remains unconditional. No foreground consumer or cursor-storage guarantee follows merely from implementing these protocol operations.
 
