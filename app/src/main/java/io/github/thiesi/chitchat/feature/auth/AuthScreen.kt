@@ -303,6 +303,17 @@ private fun labelled(id: Int): String =
  * the form renders in the same composition: with the Refresh anti-bot check row (IDLE, FAILED) the line names it,
  * otherwise (PREPARING, READY) it names Create without promising it's there now. Null leaves [authErrorText]'s mapping.
  */
+/**
+ * #445, #476: a server wait in #323's words (`waitWords`) from the stored [deadlineMillis], computed once per [key] (the
+ * refusal) and deadline, so a line never ticks with the screen's 1 s ticker; a recreation computes it again from the same
+ * deadline. Callers show it only for the server's own positive wait.
+ */
+@Composable
+internal fun frozenWaitWords(key: Any?, deadlineMillis: Long): String {
+    val remaining = remember(key, deadlineMillis) { deadlineMillis - System.currentTimeMillis() }
+    return io.github.thiesi.chitchat.core.ui.waitWords(remaining)
+}
+
 internal fun registrationTopLineText(failure: ApiFailure, state: SessionState): Int? {
     if (state.phase != SessionPhase.ANONYMOUS || state.authFlow != AuthFlow.REGISTER) return null
     if (state.registrationRefusalPlace() != null || failure.kind != FailureKind.HTTP) return null

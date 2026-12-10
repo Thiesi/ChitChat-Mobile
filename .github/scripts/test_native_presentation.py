@@ -705,9 +705,27 @@ class PresentationGateTests(unittest.TestCase):
         for path in files: self.copy.assert_any_call(path, runner.RESET_DESTINATION / path.name)
         self.assertEqual(5, self.copy.call_count)
 
+    # Every capture the reset presentation test writes (24 on main 6190304, from its CI artifact) plus #476's 2.
+    ALL_RESET = ([f"reset-{t}-{s}-{k}.png" for t in ("light", "dark") for s in ("default", "font200") for k in ("signin-forgot", "form", "mfa")]
+        + [f"reset-{t}-default-{k}.png" for t in ("light", "dark") for k in ("stop", "cancelled")]
+        + [f"reset-{t}-font200-{k}.png" for t in ("light", "dark") for k in ("passkey", "failed", "unknown", "cancel-unknown")]
+        + [f"reset-light-{s}-429-known.png" for s in ("default", "font200")])
+
+    def test_all_twenty_six_reset_captures_are_accepted(self):
+        self.results(5)
+        files = [Path(name) for name in self.ALL_RESET]
+        self.assertEqual(26, len(files)); self.assertEqual(26, len(set(self.ALL_RESET)))
+        self.reset_files(files)
+        self.assertEqual(5, runner.main()); self.assert_once()
+        for path in files: self.copy.assert_any_call(path, runner.RESET_DESTINATION / path.name)
+        self.assertEqual(27, self.copy.call_count)
+
     def test_excess_ambiguous_or_foreign_reset_output_is_rejected_before_copy(self):
         self.results(0)
         for files in ([Path(f"reset-light-default-form-{n}.png") for n in range(25)],
+            [Path(name) for name in self.ALL_RESET] + [Path("reset-light-default-form-extra.png")],
+            # #476: the 429 frames are light only, and only the known form is captured.
+            [Path("reset-dark-default-429-known.png")], [Path("reset-light-default-429-unknown.png")],
             [Path("a/reset-dark-default-mfa.png"), Path("b/reset-dark-default-mfa.png")],
             [Path("reset-dark-default-key.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.reset_files(files)

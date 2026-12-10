@@ -422,10 +422,7 @@ private fun refusalText(state: SessionState): String {
 @Composable
 private fun rateWaitText(state: SessionState, failure: io.github.thiesi.chitchat.core.network.ApiFailure): String =
     if (failure.retryAfterSeconds == null) stringResource(R.string.registration_rate_wait_unknown)
-    else {
-        val remaining = remember(failure, state.retryAtMillis) { state.retryAtMillis - System.currentTimeMillis() }
-        stringResource(R.string.registration_rate_wait, io.github.thiesi.chitchat.core.ui.waitWords(remaining))
-    }
+    else stringResource(R.string.registration_rate_wait, frozenWaitWords(failure, state.retryAtMillis))
 
 /**
  * #426 B (PL; the #323b2 carrier): one persistent node per place, always composed with the form. While its refusal is
