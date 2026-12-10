@@ -49,6 +49,12 @@ class RealtimeCoordinator(
     private var network = true
     private var closed = false
     private var terminal = false
+    /**
+     * #432: the one automatic attempt after a certificate failure (foreground entry or a network change) is running. The
+     * state stays ERROR with the TLS failure meanwhile, so the status slot keeps row 3 as it was (PL): only an accepted
+     * Opened (LIVE) or a different failure changes it, and a failed attempt leaves it untouched.
+     */
+    private var certificateRetry = false
     private var eligible = false
     private var expiredRoom: Long? = null
     private var inactive = false
@@ -134,6 +140,7 @@ class RealtimeCoordinator(
             foreground = value
             if (!value) retirePresence()
             else { reconcile(); if (eligible && !inactive && mutable.value.presencePhase != PresencePhase.EXPIRED) queueWrite(false) }
+            if (value) retryCertificate()
             transport()
         }
     }
@@ -145,6 +152,22 @@ class RealtimeCoordinator(
             if (!value) retirePresence() // A pruned lease must not be recreated by passive connectivity restoration.
             transport()
         }
+    }
+
+    /**
+     * #432: the default network changed (a handover: a different network became available while one was in use). Only
+     * effect: in the foreground, a certificate failure gets its one automatic attempt. Backgrounded, nothing changes.
+     */
+    fun networkChanged() = submit {
+        if (foreground && retryCertificate()) transport()
+    }
+
+    /** #432: a terminal TLS failure becomes the one automatic attempt; anything else (or nothing terminal) stays. */
+    private fun retryCertificate(): Boolean {
+        if (!terminal || mutable.value.error?.kind != FailureKind.TLS) return false
+        terminal = false; certificateRetry = true
+        mutable.value = mutable.value.copy(phase = RealtimePhase.ERROR) // Row 3 stays while the attempt runs.
+        return true
     }
 
     override fun selectRoom(roomId: Long?, eligible: Boolean, interacted: Boolean) = submit {
@@ -175,7 +198,7 @@ class RealtimeCoordinator(
     }
     override fun reenter(roomId: Long) = submit { if (roomId == mutable.value.selectedRoomId && eligible) { inactive = false; queueWrite(true) } }
     override fun retry() = submit {
-        terminal = false
+        terminal = false; certificateRetry = false // The explicit Retry is unchanged: it shows its own connecting.
         if (active()) { reconcile(); transport(); if (eligible && mutable.value.presencePhase != PresencePhase.EXPIRED) queueWrite(false) }
     }
     override fun dismissBroadcast(id: Long) = submit { mutable.value = mutable.value.copy(broadcasts = mutable.value.broadcasts.filterNot { it.id == id }) }
@@ -191,6 +214,7 @@ class RealtimeCoordinator(
         if (next != identity) {
             epoch++; ticket++; usersSequence++; streamJob?.cancel(); usersJob?.cancel(); usersJob = null; usersDirty = false
             identity = next; connection = uuid(); acquiredConnection = null; eligible = false; terminal = false
+            certificateRetry = false
             expiredRoom = null
             revalidateAfter = null // #447: a new identity comes from its own bootstrap.
             inactive = false
@@ -203,6 +227,8 @@ class RealtimeCoordinator(
         val session = sessions.state.value
         val blocked = session.refreshRequired || session.storageWarning || session.updateRequired // P-182
         if (!active() || blocked || terminal) {
+            // #432: an automatic certificate attempt stopped before it settled leaves the failure terminal, as it was.
+            if (certificateRetry) { certificateRetry = false; terminal = true }
             epoch++; streamJob?.cancel()
             mutable.value = mutable.value.copy(phase = when {
                 identity == null || !foreground || closed -> RealtimePhase.STOPPED
@@ -229,14 +255,15 @@ class RealtimeCoordinator(
                 var opened = false
                 var clean = false
                 try {
-                    execute { if (token == epoch && actualIdentity(expected)) { connectionPosition = -1L; mutable.value = mutable.value.copy(
+                    execute { if (token == epoch && actualIdentity(expected)) { connectionPosition = -1L
+                        if (!certificateRetry) mutable.value = mutable.value.copy( // #432: row 3 stays during the attempt.
                         phase = if (mutable.value.cursor == 0L && failures == 0) RealtimePhase.CONNECTING else RealtimePhase.RECONNECTING) } }
                     awaitReady(expected)
                     withTimeout(40_000) {
                         operations.stream(mutable.value.cursor) { signal -> execute {
                             if (token == epoch && actualIdentity(expected) && active()) when (signal) {
                                 RealtimeSignal.Opened -> {
-                                    failures = 0; opened = true
+                                    failures = 0; opened = true; certificateRetry = false
                                     mutable.value = mutable.value.copy(phase = RealtimePhase.LIVE, error = null)
                                     // #447: after a break the session is read once first, and this reconcile follows it,
                                     // so the syncs read the new policy instead of racing the bootstrap.
@@ -250,13 +277,19 @@ class RealtimeCoordinator(
                     }
                     clean = opened
                 } catch (failure: TimeoutCancellationException) {
-                    failures++; wait = backoff(failures - 1); execute { if (token == epoch && actualIdentity(expected)) mutable.value = mutable.value.copy(error = ApiFailure(FailureKind.TIMEOUT)) }
+                    failures++; wait = backoff(failures - 1); execute { if (token == epoch && actualIdentity(expected)) {
+                        // #432: a timeout during the certificate attempt is a different failure: it leaves ERROR at once.
+                        val phase = if (certificateRetry) RealtimePhase.RECONNECTING else mutable.value.phase
+                        certificateRetry = false; mutable.value = mutable.value.copy(error = ApiFailure(FailureKind.TIMEOUT), phase = phase) } }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: ApiFailure) {
                     execute { if (token == epoch && actualIdentity(expected)) {
                         brokeAt() // #447: here too, because a terminal failure leaves the loop before the end-of-iteration mark.
                         terminal = failure.kind in setOf(FailureKind.INCOMPATIBLE, FailureKind.TOO_LARGE, FailureKind.REDIRECT, FailureKind.TLS)
-                        mutable.value = mutable.value.copy(error = failure, phase = if (terminal) RealtimePhase.ERROR else RealtimePhase.RECONNECTING)
+                        // #432: a failed certificate attempt that fails the same way leaves the state exactly as it was.
+                        val unchanged = certificateRetry && failure.kind == FailureKind.TLS
+                        certificateRetry = false
+                        if (!unchanged) mutable.value = mutable.value.copy(error = failure, phase = if (terminal) RealtimePhase.ERROR else RealtimePhase.RECONNECTING)
                     } }
                     if (terminal) break
                     wait = maxOf(backoff(failures++), (failure.retryAfterSeconds ?: 0).coerceIn(0, 86_400) * 1_000)
@@ -265,6 +298,7 @@ class RealtimeCoordinator(
                 // #447: an iteration that ended without its own accepted Opened (or an Opened then an exception) broke.
                 if (!clean) execute { if (token == epoch && actualIdentity(expected)) brokeAt() }
                 execute { if (token == epoch && actualIdentity(expected) && !terminal) {
+                    certificateRetry = false
                     mutable.value = mutable.value.copy(phase = RealtimePhase.RECONNECTING); if (!clean) reconcile()
                 } }
                 delay(wait.coerceIn(1, 86_400_000))

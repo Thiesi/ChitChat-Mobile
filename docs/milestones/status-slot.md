@@ -24,7 +24,10 @@ limits and every write rule stay as they are.
 
   A stream error while the session needs a refresh is that refresh holding the stream back, so it shows row 6, whose
   Refresh session recovers it; the stream restarts by itself once the session is ready (#426). Rows 3–5 show only for
-  the stream's own failures, and their Retry reconnects.
+  the stream's own failures, and their Retry reconnects. Row 3 means certificate evidence only (#432: any other
+  SSLException is a dropped connection, rows 8–9), and it stays shown, unchanged and not re-announced, while the app's
+  one automatic attempt after a foreground entry or a network change runs; only an accepted connection (Back online)
+  or a different failure replaces it.
 
   `LIVE` alone shows nothing; the old "Session events connected" line is gone. `STOPPED`, if ever visible,
   reads as stale.

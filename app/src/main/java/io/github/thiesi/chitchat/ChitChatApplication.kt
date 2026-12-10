@@ -130,6 +130,7 @@ class ChitChatApplication : Application() {
             { foreground -> this.foreground = foreground
                 if (!foreground) { configurationReturn.backgrounded(); networkReturns.stopped() }
                 realtimeCoordinator.setForeground(foreground); typingCoordinator.setForeground(foreground) },
-            { available -> realtimeCoordinator.setNetworkAvailable(available); networkReturns.available(available) })
+            { available -> realtimeCoordinator.setNetworkAvailable(available); networkReturns.available(available) },
+            { realtimeCoordinator.networkChanged() })
     }
 }
