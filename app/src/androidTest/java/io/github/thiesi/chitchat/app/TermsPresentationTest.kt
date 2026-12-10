@@ -16,6 +16,8 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -100,6 +102,13 @@ class TermsPresentationTest {
         Questions go to the [help desk](https://chat.example.test/help).
     """.trimIndent()
 
+    /** #435: the translation, long enough that its heading can scroll to the dialog's top at both sizes. */
+    private val translationMarkdown = "# Terms of service\n\nThese terms apply when you use **The Common Room**.\n\n" +
+        (1..6).joinToString("\n\n") { n ->
+            "## Section $n\n\nSection $n covers another part of using the service. Please read it carefully before you " +
+                "create an account or join a room, and ask the operator if anything is unclear."
+        }
+
     /**
      * The hosted terms as the merged show.php sends them (policies.md at ChitChat 596169b): version 0, `lang` and a
      * non-null `translation`, decoded by the production `policyDocumentReply`, so the captures render a real version-0
@@ -109,7 +118,7 @@ class TermsPresentationTest {
     private val hostedTerms = io.github.thiesi.chitchat.core.network.policyDocumentReply("""{"document":{"source":"hosted",
         "url":"https://chat.example.test/terms.php","html":"<h2>Terms of service</h2>\n",
         "markdown":${kotlinx.serialization.json.JsonPrimitive(termsMarkdown)},"lang":"de",
-        "translation":{"lang":"en","html":"<h3>Terms of service</h3>\n","markdown":"# Terms of service"},
+        "translation":{"lang":"en","html":"<h3>Terms of service</h3>\n","markdown":${kotlinx.serialization.json.JsonPrimitive(translationMarkdown)}},
         "version":0,"updated_at":"2026-11-30T12:00:00+00:00","change_summary":null}}""")
 
     private val asked = mutableListOf<PolicyDocumentName>()
@@ -255,7 +264,7 @@ class TermsPresentationTest {
         assertEquals(PolicyDocument.Hosted(termsMarkdown, null, "2026-11-30T12:00:00+00:00", null,
             io.github.thiesi.chitchat.core.policies.DocumentLanguage.DE,
             io.github.thiesi.chitchat.core.policies.PolicyTranslation(io.github.thiesi.chitchat.core.policies.DocumentLanguage.EN,
-                "# Terms of service")), hostedTerms)
+                translationMarkdown)), hostedTerms)
         for ((name, fontScale) in scales) {
             val documents = documents(hostedTerms)
             launch(fontScale) { ChitChatTheme(dark = false) {
@@ -271,17 +280,59 @@ class TermsPresentationTest {
                 assertEquals("Updated only, no version", context.getString(R.string.policy_updated, date), text("policy_caption"))
                 assertTrue("Not NotPublished", !exists("policy_not_published"))
                 compose.onNodeWithTag("policy_body").assertExists()
-                // #435: in the dialog's own scroller too, the jump link scrolls the translation's heading up into view.
+                // #435 (TL): on the consent path the translation shows after the main text: the divider, the section heading
+                // (a heading in English) and the translation's text, the main text marked German.
                 val heading = compose.onNodeWithTag("policy_translation_heading")
-                val before = heading.getBoundsInRoot().top
+                heading.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+                assertEquals("English version", localeText(heading, "en"))
+                localeText(compose.onNode(hasText("Terms of service") and hasAnyAncestor(hasTestTag("policy_translation_body"))), "en")
+                val mainBody = compose.onNodeWithTag("policy_body").getBoundsInRoot()
+                val divider = compose.onNodeWithTag("policy_translation_divider", useUnmergedTree = true).getBoundsInRoot()
+                assertTrue("The main text, then the divider, then the heading", mainBody.bottom <= divider.top &&
+                    divider.bottom <= heading.getBoundsInRoot().top)
+                assertTrue("The translation's text follows its heading",
+                    heading.getBoundsInRoot().bottom <= compose.onNodeWithTag("policy_translation_body").getBoundsInRoot().top)
+                compose.onAllNodes(hasAnyAncestor(hasTestTag("policy_body")) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
+                    .fetchSemanticsNodes().forEach { node ->
+                        val all = node.config[SemanticsProperties.Text].joinToString("") { it.text }
+                        assertTrue("$all is marked German", node.config[SemanticsProperties.Text].flatMap { it.spanStyles }.any {
+                            it.item.localeList == androidx.compose.ui.text.intl.LocaleList("de") && it.start == 0 && it.end == all.length })
+                    }
+                // In the dialog's own scroller too, the jump link scrolls the translation's heading to the top (PL list).
+                val linkHeight = compose.onNodeWithTag("policy_translation_jump").getBoundsInRoot().let { it.bottom - it.top }.value
                 compose.onNodeWithTag("policy_translation_jump").performClick()
                 compose.waitForIdle()
-                val after = heading.getBoundsInRoot().top
-                assertTrue("The heading moved up or stayed ($before -> $after)", after <= before)
-                if (fontScale == 2f) assertTrue("At 200% the dialog scrolled to the heading ($before -> $after)", after < before)
+                val headingTop = heading.getBoundsInRoot().top.value -
+                    compose.onNodeWithTag("policy_document_pane_scroller").getBoundsInRoot().top.value
+                val dividerGap = heading.getBoundsInRoot().top.value -
+                    compose.onNodeWithTag("policy_translation_divider", useUnmergedTree = true).getBoundsInRoot().bottom.value
+                translationMetrics("terms-light-$name: link=${"%.1f".format(linkHeight)}dp headingTop=${"%.1f".format(headingTop)}dp " +
+                    "dividerGap=${"%.1f".format(dividerGap)}dp")
+                assertTrue("The jump link is at least 48dp ($linkHeight)", linkHeight >= 48f)
+                assertTrue("The heading is at the scroller's top ($headingTop dp)", headingTop in -0.5f..1f)
+                assertEquals("24dp between the divider and the heading", 24f, dividerGap, 0.5f)
                 heading.assertIsDisplayed()
+                captureNode(compose.onNode(isDialog()), "ccm-policy-presentation", "policy-light-$name-terms-translation-section")
             }
         }
+    }
+
+    /** [node]'s text, after checking one span marks all of it with [tag] (a LocaleSpan in the accessibility text). */
+    private fun localeText(node: SemanticsNodeInteraction, tag: String): String {
+        val texts = node.fetchSemanticsNode().config[SemanticsProperties.Text]
+        val all = texts.joinToString("") { it.text }
+        assertTrue("$all carries $tag", texts.flatMap { it.spanStyles }.any {
+            it.item.localeList == androidx.compose.ui.text.intl.LocaleList(tag) && it.start == 0 && it.end == all.length })
+        return all
+    }
+
+    /** #435: the dialog's section captures' metrics, beside PolicyDocumentPresentationTest's in the same file. */
+    private fun translationMetrics(line: String) {
+        val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { java.io.File(it) }
+            ?: checkNotNull(context.getExternalFilesDir(null))
+        val folder = java.io.File(output, "ccm-policy-presentation")
+        check(folder.isDirectory || folder.mkdirs())
+        java.io.File(folder, "policy-translation-metrics.txt").appendText("$line\n")
     }
 
     private fun text(tag: String) =

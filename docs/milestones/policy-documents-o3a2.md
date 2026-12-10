@@ -130,5 +130,9 @@ document dialog's pane) and moves no focus; TalkBack reaches the section by head
 its language as a `SpanStyle.localeList`, which Compose 1.11.4 turns into a LocaleSpan in the accessibility text
 (`AndroidComposeViewAccessibilityDelegateCompat.android.kt:1205-1219`, `AndroidAccessibilitySpannableString.android.kt:186`,
 `SpannableExtensions.android.kt:504-516`); what TalkBack speaks stays with the owner's checks. Captures
-`policy-{light,dark}-{default,font200}-translation-{top,section}` and `policy-translation-metrics.txt`;
-`policy-light-*-terms-hosted` now shows the jump link (its fixture is the real v3.17 decode).
+`policy-{light,dark}-{default,font200}-translation-{top,section}`, the terms dialog's
+`policy-light-{default,font200}-terms-translation-section` (the consent path; TermsPresentationTest also checks the
+divider, the English heading and text after the German main text) and `policy-translation-metrics.txt` (6 lines: link
+height, heading top and divider gap); `policy-light-*-terms-hosted` now shows the jump link, a named change (PL), since
+its fixture is the real v3.17 decode. The document pane's slot reaches only `PolicyDocumentScreen`: `PinnedAction` and
+`RegistrationForm`, the other `LocalPinnedActions` readers, never compose inside it.

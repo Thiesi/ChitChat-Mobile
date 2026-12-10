@@ -62,7 +62,7 @@ Material Symbols copy, and they are covered by this repository's BSD 2-Clause li
 | `qr` | Invite code | invite-codes.md |
 | `document` | A policy document (rules, privacy policy) | play-readiness.md §1, Activity |
 | `open-external` | Opens outside the app (browser) | play-readiness.md §1 |
-| `arrow-down` | Jumps further down the same screen (a policy's translation, #435) | play-readiness.md §1 |
+| `arrow-down` | Go to a section further down the page (a jump link) | policy documents, #435 |
 
 ## Notes
 

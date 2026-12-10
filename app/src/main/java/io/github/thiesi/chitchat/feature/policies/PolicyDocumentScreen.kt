@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -148,11 +149,16 @@ private fun TranslationJump(lang: DocumentLanguage, anchor: SectionAnchor) {
             val heading = anchor.coordinates?.takeIf { it.isAttached } ?: return@clickable
             val distance = frame.localBoundingBoxOf(heading, clipBounds = false).top
             scope.launch { slot.scrollBy?.invoke(distance) }
-        }.testTag("policy_translation_jump"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(translationHeading(lang), Modifier.weight(1f, fill = false), color = ChitChatTheme.colors.steward,
-            textDecoration = TextDecoration.Underline, style = MaterialTheme.typography.bodyLarge)
-        Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, tint = ChitChatTheme.colors.steward)
+        }.testTag("policy_translation_jump"), verticalAlignment = Alignment.CenterVertically) {
+        // PL: the glyph follows the label, centred on its first line (a wrapped label at 200% keeps it there).
+        val style = MaterialTheme.typography.bodyLarge
+        val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            Text(translationHeading(lang), Modifier.weight(1f, fill = false), color = ChitChatTheme.colors.steward,
+                textDecoration = TextDecoration.Underline, style = style)
+            Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null,
+                Modifier.padding(top = ((firstLine - 24.dp) / 2).coerceAtLeast(0.dp)), tint = ChitChatTheme.colors.steward)
+        }
     }
 }
 

@@ -66,7 +66,7 @@ RESHOW_MAX_BYTES = 2048
 FIND_PEOPLE_DESTINATION = ROOT / "app/build/reports/androidTests/find-people-presentation"
 POLICY_DESTINATION = ROOT / "app/build/reports/androidTests/policy-presentation"
 POLICY_NAME = re.compile(r"policy-(light|dark)-(default|font200)-(hosted|external|unpublished|httpdialog|loading|failed|terms-hosted"
-    r"|translation-top|translation-section)[.]png|policy-translation-metrics[.]txt")
+    r"|translation-top|translation-section|terms-translation-section)[.]png|policy-translation-metrics[.]txt")
 RECOVERY_DESTINATION = ROOT / "app/build/reports/androidTests/recovery-presentation"
 STEP_UP_DESTINATION = ROOT / "app/build/reports/androidTests/step-up-presentation"
 DELETION_DESTINATION = ROOT / "app/build/reports/androidTests/deletion-presentation"
@@ -446,15 +446,15 @@ def collect_policy():
     # Policy documents (O3a2): hosted, external, not published at both sizes; the http dialog, loading and failure at 2.0.
     # #429: the hosted terms in their dialog, light, at both sizes (2).
     # #435 (PL): a German main text with its English translation, top and after the jump link's tap, light and dark x
-    # default and 200% (8), and the section captures' metrics, text (1).
-    files = list(islice(SOURCE.rglob("ccm-policy-presentation/*"), 30))
-    if (not files or len(files) > 29 or len({p.name for p in files}) != len(files)
+    # default and 200% (8); the terms dialog after the tap, light at both sizes (2); the section captures' metrics (1).
+    files = list(islice(SOURCE.rglob("ccm-policy-presentation/*"), 32))
+    if (not files or len(files) > 31 or len({p.name for p in files}) != len(files)
         or any(POLICY_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous policy presentation output")
     POLICY_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, POLICY_DESTINATION / path.name)
-    print(f"Policy presentation captures collected: {len(files)} of 29.")
+    print(f"Policy presentation captures collected: {len(files)} of 31.")
 
 
 def collect_find_people():

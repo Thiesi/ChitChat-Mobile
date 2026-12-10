@@ -204,7 +204,7 @@ private fun DocumentPane(documents: PolicyDocumentViewModel, name: PolicyDocumen
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         DocumentBar(name, backTag, onBack)
         androidx.compose.runtime.CompositionLocalProvider(io.github.thiesi.chitchat.core.ui.LocalPinnedActions provides slot) {
-            Column(Modifier.fillMaxSize().onGloballyPositioned { slot.frame = it }.verticalScroll(scroll)
+            Column(Modifier.fillMaxSize().testTag("policy_document_pane_scroller").onGloballyPositioned { slot.frame = it }.verticalScroll(scroll)
                 .padding(horizontal = 24.dp, vertical = 8.dp)) {
                 PolicyRoute(documents, name, session, server)
             }
