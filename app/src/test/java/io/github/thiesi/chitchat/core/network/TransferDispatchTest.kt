@@ -79,9 +79,14 @@ class TransferDispatchTest {
     private fun awaitArrived(fragment: String, n: Int = 1) = runBlocking {
         withTimeout(5_000) { while (count(fragment) < n) kotlinx.coroutines.delay(10) }
     }
-    private fun picture(id: Int): Job = scope.launch { api.download("/api/v1/attachments/preview.php?id=$id", 10) { _, _ -> } }
-    private fun save(id: Int): Job = scope.launch { api.download("/api/v1/attachments/download.php?id=$id", 10, streamed = true) { _, _ -> } }
-    private fun stream(): Job = scope.launch { api.events(0).collect { } }
+    /** Every launched transfer's own failure, kept here: none may reach the global handler and a later test (gate d93d134). */
+    private val failures = CopyOnWriteArrayList<Throwable>()
+    private fun held(block: suspend () -> Unit): Job = scope.launch {
+        try { block() } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Throwable) { failures += failure }
+    }
+    private fun picture(id: Int): Job = held { api.download("/api/v1/attachments/preview.php?id=$id", 10) { _, _ -> } }
+    private fun save(id: Int): Job = held { api.download("/api/v1/attachments/download.php?id=$id", 10, streamed = true) { _, _ -> } }
+    private fun stream(): Job = held { api.events(0).collect { } }
     private suspend fun upload() = AttachmentUpload(PreparedAttachmentPayload.create("fixture.bin", null, "prepared".encodeUtf8()), "")
 
     @Test fun aSendReachesTheServerWhileTheStreamAndFourPictureLoadsAreHeld() = runBlocking {
@@ -111,7 +116,7 @@ class TransferDispatchTest {
         repeat(4) { picture(it) }
         awaitArrived("preview.php", 3)
         val item = upload()
-        scope.launch { api.uploadRoomAttachment(42, item, csrf, 7) }
+        held { api.uploadRoomAttachment(42, item, csrf, 7) }
         save(9)
         awaitArrived("attachments/upload.php")
         awaitArrived("download.php")
@@ -124,13 +129,16 @@ class TransferDispatchTest {
         val pictures = (1..4).map(::picture)
         awaitArrived("preview.php", 3)
         val item = upload()
-        val sending = scope.launch { api.uploadRoomAttachment(42, item, csrf, 7) }
+        val sending = held { api.uploadRoomAttachment(42, item, csrf, 7) }
         val saving = save(9)
         val deletion = scope.async { runCatching { api.closeAccount(csrf) } }
         awaitArrived("attachments/upload.php"); awaitArrived("download.php"); awaitArrived("account/close.php")
 
         api.retireExcept()
         withTimeout(5_000) { (pictures + sending + saving).forEach { it.join() } }
+        // Each cancelled transfer ended with its own typed failure: 4 pictures, the Save and the upload (the stream too).
+        withTimeout(5_000) { while (failures.size < 7) kotlinx.coroutines.delay(10) }
+        assertTrue(failures.all { it is ApiFailure })
         assertTrue(api.runningCalls(Lane.IMAGES).isEmpty())
         assertTrue(api.runningCalls(Lane.FILES).isEmpty())
         val running = api.runningCalls(Lane.API)
