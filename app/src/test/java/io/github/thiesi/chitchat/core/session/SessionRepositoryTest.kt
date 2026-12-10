@@ -2516,6 +2516,33 @@ class SessionRepositoryTest {
         assertDirectUploadPrivacyRejected(sessions.state.value)
     }
 
+    @Test fun anUploadThatReachesTheRetiredClientEndsAndReleasesItsMemory() = runTest {
+        // #466: authorized releases its lock before the operation runs on the access's own client. The deletion's
+        // forced_logout can retire that client in between; the upload then fails before it is enqueued. It must end and
+        // release its transport hold, or the attachment budget stays charged for whoever signs in next in this process.
+        login()
+        val access = closure()
+        server.enqueue(closed(delay = 800))
+        val deletion = async(Dispatchers.IO) { access.closeAccount() }
+        withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS) }
+        val raw = sessions.openAccess() // What authorized hands its operation, captured before the retirement.
+        sessions.invalidateFromRealtime(sessions.openAccess())
+        val (budget, ready, retained) = retainedUploadFixture()
+        val hold = checkNotNull(retained.holdUpload(ready))
+        retained.close() // The draft is gone; only the upload's hold keeps the charge.
+        assertEquals(128L, budget.reservedBytes)
+        val before = server.requestCount
+        val outcome = try {
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { runCatching { raw.api.uploadRoomAttachment(42, AttachmentUpload(hold.payload, ""), raw.csrf, raw.userId) } }
+            }
+        } finally { hold.close() } // As withRetained does once the operation returns.
+        assertTrue("The upload ends instead of waiting forever", outcome.exceptionOrNull() is CancellationException)
+        assertEquals("Its memory is released", 0L, budget.reservedBytes)
+        assertEquals("Nothing reaches the server", before, server.requestCount)
+        assertEquals(io.github.thiesi.chitchat.core.account.ClosureResult.Closed(deadline), deletion.await())
+    }
+
     @Test fun oldRenderedPrivacyCannotAuthorizeUploadAfterCurrentDisclosureDisappears() = runTest {
         directUploadReady()
         val original = sessions.state.value

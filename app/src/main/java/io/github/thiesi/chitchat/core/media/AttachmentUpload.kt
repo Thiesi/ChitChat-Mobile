@@ -58,6 +58,7 @@ internal class AttachmentUpload(
     internal fun wrapMultipart(body: RequestBody) = exchange.wrapMultipart(body)
     internal fun bindCall(call: Call) = exchange.bind(call)
     internal fun transportCallbackFinished() = exchange.callbackFinished()
+    internal fun transportNeverEnqueued() = exchange.neverEnqueued()
     internal suspend fun awaitTransportStopped() = exchange.awaitStopped()
 }
 
