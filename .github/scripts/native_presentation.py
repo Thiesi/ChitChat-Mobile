@@ -16,7 +16,8 @@ DESTINATION = ROOT / "app/build/reports/androidTests/completion-presentation"
 THEME_DESTINATION = ROOT / "app/build/reports/androidTests/theme-foundation"
 SOURCE = ROOT / "app/build/outputs/connected_android_test_additional_output"
 PUSH_DESTINATION = ROOT / "app/build/reports/androidTests/push-presentation"
-PUSH_NAME = re.compile(r"push-(light|dark)-(off|waiting|on|refused|needs-setup|explain|google|google-instead)\.png")
+PUSH_NAME = re.compile(r"push-(light|dark)-(off|waiting|on|refused|needs-setup|explain|google|google-instead)\.png"
+    r"|push-card-sending-(light|dark)-(default|font200)\.png")
 STATUS_DESTINATION = ROOT / "app/build/reports/androidTests/status-presentation"
 STATUS_NAME = re.compile(r"status-(light|dark)-(?:(?:default|font200)-"
     r"(?:storage|offline|tls|incompatible|stopped|refresh|rate|rate-unknown|offline-edge|waiting-room|waiting-dm|"
@@ -190,15 +191,16 @@ def collect_theme():
 
 
 def collect_push():
-    # Two presentation cases (light, dark): six notification-card scenes each.
-    files = list(islice(SOURCE.rglob("ccm-push-presentation/*"), 17))
-    if (not files or len(files) > 16 or len({p.name for p in files}) != len(files)
+    # Two presentation cases (light, dark): eight notification-card scenes each; #433 adds the finishing card at two
+    # font scales in each.
+    files = list(islice(SOURCE.rglob("ccm-push-presentation/*"), 21))
+    if (not files or len(files) > 20 or len({p.name for p in files}) != len(files)
         or any(PUSH_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous push presentation output")
     PUSH_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, PUSH_DESTINATION / path.name)
-    print(f"Push presentation captures collected: {len(files)} of 16.")
+    print(f"Push presentation captures collected: {len(files)} of 20.")
 
 
 def collect_status():

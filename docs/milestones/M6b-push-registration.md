@@ -75,6 +75,27 @@ no service to declare.
 - An endpoint being sent when the process dies also reads Needs setup after the restart.
 - Only Turn on again clears it.
 
+### Held until a request is sent (#433)
+
+- A new endpoint is sealed in the record by `onNewEndpoint` itself, which runs on the receiver's
+  executor inside its `goAsync()`, so it is stored before the broadcast finishes. Its keys are checked
+  first; a mismatch is refused there and never stored. A failed sealed write reads Needs setup.
+- It is sent from one place, under the registrar's lock: right after it arrives and on every ready
+  session (authenticated, not busy). The held endpoint is cleared only inside the `authorized`
+  operation, immediately before `subscribe.php`. That is the only point after which it may have been
+  sent. Every refusal before it (busy, a needed refresh, a stored-session problem, the update state, a
+  session-wide 429 wait, an expired lifetime) leaves it held and unchanged, with no request, for the
+  next ready session. No timer sends it: a wait that ends on time alone waits for the next session
+  change, such as the foreground refresh.
+- From that point everything is as before: a refusal or unknown outcome drops it, never replayed; a
+  restart in flight reads Needs setup; On only from a server-confirmed current endpoint.
+- Addresses are counted where they arrive (memory only). An answer to an older request never
+  overrides a newer address: it keeps only the registration id, which the next request replaces, and
+  a newer held address stays held and is sent next (never On meanwhile); a newer refused one keeps its
+  refusal.
+- While held, the status is Finishing ("Turning on: finishing setup with your server"), also on a cold
+  start, and it stays while the one request is in flight.
+
 The Turn on screen (part B) shows these states.
 
 ## Sign-out and ended sessions
@@ -148,6 +169,12 @@ JVM tests:
   - registration failure shows an honest status and drops the record;
   - start is gated on discovery;
   - a dropped held rotation (409 or 500) never stays On, and reads Needs setup after a restart;
+  - #433: an address arriving while the session is busy is sealed before `onNewEndpoint` returns,
+    makes no request and never reads Unconfirmed, then goes out once (exactly one `subscribe.php`, On);
+    a session-wide 429 wait or a needed refresh keeps it held with no request (no timer), and the next
+    ready session sends it; a newer address during a send is sent next, with the older answer never
+    On while it is held; each record state maps to its status (the held address reads Finishing); a
+    failed sealed write reads Needs setup and holds nothing;
   - nothing handed to the connector (whose store is its SQLite database) contains key material;
 - `SessionRepositoryTest`:
   - the revoke carries the retiring cookies and CSRF;

@@ -41,8 +41,14 @@ class UnifiedPushConnector(private val context: Context, private val keys: KeyMa
 /** What this phone's push registration is doing. Copy never claims more than these facts. */
 sealed interface PushPhoneStatus {
     data object Off : PushPhoneStatus
-    /** Registered with the distributor; its address hasn't reached the server yet. */
+    /** Registered with the distributor; no address from it yet. */
     data object Waiting : PushPhoneStatus
+    /**
+     * #433: the distributor's address is sealed in this phone's record and waits for a ready session, which sends it
+     * once. Only from that record state (an address held, unconfirmed, no recorded failure); the line stays while the
+     * one request is in flight.
+     */
+    data object Finishing : PushPhoneStatus
     /** The server confirmed this phone's current endpoint. */
     data object On : PushPhoneStatus
     /** No confirmed current subscription (a dropped rotation, or a failure before a restart): Turn on again. */
@@ -105,30 +111,76 @@ class PushLocal(
         session = next
     }
 
-    /** Saves the server's answer only into the record it was requested for. */
-    @Synchronized fun adopt(instance: String, registration: PushRegistration): Boolean {
+    /**
+     * #433: addresses the distributor gave this process (stored or refused), counted where each arrives. A request's
+     * answer carries the count at its send ([sending]); once a newer address has arrived, that answer never overrides it.
+     * Memory only: a request in flight doesn't survive the process either.
+     */
+    private var arrivals = 0L
+
+    /**
+     * Saves the server's answer only into the record it was requested for. [sentAt] (#433) is the request's [sending]
+     * count: after a newer address arrived, the answer keeps only the registration (the next request replaces it) and
+     * leaves that address's state as it is, never On.
+     */
+    @Synchronized fun adopt(instance: String, registration: PushRegistration, sentAt: Long? = null): Boolean {
         val current = record()?.takeIf { it.instance == instance } ?: return false
+        if (sentAt != null && sentAt != arrivals) {
+            vault.save(current.copy(registration.id, registration.binding, confirmed = false))
+            if (current.pendingEndpoint != null) mutableStatus.value = PushPhoneStatus.Finishing
+            return true
+        }
         vault.save(current.copy(registration.id, registration.binding, pendingEndpoint = null, confirmed = true, needsSetup = false))
         mutableStatus.value = PushPhoneStatus.On
         return true
     }
 
     /**
-     * A new endpoint arrived: the old subscription is no longer confirmed current. [held] waits for its
-     * session; otherwise it is being sent now, and until the server answers a restart reads Needs setup.
+     * #433: a new address from the distributor, sealed in the record before anything is sent (the old subscription is no
+     * longer confirmed current). It waits there for a ready session. False when it wasn't stored: a different instance,
+     * or the sealed write failed, which reads Needs setup (pushes may have stopped until Turn on runs again).
      */
-    @Synchronized fun endpointArrived(instance: String, held: String?) {
-        val current = record()?.takeIf { it.instance == instance } ?: return
-        vault.save(current.copy(pendingEndpoint = held, confirmed = false, needsSetup = held == null))
-        if (mutableStatus.value == PushPhoneStatus.On) mutableStatus.value = PushPhoneStatus.Waiting
+    @Synchronized fun endpointHeld(instance: String, endpoint: String): Boolean {
+        val current = record()?.takeIf { it.instance == instance } ?: return false
+        val next = current.copy(pendingEndpoint = endpoint, confirmed = false, needsSetup = false)
+        if (!saveOrNeedsSetup(next)) return false
+        arrivals++
+        mutableStatus.value = next.status()
+        return true
     }
 
-    /** The endpoint was refused, invalid or its outcome unknown. Never left showing On. */
-    @Synchronized fun endpointFailed(instance: String, status: PushPhoneStatus) {
+    /** #433: a new address whose keys aren't this record's: refused where it arrives, never stored or sent. */
+    @Synchronized fun endpointRefused(instance: String) {
         val current = record()?.takeIf { it.instance == instance } ?: return
+        arrivals++
+        vault.save(current.copy(pendingEndpoint = null, confirmed = false, needsSetup = true))
+        mutableStatus.value = PushPhoneStatus.Refused(PushSubscribeRefusal.DESTINATION)
+    }
+
+    /**
+     * #433: the held [endpoint] is about to be sent, the only point after which it may have reached the server. Clears it
+     * only while it is still the held one (a newer address keeps its place) and marks the record so a restart before the
+     * answer reads Needs setup and never sends it again. Returns the arrival count for the answer ([adopt], [endpointFailed]),
+     * or null (nothing may be sent) when it was replaced or the write failed.
+     */
+    @Synchronized fun sending(instance: String, endpoint: String): Long? {
+        val current = record()?.takeIf { it.instance == instance && it.pendingEndpoint == endpoint } ?: return null
+        return if (saveOrNeedsSetup(current.copy(pendingEndpoint = null, confirmed = false, needsSetup = true))) arrivals else null
+    }
+
+    /**
+     * The endpoint was refused, invalid or its outcome unknown. Never left showing On. [sentAt] (#433): the failed
+     * request's [sending] count; after a newer address arrived, that address's state stays as it is.
+     */
+    @Synchronized fun endpointFailed(instance: String, status: PushPhoneStatus, sentAt: Long? = null) {
+        val current = record()?.takeIf { it.instance == instance } ?: return
+        if (sentAt != null && sentAt != arrivals) return
         vault.save(current.copy(pendingEndpoint = null, confirmed = false, needsSetup = true))
         mutableStatus.value = status
     }
+
+    private fun saveOrNeedsSetup(record: PushRecord): Boolean = try { vault.save(record); true }
+        catch (_: IOException) { mutableStatus.value = PushPhoneStatus.NeedsSetup; false }
 
     /** Turn on again: clears a recorded failure; the status follows what is confirmed. */
     @Synchronized fun restart(instance: String) {
@@ -191,7 +243,7 @@ class PushRegistrar(
                 val userId = state.user?.takeIf { !it.guest }?.id ?: return@collect
                 val held = withContext(io) { local.record() }
                     ?.takeIf { it.pendingEndpoint != null && it.belongsTo(origin, userId) } ?: return@collect
-                lock.withLock { subscribe(held.instance, held.pendingEndpoint!!, held.publicKey, held.auth) }
+                lock.withLock { sendHeld(held.instance) }
             }
         }
     }
@@ -231,35 +283,51 @@ class PushRegistrar(
 
     override suspend fun turnOffLocally() { lock.withLock { withContext(io) { local.turnOff() } } }
 
+    /**
+     * #433: runs on the receiver's executor inside its goAsync(), so the address is sealed in the record before this
+     * returns and the broadcast finishes; it is sent afterwards, once its session is ready. An address whose keys aren't
+     * this record's is refused there and then, never stored or sent.
+     */
     fun onNewEndpoint(instance: String, endpoint: String, p256dh: String?, auth: String?) {
-        scope.launch { lock.withLock { subscribe(instance, endpoint, p256dh, auth) } }
-    }
-
-    private suspend fun subscribe(instance: String, endpoint: String, p256dh: String?, auth: String?) {
-        val record = withContext(io) { local.record() }?.takeIf { it.instance == instance } ?: return
+        val record = local.record()?.takeIf { it.instance == instance } ?: return
         val keys = if (p256dh == null || auth == null) null else validEndpointKeys(endpoint, p256dh, auth)
         if (keys == null || keys.p256dh != record.publicKey || keys.auth != record.auth) {
-            withContext(io) { local.endpointFailed(instance, PushPhoneStatus.Refused(PushSubscribeRefusal.DESTINATION)) }
+            local.endpointRefused(instance)
             return
         }
+        if (!local.endpointHeld(instance, endpoint)) return
+        scope.launch { lock.withLock { sendHeld(instance) } }
+    }
+
+    /** Sends [instance]'s held address once, when its own account's session is ready; otherwise it stays held. */
+    private suspend fun sendHeld(instance: String) {
+        val record = withContext(io) { local.record() }?.takeIf { it.instance == instance } ?: return
+        val endpoint = record.pendingEndpoint ?: return
         val state = sessions.state.value
         // Only the account that turned push on may register it. A cold process (a distributor callback
         // with no signed-in session yet) keeps the endpoint sealed until that session is back.
-        if (state.phase != SessionPhase.AUTHENTICATED || !record.belongsTo(state.server?.value.orEmpty(), state.user?.id ?: -1)) {
-            withContext(io) { local.endpointArrived(instance, endpoint) }
+        if (state.phase != SessionPhase.AUTHENTICATED || !record.belongsTo(state.server?.value.orEmpty(), state.user?.id ?: -1)) return
+        val keys = validEndpointKeys(endpoint, record.publicKey, record.auth) ?: run {
+            withContext(io) { local.endpointFailed(instance, PushPhoneStatus.Refused(PushSubscribeRefusal.DESTINATION)) }
             return
         }
-        // Sent once: a refusal or unknown outcome drops the held endpoint, so nothing is replayed later.
-        withContext(io) { local.endpointArrived(instance, null) }
         val body = pushSubscribeBody(keys, record.registrationId)
+        var sentAt: Long? = null
         try {
             val access = sessions.openAccess(state)
-            val registration = sessions.authorized(access) { subscribePush(body, access.csrf) }
-            withContext(io) { local.adopt(instance, registration) }
+            val registration = sessions.authorized(access) {
+                // #433: the only point after which it may have been sent. Every refusal before it (busy, a flag, a 429
+                // wait, a needed refresh) leaves it held and unchanged for the next ready session. From here it is sent
+                // once: a refusal or unknown outcome drops it, never replayed, and a restart in flight reads Needs setup.
+                sentAt = withContext(io) { local.sending(instance, endpoint) } ?: return@authorized null
+                subscribePush(body, access.csrf)
+            } ?: return
+            withContext(io) { local.adopt(instance, registration, sentAt) }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: ApiFailure) {
+            val at = sentAt ?: return // Refused here before any request: still held, nothing changed.
             val status = failure.subscribeRefusal()?.let { PushPhoneStatus.Refused(it) } ?: PushPhoneStatus.Unconfirmed
-            withContext(io) { local.endpointFailed(instance, status) }
+            withContext(io) { local.endpointFailed(instance, status, at) }
         }
     }
 

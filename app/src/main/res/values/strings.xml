@@ -595,6 +595,7 @@
     <string name="push_this_phone">This phone</string>
     <string name="push_status_off">Off</string>
     <string name="push_status_waiting">Turning on: waiting for your delivery app</string>
+    <string name="push_status_sending">Turning on: finishing setup with your server</string>
     <string name="push_status_on">On, delivered by %1$s</string>
     <string name="push_status_on_unnamed">On</string>
     <string name="push_status_needs_setup">Needs setup: notifications for this phone may have stopped.</string>
