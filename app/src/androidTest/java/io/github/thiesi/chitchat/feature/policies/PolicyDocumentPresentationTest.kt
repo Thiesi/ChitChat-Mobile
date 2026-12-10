@@ -12,7 +12,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -119,18 +119,19 @@ class PolicyDocumentPresentationTest {
                     hasAnyAncestor(hasTestTag("policy_body"))), "de"))
                 assertEquals("Terms of service", wholeLocale(compose.onNode(hasText("Terms of service") and
                     hasAnyAncestor(hasTestTag("policy_translation_body"))), "en"))
-                val linkHeight = jump.getBoundsInRoot().let { it.bottom - it.top }.value
+                val linkHeight = jump.getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
                 assertTrue("The jump link is at least 48dp ($linkHeight)", linkHeight >= 48f)
                 // The binding main text comes first.
-                assertTrue(compose.onNodeWithTag("policy_body").getBoundsInRoot().top < heading.getBoundsInRoot().top)
+                assertTrue("The main text comes before the translation",
+                    compose.onNodeWithTag("policy_body").getUnclippedBoundsInRoot().top < heading.getUnclippedBoundsInRoot().top)
                 capture("policy-$label-$name-translation-top")
 
                 jump.performClick()
                 compose.waitForIdle()
-                val viewportTop = compose.onNodeWithTag("policy_host").getBoundsInRoot().top.value
-                val headingTop = heading.getBoundsInRoot().top.value - viewportTop
-                val dividerGap = heading.getBoundsInRoot().top.value -
-                    compose.onNodeWithTag("policy_translation_divider", useUnmergedTree = true).getBoundsInRoot().bottom.value
+                val viewportTop = compose.onNodeWithTag("policy_host").getUnclippedBoundsInRoot().top.value
+                val headingTop = heading.getUnclippedBoundsInRoot().top.value - viewportTop
+                val dividerGap = heading.getUnclippedBoundsInRoot().top.value -
+                    compose.onNodeWithTag("policy_translation_divider", useUnmergedTree = true).getUnclippedBoundsInRoot().bottom.value
                 metrics("$label-$name: link=${"%.1f".format(linkHeight)}dp headingTop=${"%.1f".format(headingTop)}dp " +
                     "dividerGap=${"%.1f".format(dividerGap)}dp")
                 assertTrue("The heading is at the viewport's top ($headingTop dp)", headingTop in -0.5f..1f)
@@ -140,6 +141,7 @@ class PolicyDocumentPresentationTest {
         }
     }
 
+    // Positions use unclipped bounds: a node scrolled out of the viewport has clipped bounds of zero.
     /** [node]'s text, after checking one span marks all of it with [tag] (a LocaleSpan in the accessibility text). */
     private fun wholeLocale(node: androidx.compose.ui.test.SemanticsNodeInteraction, tag: String): String {
         val text = node.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }

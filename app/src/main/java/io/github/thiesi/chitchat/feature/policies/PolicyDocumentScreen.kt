@@ -215,7 +215,7 @@ private fun DocumentBlockView(block: DocumentBlock, lang: DocumentLanguage?, onL
         is DocumentBlock.Paragraph -> Text(annotated(block.content, linkStyle, onLink).inLanguage(lang), style = MaterialTheme.typography.bodyLarge)
         is DocumentBlock.Plain -> Text(AnnotatedString(block.text).inLanguage(lang), style = MaterialTheme.typography.bodyLarge)
         is DocumentBlock.ListItem -> Row(Modifier.padding(start = (block.indent * 16).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (block.ordered) "${block.number ?: 1}." else "•", style = MaterialTheme.typography.bodyLarge)
+            Text(AnnotatedString(if (block.ordered) "${block.number ?: 1}." else "•").inLanguage(lang), style = MaterialTheme.typography.bodyLarge)
             Text(annotated(block.content, linkStyle, onLink).inLanguage(lang), style = MaterialTheme.typography.bodyLarge)
         }
     }

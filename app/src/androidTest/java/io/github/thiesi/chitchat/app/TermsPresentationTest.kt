@@ -16,7 +16,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -287,12 +287,12 @@ class TermsPresentationTest {
                 heading.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
                 assertEquals("English version", localeText(heading, "en"))
                 localeText(compose.onNode(hasText("Terms of service") and hasAnyAncestor(hasTestTag("policy_translation_body"))), "en")
-                val mainBody = compose.onNodeWithTag("policy_body").getBoundsInRoot()
-                val divider = compose.onNodeWithTag("policy_translation_divider", useUnmergedTree = true).getBoundsInRoot()
+                val mainBody = compose.onNodeWithTag("policy_body").getUnclippedBoundsInRoot()
+                val divider = compose.onNodeWithTag("policy_translation_divider", useUnmergedTree = true).getUnclippedBoundsInRoot()
                 assertTrue("The main text, then the divider, then the heading", mainBody.bottom <= divider.top &&
-                    divider.bottom <= heading.getBoundsInRoot().top)
+                    divider.bottom <= heading.getUnclippedBoundsInRoot().top)
                 assertTrue("The translation's text follows its heading",
-                    heading.getBoundsInRoot().bottom <= compose.onNodeWithTag("policy_translation_body").getBoundsInRoot().top)
+                    heading.getUnclippedBoundsInRoot().bottom <= compose.onNodeWithTag("policy_translation_body").getUnclippedBoundsInRoot().top)
                 compose.onAllNodes(hasAnyAncestor(hasTestTag("policy_body")) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
                     .fetchSemanticsNodes().forEach { node ->
                         val all = node.config[SemanticsProperties.Text].joinToString("") { it.text }
@@ -300,13 +300,13 @@ class TermsPresentationTest {
                             it.item.localeList == androidx.compose.ui.text.intl.LocaleList("de") && it.start == 0 && it.end == all.length })
                     }
                 // In the dialog's own scroller too, the jump link scrolls the translation's heading to the top (PL list).
-                val linkHeight = compose.onNodeWithTag("policy_translation_jump").getBoundsInRoot().let { it.bottom - it.top }.value
+                val linkHeight = compose.onNodeWithTag("policy_translation_jump").getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
                 compose.onNodeWithTag("policy_translation_jump").performClick()
                 compose.waitForIdle()
-                val headingTop = heading.getBoundsInRoot().top.value -
-                    compose.onNodeWithTag("policy_document_pane_scroller").getBoundsInRoot().top.value
-                val dividerGap = heading.getBoundsInRoot().top.value -
-                    compose.onNodeWithTag("policy_translation_divider", useUnmergedTree = true).getBoundsInRoot().bottom.value
+                val headingTop = heading.getUnclippedBoundsInRoot().top.value -
+                    compose.onNodeWithTag("policy_document_pane_scroller").getUnclippedBoundsInRoot().top.value
+                val dividerGap = heading.getUnclippedBoundsInRoot().top.value -
+                    compose.onNodeWithTag("policy_translation_divider", useUnmergedTree = true).getUnclippedBoundsInRoot().bottom.value
                 translationMetrics("terms-light-$name: link=${"%.1f".format(linkHeight)}dp headingTop=${"%.1f".format(headingTop)}dp " +
                     "dividerGap=${"%.1f".format(dividerGap)}dp")
                 assertTrue("The jump link is at least 48dp ($linkHeight)", linkHeight >= 48f)
