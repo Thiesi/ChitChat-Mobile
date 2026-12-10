@@ -88,7 +88,8 @@ signed-in sessions on the web showed the incompatible notice instead of signing 
 - **Still terminal:** a frame with no valid position (nothing to move past, so a skip would loop), a position decrease
   within one connection, and a frame over the 1 MiB budget. OkHttp 5.4.0's `ServerSentEventReader` buffers a frame's whole
   data before dispatching it, with `id:` in any order, so an oversized frame has already been read past the budget (bounded
-  only by the 8 MiB response budget); it isn't skipped. The 8 MiB response budget, TLS, redirects and a non-200 open are
+  only by the 8 MiB response budget); it isn't skipped. Known limit: one such stored event still stops live updates
+  until it leaves the server's retention, with Retry as before. The 8 MiB response budget, TLS, redirects and a non-200 open are
   unchanged.
 - **An unknown `error` code** reconnects like the known `stream_error` and `internal_error` (NETWORK, the existing capped
   backoff); only a known code is kept as the failure's code.
