@@ -47,7 +47,7 @@ class PushRecord(
     val auth: String,
     val registrationId: Long? = null,
     val binding: String? = null,
-    /** A distributor endpoint that arrived while its session wasn't signed in; sent once it is. */
+    /** #433: a distributor endpoint waiting for its ready session; cleared just before it is sent once. */
     val pendingEndpoint: String? = null,
     /** The server confirmed the distributor's current endpoint. A newer endpoint clears it until confirmed. */
     val confirmed: Boolean = false,
@@ -67,6 +67,7 @@ class PushRecord(
     fun status(): PushPhoneStatus = when {
         needsSetup -> PushPhoneStatus.NeedsSetup
         confirmed -> PushPhoneStatus.On
+        pendingEndpoint != null -> PushPhoneStatus.Finishing
         else -> PushPhoneStatus.Waiting
     }
 
