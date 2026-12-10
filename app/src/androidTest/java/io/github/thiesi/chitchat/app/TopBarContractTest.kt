@@ -236,6 +236,8 @@ class TopBarContractTest {
                 compose.mainClock.autoAdvance = true
                 compose.waitForIdle()
                 val (settled, settledInset) = barContent()
+                // Both written before the assert, so a failure keeps its evidence (PL).
+                save("bar-privacy-security-font200-settledcontent", settled)
                 try {
                     assertTrue("The first frame's bar content (inset $firstInset px) equals the settled one's (inset " +
                         "$settledInset px): ${first.width}×${first.height} vs ${settled.width}×${settled.height}", first.sameAs(settled))
