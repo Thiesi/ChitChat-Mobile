@@ -71,14 +71,21 @@ class NotificationCenterViewModelTest {
     }
     /** #442: Mark read's and Mark all's own refusal before the request is definite: read choices stay. */
     @Test fun issue442ALocalRefusalOfAReadPostIsDefinite() = runTest(dispatcher) {
-        open(); api.postFailure = io.github.thiesi.chitchat.core.session.busyRefusal()
-        model.markRead(api.session.value, 650); runCurrent()
-        assertFalse("Mark read: nothing was sent", model.state.value.unknownRead)
-        assertEquals(io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY, model.state.value.error?.code)
-        assertFalse("As current as it was", model.state.value.stale); assertFalse(model.state.value.countStale)
-        model.confirmAll(choice()); runCurrent()
-        assertFalse("Mark all: nothing was sent", model.state.value.unknownRead)
+        open(); val pages = api.pages.size; api.postFailure = io.github.thiesi.chitchat.core.session.busyRefusal()
+        fun settled(what: String) = model.state.value.let {
+            assertFalse("$what: nothing was sent", it.unknownRead)
+            assertEquals("$what: its line", io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_NOT_READY, it.error?.code)
+            assertFalse("$what: as current as it was", it.stale); assertFalse("$what", it.countStale)
+            assertFalse("$what: not writing", it.writing); assertFalse("$what: not busy", it.busy)
+        }
+        model.markRead(api.session.value, 650); runCurrent(); settled("Mark read")
+        model.confirmAll(choice()); runCurrent(); settled("Mark all") // choice(): Mark all is offered, no refresh between
         assertEquals(1, api.ones); assertEquals(1, api.alls)
+        // TL: read choices stay end to end: both are offered again with no refresh in between.
+        assertNotNull("Mark all offered again", choice()); model.cancelAll(checkNotNull(model.state.value.allChoice))
+        assertEquals("No refresh in between", pages, api.pages.size)
+        api.postFailure = null; model.markRead(api.session.value, 650); runCurrent()
+        assertEquals("Mark read offered again: it posts", 2, api.ones)
     }
     /** Guard (#442): a dropped connection, a 5xx and a server 403 on a read POST stay unknown. */
     @Test fun issue442AServerOrNetworkFailureOfAReadPostStaysUnknown() = runTest(dispatcher) {
