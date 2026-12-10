@@ -711,6 +711,9 @@
     <string name="policy_loading">Loading the document…</string>
     <string name="policy_failed">The document couldn\'t be loaded.</string>
     <string name="policy_link_title">Open link</string>
+    <!-- #435: a translation's heading, fixed in its own language as on the web page; never app copy. -->
+    <string name="policy_translation_en" translatable="false">English version</string>
+    <string name="policy_translation_de" translatable="false">Deutsche Fassung</string>
     <!-- Community guidelines (play-readiness.md §1; approved text 2026-11-07). -->
     <string name="guidelines_title">Before you chat</string>
     <string name="guidelines_lead">Be kind, be real, be safe.</string>

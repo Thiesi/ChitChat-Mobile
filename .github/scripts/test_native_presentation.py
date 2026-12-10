@@ -415,15 +415,17 @@ class PresentationGateTests(unittest.TestCase):
     def test_policy_captures_are_copied_and_keep_the_original_status(self):
         self.results(3)
         files = [Path("policy-light-default-hosted.png"), Path("policy-dark-font200-unpublished.png"),
-            Path("policy-light-font200-terms-hosted.png")]
+            Path("policy-light-font200-terms-hosted.png"), Path("policy-dark-font200-translation-section.png"),
+            Path("policy-light-default-translation-top.png"), Path("policy-light-font200-terms-translation-section.png"),
+            Path("policy-translation-metrics.txt")]
         self.policy_files(files)
         self.assertEqual(3, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.POLICY_DESTINATION / path.name)
-        self.assertEqual(4, self.copy.call_count)
+        self.assertEqual(8, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_policy_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"policy-light-default-hosted-{n}.png") for n in range(21)],
+        for files in ([Path(f"policy-light-default-hosted-{n}.png") for n in range(32)], [Path("policy-metrics.txt")],
             [Path("a/policy-dark-default-hosted.png"), Path("b/policy-dark-default-hosted.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.policy_files(files)
             self.assertEqual(0, runner.main())

@@ -4,6 +4,7 @@ import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,11 +24,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -194,10 +197,17 @@ internal fun DocumentBar(name: PolicyDocumentName, backTag: String, onBack: () -
 private fun DocumentPane(documents: PolicyDocumentViewModel, name: PolicyDocumentName, session: SessionState, server: String?,
     backTag: String, onBack: () -> Unit) {
     val title = stringResource(io.github.thiesi.chitchat.feature.policies.policyBarTitle(name))
+    val scroll = rememberScrollState()
+    // #435: the document's jump link scrolls through the scroller's frame and scrollBy, as on a ScreenContent screen.
+    val slot = remember { io.github.thiesi.chitchat.core.ui.PinnedActionSlot() }
+    androidx.compose.runtime.SideEffect { slot.scrollBy = { distance -> scroll.animateScrollBy(distance) } }
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         DocumentBar(name, backTag, onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
-            PolicyRoute(documents, name, session, server)
+        androidx.compose.runtime.CompositionLocalProvider(io.github.thiesi.chitchat.core.ui.LocalPinnedActions provides slot) {
+            Column(Modifier.fillMaxSize().testTag("policy_document_pane_scroller").onGloballyPositioned { slot.frame = it }.verticalScroll(scroll)
+                .padding(horizontal = 24.dp, vertical = 8.dp)) {
+                PolicyRoute(documents, name, session, server)
+            }
         }
     }
 }

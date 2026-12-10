@@ -104,15 +104,17 @@ class PolicyProtocolTest {
             discovery("""{"terms":{"url":"https://chat.example/terms.php","version":0,"updated_at":""}}""")!!.terms)
     }
 
-    @Test fun hostedTermsWithLanguageAndATranslationDecodeToTheMainMarkdownOnly() = runTest {
-        // policies.md at 596169b: hosted terms carry version 0, `lang` and an optional `translation`. This slice reads
-        // neither (TL ruling); the main text is the binding one and the version reads as none, so the caption is
-        // "Updated {date}" and the document is Hosted, never NotPublished or incompatible.
+    @Test fun hostedTermsWithLanguageAndATranslationDecodeBothTextsAndBothLanguages() = runTest {
+        // policies.md (v3.17.0, #429): hosted terms carry version 0, `lang` and an optional `translation`. The version
+        // reads as none, so the caption is "Updated {date}". #435: the main text and its translation are both kept, each
+        // with its language; the translation's HTML is never read.
         server.enqueue(json("""{"document":{"source":"hosted","url":"https://chat.example/terms.php","html":"<h2>Nutzungsbedingungen</h2>\n",
             "markdown":"# Nutzungsbedingungen","lang":"de","translation":{"lang":"en","html":"<h3>Terms of service</h3>\n",
             "markdown":"# Terms of service"},"version":0,"updated_at":"2026-11-30T12:00:00+00:00","change_summary":null}}"""))
-        assertEquals(PolicyDocument.Hosted("# Nutzungsbedingungen", null, "2026-11-30T12:00:00+00:00", null),
-            api.policyDocument(PolicyDocumentName.TERMS))
+        val document = api.policyDocument(PolicyDocumentName.TERMS)
+        assertEquals(PolicyDocument.Hosted("# Nutzungsbedingungen", null, "2026-11-30T12:00:00+00:00", null,
+            DocumentLanguage.DE, PolicyTranslation(DocumentLanguage.EN, "# Terms of service")), document)
+        assertFalse(document.toString().contains("<h"))
         assertEquals("/api/v1/policies/show.php?document=terms", server.takeRequest().target)
     }
 
@@ -122,6 +124,55 @@ class PolicyProtocolTest {
         assertEquals(PolicyDocument.External("https://example.org/terms"), api.policyDocument(PolicyDocumentName.TERMS))
         server.enqueue(json("""{"error":{"code":"policy_document_not_found","message":"Not found"}}""", 404))
         assertEquals(PolicyDocument.NotPublished, api.policyDocument(PolicyDocumentName.TERMS))
+    }
+
+    /** #435: the shape of the live TalkSquare reply, as the issue reports it (German main text, English translation). */
+    @Test fun theLiveShapeKeepsTheGermanMainTextFirstAndItsEnglishTranslation() {
+        val document = policyDocumentReply("""{"document":{"source":"hosted","url":"https://talksquare.example/privacy.php",
+            "html":"<h2>Datenschutz</h2>\n<p>Text</p>\n","markdown":"# Datenschutz\n\nText","lang":"de",
+            "translation":{"lang":"en","html":"<h3>Privacy</h3>\n<p>Text</p>\n","markdown":"# Privacy\n\nText"},
+            "version":0,"updated_at":"2026-12-01T09:00:00+00:00","change_summary":null}}""") as PolicyDocument.Hosted
+        assertEquals("# Datenschutz\n\nText", document.markdown)
+        assertEquals(DocumentLanguage.DE, document.lang)
+        assertEquals(PolicyTranslation(DocumentLanguage.EN, "# Privacy\n\nText"), document.translation)
+    }
+
+    /** #435: a pre-3.17 server sends neither key (presence-gated above the 3.10.0 minimum): today's document exactly. */
+    @Test fun aServerWithoutLanguagesGivesNoLanguageAndNoTranslation() {
+        val document = policyDocumentReply("""{"document":{"source":"hosted","url":"https://chat.example/rules.php",
+            "html":"<h2>Rules</h2>","markdown":"# Rules","version":2,"updated_at":"2026-11-08T12:00:00+00:00","change_summary":null}}""")
+        assertEquals(PolicyDocument.Hosted("# Rules", 2, "2026-11-08T12:00:00+00:00", null, null, null), document)
+    }
+
+    /** #435 (TL): `lang` and `translation` are additive; a malformed one drops only itself, never the binding main text. */
+    @Test fun aMalformedLanguageOrTranslationDropsOnlyItself() {
+        fun hosted(extra: String) = policyDocumentReply("""{"document":{"source":"hosted","url":"https://chat.example/terms.php",
+            "html":"<h2>T</h2>","markdown":"# Haupttext"$extra,"version":0,"updated_at":null,"change_summary":null}}""") as PolicyDocument.Hosted
+        for (lang in listOf("\"fr\"", "\"DE\"", "\"\"", "1", "true", "null", "{}", "[]"))
+            assertNull(lang, hosted(""","lang":$lang""").lang)
+        val translations = listOf(
+            "null", "\"x\"", "[]", "{}",
+            """{"lang":"de","markdown":"# Same language"}""", // the main text's own language
+            """{"lang":"fr","markdown":"# Other"}""", """{"markdown":"# No language"}""", """{"lang":null,"markdown":"# Null"}""",
+            """{"lang":"en"}""", """{"lang":"en","markdown":null}""", """{"lang":"en","markdown":42}""",
+            """{"lang":"en","markdown":"  \n "}""", // blank
+            """{"lang":"en","markdown":"# Haupttext"}""", // identical to the main text
+            """{"lang":"en","html":"<h3>Only HTML</h3>"}""")
+        for (translation in translations) {
+            val document = hosted(""","lang":"de","translation":$translation""")
+            assertEquals(translation, "# Haupttext", document.markdown)
+            assertEquals(translation, DocumentLanguage.DE, document.lang)
+            assertNull(translation, document.translation)
+        }
+        // A translation with a known language is kept even when the main language is unreadable (it can't be the same).
+        assertEquals(PolicyTranslation(DocumentLanguage.EN, "# Main"),
+            hosted(""","lang":"xx","translation":{"lang":"en","markdown":"# Main"}""").translation)
+    }
+
+    /** #435: external documents have no text, so a stray language or translation is never read. */
+    @Test fun anExternalDocumentIgnoresLanguagesAndTranslations() {
+        assertEquals(PolicyDocument.External("https://example.org/terms"), policyDocumentReply("""{"document":{"source":"external",
+            "url":"https://example.org/terms","html":null,"markdown":null,"lang":"de","translation":{"lang":"en","markdown":"# T"}}}"""))
     }
 
     @Test fun anythingOutsideTheDocumentedShapeIsIncompatible() {

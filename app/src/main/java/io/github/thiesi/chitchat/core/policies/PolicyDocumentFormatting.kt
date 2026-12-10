@@ -41,12 +41,20 @@ internal object PolicyDocumentFormatting {
     private const val MAX_DEPTH = 8
     private const val WORK_PER_CHAR = 24
 
-    /** [onWork] (tests only) receives the work spent and the input's limit, whether the parse finished or fell back. */
-    fun parse(markdown: String, onWork: ((spent: Long, limit: Long) -> Unit)? = null): FormattedDocument {
+    /**
+     * [onWork] (tests only) receives the work spent and the input's limit, whether the parse finished or fell back.
+     * [minHeadingLevel]: headings above it take it. 2 for a main text (the screen owns the title); 3 for a translation,
+     * shown under a level-2 heading of its own (#435, like the server's translation HTML, where # and ## become h3).
+     */
+    fun parse(markdown: String, minHeadingLevel: Int = 2, onWork: ((spent: Long, limit: Long) -> Unit)? = null): FormattedDocument {
         val text = markdown.replace("\r\n", "\n").replace('\r', '\n')
         if (text.length > MAX_INPUT_CHARS) return literal(text)
         val budget = Budget(text.length)
-        return try { FormattedDocument(blocks(text, budget)) }
+        return try {
+            FormattedDocument(blocks(text, budget).map { block ->
+                if (block is DocumentBlock.Heading && block.level < minHeadingLevel) block.copy(level = minHeadingLevel) else block
+            })
+        }
         catch (_: TooComplex) { literal(text) }
         finally { onWork?.invoke(budget.spent, workLimit(text.length)) }
     }

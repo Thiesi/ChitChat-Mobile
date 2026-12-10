@@ -29,9 +29,20 @@ data class PolicyDiscovery(
  */
 enum class PolicyDocumentName(val wire: String) { RULES("rules"), PRIVACY("privacy"), TERMS("terms") }
 
+/** A hosted document's language (#435; ChitChat v3.17.0's `lang`, "de" or "en"). [tag] is the BCP 47 tag. */
+enum class DocumentLanguage(val tag: String) { DE("de"), EN("en") }
+
+/** A hosted document's optional translation into the other language. Never binding: the main [PolicyDocument.Hosted.markdown] is. */
+data class PolicyTranslation(val lang: DocumentLanguage, val markdown: String)
+
 /** A `policies/show.php` read. Server HTML is never decoded or shown; hosted documents render their Markdown. */
 sealed interface PolicyDocument {
-    data class Hosted(val markdown: String, val version: Int?, val updatedAt: String?, val changeSummary: String?) : PolicyDocument
+    /**
+     * [lang] and [translation] (#435) are presence-gated: released in ChitChat v3.17.0, above the 3.10.0 minimum, so an
+     * older server sends neither (null). Either one malformed drops only itself, never the document.
+     */
+    data class Hosted(val markdown: String, val version: Int?, val updatedAt: String?, val changeSummary: String?,
+        val lang: DocumentLanguage? = null, val translation: PolicyTranslation? = null) : PolicyDocument
     data class External(val url: String) : PolicyDocument
     /** `404 policy_document_not_found`: the installation hasn't published it. Not an error. */
     data object NotPublished : PolicyDocument

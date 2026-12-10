@@ -1054,16 +1054,42 @@ internal fun policyDocumentReply(body: String): io.github.thiesi.chitchat.core.p
         ?: throw ApiFailure(FailureKind.INCOMPATIBLE)
     fun text(key: String) = (document[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
     return when (text("source")) {
-        "hosted" -> io.github.thiesi.chitchat.core.policies.PolicyDocument.Hosted(
-            markdown = text("markdown") ?: throw ApiFailure(FailureKind.INCOMPATIBLE),
-            version = (document["version"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { !it.isString }
-                ?.content?.toIntOrNull()?.takeIf { it >= 1 },
-            updatedAt = text("updated_at")?.takeIf { it.length in 1..64 },
-            changeSummary = text("change_summary"))
+        "hosted" -> {
+            val markdown = text("markdown") ?: throw ApiFailure(FailureKind.INCOMPATIBLE)
+            val lang = documentLanguage(document["lang"])
+            io.github.thiesi.chitchat.core.policies.PolicyDocument.Hosted(
+                markdown = markdown,
+                version = (document["version"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { !it.isString }
+                    ?.content?.toIntOrNull()?.takeIf { it >= 1 },
+                updatedAt = text("updated_at")?.takeIf { it.length in 1..64 },
+                changeSummary = text("change_summary"),
+                lang = lang,
+                translation = policyTranslation(document["translation"], lang, markdown))
+        }
         "external" -> io.github.thiesi.chitchat.core.policies.PolicyDocument.External(
             io.github.thiesi.chitchat.core.policies.policyUrl(document["url"]) ?: throw ApiFailure(FailureKind.INCOMPATIBLE))
         else -> throw ApiFailure(FailureKind.INCOMPATIBLE)
     }
+}
+
+/** #435: "de" or "en"; anything else (missing on a pre-3.17 server, malformed) is unknown, never a guess. */
+private fun documentLanguage(element: kotlinx.serialization.json.JsonElement?) =
+    (element as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+        ?.let { tag -> io.github.thiesi.chitchat.core.policies.DocumentLanguage.entries.firstOrNull { it.tag == tag } }
+
+/**
+ * #435: the optional translation, kept only as the documented shape: an object with a known `lang` other than the main
+ * text's and non-blank Markdown that differs from the main text. Anything else drops only the translation. Its `html`
+ * is never read.
+ */
+private fun policyTranslation(element: kotlinx.serialization.json.JsonElement?,
+    main: io.github.thiesi.chitchat.core.policies.DocumentLanguage?, mainMarkdown: String,
+): io.github.thiesi.chitchat.core.policies.PolicyTranslation? {
+    val translation = element as? kotlinx.serialization.json.JsonObject ?: return null
+    val lang = documentLanguage(translation["lang"])?.takeIf { it != main } ?: return null
+    val markdown = (translation["markdown"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+        ?.takeIf { it.isNotBlank() && it != mainMarkdown } ?: return null
+    return io.github.thiesi.chitchat.core.policies.PolicyTranslation(lang, markdown)
 }
 
 /**

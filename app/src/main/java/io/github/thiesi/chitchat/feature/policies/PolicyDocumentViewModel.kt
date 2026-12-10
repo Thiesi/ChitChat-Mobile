@@ -26,7 +26,9 @@ import kotlinx.coroutines.withContext
 /** What the document screen shows. In memory only while it is open (play-readiness.md §1); never saved or logged. */
 sealed interface PolicyDocumentStatus {
     data object Loading : PolicyDocumentStatus
-    data class Hosted(val document: PolicyDocument.Hosted, val formatted: FormattedDocument) : PolicyDocumentStatus
+    /** [translation] (#435): the document's translation, parsed on its own bounds; its fallback never touches [formatted]. */
+    data class Hosted(val document: PolicyDocument.Hosted, val formatted: FormattedDocument,
+        val translation: FormattedDocument? = null) : PolicyDocumentStatus
     data class External(val url: String) : PolicyDocumentStatus
     data object NotPublished : PolicyDocumentStatus
     data class Failed(val failure: ApiFailure) : PolicyDocumentStatus
@@ -79,8 +81,10 @@ class PolicyDocumentViewModel(private val reads: PolicyReads) : ViewModel() {
         job = viewModelScope.launch {
             val status = try {
                 when (val document = reads.policyDocument(name, current)) {
-                    is PolicyDocument.Hosted -> PolicyDocumentStatus.Hosted(document,
-                        withContext(Dispatchers.Default) { PolicyDocumentFormatting.parse(document.markdown) })
+                    is PolicyDocument.Hosted -> withContext(Dispatchers.Default) {
+                        PolicyDocumentStatus.Hosted(document, PolicyDocumentFormatting.parse(document.markdown),
+                            document.translation?.let { PolicyDocumentFormatting.parse(it.markdown, minHeadingLevel = 3) })
+                    }
                     is PolicyDocument.External -> PolicyDocumentStatus.External(document.url)
                     PolicyDocument.NotPublished -> PolicyDocumentStatus.NotPublished
                 }
