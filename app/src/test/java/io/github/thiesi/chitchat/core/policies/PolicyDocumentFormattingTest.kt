@@ -34,6 +34,16 @@ class PolicyDocumentFormattingTest {
         assertTrue(only("#hashtag is text") is Paragraph)
     }
 
+    /** #435: a translation sits under a level-2 heading of its own, so its # and ## become level 3, like the server's h3. */
+    @Test fun aTranslationsHeadingsStartAtLevelThreeAndDeeperOnesKeepTheirLevel() {
+        val blocks = PolicyDocumentFormatting.parse("# Terms\n\n## Scope\n\n### Details\n\n#### Fine print\n\nSetext\n=====\n\nText",
+            minHeadingLevel = 3).blocks
+        assertEquals(listOf(3, 3, 3, 4, 3), blocks.filterIsInstance<Heading>().map { it.level })
+        assertTrue(blocks.last() is Paragraph)
+        // The main text's default is unchanged.
+        assertEquals(listOf(2, 2, 3, 4), parse("# a\n\n## b\n\n### c\n\n#### d").blocks.map { (it as Heading).level })
+    }
+
     @Test fun paragraphsJoinSoftBreaksAndKeepHardOnes() {
         assertEquals("one two", inlineText((only("one\ntwo") as Paragraph).content))
         assertEquals("one\ntwo", inlineText((only("one  \ntwo") as Paragraph).content))

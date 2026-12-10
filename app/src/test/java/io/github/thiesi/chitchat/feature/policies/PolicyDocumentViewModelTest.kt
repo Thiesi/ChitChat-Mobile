@@ -2,9 +2,13 @@ package io.github.thiesi.chitchat.feature.policies
 
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.policies.DocumentBlock
+import io.github.thiesi.chitchat.core.policies.DocumentLanguage
 import io.github.thiesi.chitchat.core.policies.PolicyDocument
+import io.github.thiesi.chitchat.core.policies.PolicyDocumentFormatting
 import io.github.thiesi.chitchat.core.policies.PolicyDocumentName
 import io.github.thiesi.chitchat.core.policies.PolicyReads
+import io.github.thiesi.chitchat.core.policies.PolicyTranslation
 import io.github.thiesi.chitchat.core.server.AddressResult
 import io.github.thiesi.chitchat.core.server.ServerAddress
 import io.github.thiesi.chitchat.core.session.SessionState
@@ -98,6 +102,33 @@ class PolicyDocumentViewModelTest {
         assertEquals(PolicyDocumentName.TERMS, model.state.value?.name)
         assertTrue(status is PolicyDocumentStatus.Hosted)
         assertEquals(PolicyDocumentName.TERMS, reads.asked)
+    }
+
+    /**
+     * #435: the translation is parsed beside the main text, on its own bounds (level-3 headings); a translation that
+     * falls back to literal text leaves the main text formatted, and no translation is none.
+     */
+    @Test fun aTranslationIsFormattedOnItsOwnBoundsBesideTheMainText() = runTest {
+        reads.document = PolicyDocument.Hosted("# Nutzungsbedingungen\n\nText", null, null, null,
+            DocumentLanguage.DE, PolicyTranslation(DocumentLanguage.EN, "# Terms of service\n\nText"))
+        model.open(PolicyDocumentName.TERMS, session)
+        val status = settled() as PolicyDocumentStatus.Hosted
+        assertEquals(2, (status.formatted.blocks.first() as DocumentBlock.Heading).level)
+        assertEquals(3, (status.translation!!.blocks.first() as DocumentBlock.Heading).level)
+
+        model.close()
+        val huge = "**x** y\n\n".repeat(PolicyDocumentFormatting.MAX_INPUT_CHARS / 7)
+        reads.document = PolicyDocument.Hosted("# Haupttext", null, null, null, DocumentLanguage.DE, PolicyTranslation(DocumentLanguage.EN, huge))
+        model.open(PolicyDocumentName.TERMS, session)
+        val bounded = settled() as PolicyDocumentStatus.Hosted
+        assertTrue(bounded.translation!!.literalFallback)
+        assertFalse(bounded.formatted.literalFallback)
+        assertTrue(bounded.formatted.blocks.single() is DocumentBlock.Heading)
+
+        model.close()
+        reads.document = PolicyDocument.Hosted("# Rules", 1, null, null)
+        model.open(PolicyDocumentName.RULES, session)
+        assertNull((settled() as PolicyDocumentStatus.Hosted).translation)
     }
 
     /** A cancellation that isn't this job's own (e.g. thrown by the read) shows Try again, never a dead spinner. */

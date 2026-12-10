@@ -58,3 +58,13 @@ A new bounded pure parser, separate from the v3.2.1 chat grammar (`MessageFormat
   - raw HTML and script literal;
   - hostile inputs: an oversized document, deep quote nesting, deep inline nesting, pathological delimiters within the
     work budget, an unclosed fence.
+
+## #435: language and translation (2026-12-10)
+
+`show.php`'s `lang` and `translation` (released in ChitChat v3.17.0, #429) are presence-gated above the 3.10.0 minimum:
+`PolicyDocument.Hosted` keeps `lang` ("de"/"en", otherwise null) and `translation` (its language and Markdown, never its
+HTML). Either one malformed drops only itself, never the document (TL). A translation in the main text's own language,
+with blank Markdown or identical to the main text is dropped. `PolicyDocumentFormatting.parse(minHeadingLevel = 3)`
+parses a translation on its own bounds, # and ## at level 3 like the server's h3; its literal fallback never touches the
+main text. Tests: `PolicyProtocolTest` (the live shape, a pre-3.17 reply, every malformed case, external ignored),
+`PolicyDocumentFormattingTest`, `PolicyDocumentViewModelTest`.

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -102,7 +103,8 @@ class TermsPresentationTest {
     /**
      * The hosted terms as the merged show.php sends them (policies.md at ChitChat 596169b): version 0, `lang` and a
      * non-null `translation`, decoded by the production `policyDocumentReply`, so the captures render a real version-0
-     * decode (TL ruling on the PL's finding). This slice shows neither the language nor the translation.
+     * decode (TL ruling on the PL's finding). #435: the main text is marked German and the translation follows it under
+     * "English version", reached by the jump link under the caption.
      */
     private val hostedTerms = io.github.thiesi.chitchat.core.network.policyDocumentReply("""{"document":{"source":"hosted",
         "url":"https://chat.example.test/terms.php","html":"<h2>Terms of service</h2>\n",
@@ -249,8 +251,11 @@ class TermsPresentationTest {
     @Test fun hostedTermsShowTheirBarTitleAndTheUpdatedCaptionOnly() {
         val signedOut = SessionState(server = server, generation = 1, phase = SessionPhase.ANONYMOUS, installationName = "The Common Room",
             public = PublicSession(true, emptyList(), Lockdown(false), policies = fixtures.getValue("termsprivacy")))
-        // The fixture is the version-0 decode: Hosted, with no version and the main Markdown only.
-        assertEquals(PolicyDocument.Hosted(termsMarkdown, null, "2026-11-30T12:00:00+00:00", null), hostedTerms)
+        // The fixture is the version-0 decode: Hosted, with no version, its language and its translation (#435).
+        assertEquals(PolicyDocument.Hosted(termsMarkdown, null, "2026-11-30T12:00:00+00:00", null,
+            io.github.thiesi.chitchat.core.policies.DocumentLanguage.DE,
+            io.github.thiesi.chitchat.core.policies.PolicyTranslation(io.github.thiesi.chitchat.core.policies.DocumentLanguage.EN,
+                "# Terms of service")), hostedTerms)
         for ((name, fontScale) in scales) {
             val documents = documents(hostedTerms)
             launch(fontScale) { ChitChatTheme(dark = false) {
@@ -266,6 +271,15 @@ class TermsPresentationTest {
                 assertEquals("Updated only, no version", context.getString(R.string.policy_updated, date), text("policy_caption"))
                 assertTrue("Not NotPublished", !exists("policy_not_published"))
                 compose.onNodeWithTag("policy_body").assertExists()
+                // #435: in the dialog's own scroller too, the jump link scrolls the translation's heading up into view.
+                val heading = compose.onNodeWithTag("policy_translation_heading")
+                val before = heading.getBoundsInRoot().top
+                compose.onNodeWithTag("policy_translation_jump").performClick()
+                compose.waitForIdle()
+                val after = heading.getBoundsInRoot().top
+                assertTrue("The heading moved up or stayed ($before -> $after)", after <= before)
+                if (fontScale == 2f) assertTrue("At 200% the dialog scrolled to the heading ($before -> $after)", after < before)
+                heading.assertIsDisplayed()
             }
         }
     }

@@ -70,7 +70,8 @@ an older server simply publishes no terms.
   Hosted terms send `version: 0`, which decodes to none (the existing ≥ 1 rule): the document is Hosted, with the caption
   "Updated {date}" only, never NotPublished or an error. `404 policy_document_not_found` is NotPublished.
 - **Languages:** `lang` and `translation` (`{lang, html, markdown}` or null) are not decoded in this slice (TL ruling);
-  the main `markdown` is the binding text. Showing a translation or marking the language for TalkBack is a later slice.
+  the main `markdown` is the binding text. Showing a translation or marking the language for TalkBack is a later slice. That
+  slice is #435 (below).
 - **Bar and title:** "Terms of service" and "{installation}'s terms of service" (PL).
 - **Rows:** on Server found and You → About, after privacy and rules (above). None on "Before you chat", the
   re-acceptance screens, or for guests.
@@ -116,3 +117,18 @@ an older server simply publishes no terms.
     submitting, all three documents, and the terms alone resetting the review. Captures
     `auth-*-create-termsprivacy-block`, `auth-light-font200-create-all-block` and
     `auth-light-font200-consent-{termsprivacy,all}-before-first-tap`.
+
+## #435: translation section (2026-12-10)
+
+PL layout: the binding main text always comes first, whatever the phone's language, with nothing saying either part is or
+isn't binding. A translation (v3.17.0, presence-gated) adds a jump link under the caption, labelled with the section
+heading (48dp, steward link style, the Lantern `arrow-down` glyph with no description), and after the main text the web's
+section break: 32dp above a 1dp `outline` divider, 24dp below it, then "English version" or "Deutsche Fassung"
+(`translatable="false"`, titleLarge, heading semantics) and the translation in the main text's block spacing. The tap
+scrolls the heading to the scroller's top through `PinnedActionSlot`'s frame and `scrollBy` (ScreenContent and the
+document dialog's pane) and moves no focus; TalkBack reaches the section by heading navigation (TL). Every part carries
+its language as a `SpanStyle.localeList`, which Compose 1.11.4 turns into a LocaleSpan in the accessibility text
+(`AndroidComposeViewAccessibilityDelegateCompat.android.kt:1205-1219`, `AndroidAccessibilitySpannableString.android.kt:186`,
+`SpannableExtensions.android.kt:504-516`); what TalkBack speaks stays with the owner's checks. Captures
+`policy-{light,dark}-{default,font200}-translation-{top,section}` and `policy-translation-metrics.txt`;
+`policy-light-*-terms-hosted` now shows the jump link (its fixture is the real v3.17 decode).
