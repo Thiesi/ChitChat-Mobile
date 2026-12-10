@@ -363,10 +363,12 @@ class PushRegistrarTest {
         val first = kotlinx.coroutines.withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS)!! }
         registrar.onNewEndpoint(record.instance, "https://push.example/b", record.publicKey, record.auth)
         assertEquals("https://push.example/b", vault.record!!.pendingEndpoint)
-        awaitReal { vault.record?.registrationId == 12L }
-        assertEquals("After A's answer B is still the held address", "https://push.example/b", vault.record!!.pendingEndpoint)
-        assertFalse(vault.record!!.confirmed)
         awaitReal { vault.record?.registrationId == 13L }
+        // B's own send clears it right after A's answer releases the lock, so the vault's write sequence is checked.
+        val adoptedA = vault.saves.first { it.registrationId == 12L }
+        assertEquals("After A's answer B is still the held address", "https://push.example/b", adoptedA.pendingEndpoint)
+        assertFalse(adoptedA.confirmed)
+        assertTrue("Never confirmed while an address is held", vault.saves.none { it.confirmed && it.pendingEndpoint != null })
         assertEquals(PushPhoneStatus.On, registrar.status.first { it == PushPhoneStatus.On })
         val second = kotlinx.coroutines.withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS)!! }
         fun endpoint(r: mockwebserver3.RecordedRequest) =
@@ -509,8 +511,10 @@ class PushRegistrarTest {
 
     private class MemoryPushVault : PushVault {
         @Volatile var record: PushRecord? = null
+        /** Every sealed write, in order. */
+        val saves = java.util.concurrent.CopyOnWriteArrayList<PushRecord>()
         override fun read(): PushRecord? = record
-        override fun save(record: PushRecord) { this.record = record }
+        override fun save(record: PushRecord) { this.record = record; saves += record }
         override fun clear() { record = null }
     }
 
