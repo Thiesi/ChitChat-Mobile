@@ -33,11 +33,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -151,7 +153,7 @@ private fun TranslationJump(lang: DocumentLanguage, anchor: SectionAnchor) {
             scope.launch { slot.scrollBy?.invoke(distance) }
         }.testTag("policy_translation_jump"), verticalAlignment = Alignment.CenterVertically) {
         // PL: the glyph follows the label, centred on its first line (a wrapped label at 200% keeps it there).
-        val style = MaterialTheme.typography.bodyLarge
+        val style = MaterialTheme.typography.bodyLarge.inLanguage(lang)
         val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Text(translationHeading(lang), Modifier.weight(1f, fill = false), color = ChitChatTheme.colors.steward,
@@ -172,7 +174,7 @@ private fun TranslationSection(lang: DocumentLanguage, formatted: FormattedDocum
     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         HorizontalDivider(Modifier.testTag("policy_translation_divider"), thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
         Text(translationHeading(lang), Modifier.padding(top = 8.dp).onGloballyPositioned { anchor.coordinates = it }
-            .semantics { heading() }.testTag("policy_translation_heading"), style = MaterialTheme.typography.titleLarge)
+            .semantics { heading() }.testTag("policy_translation_heading"), style = MaterialTheme.typography.titleLarge.inLanguage(lang))
         DocumentBody(formatted, lang, "policy_translation_body", onLink)
     }
 }
@@ -180,6 +182,16 @@ private fun TranslationSection(lang: DocumentLanguage, formatted: FormattedDocum
 /** [this] marked with [lang] for TalkBack and line breaking (a LocaleSpan in the accessibility text); null leaves it. */
 private fun AnnotatedString.inLanguage(lang: DocumentLanguage?): AnnotatedString = if (lang == null) this else
     buildAnnotatedString { append(this@inLanguage); addStyle(SpanStyle(localeList = LocaleList(lang.tag)), 0, length) }
+
+/**
+ * PL (#435 J): German text breaks a compound wider than the line at a syllable with a hyphen, never mid-word without
+ * one. The style carries the locale too, so the paragraph's hyphenation patterns are German. English and unknown parts
+ * keep today's style.
+ */
+private fun TextStyle.inLanguage(lang: DocumentLanguage?): TextStyle = when (lang) {
+    DocumentLanguage.DE -> copy(localeList = LocaleList(lang.tag), hyphens = Hyphens.Auto)
+    DocumentLanguage.EN, null -> this
+}
 
 /** Runs of list items become one group; every other block stands alone. */
 private fun groupLists(blocks: List<DocumentBlock>): List<List<DocumentBlock>> {
@@ -210,13 +222,15 @@ private fun DocumentBlockView(block: DocumentBlock, lang: DocumentLanguage?, onL
     when (block) {
         // Level 2 is the Lantern Title (Bricolage 700); level 3 and below system sans SemiBold, sentence case (J1, PR #267).
         is DocumentBlock.Heading -> Text(annotated(block.content, linkStyle, onLink).inLanguage(lang), Modifier.semantics { heading() },
-            style = if (block.level <= 2) MaterialTheme.typography.titleLarge
-                else MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
-        is DocumentBlock.Paragraph -> Text(annotated(block.content, linkStyle, onLink).inLanguage(lang), style = MaterialTheme.typography.bodyLarge)
-        is DocumentBlock.Plain -> Text(AnnotatedString(block.text).inLanguage(lang), style = MaterialTheme.typography.bodyLarge)
+            style = (if (block.level <= 2) MaterialTheme.typography.titleLarge
+                else MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)).inLanguage(lang))
+        is DocumentBlock.Paragraph -> Text(annotated(block.content, linkStyle, onLink).inLanguage(lang),
+            style = MaterialTheme.typography.bodyLarge.inLanguage(lang))
+        is DocumentBlock.Plain -> Text(AnnotatedString(block.text).inLanguage(lang), style = MaterialTheme.typography.bodyLarge.inLanguage(lang))
         is DocumentBlock.ListItem -> Row(Modifier.padding(start = (block.indent * 16).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(AnnotatedString(if (block.ordered) "${block.number ?: 1}." else "•").inLanguage(lang), style = MaterialTheme.typography.bodyLarge)
-            Text(annotated(block.content, linkStyle, onLink).inLanguage(lang), style = MaterialTheme.typography.bodyLarge)
+            Text(AnnotatedString(if (block.ordered) "${block.number ?: 1}." else "•").inLanguage(lang),
+                style = MaterialTheme.typography.bodyLarge.inLanguage(lang))
+            Text(annotated(block.content, linkStyle, onLink).inLanguage(lang), style = MaterialTheme.typography.bodyLarge.inLanguage(lang))
         }
     }
 }
