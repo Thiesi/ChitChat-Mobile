@@ -2,6 +2,9 @@ package io.github.thiesi.chitchat.core.ui
 
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.session.LocalRefusal
+import io.github.thiesi.chitchat.core.session.RateBudget
+import io.github.thiesi.chitchat.core.session.busyRefusal
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -36,6 +39,32 @@ class AttachmentSendFailureTest {
     @Test fun policyBlockWinsAndNoErrorMeansNoLine() {
         assertSame(AttachmentSendFailure.PolicyChanged, attachmentSendFailure(http(413), true))
         assertNull(attachmentSendFailure(null, false))
+    }
+
+    @Test fun issue442FTheAppsOwnRefusalBeforeTheUploadIsLocalRefusedNeverRejected() {
+        for (failure in listOf(ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_REFRESH_REQUIRED),
+            ApiFailure(FailureKind.STORAGE, code = LocalRefusal.SESSION_STORAGE_UNAVAILABLE),
+            ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_NOT_READY), busyRefusal())) {
+            val mapped = attachmentSendFailure(failure, false)
+            assertTrue("${failure.code}", mapped is AttachmentSendFailure.LocalRefused)
+            assertSame("The screen words the same failure", failure, (mapped as AttachmentSendFailure.LocalRefused).failure)
+        }
+        // A policy block still wins over everything.
+        assertSame(AttachmentSendFailure.PolicyChanged,
+            attachmentSendFailure(ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_NOT_READY), true))
+    }
+
+    @Test fun issue442FOtherRefusalsKeepTheirMeaning() {
+        // Guards: the local budget gate is a 429 (RateLimited), a dropped connection is NotSent, the server's own
+        // csrf_failed and an unknown code stay Rejected, and a phone storage failure without the code is not local.
+        val gate = ApiFailure(FailureKind.HTTP, 429, "rate_limited", retryAfterSeconds = 40, localGate = true,
+            gatedBudget = RateBudget.values().first())
+        assertEquals(40L, (attachmentSendFailure(gate, false) as AttachmentSendFailure.RateLimited).retryAfterSeconds)
+        assertSame(AttachmentSendFailure.NotSent, attachmentSendFailure(ApiFailure(FailureKind.NETWORK), false))
+        assertSame(AttachmentSendFailure.Rejected, attachmentSendFailure(http(403, "csrf_failed"), false))
+        assertSame(AttachmentSendFailure.Rejected, attachmentSendFailure(http(400, "validation_error"), false))
+        assertSame(AttachmentSendFailure.Rejected, attachmentSendFailure(ApiFailure(FailureKind.STORAGE), false))
+        assertTrue(attachmentSendFailure(http(413, "attachment_too_large", max = 5), false) is AttachmentSendFailure.TooLarge)
     }
 
     @Test fun captionLimitCountsTrimmedCodePoints() {

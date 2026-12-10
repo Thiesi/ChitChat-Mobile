@@ -656,12 +656,41 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_excess_ambiguous_or_foreign_files_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"files-light-default-normal-{n}.png") for n in range(176)],
+        for files in ([Path(f"files-light-default-normal-{n}.png") for n in range(204)],
             [Path("a/files-dark-default-gone.png"), Path("b/files-dark-default-gone.png")],
             [Path("files-black-font200-normal.png")], [Path("files-dark-font200-viewer-preview.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.received_files(files)
             self.assertEqual(0, runner.main())
             self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()
+
+    def test_all_two_hundred_three_files_captures_are_accepted(self):
+        # #442: the 175 before it plus the 28 session-refusal captures, every name the collector expects.
+        both = [f"{t}-{s}" for t in ("light", "dark") for s in ("default", "font200")]
+        light = ["light-default", "light-font200"]
+        f3 = ["notloaded", "loading", "failed", "nomemory", "toolarge", "gone", "notallowed", "offline", "normal", "panorama",
+            "panorama-show", "panorama-retry", "tall", "small", "nodims", "gif", "card-short", "card-long", "card-apk", "reply",
+            "dm-in-short", "dm-out-long", "preview-sheet"]
+        f4 = [f"viewer-{v}" for v in ("preview", "loading", "original", "failed", "nomemory", "toolarge-preview", "toolarge",
+            "gif", "gif-offline", "caption", "caption-open", "zoomed", "longsender", "gif-api27", "offline", "waiting")] + [
+            "frame-gif", "frame-gif-api27"]
+        f5 = [f"transfer-{v}" for v in ("cards", "save-progress", "share-progress", "saved", "save-nothing", "save-incomplete",
+            "save-background", "no-space", "share-gone", "actions-photo", "actions-file", "actions-apk", "note", "viewer-bar",
+            "viewer-offline", "viewer-progress")]
+        new = [f"transfer-{p}-session-{c}" for p in ("save", "share") for c in ("refresh", "storage")] + [
+            f"attach-{c}" for c in ("refresh", "storage", "notready")]
+        names = ([f"{v}-{n}" for v in both for n in f3] + ["black-default-normal", "black-default-notloaded"]
+            + [f"{v}-{n}" for v in light for n in f4] + ["light-font200-viewer-caption-open-landscape",
+            "light-font200-viewer-failed-landscape", "light-default-viewer-preview-landscape",
+            "light-default-viewer-caption-landscape", "dark-default-viewer-preview"]
+            + [f"{v}-{n}" for v in light for n in f5] + ["dark-default-transfer-cards"]
+            + [f"light-font200-viewer-chrome-{c}landscape{h}" for c in ("", "caption-") for h in ("", "-hidden")]
+            + ["light-default-viewer-caption-hidden", "light-default-viewer-talkback-tap", "light-default-viewer-hidden-failed"]
+            + [f"{v}-{n}" for v in both for n in new])
+        files = [Path(f"files-{n}.png") for n in names]
+        self.assertEqual(203, len(set(files)))
+        self.results(0); self.received_files(files)
+        self.assertEqual(0, runner.main())
+        self.assertEqual(204, self.copy.call_count)
 
     def reset_files(self, files):
         self.glob.side_effect = lambda pattern: (iter(files) if pattern == "ccm-reset-presentation/*"
@@ -1023,11 +1052,19 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_excess_ambiguous_or_foreign_search_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"search-light-default-results-{n}.png") for n in range(5)],
+        for files in ([Path(f"search-light-default-results-{n}.png") for n in range(9)],
             [Path("a/search-dark-default-results.png"), Path("b/search-dark-default-results.png")], [Path("other-app.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.search_files(files)
             self.assertEqual(0, runner.main())
             self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()
+
+    def test_all_eight_search_captures_are_accepted(self):
+        # #442 (h): the result rows and the plain still-connecting line, light and dark at default and 2.0.
+        files = [Path(f"search-{t}-{s}-{c}.png") for t in ("light", "dark") for s in ("default", "font200")
+            for c in ("results", "notready")]
+        self.results(0); self.search_files(files)
+        self.assertEqual(0, runner.main())
+        self.assertEqual(9, self.copy.call_count)
 
     def status_files(self, files):
         self.glob.side_effect = lambda pattern: (iter(files) if pattern == "ccm-status-presentation/*"

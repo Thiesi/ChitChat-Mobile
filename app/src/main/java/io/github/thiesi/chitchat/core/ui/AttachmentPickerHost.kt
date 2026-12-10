@@ -25,6 +25,7 @@ import io.github.thiesi.chitchat.core.conversation.phpTrim
 import io.github.thiesi.chitchat.core.media.*
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.session.isLocalRefusal
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import java.net.URI
@@ -65,6 +66,8 @@ internal fun attachAvailability(policy: AttachmentPolicy): AttachAvailability = 
 internal fun attachmentSendFailure(error: ApiFailure?, policyBlocked: Boolean): AttachmentSendFailure? = when {
     policyBlocked -> AttachmentSendFailure.PolicyChanged
     error == null -> null
+    // #442 (f): refused by the app before the upload's request; never the server's Rejected.
+    error.isLocalRefusal() -> AttachmentSendFailure.LocalRefused(error)
     error.status == 413 -> AttachmentSendFailure.TooLarge(error.maxBytes)
     error.code == "attachment_type_not_allowed" || error.code == "attachment_type_unknown" -> AttachmentSendFailure.TypeRefused
     error.code == "attachment_empty" -> AttachmentSendFailure.Empty

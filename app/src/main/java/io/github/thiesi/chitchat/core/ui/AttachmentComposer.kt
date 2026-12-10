@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.media.*
+import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.Lantern
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
@@ -198,6 +199,11 @@ internal sealed interface AttachmentSendFailure {
     data object Unavailable : AttachmentSendFailure
     data object NotSent : AttachmentSendFailure
     data object PolicyChanged : AttachmentSendFailure
+    /**
+     * #442 (f): the app's own refusal before the upload's request (`isLocalRefusal`), so nothing was sent and the file
+     * stays. Worded by the screen's own text-send mapper, never as the server's refusal (PL 7548643886).
+     */
+    class LocalRefused(val failure: ApiFailure) : AttachmentSendFailure
     data object Rejected : AttachmentSendFailure
 }
 
@@ -248,6 +254,7 @@ private fun sendFailureText(failure: AttachmentSendFailure, locale: java.util.Lo
     AttachmentSendFailure.Unavailable -> stringResource(R.string.attach_refused_dm_unavailable)
     AttachmentSendFailure.NotSent -> stringResource(R.string.attach_not_sent)
     AttachmentSendFailure.PolicyChanged -> stringResource(R.string.attach_policy_changed)
+    is AttachmentSendFailure.LocalRefused -> error("Worded by the screen's localRefusalText")
     AttachmentSendFailure.Rejected -> stringResource(R.string.attach_refused_other)
 }
 
@@ -294,7 +301,7 @@ private fun kindText(mimeType: String?, filename: String): String? = when (val k
  */
 @Composable
 internal fun AttachmentCard(facts: AttachmentCardFacts, enabled: Boolean, onRemove: (() -> Unit)?,
-    onSendAnyway: (() -> Unit)?, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null,
+    onSendAnyway: (() -> Unit)?, localRefusalText: @Composable (ApiFailure) -> String, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null,
     unknownActions: (@Composable () -> Unit)? = null, maxHeight: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Infinity) {
     val colors = ChitChatTheme.colors
     val locale = LocalConfiguration.current.locales[0]
@@ -326,7 +333,10 @@ internal fun AttachmentCard(facts: AttachmentCardFacts, enabled: Boolean, onRemo
         AttachmentCardPhase.UNKNOWN -> lines += stringResource(R.string.attach_unknown) to LineTone.UNSURE
         AttachmentCardPhase.CONFIRMED -> lines += stringResource(R.string.attach_sent) to LineTone.MUTED
     }
-    facts.sendFailure?.takeIf { facts.phase == AttachmentCardPhase.READY }?.let { lines += sendFailureText(it, locale) to LineTone.BLOCKING }
+    facts.sendFailure?.takeIf { facts.phase == AttachmentCardPhase.READY }?.let { failure ->
+        lines += (if (failure is AttachmentSendFailure.LocalRefused) localRefusalText(failure.failure)
+            else sendFailureText(failure, locale)) to LineTone.BLOCKING
+    }
     if (facts.captionTooLong) lines += stringResource(R.string.attach_caption_too_long) to LineTone.BLOCKING
     when (val observed = facts.observation) {
         is AttachmentPolicyObservation.TooLarge -> {

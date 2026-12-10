@@ -373,6 +373,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                         model.removeAttachment(displayedSession, peer, it, isCurrentEntry) } },
                     onSendAnyway = original.takeIf { it.phase == DirectAttachmentPhase.PRIVACY_CHOICE }?.let { { if (interactive() &&
                         actions == null && replyOptions == null) model.prepareOriginalPhoto(displayedSession, peer, it, isCurrentEntry) } },
+                    // #442 (f): a local refusal of the upload reads as the text send's does on this screen (refreshShown, PL).
+                    localRefusalText = { directError(it) },
                     modifier = Modifier.padding(horizontal = 12.dp),
                     unknownActions = original.takeIf { it.phase == DirectAttachmentPhase.UNKNOWN }?.let { unknown -> {
                         TextButton(onClick = { if (interactive() && actions == null && replyOptions == null)
@@ -956,7 +958,7 @@ private fun rememberSessionNow(retryAt: Long): Long {
 private fun sessionReady(session: SessionState, now: Long) = !session.busy && !session.refreshRequired && !session.storageWarning && now >= session.retryAtMillis
 
 @Composable
-private fun directError(error: ApiFailure, refreshShown: Boolean = true) = stringResource(when {
+internal fun directError(error: ApiFailure, refreshShown: Boolean = true) = stringResource(when {
     error.code == "invalid_reply_target" -> R.string.composer_reply_invalid
     error.code == "direct_message_unavailable" -> R.string.dm_unavailable
     error.status == 404 -> R.string.dm_peer_missing

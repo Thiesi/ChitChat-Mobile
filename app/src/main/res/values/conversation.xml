@@ -68,11 +68,16 @@
     <string name="transfer_reason_not_allowed">You can’t open this file anymore.</string>
     <string name="transfer_reason_failed">The download didn’t get through.</string>
     <string name="transfer_reason_background">Saving stopped when you left the app.</string>
+    <!-- #442 (e): the app's own refusals before the download; nothing was written (PL 7548643886). -->
+    <string name="transfer_reason_session_refresh">Your session needs a refresh.</string>
+    <string name="transfer_reason_session_storage">This phone’s secure storage didn’t respond.</string>
     <string name="transfer_save_incomplete">Saving stopped. The file may be incomplete. Delete it in the place you chose if you don’t need it.</string>
     <string name="transfer_save_background_incomplete">Saving stopped when you left the app. The file may be incomplete. Delete it in the place you chose if you don’t need it.</string>
     <string name="transfer_save_damaged">The saved file may be damaged: it doesn’t match the file on the server. Delete it in the place you chose if you don’t need it, then save it again.</string>
     <string name="transfer_share_failed">Couldn’t get the file ready. Try again.</string>
     <string name="transfer_share_not_ready">Couldn’t get the file ready.</string>
+    <string name="transfer_share_session_refresh">Couldn’t get the file ready because your session needs a refresh.</string>
+    <string name="transfer_share_session_storage">Couldn’t get the file ready because this phone’s secure storage didn’t respond. Try again.</string>
     <string name="transfer_no_space">There isn’t enough space on this phone to get the file ready. Free up some space, then try again.</string>
     <string name="transfer_no_app">No app on this phone opens this file type. Save it instead.</string>
     <string name="transfer_first_use">Opening or sharing lets the app you choose keep its own copy of the file.</string>

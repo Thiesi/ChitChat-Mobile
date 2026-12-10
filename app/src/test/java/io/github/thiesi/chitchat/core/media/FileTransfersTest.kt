@@ -6,7 +6,10 @@ import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.network.SessionUser
 import io.github.thiesi.chitchat.core.server.AddressResult
 import io.github.thiesi.chitchat.core.server.ServerAddress
+import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.SessionPhase
+import io.github.thiesi.chitchat.core.session.busyRefusal
 import io.github.thiesi.chitchat.core.session.SessionState
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -22,6 +25,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import io.github.thiesi.chitchat.core.ui.hasLine
+import io.github.thiesi.chitchat.core.ui.saveReasonRes
+import io.github.thiesi.chitchat.core.ui.shareStopRes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -282,5 +287,73 @@ class FileTransfersTest {
         assertEquals(4L, (transfers.state.value as TransferState.Running).written)
         source.gate!!.complete(Unit); advanceUntilIdle()
         assertTrue(transfers.state.value is TransferState.Ready)
+    }
+
+    private val refreshRefusal = ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_REFRESH_REQUIRED)
+    private val storageRefusal = ApiFailure(FailureKind.STORAGE, code = LocalRefusal.SESSION_STORAGE_UNAVAILABLE)
+
+    @Test fun issue442ESessionRefusalsBeforeTheDownloadAreTheirOwnStopsOnSaveNeverIncomplete() = runTest {
+        for ((failure, stop) in listOf(refreshRefusal to TransferStop.SESSION_REFRESH, storageRefusal to TransferStop.SESSION_STORAGE)) {
+            val source = Source().apply { writesBody = false; result = DownloadResult.Failed(failure) }
+            val transfers = transfers(source); advanceUntilIdle()
+            val request = transfers.requestSave(ref())!!
+            var opened = 0
+            transfers.saveChosen(request, { opened++; ByteArrayOutputStream() }); advanceUntilIdle()
+            val stopped = transfers.state.value as TransferState.Stopped
+            assertEquals(failure.code, stop, stopped.reason)
+            assertFalse("Nothing was written", stopped.wroteBody)
+            assertEquals("The document is never opened", 0, opened)
+        }
+    }
+
+    @Test fun issue442ESessionRefusalsOnShareAndOpenAreTheirOwnStopsAndLeaveNoCopy() = runTest {
+        for (purpose in listOf(TransferPurpose.SHARE, TransferPurpose.OPEN))
+            for ((failure, stop) in listOf(refreshRefusal to TransferStop.SESSION_REFRESH, storageRefusal to TransferStop.SESSION_STORAGE)) {
+                val source = Source().apply { writesBody = false; result = DownloadResult.Failed(failure) }
+                val transfers = transfers(source); advanceUntilIdle()
+                transfers.prepare(ref(), purpose); advanceUntilIdle()
+                val stopped = transfers.state.value as TransferState.Stopped
+                assertEquals("$purpose ${failure.code}", stop, stopped.reason)
+                assertFalse(stopped.wroteBody)
+                assertTrue("$purpose ${failure.code} leaves no copy", copiesOnDisk().isEmpty())
+            }
+    }
+
+    @Test fun issue442EStillConnectingKeepsTheGenericFailureAndOtherFailuresAreUnchanged() = runTest {
+        // PL answer 6: still connecting keeps FAILED; the destination's own write and server answers keep their stops.
+        val cases = listOf(DownloadResult.Failed(busyRefusal()) to TransferStop.FAILED,
+            DownloadResult.Failed(ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_NOT_READY)) to TransferStop.FAILED,
+            DownloadResult.Failed(ApiFailure(FailureKind.STORAGE)) to TransferStop.STORAGE,
+            DownloadResult.Failed(ApiFailure(FailureKind.NETWORK)) to TransferStop.FAILED,
+            DownloadResult.Gone to TransferStop.GONE, DownloadResult.NotAllowed to TransferStop.NOT_ALLOWED,
+            DownloadResult.RateLimited(30) to TransferStop.RATE_LIMITED)
+        for ((result, stop) in cases) {
+            val source = Source().apply { writesBody = false; this.result = result }
+            val transfers = transfers(source); advanceUntilIdle()
+            transfers.saveChosen(transfers.requestSave(ref())!!, { ByteArrayOutputStream() }); advanceUntilIdle()
+            assertEquals("$result", stop, (transfers.state.value as TransferState.Stopped).reason)
+        }
+    }
+
+    @Test fun issue442EADestinationThatFailsToWriteIsStillThePhonesStorageStop() = runTest {
+        // Guard: the genuine write failure (FileTransfers :242) keeps STORAGE and its "may be incomplete" line.
+        val source = Source(); val transfers = transfers(source); advanceUntilIdle()
+        transfers.saveChosen(transfers.requestSave(ref())!!, { throw java.io.IOException("provider") }); advanceUntilIdle()
+        assertEquals(TransferStop.STORAGE, (transfers.state.value as TransferState.Stopped).reason)
+    }
+
+    @Test fun issue442ESessionStopsHaveThePlsLinesAndNoOthers() {
+        assertEquals(R.string.transfer_reason_session_refresh, saveReasonRes(TransferStop.SESSION_REFRESH))
+        assertEquals(R.string.transfer_reason_session_storage, saveReasonRes(TransferStop.SESSION_STORAGE))
+        assertEquals(R.string.transfer_share_session_refresh, shareStopRes(TransferStop.SESSION_REFRESH))
+        assertEquals(R.string.transfer_share_session_storage, shareStopRes(TransferStop.SESSION_STORAGE))
+        // Guards: the existing reasons and lines are unchanged.
+        assertEquals(R.string.transfer_reason_failed, saveReasonRes(TransferStop.FAILED))
+        assertEquals(R.string.transfer_reason_failed, saveReasonRes(TransferStop.STORAGE))
+        assertEquals(R.string.transfer_reason_gone, saveReasonRes(TransferStop.GONE))
+        assertEquals(R.string.transfer_share_failed, shareStopRes(TransferStop.FAILED))
+        assertEquals(R.string.transfer_share_failed, shareStopRes(TransferStop.STORAGE))
+        assertEquals(R.string.image_gone, shareStopRes(TransferStop.GONE))
+        assertNull(shareStopRes(TransferStop.CANCELLED)); assertNull(shareStopRes(TransferStop.BACKGROUND))
     }
 }

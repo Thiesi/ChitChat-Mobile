@@ -354,6 +354,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 model.removeAttachment(displayedSession, roomId, it, isCurrentEntry) } },
             onSendAnyway = original.takeIf { it.phase == RoomAttachmentPhase.PRIVACY_CHOICE }?.let { { if (interactive() &&
                 actions == null && replyOptions == null) model.prepareOriginalPhoto(displayedSession, roomId, it, isCurrentEntry) } },
+            // #442 (f): a local refusal of the upload reads as the text send's does on this screen (refreshShown, PL).
+            localRefusalText = { conversationError(it) },
             modifier = Modifier.padding(horizontal = 16.dp),
             unknownActions = original.takeIf { it.phase == RoomAttachmentPhase.UNKNOWN }?.let { unknown -> {
                 TextButton(onClick = { if (interactive() && actions == null && replyOptions == null)
@@ -956,7 +958,7 @@ private fun displayTime(value: String, context: ConversationContext?) =
     io.github.thiesi.chitchat.core.ui.messageTime(value, context?.policy?.display)
 
 @Composable
-private fun conversationError(error: ApiFailure, refreshShown: Boolean = true) = stringResource(when {
+internal fun conversationError(error: ApiFailure, refreshShown: Boolean = true) = stringResource(when {
     error.code == "invalid_reply_target" -> R.string.composer_reply_invalid
     error.code == "ping_target_not_found" -> R.string.conversation_ping_target
     error.code == "cannot_ping_self" -> R.string.conversation_ping_self

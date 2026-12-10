@@ -31,8 +31,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.direct.validatedDirectPrivacy
+import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.search.*
+import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.messageTime
@@ -155,15 +157,7 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         Text(stringResource(R.string.message_search_scope_current, scopeName(value.scope)))
-                        value.error?.let { failure ->
-                            InlineError(stringResource(when {
-                                failure.status == 400 -> R.string.message_search_validation
-                                failure.status == 429 -> R.string.message_search_rate
-                                failure.status in setOf(403, 404) && failure.code != "csrf_failed" -> R.string.message_search_access_lost
-                                failure.kind == FailureKind.INCOMPATIBLE -> R.string.message_search_incompatible
-                                else -> R.string.message_search_error
-                            }))
-                        }
+                        value.error?.let(::searchErrorRes)?.let { InlineError(stringResource(it)) }
                         val failed = value.failedAttempt
                         if (failed != null) key(failed) {
                             Text(stringResource(R.string.message_search_results_for, failed.request.query, scopeName(failed.request.scope)),
@@ -227,3 +221,19 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
     MessageSearchScope.ROOMS -> R.string.message_search_rooms
     MessageSearchScope.DIRECT -> R.string.message_search_direct_scope
 })
+
+/**
+ * The inline line for a failed search, or null for none. #442 (h), PL: the app's refusal while a refresh is needed, or
+ * while this phone's secure storage isn't saving the session, gives no line: `message_search_session` already shows for
+ * the same cause with Search and Retry disabled, and its advice (refresh in search options) is the action. Still
+ * connecting gets the plain line; it stays until the next search.
+ */
+internal fun searchErrorRes(failure: ApiFailure): Int? = when {
+    failure.code == LocalRefusal.SESSION_REFRESH_REQUIRED || failure.code == LocalRefusal.SESSION_STORAGE_UNAVAILABLE -> null
+    failure.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready_plain
+    failure.status == 400 -> R.string.message_search_validation
+    failure.status == 429 -> R.string.message_search_rate
+    failure.status in setOf(403, 404) && failure.code != "csrf_failed" -> R.string.message_search_access_lost
+    failure.kind == FailureKind.INCOMPATIBLE -> R.string.message_search_incompatible
+    else -> R.string.message_search_error
+}
