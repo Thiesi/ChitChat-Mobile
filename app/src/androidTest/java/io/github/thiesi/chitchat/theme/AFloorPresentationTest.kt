@@ -52,9 +52,16 @@ class AFloorPresentationTest {
             .assertContentDescriptionEquals(text(R.string.app_name))
     }
 
-    @Test fun longBarTitleIsOneLineAndKeepsItsFullTextInSemantics() {
-        content { Box(Modifier.width(90.dp)) { BarTitle(R.string.message_search_title) } }
-        assertEquals(1, layout("bar_title").lineCount)
+    @Test fun longBarTitleWrapsAtItsSpaceAndKeepsItsFullTextInSemantics() {
+        // P-222 (#459): at most two lines, broken at a word boundary, never ellipsized. 200dp holds "Search" and
+        // "messages" each, not both (90dp, the old one-line case, is narrower than "messages" alone at 2.0).
+        content { Box(Modifier.width(200.dp)) { BarTitle(R.string.message_search_title) } }
+        val result = layout("bar_title")
+        assertEquals(2, result.lineCount)
+        val full = text(R.string.message_search_title)
+        assertEquals("The break is at the space", full.indexOf(' ') + 1, result.getLineEnd(0))
+        assertFalse("Never ellipsized", result.isLineEllipsized(0) || result.isLineEllipsized(1))
+        assertFalse("Nothing clipped", result.hasVisualOverflow)
         compose.onNodeWithTag("bar_title", useUnmergedTree = true)
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assertTextEquals(text(R.string.message_search_title))

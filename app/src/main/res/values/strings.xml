@@ -436,6 +436,8 @@
     <string name="reaction_checked">History checked. Review the current reactions before choosing again.</string>
     <string name="dm_reaction_limit">Too many unconfirmed reaction changes. Open a conversation with an unconfirmed change and check its history before changing another reaction.</string>
     <string name="message_search_title">Search messages</string>
+    <!-- #459: the Rooms and Direct roots' bar action; its accessible name is message_search_title (label in name). -->
+    <string name="message_search_action">Search</string>
     <string name="message_search_query">Search query</string>
     <string name="message_search_submit">Search messages</string>
     <string name="message_search_cancel">Cancel search</string>

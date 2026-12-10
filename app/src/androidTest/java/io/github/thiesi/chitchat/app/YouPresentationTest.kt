@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -62,9 +61,9 @@ class YouPresentationTest {
                     val auth = AuthViewModel(TestSessions())
                     activity.showContent { ChitChatTheme(dark = dark) { Column(Modifier.fillMaxSize()) {
                         // P-76 with the real pieces: a tab root (large title, no Back) and a pushed screen (icon Back).
-                        TopAppBar(title = { BarTitle(R.string.nav_you, large = true) }, Modifier.testTag("bar_root"))
-                        TopAppBar(title = { BarTitle(R.string.oss_licences_title) }, Modifier.testTag("bar_pushed"),
-                            navigationIcon = { NavBackButton {} })
+                        TitledTopBar(R.string.nav_you, Modifier.testTag("bar_root"), large = true)
+                        TitledTopBar(R.string.oss_licences_title, Modifier.testTag("bar_pushed"),
+                            navigationIcon = { firstLine -> NavBackButton(firstLine) {} })
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp)) {
                             YouScreen(session, auth, session.server?.value, pushAvailable = false, onNotifications = {},
                                 onAppearance = {}, onAccount = {}, onChangeServer = {}, onLicences = {})
