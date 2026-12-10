@@ -48,6 +48,13 @@ behind a transfer. Their budget is bounded by progress: each write must move wit
 and retirement stay shared, and everything above (one-shot body, no replay, whole-body facts, the actual stop
 boundary) is unchanged. The text above records this slice as merged.
 
+**#466 (2026-12-10):** a call that fails before it is enqueued (a runtime retired
+after authorization, while an account deletion keeps its client open) gets no OkHttp
+callback, so the exchange is finished locally (`neverEnqueued`; no writer can start,
+nothing was sent) and the NonCancellable wait returns. Before, that upload waited
+forever and its memory charge was never released. An enqueued call still finishes
+only through its own callback, which OkHttp always delivers once, even on rejection.
+
 The writer marks itself active before accessing the delegate. A completed callback
 that wins before entry prevents any later writer/source read. After both stops,
 clear the wrapped-body and attempt byte references before signaling completion.
