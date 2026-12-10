@@ -205,10 +205,11 @@ summary requests.
     than its role, and its full text stays the heading in semantics;
   - the bar already hides while the IME shows, so a taller bar never competes with the input;
   - fit is guaranteed by test, not by a fallback: `BarTitle` accepts only string resources,
-    and a contract test renders every route's title at font scale 2.0 on 360×640dp (with the
-    route's back icon and actions) and asserts at most two lines, no ellipsis and no
-    mid-word break. A string that fails gets shorter copy. Once translations ship, the test
-    runs per shipped locale.
+    and a contract test renders every route's title at font scale 2.0 on 320×640dp, the CI
+    emulators' real screen and stricter than the 360dp this rule first named (#459), with the
+    route's back icon and actions, and asserts at most two lines, no ellipsis and no mid-word
+    break. A string that fails comes to the presentation lead for shorter copy; no title is
+    shortened without a PL ruling. Once translations ship, the test runs per shipped locale.
 - **Server text in the bar: the single A-04 exception, for user-generated names.** If a room
   name or username ever titles the bar:
   - it wraps to at most two lines at word boundaries;
@@ -261,4 +262,4 @@ Extends P-30:
 | P-76 | Pushed destinations use an icon back button described "Back". Tab roots have none. Exception: Find your people (onboarding step 5) has none, and system Back goes to the Rooms root. | C |
 | P-77 | You's About and privacy group shows only rows whose source exists (licences and app version today), never disabled placeholders. Licences move there from `account` with unchanged behaviour. The status slot stays the single notice area under the top bar on every tab. | C |
 | P-78 | Every bottom-bar label renders on one line at default and 200% on windows 272dp and wider (the tested boundary), never broken mid-word. When needed, all four share one measured size (bold-measured, floor 18sp). Narrower windows may wrap but never clip. Selected colour is `onSurface`, never `steward`. | C |
-| P-222 | Every top-bar title except the wordmark renders at most two lines at default and 200% on 360×640dp, never ellipsized, never broken mid-word, with its full text in heading semantics. The bar grows to fit. Only routes listed under Top app bar may show server text, under the name exception there. | C |
+| P-222 | Every top-bar title except the wordmark renders at most two lines at default and 200% on 320×640dp (#459; stricter than the original 360dp), never ellipsized, never broken mid-word, with its full text in heading semantics. The bar grows to fit. Only routes listed under Top app bar may show server text, under the name exception there. | C |
