@@ -2,6 +2,7 @@ package io.github.thiesi.chitchat.core.media
 
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.SessionState
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -35,9 +36,14 @@ internal fun interface CacheSpace {
 /** What a transfer is for. Share and Open use the same private copy (TL, 2026-11-19). */
 internal enum class TransferPurpose { SAVE, SHARE, OPEN }
 
-/** Why a transfer stopped; the presentation words each (files-media.md, PL rulings of 2026-11-20). */
+/**
+ * Why a transfer stopped; the presentation words each (files-media.md, PL rulings of 2026-11-20). [STORAGE] is this
+ * phone's own write (the destination or the private copy); [SESSION_REFRESH] and [SESSION_STORAGE] (#442 e) are the
+ * app's refusals before the request, so nothing was downloaded and the destination was never opened.
+ */
 internal enum class TransferStop {
-    GONE, NOT_ALLOWED, RATE_LIMITED, FAILED, DAMAGED, STORAGE, NO_SPACE, NO_APP, CANCELLED, BACKGROUND
+    GONE, NOT_ALLOWED, RATE_LIMITED, FAILED, DAMAGED, STORAGE, NO_SPACE, NO_APP, CANCELLED, BACKGROUND,
+    SESSION_REFRESH, SESSION_STORAGE
 }
 
 internal sealed interface TransferState {
@@ -274,7 +280,14 @@ internal class FileTransfers(
             DownloadResult.NotAllowed -> TransferStop.NOT_ALLOWED
             is DownloadResult.RateLimited -> TransferStop.RATE_LIMITED
             DownloadResult.IntegrityFailed -> TransferStop.DAMAGED
-            is DownloadResult.Failed -> if (result.failure.kind == FailureKind.STORAGE) TransferStop.STORAGE else TransferStop.FAILED
+            // #442 (e): the app's own refusal before the request is named by its code first (its storage refusal has
+            // kind STORAGE too, but no byte was written). Still connecting keeps the generic FAILED (PL).
+            is DownloadResult.Failed -> when {
+                result.failure.code == LocalRefusal.SESSION_REFRESH_REQUIRED -> TransferStop.SESSION_REFRESH
+                result.failure.code == LocalRefusal.SESSION_STORAGE_UNAVAILABLE -> TransferStop.SESSION_STORAGE
+                result.failure.kind == FailureKind.STORAGE -> TransferStop.STORAGE
+                else -> TransferStop.FAILED
+            }
             else -> TransferStop.FAILED
         }
         return TransferState.Stopped(ref, purpose, reason, wroteBody, (result as? DownloadResult.RateLimited)?.retryAfterSeconds)

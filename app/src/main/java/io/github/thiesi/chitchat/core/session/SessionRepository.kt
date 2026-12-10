@@ -1096,6 +1096,14 @@ class SessionRepository internal constructor(
                 invalidate(active, ApiFailure(FailureKind.EXPIRED))
                 throw ApiFailure(FailureKind.EXPIRED)
             }
+            // #442 (b), kept by design (TL 2026-12-10): this stays a cancellation. Within this lock the flag refusal
+            // above runs first, and every in-app clear of the token sets refreshRequired with it (bootstrap cancellation,
+            // setTypingPreference, setIgnored, failLocked), so a cleared token is refused there, typed and definite. A
+            // refresh refills the same token: the server keeps one per session and replaces it only on sign-in, sign-out,
+            // MFA and the like (ChitChat v3.10.0 b2791a0, SessionManager::csrfToken, read from the read-only checkout),
+            // which change the session version, so ensureSameSession cancels first. Reaching this line would take a new
+            // token for one identity with no flag, which the server doesn't produce; a typed refusal here would surface on
+            // a dozen silent background paths for no reachable case.
             if (active.csrf != access.csrf) throw CancellationException("Session token changed")
             if (clock.millis() < mutable.value.retryAtMillis) throw ApiFailure(FailureKind.HTTP, 429,
                 retryAfterSeconds = (mutable.value.retryAtMillis - clock.millis() + 999) / 1000)

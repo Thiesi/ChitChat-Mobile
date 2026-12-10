@@ -337,6 +337,53 @@ class RoomAttachmentUploadTest {
         assertEquals(RoomAttachmentPhase.READY, view().phase)
     }
 
+    /**
+     * #442 (f): the app's own refusal of the upload's request (raised at openAccess or inside authorized()'s lock, after
+     * the transport hold and before any byte) is definite: the file and caption stay READY, nothing is unknown, the card
+     * says it in the text send's words (LocalRefused, never Rejected) and nothing resends.
+     */
+    @Test fun issue442FALocalRefusalOfTheUploadKeepsTheFileReadyAndIsNeverRejectedRefresh() = locallyRefused(
+        ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED))
+    @Test fun issue442FALocalRefusalOfTheUploadKeepsTheFileReadyAndIsNeverRejectedStorage() = locallyRefused(
+        ApiFailure(FailureKind.STORAGE, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_STORAGE_UNAVAILABLE))
+    @Test fun issue442FALocalRefusalOfTheUploadKeepsTheFileReadyAndIsNeverRejectedNotReady() = locallyRefused(
+        io.github.thiesi.chitchat.core.session.busyRefusal())
+
+    private fun locallyRefused(failure: ApiFailure) = runTest(dispatcher) {
+        val ready = prepared(); model.updateDraft("caption")
+        wire.facts.value = UploadTransferFacts(8, multipartSizeBytes = 100) // No writer, no byte: refused first.
+        assertTrue(send(ready)); runCurrent()
+        wire.result.completeExceptionally(failure); runCurrent()
+        assertEquals(RoomAttachmentPhase.READY, view().phase)
+        assertEquals(failure.code, view().uploadError?.code)
+        val mapped = io.github.thiesi.chitchat.core.ui.attachmentSendFailure(view().uploadError, view().policyBlocked)
+        assertTrue("LocalRefused, never Rejected", mapped is io.github.thiesi.chitchat.core.ui.AttachmentSendFailure.LocalRefused)
+        assertEquals("caption", model.drafts.value.getValue(42).body)
+        assertFalse(model.state.value.uncertainSend)
+        advanceTimeBy(1_000_000); runCurrent()
+        assertEquals("Nothing resends", 1, wire.calls)
+        assertEquals(RoomAttachmentPhase.READY, view().phase)
+    }
+
+    /**
+     * #442 (f), TL guard: LocalRefused belongs to the upload's own refusal before its request. After the server's ACK, a
+     * follow-up read refused locally changes nothing about the send: it stays sent (no READY file back, no UNKNOWN, no
+     * LocalRefused line) and history takes the ordinary stale path.
+     */
+    @Test fun issue442FAfterTheAckALocallyRefusedFollowUpReadLeavesTheSendSent() = runTest(dispatcher) {
+        val ready = prepared(); model.updateDraft("caption")
+        assertTrue(send(ready)); runCurrent()
+        val refusal = ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED)
+        api.historyFailure = refusal
+        wire.ack(); runCurrent()
+        assertTrue("The draft and file are gone: it was sent", model.drafts.value.isEmpty())
+        assertFalse(model.state.value.uncertainSend)
+        assertEquals("sent", model.state.value.notice)
+        assertEquals("The read's refusal is the conversation's line", refusal.code, model.state.value.error?.code)
+        assertTrue("History is stale the ordinary way", model.state.value.stale)
+        assertEquals(1, wire.calls)
+    }
+
     @Test fun lateAccessLossCannotClearTheNewRoomsTranscriptOrDraft() = runTest(dispatcher) {
         val ready = prepared()
         assertTrue(send(ready)); runCurrent()

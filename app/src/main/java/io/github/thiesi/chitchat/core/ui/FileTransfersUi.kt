@@ -343,27 +343,44 @@ internal fun stopLevel(stopped: TransferState.Stopped): Int = when {
 internal fun TransferState.Stopped.hasLine() =
     purpose == TransferPurpose.SAVE || (reason != TransferStop.CANCELLED && reason != TransferStop.BACKGROUND)
 
+/**
+ * A Save's reason sentence inside `transfer_nothing_saved`, for every stop but the rate wait (formatted in [stopLine]).
+ * #442 (e): the app's own refusals before the request say why (PL 7548643886); Refresh session is never named here,
+ * because the viewer's bottom block shows this line without that button.
+ */
+internal fun saveReasonRes(reason: TransferStop): Int = when (reason) {
+    TransferStop.GONE -> R.string.transfer_reason_gone
+    TransferStop.NOT_ALLOWED -> R.string.transfer_reason_not_allowed
+    TransferStop.BACKGROUND -> R.string.transfer_reason_background
+    TransferStop.SESSION_REFRESH -> R.string.transfer_reason_session_refresh
+    TransferStop.SESSION_STORAGE -> R.string.transfer_reason_session_storage
+    else -> R.string.transfer_reason_failed
+}
+
+/** A Share or Open stop's line, for every stop but the rate wait; null for the silent cancel and background. */
+internal fun shareStopRes(reason: TransferStop): Int? = when (reason) {
+    TransferStop.GONE -> R.string.image_gone
+    TransferStop.NOT_ALLOWED -> R.string.image_not_allowed
+    TransferStop.NO_SPACE -> R.string.transfer_no_space
+    TransferStop.NO_APP -> R.string.transfer_no_app
+    TransferStop.SESSION_REFRESH -> R.string.transfer_share_session_refresh
+    TransferStop.SESSION_STORAGE -> R.string.transfer_share_session_storage
+    TransferStop.CANCELLED, TransferStop.BACKGROUND -> null
+    else -> R.string.transfer_share_failed
+}
+
 /** The PL's copy for each stop (files-media.md; 2026-11-20). A cancelled or backgrounded Share/Open is silent. */
 @Composable
 private fun stopLine(stopped: TransferState.Stopped): String? {
     val saving = stopped.purpose == TransferPurpose.SAVE
-    val reason = when (stopped.reason) {
-        TransferStop.GONE -> stringResource(R.string.transfer_reason_gone)
-        TransferStop.NOT_ALLOWED -> stringResource(R.string.transfer_reason_not_allowed)
-        TransferStop.RATE_LIMITED -> stopped.retryAfterSeconds?.let { stringResource(R.string.status_rate_limited, waitText(Wait.of(it * 1000))) }
+    val reason = if (stopped.reason == TransferStop.RATE_LIMITED)
+        stopped.retryAfterSeconds?.let { stringResource(R.string.status_rate_limited, waitText(Wait.of(it * 1000))) }
             ?: stringResource(R.string.status_rate_limited_unknown)
-        TransferStop.BACKGROUND -> stringResource(R.string.transfer_reason_background)
-        else -> stringResource(R.string.transfer_reason_failed)
-    }
+    else stringResource(saveReasonRes(stopped.reason))
     if (!saving) return when (stopped.reason) {
-        TransferStop.GONE -> stringResource(R.string.image_gone)
-        TransferStop.NOT_ALLOWED -> stringResource(R.string.image_not_allowed)
-        TransferStop.NO_SPACE -> stringResource(R.string.transfer_no_space)
-        TransferStop.NO_APP -> stringResource(R.string.transfer_no_app)
         // PL J5: the lead says what didn't happen, then row 7's wait; no Try again during the wait.
         TransferStop.RATE_LIMITED -> stringResource(R.string.transfer_share_not_ready) + " " + reason
-        TransferStop.CANCELLED, TransferStop.BACKGROUND -> null // hasLine() is false exactly here
-        else -> stringResource(R.string.transfer_share_failed)
+        else -> shareStopRes(stopped.reason)?.let { stringResource(it) } // null: hasLine() is false exactly there
     }
     return when {
         stopped.reason == TransferStop.DAMAGED -> stringResource(R.string.transfer_save_damaged)

@@ -148,7 +148,8 @@ FILES_NAME = re.compile(r"files-(?:(?:light|dark)-(?:default|font200)-"
     r"light-(?:default|font200)-transfer-(?:cards|save-progress|share-progress|saved|save-nothing|save-incomplete|"
     r"save-background|no-space|share-gone|actions-photo|actions-file|actions-apk|note|viewer-bar|viewer-offline|"
     r"viewer-progress)|dark-default-transfer-cards|"
-    r"black-default-(?:normal|notloaded))[.]png")
+    r"black-default-(?:normal|notloaded)|"
+    r"(?:light|dark)-(?:default|font200)-(?:transfer-(?:save|share)-session-(?:refresh|storage)|attach-(?:refresh|storage|notready)))[.]png")
 A11Y_NAME = re.compile(r"a11y-(light|dark)-(default|font200)-(signin|you|dialog)[.]png")
 YOU_DESTINATION = ROOT / "app/build/reports/androidTests/you-presentation"
 BAR_DESTINATION = ROOT / "app/build/reports/androidTests/bar-presentation"
@@ -163,7 +164,7 @@ DIALOG_NAME = re.compile(r"dialog-(light|dark)-(default|font200)-"
 TRANSFER_DESTINATION = ROOT / "app/build/reports/androidTests/transfer-presentation"
 TRANSFER_NAME = re.compile(r"transfer-(light|dark)-(default|font200)-(row|none|failed|picker|confirm|success)\.png")
 SEARCH_DESTINATION = ROOT / "app/build/reports/androidTests/search-presentation"
-SEARCH_NAME = re.compile(r"search-(light|dark)-(default|font200)-results\.png")
+SEARCH_NAME = re.compile(r"search-(light|dark)-(default|font200)-(results|notready)\.png")
 LICENCES_DESTINATION = ROOT / "app/build/reports/androidTests/licences-presentation"
 LICENCES_NAME = re.compile(r"licences-(light|dark)-(default|font200)-(list|detail|psl-detail)\.png")
 THEME_NAME = re.compile(r"theme-(light|dark|black)-(default|font200)-(?:"
@@ -233,15 +234,16 @@ def collect_licences():
 
 
 def collect_search():
-    # Two presentation cases (light, dark): highlighted result rows at default and 2.0 font each.
-    files = list(islice(SOURCE.rglob("ccm-search-presentation/*"), 5))
-    if (not files or len(files) > 4 or len({p.name for p in files}) != len(files)
+    # Two presentation cases (light, dark): highlighted result rows at default and 2.0 font each. #442 (h): the plain
+    # still-connecting line, light and dark at default and 2.0 (4).
+    files = list(islice(SOURCE.rglob("ccm-search-presentation/*"), 9))
+    if (not files or len(files) > 8 or len({p.name for p in files}) != len(files)
         or any(SEARCH_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous search presentation output")
     SEARCH_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, SEARCH_DESTINATION / path.name)
-    print(f"Search presentation captures collected: {len(files)} of 4.")
+    print(f"Search presentation captures collected: {len(files)} of 8.")
 
 
 def collect_you():
@@ -562,15 +564,16 @@ def collect_files():
     # (36), landscape: a 200% expanded caption and failed original plus a default preview and caption (4), and one dark
     # viewer (1). F5: Save, Share and Open (cards, notices, actions, the first-use note, the viewer bar), light at default
     # and 200% (32), and one dark card capture (1). F6: the chrome shown and hidden in landscape at 200% (4) and three
-    # portrait captures at default (3).
-    files = list(islice(SOURCE.rglob("ccm-files-presentation/*"), 176))
-    if (not files or len(files) > 175 or len({p.name for p in files}) != len(files)
+    # portrait captures at default (3). #442: the four session-refusal transfer lines (e) and the three local refusals in
+    # the attachment card (f), light and dark at default and 200% (28).
+    files = list(islice(SOURCE.rglob("ccm-files-presentation/*"), 204))
+    if (not files or len(files) > 203 or len({p.name for p in files}) != len(files)
         or any(FILES_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous files presentation output")
     FILES_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, FILES_DESTINATION / path.name)
-    print(f"Files presentation captures collected: {len(files)} of 175.")
+    print(f"Files presentation captures collected: {len(files)} of 203.")
 
 
 def collect_reset():

@@ -66,6 +66,7 @@ import io.github.thiesi.chitchat.testing.showContent
 /**
  * Received files F5c for J (PL, 2026-11-20): Save, Share and Open in the real room screen and viewer at a real
  * Configuration font scale, light at default and 200%, plus one dark card capture. No network: a scripted stream.
+ * #442 (e): the four session-refusal lines in dark at both sizes too.
  */
 class ReceivedTransfersPresentationTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -78,6 +79,11 @@ class ReceivedTransfersPresentationTest {
         val act: ReceivedTransfersPresentationTest.(FileTransfersUi) -> Unit = {}, val viewer: FullImage? = null, val node: String = "transfer_host")
 
     private val pdf = file(71, "quarterly-report.pdf")
+    private val refreshRefusal = ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_REFRESH_REQUIRED)
+    private val storageRefusal = ApiFailure(FailureKind.STORAGE, code = io.github.thiesi.chitchat.core.session.LocalRefusal.SESSION_STORAGE_UNAVAILABLE)
+    /** #442 (e): the four lines the PL asked to see in dark at both sizes too. */
+    private val sessionShots = setOf("transfer-save-session-refresh", "transfer-save-session-storage",
+        "transfer-share-session-refresh", "transfer-share-session-storage")
     private val longSender = "Bartholomew-the-very-long-display-name-of-the-sender"
 
     private fun shots(): List<Shot> = listOf(
@@ -95,6 +101,15 @@ class ReceivedTransfersPresentationTest {
             save(it); compose.runOnIdle { it.transfers.backgrounded() } }),
         Shot("transfer-no-space", listOf(roomMessage(3, null, pdf)), space = 0, act = { prepare(it, TransferPurpose.OPEN) }),
         Shot("transfer-share-gone", listOf(roomMessage(3, null, pdf)), Script(DownloadResult.Gone, preBody = true),
+            act = { prepare(it, TransferPurpose.SHARE) }),
+        // #442 (e): the app's own refusals before the download, on Save (through the nothing-saved template) and Share.
+        Shot("transfer-save-session-refresh", listOf(roomMessage(3, null, pdf)), Script(DownloadResult.Failed(refreshRefusal), preBody = true),
+            act = { save(it) }),
+        Shot("transfer-save-session-storage", listOf(roomMessage(3, null, pdf)), Script(DownloadResult.Failed(storageRefusal), preBody = true),
+            act = { save(it) }),
+        Shot("transfer-share-session-refresh", listOf(roomMessage(3, null, pdf)), Script(DownloadResult.Failed(refreshRefusal), preBody = true),
+            act = { prepare(it, TransferPurpose.SHARE) }),
+        Shot("transfer-share-session-storage", listOf(roomMessage(3, null, pdf)), Script(DownloadResult.Failed(storageRefusal), preBody = true),
             act = { prepare(it, TransferPurpose.SHARE) }),
         Shot("transfer-actions-photo", listOf(roomMessage(3, null, photo(70))), act = { actions(3) }, node = "message_actions"),
         Shot("transfer-actions-file", listOf(roomMessage(3, null, pdf)), act = { actions(3) }, node = "message_actions"),
@@ -142,6 +157,7 @@ class ReceivedTransfersPresentationTest {
 
     @Test fun presentationLight() = presentation(dark = false, scales = listOf("default" to 1f, "font200" to 2f), only = null)
     @Test fun presentationDark() = presentation(dark = true, scales = listOf("default" to 1f), only = setOf("transfer-cards"))
+    @Test fun presentationDarkSessionRefusals() = presentation(dark = true, scales = listOf("default" to 1f, "font200" to 2f), only = sessionShots)
 
     private fun presentation(dark: Boolean, scales: List<Pair<String, Float>>, only: Set<String>?) {
         val theme = if (dark) "dark" else "light"

@@ -37,7 +37,7 @@ class AttachmentCardLayoutTest {
                 Column(Modifier.size(360.dp, 640.dp).testTag("pane")) {
                     Spacer(Modifier.height(192.dp)) // The bounded header's 30% share.
                     Spacer(Modifier.weight(1f))
-                    AttachmentCard(facts.value, enabled = true, onRemove = {}, onSendAnyway = {}, onCancel = {},
+                    AttachmentCard(facts.value, enabled = true, onRemove = {}, onSendAnyway = {}, localRefusalText = { "" }, onCancel = {},
                         maxHeight = 96.dp) // 15% of the pane, as the composers pass it.
                     Box(Modifier.fillMaxWidth().height(56.dp).testTag("composer"))
                 }
@@ -74,7 +74,7 @@ class AttachmentCardLayoutTest {
                         Spacer(Modifier.weight(1f))
                         AttachUnavailableNotice(AttachAvailability.SETTINGS_UNREADABLE, "chat.example.test", persisting = true,
                             canCheckAgain = true, onCheckAgain = {}, onDismiss = {}, maxHeight = 96.dp)
-                        AttachmentCard(facts.value, enabled = true, onRemove = {}, onSendAnyway = {}, maxHeight = 96.dp)
+                        AttachmentCard(facts.value, enabled = true, onRemove = {}, onSendAnyway = {}, localRefusalText = { "" }, maxHeight = 96.dp)
                         Box(Modifier.fillMaxWidth().height(56.dp).testTag("composer"))
                     }
                 }

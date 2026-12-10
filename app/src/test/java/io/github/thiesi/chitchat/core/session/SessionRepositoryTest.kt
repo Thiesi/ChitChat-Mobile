@@ -2114,6 +2114,30 @@ class SessionRepositoryTest {
     }
 
     /**
+     * #442 (b), kept by design: a held access whose token another call cleared (a server csrf_failed: failLocked sets
+     * refreshRequired and drops the token together) meets authorized()'s flag refusal, which sits before the token check
+     * in the same lock. So it's the typed session_refresh_required (definite, nothing sent), never the token-changed
+     * cancellation.
+     */
+    @Test fun issue442BAClearedTokenReachesTheFlagRefusalBeforeTheTokenCheck() = runTest {
+        login()
+        val conversations = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
+        val held = sessions.openAccess()
+        assertNotNull("The held access has a token", held.csrf)
+        server.enqueue(error("csrf_failed", 403))
+        try { conversations.send(42, "Private fixture"); fail("Expected refresh") } catch (_: ApiFailure) { }
+        take()
+        assertTrue(sessions.state.value.refreshRequired)
+        val count = server.requestCount
+        val failure = try { sessions.authorized(held) { verificationMethods() }; null }
+            catch (refused: ApiFailure) { refused }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { fail("Reached the token check: $cancelled") }
+        assertEquals(LocalRefusal.SESSION_REFRESH_REQUIRED, failure?.code)
+        assertTrue(failure!!.isLocalRefusal())
+        assertEquals("No request reached the server", count, server.requestCount)
+    }
+
+    /**
      * #449: only the refusal while the session is busy (a bootstrap or a policy write running) carries sessionBusy; nothing is
      * sent. #442: it's the session_not_ready local refusal, never EXPIRED. A needed refresh and a signed-out session refuse
      * without it; signed out stays EXPIRED.

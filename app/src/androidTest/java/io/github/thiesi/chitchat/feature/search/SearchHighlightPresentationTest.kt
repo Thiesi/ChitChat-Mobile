@@ -15,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -27,6 +29,9 @@ import io.github.thiesi.chitchat.core.search.MessageSearchHit
 import io.github.thiesi.chitchat.core.search.SearchParticipant
 import io.github.thiesi.chitchat.core.search.SearchRoom
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.session.busyRefusal
+import io.github.thiesi.chitchat.core.ui.InlineError
+import io.github.thiesi.chitchat.R
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -65,6 +70,34 @@ class SearchHighlightPresentationTest {
             scale = fontScale; compose.waitForIdle()
             assertEquals(rows.size, compose.onAllNodesWithTag("message_search_excerpt").fetchSemanticsNodes().size)
             capture("search-$label-$name-results")
+        }
+    }
+
+    /**
+     * #442 (h), PL: a search refused while the session is still connecting shows the plain line, drawn as the screen
+     * draws it (searchErrorRes into InlineError) at the results column's width.
+     */
+    @Test fun presentationNotReadyLight() = notReady(dark = false)
+    @Test fun presentationNotReadyDark() = notReady(dark = true)
+
+    private fun notReady(dark: Boolean) {
+        val label = if (dark) "dark" else "light"
+        var scale by mutableStateOf(1f)
+        val line = checkNotNull(searchErrorRes(busyRefusal()))
+        assertEquals(R.string.session_not_ready_plain, line)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
+                ChitChatTheme(dark = dark) { Surface { Column(Modifier.width(360.dp).padding(12.dp)) {
+                    InlineError(stringResource(line))
+                } } }
+            }
+        }
+        val text = InstrumentationRegistry.getInstrumentation().targetContext.getString(line)
+        for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f)) {
+            scale = fontScale; compose.waitForIdle()
+            compose.onNodeWithText(text, useUnmergedTree = true).assertExists()
+            capture("search-$label-$name-notready")
         }
     }
 
