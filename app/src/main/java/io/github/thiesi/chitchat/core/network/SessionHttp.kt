@@ -112,6 +112,8 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     }
     /** The calls running on [lane] now, for tests (#434). */
     internal fun runningCalls(lane: Lane): List<Call> = dispatcher(lane).runningCalls()
+    /** The calls waiting on [lane] now, for tests. */
+    internal fun queuedCalls(lane: Lane): List<Call> = dispatcher(lane).queuedCalls()
 
     fun restoreCookies(cookies: List<String>) = jar.restore(cookies)
     fun savedCookies() = jar.export()
@@ -737,6 +739,13 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         val call = uploadTransport().newCall(request)
         upload.bindCall(call)
         val raw = try { execute(call, upload = upload) }
+        catch (failure: Throwable) {
+            // #466: a failure before the call was enqueued (a runtime retired after authorization, a scope hook) gets no
+            // OkHttp callback, so the exchange is finished here or the wait below would never end. Once enqueued, OkHttp
+            // always calls back exactly once, even when its executor rejects the call.
+            if (!call.isExecuted()) upload.transportNeverEnqueued()
+            throw failure
+        }
         finally {
             // Cancel requests socket shutdown; it does not synchronously stop the writer or
             // response callback. The future private byte owner must retain its charge until here.

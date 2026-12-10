@@ -87,6 +87,21 @@ class TransferDispatchTest {
     private fun picture(id: Int): Job = held { api.download("/api/v1/attachments/preview.php?id=$id", 10) { _, _ -> } }
     private fun save(id: Int): Job = held { api.download("/api/v1/attachments/download.php?id=$id", 10, streamed = true) { _, _ -> } }
     private fun stream(): Job = held { api.events(0).collect { } }
+    /** Each dispatcher's running and queued paths. */
+    private fun lanes() = Lane.entries.associateWith { lane ->
+        (api.runningCalls(lane) + api.queuedCalls(lane)).map { it.request().url.encodedPath }
+    }
+    /**
+     * OkHttp removes a call from its dispatcher only in `Dispatcher.finished()`, after the call's own callback has run, so
+     * a cancelled call can still be listed once its failure is recorded (#463 run 48497293120). Wait up to 5 s for the
+     * lists to drain to [expected]; if they don't, fail with what they still hold. Never retries a failed assertion.
+     */
+    private fun awaitLanes(expected: Map<Lane, List<String>>) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        var seen = lanes()
+        while (seen != expected && System.nanoTime() < deadline) { Thread.sleep(10); seen = lanes() }
+        assertEquals("The dispatchers drained", expected, seen)
+    }
     private suspend fun upload() = AttachmentUpload(PreparedAttachmentPayload.create("fixture.bin", null, "prepared".encodeUtf8()), "")
 
     @Test fun aSendReachesTheServerWhileTheStreamAndFourPictureLoadsAreHeld() = runBlocking {
@@ -139,6 +154,7 @@ class TransferDispatchTest {
         // Each cancelled transfer ended with its own typed failure: 4 pictures, the Save and the upload (the stream too).
         withTimeout(5_000) { while (failures.size < 7) kotlinx.coroutines.delay(10) }
         assertTrue(failures.all { it is ApiFailure })
+        awaitLanes(mapOf(Lane.API to listOf("/api/v1/account/close.php"), Lane.IMAGES to emptyList(), Lane.FILES to emptyList()))
         assertTrue(api.runningCalls(Lane.IMAGES).isEmpty())
         assertTrue(api.runningCalls(Lane.FILES).isEmpty())
         val running = api.runningCalls(Lane.API)

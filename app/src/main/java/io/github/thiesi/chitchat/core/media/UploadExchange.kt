@@ -30,6 +30,8 @@ internal data class UploadTransferFacts(
     val writerStarted: Boolean = false,
     val writerRunning: Boolean = false,
     val callbackFinished: Boolean = false,
+    /** The call was never enqueued (#466): no OkHttp callback will come and nothing was sent. */
+    val neverEnqueued: Boolean = false,
     val stopped: Boolean = false,
 ) {
     val fullBodyReported: Boolean get() = requestBodyEndObserved && multipartSizeBytes != null &&
@@ -110,7 +112,7 @@ internal class UploadExchange(fileSize: Long, private val releaseBytes: () -> Un
     private fun startWriter(): Boolean {
         while (true) {
             val old = mutable.value
-            if (old.writerStarted || old.callbackFinished) return false
+            if (old.writerStarted || old.callbackFinished || old.neverEnqueued) return false
             if (mutable.compareAndSet(old, old.copy(writerStarted = true, writerRunning = true))) return true
         }
     }
@@ -121,9 +123,18 @@ internal class UploadExchange(fileSize: Long, private val releaseBytes: () -> Un
         finishIfStopped()
     }
 
+    /**
+     * #466: the call failed before it was enqueued (a retired runtime), so OkHttp will never call back and no writer
+     * can start. Finish here, as the callback would, so [awaitStopped] never waits on a callback that can't come.
+     */
+    fun neverEnqueued() {
+        mutable.update { it.copy(neverEnqueued = true) }
+        finishIfStopped()
+    }
+
     private fun finishIfStopped() {
         val current = mutable.value
-        if (!current.callbackFinished || current.writerRunning || !released.compareAndSet(false, true)) return
+        if (!(current.callbackFinished || current.neverEnqueued) || current.writerRunning || !released.compareAndSet(false, true)) return
         delegate.set(null)
         releaseBytes()
         mutable.update { it.copy(stopped = true) }
