@@ -243,6 +243,7 @@ class RealtimeCoordinator(
                                     if (!revalidateOnce(expected, token) && reconcileOnOpen) reconcile()
                                 }
                                 is RealtimeSignal.Event -> accept(signal.value, expected.user)
+                                is RealtimeSignal.Skipped -> skip(signal.position)
                                 RealtimeSignal.SessionInvalidated -> Unit // The shared session repository invalidates authentication.
                             }
                         } }
@@ -279,7 +280,12 @@ class RealtimeCoordinator(
         // A reconnect may resend events above the stored position: drop by data.id. A lower id arriving after a
         // higher one is a late commit, not a duplicate, and is delivered (the old "id <= cursor" drop lost it).
         if (event.id in seen) return
-        requireValidRealtimePayload(event, viewer) // Malformed known payloads never advance the cursor.
+        // #431: a malformed known payload is skipped, validated before any delivery, broadcast, presence read, seen-set
+        // entry or cursor write for it, so it has no partial effect.
+        try { requireValidRealtimePayload(event, viewer) } catch (failure: ApiFailure) {
+            if (failure.kind != FailureKind.INCOMPATIBLE) throw failure
+            skip(event.position); return
+        }
         if (!event.known || delivered.subscriptionCount.value == 0 || !delivered.tryEmit(event)) reconcile()
         if (event.type == "presence_changed" && event.roomId == mutable.value.selectedRoomId) fetchUsers()
         if (event.type in setOf("room_broadcast", "global_broadcast")) {
@@ -365,6 +371,23 @@ class RealtimeCoordinator(
     private fun actualIdentity(expected: Identity) = identity == expected && sessions.state.value.identity() == expected
     private fun active() = !closed && foreground && network && identity?.let(::actualIdentity) == true
     private fun current(write: Write) = active() && actualIdentity(write.identity) && ticket == write.ticket && connection == write.connection
+    /**
+     * #431: a stored event that failed validation, in the decoder or in [accept]. It takes the unknown-type path in
+     * [accept] (`!event.known` → no delivery, [reconcile]; line 283 at 19c165f), so every consumer re-reads on the one reconcileVersion signal
+     * and gets the same coverage as for an event type it doesn't know. The order check still applies (a lower position
+     * within a connection is the terminal protocol break); then the cursor moves past it, so a reconnect resumes after
+     * it. Nothing else: no delivery, no broadcast, no presence read, no seen-set entry (its data.id may be unreadable, and
+     * the position covers a resend). The phase stays LIVE with no notice.
+     */
+    private fun skip(position: Long) {
+        if (position < connectionPosition) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        connectionPosition = position
+        reconcile()
+        val cursor = maxOf(mutable.value.cursor, position)
+        seen.removeAll { it <= cursor }
+        mutable.value = mutable.value.copy(cursor = cursor)
+    }
+
     private fun reconcile() { mutable.value = mutable.value.copy(reconcileVersion = mutable.value.reconcileVersion + 1) }
     private fun brokeAt() { if (revalidateAfter == null) revalidateAfter = sessions.state.value.bootstrapSequence }
 

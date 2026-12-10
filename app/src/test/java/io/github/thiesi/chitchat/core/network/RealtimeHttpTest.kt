@@ -104,13 +104,14 @@ data: {"id":$id,"type":"rooms_changed","room_id":null,"actor_user_id":7,"payload
         }
         assertEquals(3, server.requestCount)
     }
-    @Test fun malformedKnownEventAndServerErrorStopInsteadOfSkippingAhead() = runTest {
+    /** #431: a malformed stored event is skipped at its position and the stream goes on; a server error reconnects. */
+    @Test fun aMalformedStoredEventIsSkippedAndTheStreamContinues() = runTest {
         server.enqueue(stream("id: 41\nevent: rooms_changed\ndata: {bad private fixture}\n\n" + frame(99)))
-        val seen = mutableListOf<RealtimeSignal>()
-        assertEquals(FailureKind.INCOMPATIBLE, failure { api.events(0).collect { seen.add(it) } }.kind)
-        assertTrue(seen.none { it is RealtimeSignal.Event })
+        val seen = api.events(0).toList()
+        assertEquals(41L, (seen[1] as RealtimeSignal.Skipped).position)
+        assertEquals(99L, (seen[2] as RealtimeSignal.Event).value.id); assertEquals(3, seen.size)
         server.enqueue(stream("event: error\ndata: {\"code\":\"stream_error\"}\n\n" + frame(99)))
-        assertEquals(FailureKind.NETWORK, failure { api.events(0).toList() }.kind)
+        assertEquals("stream_error", failure { api.events(0).toList() }.let { assertEquals(FailureKind.NETWORK, it.kind); it.code })
     }
     @Test fun cancellationClosesTheOpenStreamAndDoesNotRetireOrdinaryHttp() = runTest {
         server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream")
@@ -122,6 +123,9 @@ data: {"id":$id,"type":"rooms_changed","room_id":null,"actor_user_id":7,"payload
     }
     @Test fun oversizedFramesAndUnterminatedStreamsAreBounded() = runTest {
         server.enqueue(stream("id: 41\nevent: rooms_changed\ndata: " + "x".repeat(1_048_577) + "\n\n"))
+        assertEquals(FailureKind.INCOMPATIBLE, failure { api.events(0).toList() }.kind)
+        // #431: the id after the data reaches the decoder just the same, and the frame stays terminal.
+        server.enqueue(stream("event: rooms_changed\ndata: " + "x".repeat(1_048_577) + "\nid: 41\n\n"))
         assertEquals(FailureKind.INCOMPATIBLE, failure { api.events(0).toList() }.kind)
         server.enqueue(stream("data: " + "x".repeat(8 * 1024 * 1024 + 1)))
         assertEquals(FailureKind.INCOMPATIBLE, failure { api.events(0).toList() }.kind)

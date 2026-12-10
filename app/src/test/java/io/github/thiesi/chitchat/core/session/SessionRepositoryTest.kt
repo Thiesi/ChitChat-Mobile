@@ -226,6 +226,26 @@ class SessionRepositoryTest {
         assertEquals(listOf(41L), seen); assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
         assertNull(vault.saved)
     }
+    /** #431: removing this phone under signed-in sessions on the web (v3.22.1's session_revoked) signs it out. */
+    @Test fun aRevokedSessionsUnnumberedLogoutClearsTheSession() = runTest {
+        login()
+        server.enqueue(sse("event: forced_logout\ndata: {\"reason\":\"session_revoked\"}\n\n"))
+        try { SessionRealtimeRepository(sessions).stream(0) {}; error("Expected cancellation") }
+        catch (_: CancellationException) { }
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase); assertNull(vault.saved)
+    }
+    /** #431 (a): a persistent logout with a malformed version is skipped, not a sign-out. A real revocation still ends the
+     * session through the next stream connection's 401 (realtimeHttp401UsesTheExistingGlobalInvalidationPath). */
+    @Test fun aPersistentLogoutWithAMalformedVersionIsSkippedNotASignOut() = runTest {
+        login()
+        val generation = sessions.state.value.generation
+        server.enqueue(sse(event(type = "forced_logout", payload = """{"session_version":"3"}""") + event(42)))
+        val seen = mutableListOf<RealtimeSignal>()
+        SessionRealtimeRepository(sessions).stream(0) { if (it != RealtimeSignal.Opened) seen.add(it) }
+        assertEquals(41L, (seen[0] as RealtimeSignal.Skipped).position); assertEquals(42L, (seen[1] as RealtimeSignal.Event).value.id)
+        assertEquals(generation, sessions.state.value.generation)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase); assertNotNull(vault.saved)
+    }
     @Test fun retainedLogoutForAnOlderVersionDoesNotUndoFreshSignIn() = runTest {
         login()
         val generation = sessions.state.value.generation

@@ -17,7 +17,7 @@ Source baseline remains ChitChat v3.2.1 / `4f53ff497f5572072fddad42d8ac3979e9cdf
 
 ## Consumer requirements retained for M3c2
 
-One process-owned connection for the active authenticated generation; no screen-owned duplicate or permanent background service. Stop on background/account/server invalidation, reconcile on foreground and maintain only a generation-scoped cursor until transactional encrypted content storage actually exists. A failed reduction must not advance it. IDs have legal gaps; event IDs are not message IDs. Retention/permission filtering prevents replay from replacing authoritative refresh.
+One process-owned connection for the active authenticated generation; no screen-owned duplicate or permanent background service. Stop on background/account/server invalidation, reconcile on foreground and maintain only a generation-scoped cursor until transactional encrypted content storage actually exists. A failed reduction must not advance it (since #431 a stored event that fails validation is moved past with a reconcile instead; see [Skipped events](#skipped-events-and-any-logout-reason-431)). IDs have legal gaps; event IDs are not message IDs. Retention/permission filtering prevents replay from replacing authoritative refresh.
 
 Presence is not membership. Use a stable generation-bound connection UUID and serialize/coalesce its room writes. Passive renewals, draft typing, scrolling, realtime traffic and returning from background must not invent deliberate interaction. The browser's deliberate sources are explicit room selection and successful send/ping; an explicit Stay/Return action is also appropriate on Android. On `expired:true`, the server returns `room_id:null` and idle0: stop renewing the old room until explicit reentry. Sending that room again automatically would reenter/reset idle because the server considers it a room change. Background null cleanup is best effort, never credential retention or a foreground/background blocker; protect new room state from late cleanup callbacks. Refetch aggregate presence instead of inferring it from invalidation events. See [browser presence](https://github.com/Thiesi/ChitChat/blob/4f53ff497f5572072fddad42d8ac3979e9cdf0d1/public/assets/js/presence.js).
 
@@ -64,3 +64,31 @@ mode a lower event ID that commits after a higher one was streamed is skipped; t
   decision.
 - **Not adopted:** the room list's `unread_settled_message_id` and `unread_counted_ids`. The client doesn't count
   live unread messages; it reconciles by GET.
+
+## Skipped events and any logout reason (#431)
+
+Before #431, one stored event the client couldn't validate stopped live updates until it left the server's retention: the
+failure was terminal (INCOMPATIBLE), the cursor never moved past it, and Retry fetched it again. A session removed under
+signed-in sessions on the web showed the incompatible notice instead of signing out, because only the reason
+`session_invalidated` was accepted.
+
+- **Any logout reason.** Every unnumbered `forced_logout` control frame whose data is a JSON object ends the session through
+  the existing realtime invalidation, whatever its reason (`session_invalidated`, v3.22.1's `session_revoked`, none, or a
+  future value). The reason is never shown or kept; the person sees the ordinary expired-session line.
+- **Skipped events.** A frame with a valid position (`[0-9]{1,19}`) whose data fails validation (JSON, envelope types and
+  IDs, timestamp, payload shape, room scope, a persistent `forced_logout`'s `session_version`, or a known type's payload
+  check) is skipped: `RealtimeSignal.Skipped(position)` from the decoder, or the same path in the coordinator for a payload
+  check. It takes the unknown-type path (no delivery, `reconcile()`), so every consumer re-reads on the one
+  `reconcileVersion` signal. The order check still applies; then the cursor moves past it. Nothing else happens: no
+  delivery, broadcast, presence read or seen-set entry, and the phase stays LIVE with no notice.
+- **A persistent logout with a malformed version is skipped, not a sign-out.** Treating it as missing would sign every fresh
+  login out again on each replay until retention ends. A real revocation still ends the session: the server ends each
+  stream after 25 s, and the next connection's authenticated GET gets 401, which takes the ordinary global invalidation
+  path (`LoginSessionRepository` rejects a session whose version differs from the account's).
+- **Still terminal:** a frame with no valid position (nothing to move past, so a skip would loop), a position decrease
+  within one connection, and a frame over the 1 MiB budget. OkHttp 5.4.0's `ServerSentEventReader` buffers a frame's whole
+  data before dispatching it, with `id:` in any order, so an oversized frame has already been read past the budget (bounded
+  only by the 8 MiB response budget); it isn't skipped. The 8 MiB response budget, TLS, redirects and a non-200 open are
+  unchanged.
+- **An unknown `error` code** reconnects like the known `stream_error` and `internal_error` (NETWORK, the existing capped
+  backoff); only a known code is kept as the failure's code.
