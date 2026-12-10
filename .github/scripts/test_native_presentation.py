@@ -853,11 +853,11 @@ class PresentationGateTests(unittest.TestCase):
             Path("auth-light-font200-create-all-block.png"), Path("auth-light-font200-consent-termsprivacy-before-first-tap.png"),
             Path("auth-light-font200-consent-all-before-first-tap.png"), Path("auth-dark-font200-create-refused-username.png"),
             Path("auth-light-default-create-refused-block.png"), Path("auth-invalidated-network-dark-font200.png"),
-            Path("auth-invalidated-network-endedrefusal-light-default.png")]
+            Path("auth-invalidated-network-endedrefusal-light-default.png"), Path("auth-invalidated-network-light-font200-actions.png")]
         self.auth_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.AUTH_DESTINATION / path.name)
-        self.assertEqual(12, self.copy.call_count)
+        self.assertEqual(13, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_auth_output_is_rejected_before_copy(self):
         self.results(0)
@@ -868,7 +868,9 @@ class PresentationGateTests(unittest.TestCase):
             [Path("auth-dark-default-create-refused-block.png")], [Path("auth-light-default-create-refused-password.png")],
             [Path(f"auth-light-default-create-refused-username-{n}.png") for n in range(28)],
             # #430: not taken (the caption ordering is light default only; no other failure kind is captured).
-            [Path("auth-invalidated-network-endedrefusal-dark-default.png")], [Path("auth-invalidated-tls-light-default.png")]):
+            [Path("auth-invalidated-network-endedrefusal-dark-default.png")], [Path("auth-invalidated-tls-light-default.png")],
+            # The actions frame is 2.0 only: at default nothing scrolls.
+            [Path("auth-invalidated-network-light-default-actions.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.auth_files(files)
             self.assertEqual(0, runner.main())
             self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()

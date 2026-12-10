@@ -62,6 +62,18 @@ class FontScaleTestActivity : ComponentActivity() {
         setContent(content = content)
     }
 
+    /**
+     * Drops the held content, so a later relaunch re-shows nothing. For a test's own teardown relaunch (FormDialogGeometryTest
+     * resets its landscape request after its assertions), which would otherwise be recorded as a re-show: with it, an
+     * ordinary run records none, and any re-show line is a real sighting (#401 follow-up, TL and PL). This instance keeps
+     * what it shows.
+     */
+    fun clearContent() {
+        held.content = null
+        held.setUp = null
+        held.onReshow = null
+    }
+
     private fun instanceId() = "FontScaleTestActivity@${Integer.toHexString(System.identityHashCode(this))}"
 
     /** Kept across a configuration relaunch, cleared when the activity finishes. Never static. */
