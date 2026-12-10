@@ -84,7 +84,8 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
             })
         }
         if (state.registrationMayHaveSucceeded) Text(stringResource(R.string.registration_unknown))
-        if (waiting && !(state.authFlow == AuthFlow.RESET && state.reset.pending == null)) {
+        // #445: register()'s own 429 shows its wait in the block above Create instead (registrationOwnsError).
+        if (waiting && !(state.authFlow == AuthFlow.RESET && state.reset.pending == null) && !state.registrationOwnsError()) {
             val seconds = ((state.retryAtMillis - now + 999) / 1000).toInt()
             Text(pluralStringResource(R.plurals.retry_after, seconds, seconds))
         }
@@ -115,7 +116,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 }
                 val enabled = !state.busy && !state.refreshRequired && !waiting
                 if (state.authFlow == AuthFlow.REGISTER) {
-                    if (state.public?.registrationEnabled == true) RegistrationForm(state, model, enabled && !state.public.lockdown.enabled, onPolicy)
+                    if (state.public?.registrationEnabled == true) RegistrationForm(state, model, enabled && !state.public.lockdown.enabled, waiting, onPolicy)
                     else Text(stringResource(R.string.registration_disabled))
                 }
                 else if (state.authFlow == AuthFlow.RESET) ResetPassword(state, model, enabled, now)

@@ -50,8 +50,8 @@ unchanged. Part A already prepares a fresh anti-bot check after every definite r
   `password_refused`). Under the birth-date button, above Remove birth date: `invalid_birth_date`. First in the block
   above Create, above the consent line, pinned or in flow: every other 4xx refusing the form (the anti-bot check's
   `registration_*` codes, `rules_version_outdated`, `rules_acceptance_required`, `validation_error`, other 4xx). The
-  screen's top line keeps transport and session failures, 401, 429 and 503 (their countdown is shared with Sign in),
-  other 5xx, `registration_disabled` and the registration-unknown notice. A field refusal also puts that field in its
+  screen's top line keeps transport and session failures, 401, 503 (its countdown is shared with Sign in), other 5xx,
+  `registration_disabled` and the registration-unknown notice. register()'s own 429 moved to the block in #445 (below). A field refusal also puts that field in its
   error state.
 - **Only register()'s own refusal has a place (TL, PL).** `SessionState.registrationRefusal` is the failure object
   `register` published (a refused submit or the expired proof); a place applies only while `error` is that object. Any
@@ -89,6 +89,29 @@ unchanged. Part A already prepares a fresh anti-bot check after every definite r
 - **Copy (PL).** `registration_check_failed` and `registration_too_fast` now say the account wasn't created and when to
   tap again (register()'s own refusal only); `registration_check_timeout` and `registration_check_resubmit` are new;
   `status_stopped_body` uses a typographic apostrophe.
+
+## #445: register()'s own 429 waits in the block, then one fresh check (TL, PL, 2026-12-10)
+
+`register.php` consumes its rate limit before the anti-bot check and before creating the account (ChitChat b2791a0,
+`register.php` :30), so its 429 is definite: the account wasn't created.
+
+- **State.** register()'s catch sets IDLE (not FAILED) for a 429 and keeps the failure as `registrationRefusal`;
+  `failLocked` stores the server's wait in `retryAtMillis` (the app's 30 s when the reply has none). Nothing is
+  prepared or resent then, and `prepareRegistration` stays refused inside the wait. A 503 is unchanged: uncertain,
+  FAILED, a refresh needed, registration-unknown shown.
+- **Where it shows.** `registrationRefusalPlace()` returns BLOCK for register()'s own 429, so the line is first in the
+  block above Create on the existing polite carrier, and the screen's top line and its countdown hide. A 429 from
+  preparing a check, Sign in's 429 and the reset form's are unchanged (top line or their own line).
+- **Copy (PL).** `registration_rate_wait` with {wait} in #323's words (`waitWords`: under a minute "less than a minute",
+  otherwise `waitText(Wait.of(…))`), computed once per refusal and deadline from the stored deadline, so it never ticks;
+  with no server wait, `registration_rate_wait_unknown`.
+- **After the wait.** RegistrationForm takes the screen's `waiting`. One effect, keyed on the refusal, the preparation,
+  busy, waiting and a needed refresh, calls `prepareRegistration()` once the form is IDLE with register()'s own 429
+  current and the wait over: one challenge GET and the local solve, never register(). Preparing clears the refusal, so
+  the line goes and the effect can't fire again for it. `waiting` comes from AuthScreen's composition-bound ticker
+  (`repeatOnLifecycle(STARTED)`), so nothing runs in the background; a return after the deadline prepares exactly once.
+  No other path prepares from here (the reset form's effect is unchanged).
+- **Follow-up.** The reset form's 429 line still recomputes its wait every second (#476, after this).
 
 ## #428: a confirmed result survives a flag; a flag before the request is a typed refusal (TL, 2026-12-09)
 

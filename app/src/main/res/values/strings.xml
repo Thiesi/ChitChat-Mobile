@@ -115,6 +115,9 @@
     <string name="registration_check_resubmit">The anti-bot check didn’t go through. Submit again once Create my account is available.</string>
     <string name="registration_unknown">The server may already have created the account. Try signing in before attempting registration again. The request will not be repeated automatically.</string>
     <string name="registration_disabled">Sign-up is closed on this server. Ask the person who runs it for an invite.</string>
+    <!-- #445 (PL): register.php's own 429, first in the block above Create. %1$s is the #323 wait words ("about 5 minutes", "less than a minute"). -->
+    <string name="registration_rate_wait">Your account wasn’t created because there were too many sign-up attempts from this network. Try again in %1$s.</string>
+    <string name="registration_rate_wait_unknown">Your account wasn’t created because there were too many sign-up attempts from this network. Try again later.</string>
     <string name="username_taken">That username is already registered. Choose another, or sign in.</string>
     <string name="username_refused">Your account wasn’t created because the server didn’t accept this username.</string>
     <string name="password_refused">Your account wasn’t created because the server didn’t accept this password. Use 12–4096 characters, without your username or control characters.</string>

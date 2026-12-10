@@ -88,7 +88,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled: Boolean,
+internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled: Boolean, waiting: Boolean,
     onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null) {
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -103,6 +103,15 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
     val keyboard = LocalSoftwareKeyboardController.current
     val problem = registrationProblem(username, password, confirmation)
     val ready = enabled && state.registration == RegistrationPreparation.READY
+    // #445 (TL, PL): after register()'s own 429, one fresh check (a challenge GET and the local solve, never register())
+    // once the server's wait ends. [waiting] comes from the screen's composition-bound ticker, which runs only while
+    // STARTED, so nothing runs in the background; on return after the deadline this prepares exactly once. Preparing
+    // clears the refusal, so the effect can't fire again for it. No other path prepares here.
+    val ownRateLimit = state.error.let { it != null && it === state.registrationRefusal && it.status == 429 }
+    LaunchedEffect(ownRateLimit, state.registration, state.busy, waiting, state.refreshRequired) {
+        if (ownRateLimit && state.registration == RegistrationPreparation.IDLE && !state.busy && !waiting && !state.refreshRequired)
+            model.prepareRegistration()
+    }
     // #426 B (PL): a refusal of this form shows on its field or first in the block above Create. Keyed on the attempt
     // (one per Create tap), so an edit clears only that tap's field line, and rotation neither re-shows a cleared line
     // nor counts the tap again (the carrier's trailing space comes from the attempt's parity, not a local counter).
@@ -359,9 +368,11 @@ internal enum class RefusalPlace { USERNAME, PASSWORD, BIRTH_DATE, BLOCK }
 /**
  * #426 B (PL, TL): only a refusal register() published ([SessionState.registrationRefusal]) has a place here: under its field (username_taken and invalid_username on Username,
  * weak_password on Password, invalid_birth_date on Birth date) or first in the block above Create (every other server
- * answer refusing the form: the anti-bot check's codes, the rules codes, other 4xx). Null, so the screen's top line
- * keeps it: any failure from preparing a check; outside the registration form; transport and session states (no status, or a needed refresh); 401; 429 and
- * 503 (their countdown is at the top, shared with Sign in); 5xx; registration_disabled (the form itself changes).
+ * answer refusing the form: the anti-bot check's codes, the rules codes, other 4xx, and #445's 429: register.php's
+ * limiter runs before the check and the account, so the account wasn't created and its wait shows in the block, with no
+ * top countdown). Null, so the screen's top line keeps it: any failure from preparing a check (a 429 there included);
+ * outside the registration form; transport and session states (no status, or a needed refresh); 401; 503 (uncertain, its
+ * countdown at the top); 5xx; registration_disabled (the form itself changes).
  */
 internal fun SessionState.registrationRefusalPlace(): RefusalPlace? {
     val failure = error ?: return null
@@ -373,7 +384,8 @@ internal fun SessionState.registrationRefusalPlace(): RefusalPlace? {
         failure.needsSessionRefresh() || failure.code == "registration_disabled" -> null
         // The solver's timeout comes only from preparing a check, never from a submit (PL: top line, its own string).
         failure.code == "registration_challenge_timeout" -> null
-        status == 401 || status == 429 || status >= 500 -> null
+        status == 401 || status >= 500 -> null
+        status == 429 -> RefusalPlace.BLOCK
         failure.code == "username_taken" || failure.code == "invalid_username" -> RefusalPlace.USERNAME
         failure.code == "weak_password" -> RefusalPlace.PASSWORD
         failure.code == "invalid_birth_date" -> RefusalPlace.BIRTH_DATE
@@ -388,6 +400,7 @@ internal fun SessionState.registrationOwnsError(): Boolean = registrationRefusal
 @Composable
 private fun refusalText(state: SessionState): String {
     val failure = state.error ?: return ""
+    if (failure.status == 429) return rateWaitText(state, failure)
     return when (failure.code) {
         "username_taken" -> stringResource(R.string.username_taken)
         "invalid_username" -> stringResource(R.string.username_refused)
@@ -399,6 +412,20 @@ private fun refusalText(state: SessionState): String {
         else -> stringResource(authErrorText(failure, state.phase, state.refreshRequired))
     }
 }
+
+/**
+ * #445 (PL): register()'s own 429. A server wait reads in #323's words, computed from the stored deadline when the line
+ * is first drawn for this refusal and deadline, so it never ticks (a recreation computes it again from the same
+ * deadline). With no server wait (the app's 30 s default) it's the unknown form. The line goes when the fresh check
+ * after the wait starts, which clears the refusal.
+ */
+@Composable
+private fun rateWaitText(state: SessionState, failure: io.github.thiesi.chitchat.core.network.ApiFailure): String =
+    if (failure.retryAfterSeconds == null) stringResource(R.string.registration_rate_wait_unknown)
+    else {
+        val remaining = remember(failure, state.retryAtMillis) { state.retryAtMillis - System.currentTimeMillis() }
+        stringResource(R.string.registration_rate_wait, io.github.thiesi.chitchat.core.ui.waitWords(remaining))
+    }
 
 /**
  * #426 B (PL; the #323b2 carrier): one persistent node per place, always composed with the form. While its refusal is
