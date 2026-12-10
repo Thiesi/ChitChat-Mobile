@@ -113,6 +113,8 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     }
     /** The calls running on [lane] now, for tests (#434). */
     internal fun runningCalls(lane: Lane): List<Call> = dispatcher(lane).runningCalls()
+    /** The calls waiting on [lane] now, for tests. */
+    internal fun queuedCalls(lane: Lane): List<Call> = dispatcher(lane).queuedCalls()
 
     fun restoreCookies(cookies: List<String>) = jar.restore(cookies)
     fun savedCookies() = jar.export()
