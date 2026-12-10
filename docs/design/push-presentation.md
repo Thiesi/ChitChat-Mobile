@@ -254,6 +254,8 @@ The screen shows:
 - **Status card** for this phone ("This phone"), one of:
   - "Off", with **Turn on**;
   - "Turning on: waiting for your delivery app", with **Turn off**;
+    - "Turning on: finishing setup with your server" (the delivery app's address is stored and
+      waits for a ready session; see #433), with **Turn off**;
   - "On, delivered by {distributor}" ("On" when the delivery app gives no name), with
     **Turn off**. With Google's Firebase Cloud Messaging it reads "On, delivered by Google"
     (CCM overrides the distributor name, which would otherwise be ChitChat itself);
@@ -268,7 +270,7 @@ The screen shows:
   - "Blocked in Android settings" (with a button to the system settings).
 
   The attention states (every "Needs setup", a refusal, Blocked) start with the `warning`
-  triangle glyph before the ink status text; Off, Waiting and On have none (presentation
+  triangle glyph before the ink status text; Off, both Turning on lines and On have none (presentation
   lead, PR210 J review). A Turn off whose removal the server didn't confirm reads "Turned
   off on this phone. Your server didn't confirm the removal, so this phone may still be
   listed under Devices. You can remove it there." The muted lock-screen line ends the card.

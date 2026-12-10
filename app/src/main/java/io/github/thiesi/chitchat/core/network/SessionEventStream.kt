@@ -17,7 +17,7 @@ import okio.Buffer
 import okio.ForwardingSource
 import okio.buffer
 
-/** Derived client shares its session jar, cancellation dispatcher, pool, TLS and origin policy. */
+/** Derived client shares its session jar, cancellation, the API dispatcher (never a transfer one, #434), pool, TLS and origin policy. */
 internal fun sessionEventStream(client: OkHttpClient, request: Request, cookiesInvalid: () -> Boolean,
     failure: (Throwable?, Response?) -> ApiFailure): Flow<RealtimeSignal> = callbackFlow {
     val bounded = client.newBuilder().addInterceptor { chain ->

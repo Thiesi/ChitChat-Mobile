@@ -79,7 +79,8 @@ internal fun PushPhoneCard(phone: PushPhoneViewModel, session: SessionState, dir
             if (instead) Text(stringResource(R.string.push_google_app_installed), style = MaterialTheme.typography.bodyMedium,
                 color = colors.textMuted, modifier = Modifier.testTag("push_google_app_installed"))
             if (state.busy) CircularProgressIndicator(Modifier.size(24.dp))
-            val showTurnOn = canTurnOn && (instead || status != PushPhoneStatus.On && status != PushPhoneStatus.Waiting)
+            val showTurnOn = canTurnOn && (instead || status != PushPhoneStatus.On && status != PushPhoneStatus.Waiting &&
+                status != PushPhoneStatus.Finishing)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (showTurnOn) PrimaryButton(
                     onClick = { phone.turnOn(session) }, enabled = ready,
@@ -130,7 +131,7 @@ internal fun PushPhoneCard(phone: PushPhoneViewModel, session: SessionState, dir
 /** States that need the person's attention carry the decorative warning glyph; the words say it already. */
 private fun needsAttention(status: PushPhoneStatus, state: PushPhoneState) = when (status) {
     PushPhoneStatus.Off -> state.noDistributor
-    PushPhoneStatus.Waiting, PushPhoneStatus.On -> false
+    PushPhoneStatus.Waiting, PushPhoneStatus.Finishing, PushPhoneStatus.On -> false
     else -> true
 }
 
@@ -147,6 +148,7 @@ private fun StatusLine(text: String, attention: Boolean, tag: String) {
 private fun statusText(status: PushPhoneStatus, state: PushPhoneState, session: SessionState): String = when (status) {
     PushPhoneStatus.Off -> stringResource(if (state.noDistributor) R.string.push_status_no_distributor else R.string.push_status_off)
     PushPhoneStatus.Waiting -> stringResource(R.string.push_status_waiting)
+    PushPhoneStatus.Finishing -> stringResource(R.string.push_status_sending)
     PushPhoneStatus.On -> state.distributor?.let { stringResource(R.string.push_status_on, it) } ?: stringResource(R.string.push_status_on_unnamed)
     PushPhoneStatus.NeedsSetup -> stringResource(R.string.push_status_needs_setup)
     PushPhoneStatus.Unconfirmed -> stringResource(R.string.push_status_unconfirmed)

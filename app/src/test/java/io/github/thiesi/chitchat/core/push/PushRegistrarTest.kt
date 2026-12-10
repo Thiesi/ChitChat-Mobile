@@ -12,7 +12,9 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
@@ -126,7 +128,7 @@ class PushRegistrarTest {
         val registrar = registrar()
         val record = local.prepare(origin(), 7)!!
         val other = PushRecord.create(origin(), 7, 0)
-        // Callbacks are serialized, so the first request the server sees belongs to the last call.
+        // #433: none of these is stored or sent (refused where it arrives), so the first request is the last call's.
         registrar.onNewEndpoint("stale-instance", "https://push.example/stale", record.publicKey, record.auth)
         registrar.onNewEndpoint(record.instance, "https://push.example/endpoint", other.publicKey, record.auth)
         registrar.onNewEndpoint(record.instance, "http://push.example/plain", record.publicKey, record.auth)
@@ -256,16 +258,127 @@ class PushRegistrarTest {
             val registrar = registrar()
             registrar.onNewEndpoint(record.instance, "https://push.example/rotated", record.publicKey, record.auth)
             awaitReal { vault.record?.pendingEndpoint != null }
-            assertEquals("A held rotation is not a confirmed subscription", PushPhoneStatus.Waiting, local.status.value)
+            assertEquals("A held rotation is not a confirmed subscription", PushPhoneStatus.Finishing, local.status.value)
             server.enqueue(json(bootstrap(user)))
             server.enqueue(reply)
             sessions.connect(address())
-            awaitReal { local.status.value != PushPhoneStatus.Waiting }
+            awaitReal { local.status.value != PushPhoneStatus.Finishing }
             assertEquals(expected, local.status.value)
             assertNull("Dropped, never replayed", vault.record!!.pendingEndpoint)
             assertEquals(PushPhoneStatus.NeedsSetup, PushLocal(vault, connector) {}.also { it.record() }.status.value)
             repeat(server.requestCount) { server.takeRequest(100, TimeUnit.MILLISECONDS) }
         }
+    }
+
+    /** Every status the registrar shows, in order (a StateFlow can skip one, never invent one). */
+    private fun TestScope.shown(registrar: PushRegistrar) = java.util.concurrent.CopyOnWriteArrayList<PushPhoneStatus>().also {
+        list -> backgroundScope.launch { registrar.status.collect { list += it } }
+    }
+    private fun subscribes() = (0 until server.requestCount).mapNotNull { server.takeRequest(100, TimeUnit.MILLISECONDS) }
+        .filter { it.url.encodedPath == "/api/v1/push/subscribe.php" }
+
+    /** #433, the issue's test: a busy session keeps the address held (no request, never Unconfirmed); then one subscribe. */
+    @Test fun anAddressArrivingWhileTheSessionIsBusyIsSentOnceWhenItIsReady() = runTest {
+        login()
+        val registrar = registrar()
+        val record = local.prepare(origin(), 7)!!
+        val shown = shown(registrar)
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+            .body(bootstrap(user)).bodyDelay(800, TimeUnit.MILLISECONDS).build())
+        val running = async { sessions.refresh() }
+        assertEquals("/api/v1/session.php", kotlinx.coroutines.withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS)!! }.url.encodedPath)
+        assertTrue(sessions.state.value.busy)
+        server.enqueue(subscribed(12))
+        registrar.onNewEndpoint(record.instance, "https://push.example/endpoint", record.publicKey, record.auth)
+        // Sealed before onNewEndpoint returned: nothing has run on the registrar's scope yet (TL condition 3).
+        assertEquals("https://push.example/endpoint", vault.record!!.pendingEndpoint)
+        assertEquals(PushPhoneStatus.Finishing, registrar.status.value)
+        kotlinx.coroutines.withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) } // The send attempt runs, refused locally.
+        assertTrue(sessions.state.value.busy)
+        assertEquals("No request while busy", 3, server.requestCount)
+        assertEquals("https://push.example/endpoint", vault.record!!.pendingEndpoint)
+        running.await()
+        registrar.status.first { it == PushPhoneStatus.On }
+        val sent = subscribes()
+        assertEquals(1, sent.size)
+        assertEquals("https://push.example/endpoint",
+            apiJson.parseToJsonElement(sent.single().body!!.utf8()).jsonObject.getValue("endpoint").jsonPrimitive.content)
+        assertNull(vault.record!!.pendingEndpoint)
+        assertTrue(vault.record!!.confirmed)
+        assertTrue("Never Unconfirmed or Needs setup: nothing was sent", shown.none {
+            it == PushPhoneStatus.Unconfirmed || it == PushPhoneStatus.NeedsSetup })
+    }
+
+    /**
+     * #433: a session-wide 429 wait and a needed refresh both refuse before any request, so the address stays held; the
+     * next ready session (here the ordinary refresh) sends it once. The first address was sent, so its outcome stands.
+     */
+    @Test fun aWaitOrANeededRefreshKeepsTheAddressHeldUntilTheNextReadySession() = runTest {
+        for (refusal in listOf(
+            MockResponse.Builder().code(429).body("""{"error":{"code":"rate_limited","message":"fixture"}}""")
+                .addHeader("Content-Type", "application/json").addHeader("Retry-After", "1").build(),
+            json("""{"error":{"code":"csrf_failed","message":"fixture"}}""", 403))) {
+            vault.record = null
+            savedSessions.saved = null
+            sessions = repository()
+            login()
+            val registrar = registrar()
+            val record = local.prepare(origin(), 7)!!
+            server.enqueue(refusal)
+            registrar.onNewEndpoint(record.instance, "https://push.example/a", record.publicKey, record.auth)
+            awaitReal { local.status.value is PushPhoneStatus.Refused } // Sent and refused (RATE_LIMITED, OTHER).
+            assertNull("A was sent: dropped, never replayed", vault.record!!.pendingEndpoint)
+            val wait = sessions.state.value.retryAtMillis > System.currentTimeMillis()
+            assertTrue(wait || sessions.state.value.refreshRequired)
+            val before = server.requestCount
+            registrar.onNewEndpoint(record.instance, "https://push.example/b", record.publicKey, record.auth)
+            kotlinx.coroutines.withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) }
+            assertEquals("Refused locally: no request", before, server.requestCount)
+            assertEquals("https://push.example/b", vault.record!!.pendingEndpoint)
+            assertEquals(PushPhoneStatus.Finishing, local.status.value)
+            if (wait) kotlinx.coroutines.withContext(Dispatchers.Default) { kotlinx.coroutines.delay(1_100) } // No timer sends it.
+            assertEquals(before, server.requestCount)
+            server.enqueue(json(bootstrap(user)))
+            server.enqueue(subscribed(13))
+            sessions.refresh()
+            awaitReal { local.status.value == PushPhoneStatus.On }
+            val sent = subscribes().map {
+                apiJson.parseToJsonElement(it.body!!.utf8()).jsonObject.getValue("endpoint").jsonPrimitive.content }
+            assertEquals(listOf("https://push.example/a", "https://push.example/b"), sent)
+            assertNull(vault.record!!.pendingEndpoint)
+        }
+    }
+
+    /** #433 (TL condition 2): B arrives while A's request is in flight; A's answer never reads On while B is held. */
+    @Test fun aNewerAddressDuringASendIsSentNextAndAIsNeverOnWhileItIsHeld() = runTest {
+        login()
+        val registrar = registrar()
+        val record = local.prepare(origin(), 7)!!
+        val seen = java.util.concurrent.CopyOnWriteArrayList<Pair<PushPhoneStatus, String?>>()
+        backgroundScope.launch { registrar.status.collect { seen += it to vault.record?.pendingEndpoint } }
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+            .body("""{"subscribed":true,"id":12,"binding":"bind-12"}""").bodyDelay(600, TimeUnit.MILLISECONDS).build())
+        server.enqueue(subscribed(13))
+        registrar.onNewEndpoint(record.instance, "https://push.example/a", record.publicKey, record.auth)
+        val first = kotlinx.coroutines.withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS)!! }
+        registrar.onNewEndpoint(record.instance, "https://push.example/b", record.publicKey, record.auth)
+        assertEquals("https://push.example/b", vault.record!!.pendingEndpoint)
+        awaitReal { vault.record?.registrationId == 13L }
+        // B's own send clears it right after A's answer releases the lock, so the vault's write sequence is checked.
+        val adoptedA = vault.saves.first { it.registrationId == 12L }
+        assertEquals("After A's answer B is still the held address", "https://push.example/b", adoptedA.pendingEndpoint)
+        assertFalse(adoptedA.confirmed)
+        assertTrue("Never confirmed while an address is held", vault.saves.none { it.confirmed && it.pendingEndpoint != null })
+        assertEquals(PushPhoneStatus.On, registrar.status.first { it == PushPhoneStatus.On })
+        val second = kotlinx.coroutines.withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS)!! }
+        fun endpoint(r: mockwebserver3.RecordedRequest) =
+            apiJson.parseToJsonElement(r.body!!.utf8()).jsonObject.getValue("endpoint").jsonPrimitive.content
+        assertEquals("https://push.example/a", endpoint(first))
+        assertEquals("https://push.example/b", endpoint(second))
+        assertEquals("12", apiJson.parseToJsonElement(second.body!!.utf8()).jsonObject.getValue("replaces_id").jsonPrimitive.content)
+        assertEquals("One request per address", 4, server.requestCount)
+        assertTrue("Never On while B is held", seen.none { (status, held) -> status == PushPhoneStatus.On && held != null })
+        assertTrue(vault.record!!.confirmed)
     }
 
     @Test fun distributorUnregisterCleansUpLocallyAndRevokesOnce() = runTest {
@@ -398,8 +511,10 @@ class PushRegistrarTest {
 
     private class MemoryPushVault : PushVault {
         @Volatile var record: PushRecord? = null
+        /** Every sealed write, in order. */
+        val saves = java.util.concurrent.CopyOnWriteArrayList<PushRecord>()
         override fun read(): PushRecord? = record
-        override fun save(record: PushRecord) { this.record = record }
+        override fun save(record: PushRecord) { this.record = record; saves += record }
         override fun clear() { record = null }
     }
 

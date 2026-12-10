@@ -130,16 +130,66 @@ class PushLocalTest {
         assertEquals("A registration id alone is no confirmed current subscription",
             PushPhoneStatus.Waiting, coldStatus(record.copy(12, null, confirmed = false)))
         assertEquals(PushPhoneStatus.NeedsSetup, coldStatus(record.copy(12, null, confirmed = true, needsSetup = true)))
+        // #433: an address held for its session (a cold process, or a busy one) reads Finishing, never Waiting or On.
+        val held = "https://push.example/held"
+        assertEquals(PushPhoneStatus.Finishing, coldStatus(record.copy(pendingEndpoint = held)))
+        assertEquals(PushPhoneStatus.Finishing, coldStatus(record.copy(12, null, pendingEndpoint = held, confirmed = false)))
+        assertEquals(PushPhoneStatus.NeedsSetup, coldStatus(record.copy(pendingEndpoint = held, needsSetup = true)))
     }
 
     @Test fun anEndpointInFlightReadsNeedsSetupAfterARestart() {
         val record = prep(7)
         local.adopt(record.instance, PushRegistration(12, null))
-        local.endpointArrived(record.instance, null) // Being sent when the process died.
-        assertEquals(PushPhoneStatus.Waiting, local.status.value)
+        val endpoint = "https://push.example/held"
+        assertTrue(local.endpointHeld(record.instance, endpoint)) // Held for its session first (#433).
+        assertEquals(PushPhoneStatus.Finishing, local.status.value)
+        assertEquals(PushPhoneStatus.Finishing, PushLocal(vault, connector) {}.also { it.record() }.status.value)
+        assertNotNull(local.sending(record.instance, endpoint)) // Being sent when the process died.
+        assertEquals("The line stays while the one request is in flight", PushPhoneStatus.Finishing, local.status.value)
+        assertNull(vault.record!!.pendingEndpoint)
         assertEquals(PushPhoneStatus.NeedsSetup, PushLocal(vault, connector) {}.also { it.record() }.status.value)
-        local.endpointArrived(record.instance, "https://push.example/held") // Held for its session instead.
-        assertEquals(PushPhoneStatus.Waiting, PushLocal(vault, connector) {}.also { it.record() }.status.value)
+        assertNull("Never sent twice", local.sending(record.instance, endpoint))
+    }
+
+    /** #433 (TL condition 2): an answer to an older address never overrides a newer one, held or refused. */
+    @Test fun anAnswerForAnOlderAddressKeepsTheNewerOnesState() {
+        val record = prep(7)
+        assertTrue(local.endpointHeld(record.instance, "https://push.example/a"))
+        val a = local.sending(record.instance, "https://push.example/a")!!
+        assertTrue(local.endpointHeld(record.instance, "https://push.example/b"))
+        assertTrue(local.adopt(record.instance, PushRegistration(12, "bind"), sentAt = a))
+        assertEquals("https://push.example/b", vault.record!!.pendingEndpoint)
+        assertEquals(12L, vault.record!!.registrationId)
+        assertFalse(vault.record!!.confirmed)
+        assertEquals(PushPhoneStatus.Finishing, local.status.value)
+        // B goes out next; a failure of A arriving now (a different order) changes nothing either.
+        val b = local.sending(record.instance, "https://push.example/b")!!
+        local.endpointFailed(record.instance, PushPhoneStatus.Unconfirmed, sentAt = a)
+        assertEquals(PushPhoneStatus.Finishing, local.status.value)
+        assertTrue(local.adopt(record.instance, PushRegistration(13, null), sentAt = b))
+        assertEquals(PushPhoneStatus.On, local.status.value)
+        assertTrue(vault.record!!.confirmed)
+        // A refused newer address: the older request's answer keeps the refusal, never On.
+        assertTrue(local.endpointHeld(record.instance, "https://push.example/c"))
+        val c = local.sending(record.instance, "https://push.example/c")!!
+        local.endpointRefused(record.instance)
+        local.adopt(record.instance, PushRegistration(14, null), sentAt = c)
+        assertEquals(PushPhoneStatus.Refused(PushSubscribeRefusal.DESTINATION), local.status.value)
+        assertTrue(vault.record!!.needsSetup)
+        assertFalse(vault.record!!.confirmed)
+    }
+
+    /** #433 (TL condition 3): a sealed write that fails reads Needs setup; nothing is held or sent. */
+    @Test fun aFailedSealedWriteReadsNeedsSetupAndHoldsNothing() {
+        val record = prep(7)
+        vault.failSaves = true
+        assertFalse(local.endpointHeld(record.instance, "https://push.example/held"))
+        assertEquals(PushPhoneStatus.NeedsSetup, local.status.value)
+        vault.failSaves = false
+        assertTrue(local.endpointHeld(record.instance, "https://push.example/held"))
+        vault.failSaves = true
+        assertNull("Not sent without the in-flight mark", local.sending(record.instance, "https://push.example/held"))
+        assertEquals(PushPhoneStatus.NeedsSetup, local.status.value)
     }
 
     @Test fun turningOnAgainClearsARecordedFailure() {
@@ -169,9 +219,10 @@ class PushLocalTest {
         var record: PushRecord? = null
         var failReads = false
         var failClears = false
+        var failSaves = false
         var clears = 0
         override fun read(): PushRecord? { if (failReads) throw IOException("fixture"); return record }
-        override fun save(record: PushRecord) { this.record = record }
+        override fun save(record: PushRecord) { if (failSaves) throw IOException("fixture"); this.record = record }
         override fun clear() { clears++; if (failClears) throw IOException("fixture"); record = null }
     }
 

@@ -153,20 +153,21 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_push_captures_are_copied_and_keep_the_original_status(self):
         self.results(7)
-        files = [Path("push-light-off.png"), Path("push-dark-explain.png")]
+        files = [Path("push-light-off.png"), Path("push-dark-explain.png"), Path("push-card-sending-dark-font200.png")]
         self.push_files(files)
         self.assertEqual(7, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.PUSH_DESTINATION / path.name)
-        self.assertEqual(3, self.copy.call_count)
+        self.assertEqual(4, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_push_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"push-light-on-{n}.png") for n in range(17)],
-            [Path("a/push-dark-on.png"), Path("b/push-dark-on.png")], [Path("other-app.png")]):
+        for files in ([Path(f"push-light-on-{n}.png") for n in range(21)],
+            [Path("a/push-dark-on.png"), Path("b/push-dark-on.png")], [Path("other-app.png")],
+            [Path("push-card-sending-light-font300.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.push_files(files)
             self.assertEqual(0, runner.main())
             self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()
-        self.assertEqual(3, self.run.call_count)
+        self.assertEqual(4, self.run.call_count)
 
     def test_push_copy_error_never_replaces_the_result_or_logs_details(self):
         self.results(7); self.push_files([Path("push-dark-refused.png")])

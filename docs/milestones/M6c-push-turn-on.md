@@ -14,6 +14,7 @@ than that status:
 | --- | --- |
 | Off | "Off", or "Needs setup: no delivery app found" after a Turn on found none |
 | Waiting | "Turning on: waiting for your delivery app" |
+| Finishing (#433) | "Turning on: finishing setup with your server": only from the record holding the delivery app's address (unconfirmed, no recorded failure), sent once a session is ready; no glyph, Turn off and no Turn on, as Waiting |
 | On | "On, delivered by {distributor}" (the distributor's app label, read once when the screen opens) |
 | Needs setup | "Needs setup: notifications for this phone may have stopped." |
 | Refused | The fixed refusal copy for conflict, the 20-device limit, provider unavailable, destination (naming the installation) and 429 |
@@ -96,6 +97,10 @@ Instrumented tests:
   - light and dark card captures (Off, Waiting, On, Needs setup, Refused, the explanation dialog),
     collected by `native_presentation.py` into `push-presentation`. Each scene also asserts its copy;
     captures are for the presentation lead's review, not a visual pass.
+- `PushFinishingPresentationTest` (#433): the Finishing card at a real Configuration font scale
+  (default and 2.0), light and dark (`push-card-sending-{light,dark}-{default,font200}`, same
+  collector): the line is whole and never ellipsized, no warning glyph, Turn off present and Turn on
+  absent.
 - `PushChannelsDeviceTest`: the real NotificationManager creates `mentions` and `account` with their
   names and importance, `direct` only when asked, and no `moderation`. Its first CI run (705f041) failed
   on a channel lock-screen visibility assertion, which is how the ignored channel setting was found.
