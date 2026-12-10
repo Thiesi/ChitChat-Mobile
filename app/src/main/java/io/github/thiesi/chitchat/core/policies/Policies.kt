@@ -9,7 +9,8 @@ import kotlinx.serialization.json.intOrNull
  * Installation policies (ChitChat v3.10.0 docs/api/policies.md; play-readiness.md §1, P-176). Discovery is public and
  * presence-gated: a missing `policies` key means unknown (older server), an entry's `null` means None (not published).
  * Documents are informational here; rules acceptance is O3b. Nothing is cached on disk. `terms` (ChitChat#429, merged
- * in 596169b, not yet released) has no version and no acceptance; a server without it simply publishes no terms.
+ * in 596169b, released in ChitChat v3.17.0 (tag fedd055)) has no version and no acceptance; a server without it simply
+ * publishes no terms, so the minimum backend stays v3.10.0.
  */
 
 /** One published document as discovery names it. [url] is absolute and only ever opened through an explicit choice. */

@@ -19,7 +19,7 @@ Direct labels and the Google Play read) were approved on 2026-11-28 (issue #1, c
 7245403516), relayed by the technical lead and applied verbatim.
 It is built from the approved data safety facts (`play-readiness.md` §4) and the existing
 in-app disclosures. It will be published at **https://ChitChat.NetWorkXXIII.de/app/privacy** (maintainer
-decision, 2026-11-08). Publisher (NetWork XXIII) and contact
+decision, 2026-11-08). Publisher (NETWORK XXIII) and contact
 (chitchat@NetWorkXXIII.de) are set; only the publication date remains, set at publication. Every factual statement must be re-verified against the shipped app before
 publication. Placeholders are written as **[PLACEHOLDER]**.
 
@@ -49,7 +49,7 @@ company. **The operator of your server decides how your data is stored, kept and
 responsible for it** (in GDPR terms, the operator is the controller for the data on their
 server). Questions or requests about your account and messages go to them.
 
-The makers of this app (**NetWork XXIII**) provide the app only. We don't operate
+The makers of this app (**NETWORK XXIII**) provide the app only. We don't operate
 servers for you and don't receive your account or message data. *[Reviewer note: if the
 publisher also runs a public ChitChat server, that server needs its own privacy policy. This
 document covers the app.]*
@@ -168,6 +168,6 @@ Questions about your account or messages: the operator of your ChitChat server.
 - [ ] Photo location removal ships as specified in `files-media.md`.
 - [ ] Drafts and images aren't written to disk, and share copies expire after 24 hours, are deleted at the next start or share after that, and are deleted on sign-out.
 - [x] Embedded FCM distributor ships (maintainer, 2026-11-08); the FCM sentence is final. Verify it's used only when no UnifiedPush distributor is installed.
-- [x] Publisher (NetWork XXIII) and contact (chitchat@NetWorkXXIII.de) filled in; confirm the mail alias works before publishing. URL: https://ChitChat.NetWorkXXIII.de/app/privacy.
+- [x] Publisher (NETWORK XXIII) and contact (chitchat@NetWorkXXIII.de) filled in; confirm the mail alias works before publishing. URL: https://ChitChat.NetWorkXXIII.de/app/privacy.
 - [ ] Re-verify the Install Referrer read (once, on device, host only, nothing sent) against the shipped build.
 - [ ] Wording consistent with the data safety form answers.

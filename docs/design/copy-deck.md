@@ -267,3 +267,19 @@ technical-lead sign-off, and the affected tests are listed.
     direct-message alerts are optional and can be chosen in Account → Notifications. It shows always, because the DM screen doesn't know without a new request whether the server offers the preference (P-127).
 
   Wording approved by the presentation lead (PR224 J review).
+
+## Copy added after this deck
+
+New strings ruled by the presentation lead since the audit. Their behaviour is in the linked records, and each text
+here matches `strings.xml` on main.
+
+| Resource | Text | Where it shows | Ruled in |
+|---|---|---|---|
+| `session_retry_automatic` | ChitChat will try again when your phone reconnects or when you come back to the app. | Under "Session not available" when the session start failed in a way the app retries on its own (no live region) | #430, [session-start-retry.md](../milestones/session-start-retry.md) |
+| `push_status_sending` | Turning on: finishing setup with your server | The push status card while the delivery app's address is held for the server | #433, [push-presentation.md](push-presentation.md) |
+| `policy_translation_en` / `policy_translation_de` | English version / Deutsche Fassung | A hosted policy's translation heading and its jump link, in the translation's own language, as on the web page (not translatable) | #435, [policy-documents-o3a2.md](../milestones/policy-documents-o3a2.md) |
+| `session_not_ready_plain` | Still connecting to the server. Try again in a moment. | A read refused on the phone while the session is still connecting (Notifications, Profile; message search from #442's third PR) | #442 (issue comment 7548685745) |
+| `export_not_ready` | Nothing was exported: still connecting to the server. The file you chose may be empty. Delete it if you don’t need it, then try again in a moment. | An export refused on the phone while the session is still connecting; the file was chosen before any request | #442 (issue comment 7548685745) |
+
+A write refused while connecting keeps `session_not_ready` ("Nothing was sent: …"). A read never says "Nothing was
+sent".

@@ -100,7 +100,7 @@ identifies itself with User-Agent `ChitChat-Mobile/<versionName> (Android <relea
 `SessionHttp` request, including the event stream, and sends no device model.
 
 ChitChat#429 (terms of service and policy languages) is merged in ChitChat main
-([596169b](https://github.com/Thiesi/ChitChat/blob/596169b0ea8dab3870714c84809242842c38238c/docs/api/policies.md)), not yet released: ChitChat's changelog lists it under Unreleased, after v3.16.0. The client reads
+([596169b](https://github.com/Thiesi/ChitChat/blob/596169b0ea8dab3870714c84809242842c38238c/docs/api/policies.md)) and released in ChitChat v3.17.0 (tag fedd055). The client reads
 `policies.terms` (`null` or `{url, updated_at}`, no version) and `show.php?document=terms` only by presence: an older
 server publishes no terms, so the minimum stays v3.10.0 and the update decision is unchanged. `lang` and `translation`
 are not decoded yet (ignored as unknown keys); the main text is the binding one. Registration still sends only
@@ -239,11 +239,11 @@ Moderation queues expose exact submitted evidence within current role scope, not
 
 ## Compatibility policy
 
-The supported minimum is v3.4.0; historical `/api/v1` deployments receive no guessed fallback.
+The supported minimum is released [ChitChat v3.10.0, tag b2791a0](https://github.com/Thiesi/ChitChat/releases/tag/v3.10.0); settled SSE resume (`resume=settled`) is required
+([server-update check](milestones/server-update-check.md)). Historical `/api/v1` deployments receive no guessed fallback.
 Unknown JSON fields are tolerated, required security fields validated, unknown roles grant no
-privilege. The pending onboarding/server-update slice compares numeric application.version
-and checks the session/feature contract at setup/revalidation under the baseline decision
-above; no enforcement is claimed today. Network failures keep their existing error handling,
+privilege. The [server-update check](milestones/server-update-check.md) compares numeric application.version
+and checks the session/feature contract at setup/revalidation. Network failures keep their existing error handling,
 not a guessed server-too-old result. Optional capability false/unknown states grant no permission and do
 not trigger endpoint guessing. Record configured optional features and actual integration
 results per tested installation, without secrets.
