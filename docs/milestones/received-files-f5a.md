@@ -15,6 +15,8 @@ The presentation contract is [files-media.md](../design/files-media.md) "Save" a
   file, so this is the only safe order (TL).
 - **A fence per chunk:** the caller's check runs before every chunk; a stale session stops the write.
 - **Time:** streamed downloads may run 60 minutes overall; display loads keep 10. Both keep the 30-second idle read.
+  - **#434 (2026-12-10):** Save, Share and Open run on the runtime's transfer dispatcher (with uploads), so they never
+    wait behind picture loads or take the API's slots.
 - **Space:** a Share or Open copy needs `getAllocatableBytes` on the cache volume of at least the size plus 10%, or it
   stops with `NO_SPACE` before anything is written.
 
