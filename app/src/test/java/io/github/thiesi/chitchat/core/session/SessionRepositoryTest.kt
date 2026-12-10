@@ -2129,11 +2129,11 @@ class SessionRepositoryTest {
         take()
         assertTrue(sessions.state.value.refreshRequired)
         val count = server.requestCount
-        val failure = try { sessions.authorized(held) { verificationMethods() }; null }
+        val failure: ApiFailure = try { sessions.authorized(held) { verificationMethods() }; throw AssertionError("Expected the flag refusal") }
             catch (refused: ApiFailure) { refused }
-            catch (cancelled: kotlinx.coroutines.CancellationException) { fail("Reached the token check: $cancelled") }
-        assertEquals(LocalRefusal.SESSION_REFRESH_REQUIRED, failure?.code)
-        assertTrue(failure!!.isLocalRefusal())
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw AssertionError("Reached the token check: $cancelled") }
+        assertEquals(LocalRefusal.SESSION_REFRESH_REQUIRED, failure.code)
+        assertTrue(failure.isLocalRefusal())
         assertEquals("No request reached the server", count, server.requestCount)
     }
 
