@@ -13,6 +13,21 @@ import org.junit.Test
 class PushVaultDeviceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
+    /** #437: what's left after a sign-in that ended by itself holds no key, and a damaged note is no note. */
+    @Test fun theNoteForTheNextSignInSurvivesARestartAndIsGoneOnceCleared() {
+        val file = File(context.noBackupFilesDir, "push-resume-test-${UUID.randomUUID()}.json")
+        try {
+            assertNull(FilePushResumeStore(file).read())
+            FilePushResumeStore(file).save(PushResume("https://chat.example.org/", 7, "org.delivery"))
+            val note = FilePushResumeStore(file).read()!!
+            assertTrue(note.belongsTo("https://chat.example.org/", 7)); assertEquals("org.delivery", note.distributor)
+            file.writeText("{")
+            assertNull(FilePushResumeStore(file).read())
+            FilePushResumeStore(file).clear()
+            assertFalse(file.exists())
+        } finally { file.delete() }
+    }
+
     @Test fun sealedRecordOpensPushesAndRetirementLeavesNothingBehind() {
         val id = UUID.randomUUID().toString()
         val file = File(context.noBackupFilesDir, "push-test-$id.enc")

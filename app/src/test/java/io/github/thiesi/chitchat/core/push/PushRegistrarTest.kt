@@ -78,6 +78,57 @@ class PushRegistrarTest {
         kotlinx.coroutines.withTimeout(5_000) { while (!condition()) kotlinx.coroutines.delay(10) }
     }
 
+    private class Apps(var here: List<String>, var playServices: Boolean = false) : PushDistributors {
+        val chosen = java.util.concurrent.CopyOnWriteArrayList<String>()
+        override fun installed() = here.map { PushDistributor(it, it) }
+        override fun google() = if (playServices) PushDistributor("app.itself", "Google") else null
+        override fun current(): String? = null
+        @Volatile var whenChosen: () -> Unit = {}
+        override fun choose(packageName: String) { whenChosen(); chosen += packageName }
+    }
+    private class Note(@Volatile var note: PushResume?) : PushResumeStore {
+        override fun read() = note
+        override fun save(note: PushResume) { this.note = note }
+        override fun clear() { note = null }
+    }
+    private fun offered(person: String) = bootstrap(person, ""","web_push":{"enabled":true,"vapid_public_key":"$vapid"}""")
+
+    /** Signs in to a server that offers push, with a note left by an earlier sign-in. */
+    private suspend fun TestScope.returning(note: Note, apps: Apps, allowed: Boolean = true) {
+        val local = PushLocal(vault, connector, note) {}
+        sessions = SessionRepository(savedSessions, push = local) { SessionHttp(it, client).also(apis::add) }
+        login()
+        PushRegistrar(local, connector, sessions, backgroundScope, Dispatchers.IO, apps, { allowed }) {}
+        server.enqueue(json(offered(user))); sessions.refresh()
+    }
+
+    /** #437 */
+    @Test fun theSamePersonsNextSignInSetsNotificationsUpAgainOnce() = runTest {
+        val note = Note(PushResume(origin(), 7, "org.delivery")); val apps = Apps(listOf("org.other", "org.delivery"))
+        var noteLeft: Boolean? = null; apps.whenChosen = { noteLeft = note.note != null }
+        returning(note, apps)
+        awaitReal { connector.registered.isNotEmpty() }
+        assertEquals(listOf("org.delivery"), apps.chosen)
+        assertEquals(listOf(vault.record!!.instance to vapid), connector.registered)
+        assertNull(note.note); assertEquals("Used up before the first step, so no failure repeats it", false, noteLeft)
+        server.enqueue(json(offered(user))); sessions.refresh()
+        kotlinx.coroutines.withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) }
+        assertEquals("Once", 1, connector.registered.size)
+    }
+
+    /** The choice was one delivery app, with the phone's permission. Nothing else stands in for it. */
+    @Test fun notificationsStayOffWhenTheyCantBeAsTheyWere() = runTest {
+        for ((app, apps, allowed) in listOf(Triple("org.gone", Apps(listOf("org.other"), playServices = true), true),
+            Triple("org.delivery", Apps(listOf("org.delivery")), false))) {
+            val note = Note(PushResume(origin(), 7, app))
+            returning(note, apps, allowed)
+            awaitReal { note.note == null }
+            assertTrue(connector.registered.isEmpty()); assertTrue(apps.chosen.isEmpty()); assertNull(vault.record)
+            server.enqueue(json("""{"status":"logged_out"}""")); sessions.signOut()
+            generateSequence { server.takeRequest(200, TimeUnit.MILLISECONDS) }.toList()
+        }
+    }
+
     private fun subscribed(id: Long) = json("""{"subscribed":true,"id":$id,"binding":"bind-$id"}""")
 
     @Test fun newEndpointSubscribesAndAdoptsTheServersRegistration() = runTest {

@@ -318,6 +318,16 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 nav.navigate("conversation/$id") { launchSingleTop = true }
             }
         }
+        /** Search in one room, from its Details; null where this account can't search. */
+        val searchRoom: (Long) -> (() -> Unit)? = { id ->
+            val route = if (search == null) null else searchRoute(displayedSession, id)
+            val source = entry
+            if (route == null || source == null) null else { {
+                if (nav.currentBackStackEntry === source && searchRoute(auth.state.value, id) == route) {
+                    focus.clearFocus(); nav.navigate(route) { launchSingleTop = true }
+                }
+            } }
+        }
         // Navigation shell (navigation-shell.md). Departure rules stay in the root effect below: a tab switch
         // changes the current entry exactly like leaving a route did, so the same cancellations apply.
         // Only public NavController API: a tab root is a tab route with no visible entry below it (previousBackStackEntry
@@ -952,8 +962,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 // A new sign-in starts without this phone's unsent drafts, so the screen says so first.
                                 val directDrafts = directThread?.drafts?.collectAsStateWithLifecycle()?.value.orEmpty()
                                 io.github.thiesi.chitchat.feature.account.PasswordScreen(passwords, session, auth::refresh,
-                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
-                                        it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
+                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value?.comesBack == true,
                                     unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty())
                             }
                         }
@@ -963,8 +972,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 val directDrafts = directThread?.drafts?.collectAsStateWithLifecycle()?.value.orEmpty()
                                 io.github.thiesi.chitchat.feature.account.TwoStepScreen(twoStep, session,
                                     installationLabel(session, state.settings.server?.value),
-                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
-                                        it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
+                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value?.comesBack == true,
                                     unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty(),
                                     onSetup = { nav.navigate(AUTHENTICATOR_ROUTE) { launchSingleTop = true } })
                             }
@@ -993,8 +1001,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                             if (session.phase == SessionPhase.AUTHENTICATED && passwords != null) ScreenContent {
                                 val directDrafts = directThread?.drafts?.collectAsStateWithLifecycle()?.value.orEmpty()
                                 io.github.thiesi.chitchat.feature.account.PasswordScreen(passwords, session, auth::refresh,
-                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
-                                        it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
+                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value?.comesBack == true,
                                     unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty(), first = true)
                             }
                         }
@@ -1117,11 +1124,14 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 }
                             }
                         }
-                        composable(SEARCH_ROUTE, arguments = notificationArguments()) { destination ->
+                        composable(SEARCH_ROUTE, arguments = notificationArguments() +
+                            navArgument("room") { type = NavType.LongType; defaultValue = -1L }) { destination ->
                             val args = destination.arguments
                             if (search != null && args != null && matchesSearchScope(displayedSession,
                                 args.getLong("generation", -1), args.getLong("viewer", -1), args.getInt("version", -1), args.getString("server"))) {
                                 MessageSearchScreen(search, displayedSession, destination.id, auth::refresh,
+                                    roomId = args.getLong("room", -1).takeIf { it > 0 },
+                                    roomName = { id -> rooms.state.value.rooms.firstOrNull { it.id == id }?.name },
                                     onOpen = if (messageTargets == null) null else { source, results, hit ->
                                         val actual = nav.currentBackStackEntry
                                         if (actual === destination && destination.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
@@ -1151,7 +1161,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     onManage = manageRoom?.let { { nav.navigate("rooms/$id/manage") { launchSingleTop = true } } },
                                     onTopic = manageRoom?.let { manage -> { text -> manage.suggestInfo(id, text)
                                         nav.navigate("rooms/$id/settings") { launchSingleTop = true } } },
-                                    directCommands = directCommands, onDirect = startDirect,
+                                    directCommands = directCommands, onDirect = startDirect, onSearch = searchRoom(id),
                                     onStopped = { owner -> if (nav.currentBackStackEntry === destination) conversations.background()
                                         else conversations.leavePane(owner) }) {
                                     nav.currentBackStackEntry === destination && destination.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
@@ -1168,7 +1178,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     onManage = manageRoom?.let { { nav.navigate("rooms/$id/manage") { launchSingleTop = true } } },
                                     onTopic = manageRoom?.let { manage -> { text -> manage.suggestInfo(id, text)
                                         nav.navigate("rooms/$id/settings") { launchSingleTop = true } } },
-                                    directCommands = directCommands, onDirect = startDirect,
+                                    directCommands = directCommands, onDirect = startDirect, onSearch = searchRoom(id),
                                     onStopped = { owner -> if (nav.currentBackStackEntry === destination) conversations.background()
                                         else conversations.leavePane(owner) }) {
                                     nav.currentBackStackEntry === destination && destination.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }

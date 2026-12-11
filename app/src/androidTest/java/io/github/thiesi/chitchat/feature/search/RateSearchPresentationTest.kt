@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
@@ -144,6 +145,35 @@ class RateSearchPresentationTest {
             assertInView("message_search_rate_line"); assertInView("message_search_query")
             assertTrue("The results stay", model.state.value.results != null)
             assertTrue("No error line beside it", model.state.value.error == null)
+        }
+    }
+
+    /** A search opened from a room: one chip with its name stands in for the scopes, and leaving it brings them back. */
+    @Test fun aRoomsSearchSaysWhereItLooks() {
+        for ((name, dark, scale) in listOf(Triple("light-default", false, 1f), Triple("dark-default", true, 1f), Triple("light-font200", false, 2f))) {
+            FontScaleTestActivity.requestedFontScale = scale
+            val ops = SearchOps(now); ops.session.value = ops.session.value.copy(rateWaits = emptyMap())
+            ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
+                lateinit var model: MessageSearchViewModel
+                scenario.onActivity { activity ->
+                    model = ViewModelProvider(activity, MessageSearchViewModel.factory(ops))[MessageSearchViewModel::class.java]
+                    activity.showContent { ChitChatTheme(dark = dark) { RealSurface {
+                        val session by ops.session.collectAsState()
+                        MessageSearchScreen(model, session, "entry", refreshSession = {}, onOpen = { _, _, _ -> }, roomId = 43,
+                            roomName = { "Fixture room".takeIf { _ -> it == 43L } }, isCurrentEntry = { true })
+                    } } }
+                }
+                compose.waitUntil(5_000) { model.state.value.entry != null }
+                compose.runOnIdle { model.query(checkNotNull(model.state.value.entry), "fixture"); model.search(checkNotNull(model.state.value.entry)) }
+                compose.waitUntil(5_000) { model.state.value.results != null && !model.state.value.busy }
+                capture("rate-search-room-$name", dark)
+                assertInView("message_search_room")
+                assertTrue(compose.onAllNodesWithTag("message_search_scope_ALL").fetchSemanticsNodes().isEmpty())
+                compose.onNodeWithTag("message_search_room").performClick()
+                compose.onNodeWithTag("message_search_scope_ALL").assertExists()
+                assertEquals("fixture", model.state.value.query)
+                assertEquals(null, model.state.value.roomId)
+            }
         }
     }
 

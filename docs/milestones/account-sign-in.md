@@ -20,7 +20,8 @@ both in Privacy and security. Server contracts read at b2791a0 (v3.10.0): `passw
   fails, nothing was sent and the failure is definite. Then exactly one POST.
   - **Changed:** the fresh sign-in is adopted under a new generation and sign-in time, so every old callback, draft and
     the push record are dropped by their own existing fences. The app goes to Rooms once for that
-    sign-in, where one notice says so (`passwordChanged`, memory only), with **Turn notifications on** when they were on.
+    sign-in, where one notice says so (`passwordChanged`, memory only), with **Turn notifications on** when they were on and can't
+    [come back by themselves](M6b-push-registration.md#after-a-sign-in-that-ended-by-itself-437).
   - **A 4xx** is definite; the session is untouched.
   - **Anything else** is unknown. One session read on the old sign-in settles it: still signed in means nothing changed;
     signed out means it did, and the ended screen and the sign-in form say to try the new password first

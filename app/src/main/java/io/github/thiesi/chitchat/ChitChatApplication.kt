@@ -62,7 +62,9 @@ class ChitChatApplication : Application() {
     internal val pushKeys by lazy { io.github.thiesi.chitchat.core.push.VaultKeyManager(pushVault) }
     private val pushConnector by lazy { io.github.thiesi.chitchat.core.push.UnifiedPushConnector(this, pushKeys) }
     private val pushLocal by lazy {
-        io.github.thiesi.chitchat.core.push.PushLocal(pushVault, pushConnector) {
+        io.github.thiesi.chitchat.core.push.PushLocal(pushVault, pushConnector,
+            resume = io.github.thiesi.chitchat.core.push.FilePushResumeStore(java.io.File(noBackupFilesDir, "push-resume.v1.json")),
+            distributor = { pushDistributors.current() }) {
             getSystemService(android.app.NotificationManager::class.java)?.cancelAll()
         }
     }
@@ -87,6 +89,8 @@ class ChitChatApplication : Application() {
     }
     internal val pushRegistrar by lazy {
         io.github.thiesi.chitchat.core.push.PushRegistrar(pushLocal, pushConnector, sessionRepository, processScope,
+            distributors = pushDistributors,
+            allowed = { androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() },
             poster = io.github.thiesi.chitchat.core.push.AndroidPushPoster(this) { foreground })
     }
     internal val pushDistributors by lazy { io.github.thiesi.chitchat.core.push.UnifiedPushDistributors(this) }

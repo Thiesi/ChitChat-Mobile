@@ -42,6 +42,8 @@ data class MessageSearchState(
     val entry: MessageSearchEntry? = null,
     val query: String = "",
     val scope: MessageSearchScope = MessageSearchScope.ALL,
+    /** Only this room is searched, with scope Rooms, until [MessageSearchViewModel.everywhere]. */
+    val roomId: Long? = null,
     val pending: MessageSearchAttempt? = null,
     val results: MessageSearchResults? = null,
     val selection: MessageSearchSelection? = null,
@@ -86,17 +88,19 @@ class MessageSearchViewModel(private val operations: MessageSearchOperations,
         }
     } } }
 
-    /** Call only from the actual current root entry, never a result/button callback. */
-    fun open(expected: SessionState, navigationEntryId: String): MessageSearchEntry? {
+    /** Call only from the actual current root entry, never a result/button callback. [roomId]: opened from that room. */
+    fun open(expected: SessionState, navigationEntryId: String, roomId: Long? = null): MessageSearchEntry? {
         val latest = session.value.searchOwner()
         if (cleared || latest == null || expected.searchOwner() != latest || navigationEntryId.isBlank()) return null
         val old = mutable.value.entry
         if (owner == latest && old?.navigationEntryId == navigationEntryId) { active = true; return old }
         retire(); owner = latest; active = true
         val entry = MessageSearchEntry(expected, navigationEntryId)
-        mutable.value = MessageSearchState(entry = entry)
+        mutable.value = fresh(entry, roomId?.takeIf { it > 0 })
         return entry
     }
+    private fun fresh(entry: MessageSearchEntry, roomId: Long?) = MessageSearchState(entry = entry, roomId = roomId,
+        scope = if (roomId == null) MessageSearchScope.ALL else MessageSearchScope.ROOMS)
     private fun belongs(entry: MessageSearchEntry) = !cleared && mutable.value.entry === entry &&
         owner != null && owner == entry.original.searchOwner() && owner == session.value.searchOwner()
     private fun usable(entry: MessageSearchEntry) = active && belongs(entry)
@@ -123,27 +127,32 @@ class MessageSearchViewModel(private val operations: MessageSearchOperations,
         return true
     }
     fun scope(entry: MessageSearchEntry, value: MessageSearchScope) {
-        if (usable(entry) && mutable.value.scope != value) {
-            inputRevision++
-            retireSelection()
-            mutable.value = mutable.value.copy(scope = value, selection = null, failedAttempt = null, error = null,
-                rateLimit = mutable.value.rateLimit?.takeIf { it.knownWait })
-        }
+        if (usable(entry) && mutable.value.roomId == null && mutable.value.scope != value) narrow(value, null)
+    }
+    /** Leaves the one room: the next search covers everything. The query stays; nothing is sent. */
+    fun everywhere(entry: MessageSearchEntry) {
+        if (usable(entry) && mutable.value.roomId != null) narrow(MessageSearchScope.ALL, null)
+    }
+    private fun narrow(scope: MessageSearchScope, roomId: Long?) {
+        inputRevision++
+        retireSelection()
+        mutable.value = mutable.value.copy(scope = scope, roomId = roomId, selection = null, failedAttempt = null, error = null,
+            rateLimit = mutable.value.rateLimit?.takeIf { it.knownWait })
     }
     fun search(entry: MessageSearchEntry): MessageSearchAttempt? {
         val value = mutable.value
         if (value.query.isBlank() || value.inputTooLong) return null
-        return start(entry, MessageSearchRequest(value.query, value.scope, PAGE_SIZE))
+        return start(entry, MessageSearchRequest(value.query, value.scope, PAGE_SIZE, roomId = value.roomId))
     }
     fun next(entry: MessageSearchEntry, results: MessageSearchResults): MessageSearchAttempt? {
         if (!browsing(entry, results) || !results.page.canLoadMore) return null
         val original = results.attempt.request
-        return start(entry, MessageSearchRequest(original.query, original.scope, PAGE_SIZE, checkNotNull(results.page.nextOffset)))
+        return start(entry, MessageSearchRequest(original.query, original.scope, PAGE_SIZE, checkNotNull(results.page.nextOffset), original.roomId))
     }
     fun previous(entry: MessageSearchEntry, results: MessageSearchResults): MessageSearchAttempt? {
         if (!browsing(entry, results) || results.attempt.request.offset == 0) return null
         val original = results.attempt.request
-        return start(entry, MessageSearchRequest(original.query, original.scope, PAGE_SIZE, (original.offset - PAGE_SIZE).coerceAtLeast(0)))
+        return start(entry, MessageSearchRequest(original.query, original.scope, PAGE_SIZE, (original.offset - PAGE_SIZE).coerceAtLeast(0), original.roomId))
     }
     private fun browsing(entry: MessageSearchEntry, results: MessageSearchResults) = ready(entry) &&
         !mutable.value.busy && mutable.value.results === results && results.attempt.entry === entry
@@ -182,8 +191,11 @@ class MessageSearchViewModel(private val operations: MessageSearchOperations,
                 } else if (current(attempt, token)) {
                     val denied = failure.kind in setOf(FailureKind.INCOMPATIBLE, FailureKind.EXPIRED) ||
                         failure.status in setOf(401, 403, 404) && failure.code != "csrf_failed"
+                    // The room is gone for this person: its search ends with it, and the query stays for a search everywhere.
+                    val gone = request.roomId != null && failure.status == 404 && failure.code == ROOM_GONE
+                    if (gone && mutable.value.roomId == request.roomId) narrow(MessageSearchScope.ALL, null)
                     mutable.value = mutable.value.copy(results = mutable.value.results.takeUnless { denied },
-                        failedAttempt = attempt.takeIf { inputRevision == originalInputRevision }, error = failure)
+                        failedAttempt = attempt.takeIf { !gone && inputRevision == originalInputRevision }, error = failure)
                 }
             } finally {
                 if (current(attempt, token)) { job = null; mutable.value = mutable.value.copy(pending = null) }
@@ -261,7 +273,7 @@ class MessageSearchViewModel(private val operations: MessageSearchOperations,
     /** Root must skip this during configuration recreation. Resume never replays a POST. */
     fun background(entry: MessageSearchEntry) {
         if (!belongs(entry)) return
-        active = false; retire(); mutable.value = MessageSearchState(entry = entry)
+        active = false; retire(); mutable.value = fresh(entry, mutable.value.roomId)
     }
     fun close(entry: MessageSearchEntry) {
         if (!belongs(entry)) return
@@ -280,6 +292,7 @@ class MessageSearchViewModel(private val operations: MessageSearchOperations,
     companion object {
         const val MAX_QUERY_UNITS = 4096
         const val PAGE_SIZE = 25
+        const val ROOM_GONE = "room_not_found"
         fun factory(operations: MessageSearchOperations): ViewModelProvider.Factory = viewModelFactory {
             initializer { MessageSearchViewModel(operations) }
         }

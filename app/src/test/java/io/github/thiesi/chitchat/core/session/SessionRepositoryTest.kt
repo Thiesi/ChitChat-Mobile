@@ -314,6 +314,26 @@ class SessionRepositoryTest {
         assertFalse(sessions.state.value.logoutUnconfirmed)
     }
 
+    /** #437: only a session the app finds gone has expired; one the server ends on purpose, or a sign-out, is over for push too. */
+    @Test fun pushLearnsWhetherTheSessionExpiredOrWasEnded() = runTest {
+        val calls = mutableListOf<String>()
+        val push = object : PushTeardown {
+            override fun retire(origin: String?, userId: Long?): Long? { calls += "over:$userId"; return null }
+            override fun expired(origin: String, userId: Long?) { calls += "expired:$userId" }
+            override fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?) {}
+        }
+        sessions = repository(push); login()
+        server.enqueue(json(bootstrapBody("null", a))); sessions.refresh()
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertEquals(listOf("expired:7"), calls)
+        calls.clear(); sessions = repository(push); login()
+        assertTrue(sessions.invalidateFromRealtime(sessions.openAccess()))
+        assertEquals(listOf("over:7"), calls)
+        calls.clear(); sessions = repository(push); login()
+        server.enqueue(json("""{"status":"logged_out"}""")); sessions.signOut()
+        assertEquals(listOf("over:7"), calls)
+    }
+
     private class RecordingTeardown(private val id: Long?, private val vault: MemoryVault) : PushTeardown {
         val calls = mutableListOf<Pair<String?, Long?>>()
         val savedSessionAtCall = mutableListOf<Boolean>()
@@ -3720,7 +3740,7 @@ class SessionRepositoryTest {
             val signIns = mutableListOf<Long?>()
             override fun retire(origin: String?, userId: Long?): Long? = null
             override fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?) { signIns += signedInAt }
-            override fun active() = true
+            override fun stopsForGood() = true
         }
         sessions = repository(push)
         login(); drain()

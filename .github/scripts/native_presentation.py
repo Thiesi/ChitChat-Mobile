@@ -115,7 +115,7 @@ RATE_NAME = re.compile(r"rate-(?:room-send-(?:light|dark)-(?:default|font200)|dm
     r"room-send-light-font200-landscape-ime|room-ping-light-default|room-send-unknown-light-default|"
     r"room-conversation-light-default|room-send-twoline-light-font200-details|room-send-light-font200-landscape-after-tap|"
     r"broadcast-(?:light|dark)-(?:default|font200)|broadcast-unknown-light-default|room-send-twoline-light-font200|"
-    r"search-(?:messages|people)-(?:light|dark)-(?:default|font200))[.]png"
+    r"search-(?:messages|people)-(?:light|dark)-(?:default|font200)|search-room-(?:light-default|dark-default|light-font200))[.]png"
     r"|rate-fit-log[.]txt")
 AUTHOR_DESTINATION = ROOT / "app/build/reports/androidTests/author-presentation"
 AUTHOR_NAME = re.compile(r"author-edit-(?:room-(?:light|dark)-(?:default|font200)-(?:unknown|reviewed|editing)|"
@@ -145,7 +145,7 @@ FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|
     r"reports-(light|dark)-(default|font200)-(list|message|close|direct)[.]png|"
     r"remove-message-(light|dark)-(default|font200)[.]png|"
     r"admin-(light|dark)-(default|font200)-(you|people|person|status|lockdown|lockdown-form)[.]png")
-ONBOARDING_NAME = re.compile(r"onboarding-(light|dark)-(default|font200)-(welcome|address|foundtop|found|failure|found-termsprivacy|found-all)[.]png")
+ONBOARDING_NAME = re.compile(r"onboarding-(light|dark)-(default|font200)-(welcome|address|foundtop|found|failure|found-termsprivacy|found-all|about)[.]png")
 UPDATE_DESTINATION = ROOT / "app/build/reports/androidTests/update-presentation"
 UPDATE_NAME = re.compile(r"update-(light|dark)-(default|font200)-(setup|session)(-actions)?[.]png")
 A11Y_DESTINATION = ROOT / "app/build/reports/androidTests/a11y-presentation"
@@ -728,27 +728,29 @@ def collect_rate():
     # #323b3 (PL): the @room/@here line, light and dark x default and 200%, and its unknown variant (5).
     # #364 (PL): the plain two-line draft at 200% with the header yielded (1); the fit decisions' log (TL, PL), text.
     # #323b3b (PL list 9-10): message and people search with the line, light and dark x default and 200% (8).
-    files = list(islice(SOURCE.rglob("ccm-rate-presentation/*"), 30))
-    if (not files or len(files) > 29 or len({p.name for p in files}) != len(files)
+    # Search in one room, on the same screen (3).
+    files = list(islice(SOURCE.rglob("ccm-rate-presentation/*"), 33))
+    if (not files or len(files) > 32 or len({p.name for p in files}) != len(files)
         or any(RATE_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous rate presentation output")
     RATE_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, RATE_DESTINATION / path.name)
-    print(f"Rate presentation captures collected: {len(files)} of 29.")
+    print(f"Rate presentation captures collected: {len(files)} of 32.")
 
 
 def collect_onboarding():
     # Onboarding O2a: Welcome, Where do you chat?, Server found (top and scrolled), default and 2.0 font, light and dark,
     # plus a step 2 failure notice at 2.0. #429: Server found with terms and privacy (4) and all three at light 2.0 (1).
-    files = list(islice(SOURCE.rglob("ccm-onboarding-presentation/*"), 24))
-    if (not files or len(files) > 23 or len({p.name for p in files}) != len(files)
+    # The installation's own words below the choices (3).
+    files = list(islice(SOURCE.rglob("ccm-onboarding-presentation/*"), 27))
+    if (not files or len(files) > 26 or len({p.name for p in files}) != len(files)
         or any(ONBOARDING_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous onboarding presentation output")
     ONBOARDING_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, ONBOARDING_DESTINATION / path.name)
-    print(f"Onboarding presentation captures collected: {len(files)} of 23.")
+    print(f"Onboarding presentation captures collected: {len(files)} of 26.")
 
 
 def collect_nav():
