@@ -158,7 +158,7 @@ internal fun ShellBar(tabs: List<ShellTab>, current: ShellTab, unread: Int?, cou
 internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: String?, pushAvailable: Boolean,
     onNotifications: () -> Unit, onAppearance: () -> Unit, onAccount: () -> Unit, onChangeServer: () -> Unit,
     onLicences: () -> Unit, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null,
-    onChooseUsername: (() -> Unit)? = null) {
+    onChooseUsername: (() -> Unit)? = null, onPicture: (() -> Unit)? = null) {
     @Composable fun Row(text: Int, tag: String, onClick: () -> Unit) =
         LanternTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) { Text(stringResource(text)) }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -167,6 +167,8 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
             Row(R.string.username_choose_title, "you_choose_username", onChooseUsername)
         Column {
             if (pushAvailable) Row(R.string.notification_settings_open, "notification_settings_open", onNotifications)
+            // Nothing new starts while the update state shows, as for the other account rows.
+            if (onPicture != null && !session.updateRequired) Row(R.string.picture_title, "you_picture", onPicture)
             Row(R.string.appearance, "you_appearance", onAppearance)
             Row(R.string.you_privacy_security, "you_account", onAccount)
         }
