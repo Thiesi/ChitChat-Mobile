@@ -169,15 +169,16 @@ class ProfileProtocolTest {
         server.enqueue(json(profileBody(id = 10))); repository.load(original, ProfileRequest(10)); take()
         assertEquals(4, server.requestCount)
     }
-    @Test fun guestAndAnonymousViewersDoNotAcquireThisMemberOnlyNativeCapability() = runTest {
+    @Test fun guestsMayReadAProfileAndAnonymousViewersMayNot() = runTest {
         server.enqueue(json("""{"csrf_token":"$anonymous","user":{"id":10,"username":"Guest","roles":[],"session_version":1,"guest":true},"application":{"version":"3.10.0"},"capabilities":{"schema_version":1},"registration_enabled":false,"sign_in_providers":[],"lockdown":{"enabled":false}}"""))
         sessions.connect((ServerAddress.parse(server.url("/").toString()) as AddressResult.Valid).address); take()
         assertEquals(SessionPhase.GUEST, sessions.state.value.phase)
-        failure { repository.load(sessions.state.value, target) }; assertEquals(1, server.requestCount)
+        server.enqueue(json(profileBody())); repository.load(sessions.state.value, target); take()
+        assertEquals(2, server.requestCount)
         server.enqueue(json("""{"csrf_token":"$anonymous","user":null,"application":{"version":"3.10.0"},"capabilities":{"schema_version":1},"registration_enabled":false,"sign_in_providers":[],"lockdown":{"enabled":false}}"""))
         sessions.connect((ServerAddress.parse(server.url("/").toString()) as AddressResult.Valid).address); take()
         assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
-        failure { repository.load(sessions.state.value, target) }; assertEquals(2, server.requestCount)
+        failure { repository.load(sessions.state.value, target) }; assertEquals(3, server.requestCount)
     }
     @Test fun enrichmentAndAvatarAvailabilityNeverBecomePolicyOrMutationConsent() = runTest {
         val original = login(); assertNull(original.chatPolicy); assertNull(original.privacy)

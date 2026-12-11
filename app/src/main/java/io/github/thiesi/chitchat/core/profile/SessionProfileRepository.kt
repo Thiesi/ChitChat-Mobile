@@ -10,7 +10,7 @@ internal class SessionProfileRepository(private val sessions: SessionRepository)
         val userId = request.userId
         val roomId = request.roomId
         validateProfileTarget(userId, roomId)
-        val access = sessions.openAccess(expected)
+        val access = sessions.openAccess(expected, guests = true)
         return sessions.authorized(access) { profile(userId, roomId) }
     }
 }

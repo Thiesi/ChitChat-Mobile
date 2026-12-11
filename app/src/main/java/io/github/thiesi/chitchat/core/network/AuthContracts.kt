@@ -64,6 +64,11 @@ internal class SessionReply(
     /** `user.username_change` (username-change.md), attached from the raw body. */
     @kotlinx.serialization.Transient
     var requiredUsername: io.github.thiesi.chitchat.core.account.RequiredUsername? = null
+    /** `guest_access` and `user.guest_expires_at` (guest-access.md), attached from the raw body. */
+    @kotlinx.serialization.Transient
+    var guestVisitsOffered: Boolean = false
+    @kotlinx.serialization.Transient
+    var visitEnds: java.time.Instant? = null
 }
 
 /** `POST password.php` (authentication.md). */
@@ -137,6 +142,19 @@ internal class AuthReply(
     /** `user.username_change`, as on [SessionReply]. */
     @kotlinx.serialization.Transient
     var requiredUsername: io.github.thiesi.chitchat.core.account.RequiredUsername? = null
+    /** `user.guest_expires_at` on a started visit. */
+    @kotlinx.serialization.Transient
+    var visitEnds: java.time.Instant? = null
+}
+
+/** `POST guest/start.php` (guest-access.md). */
+@Serializable
+internal class GuestStartRequest(
+    @SerialName("challenge_nonce") val challengeNonce: String?,
+    @SerialName("challenge_solution") val challengeSolution: String?,
+    @SerialName("accepted_rules_version") val acceptedRulesVersion: Int? = null,
+) {
+    override fun toString() = "GuestStartRequest(redacted)"
 }
 
 @Serializable

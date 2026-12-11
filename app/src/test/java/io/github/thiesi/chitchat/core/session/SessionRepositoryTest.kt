@@ -3892,6 +3892,147 @@ class SessionRepositoryTest {
         assertFalse("Not the rules", sessions.state.value.rulesRefused)
     }
 
+    // Guest visits (guest-access.md).
+    private val guest = """{"id":90,"username":"Guest-k7q2","roles":["guest"],"session_version":1,"guest":true,
+        "guest_expires_at":"2026-12-12 09:30:00+00"}"""
+    private fun offering(person: String = "null", csrf: String = a) = bootstrapBody(person, csrf).dropLast(1) + ""","guest_access":true}"""
+    private fun visit() = json("""{"csrf_token":"$b","user":$guest}""", 201, "SITE=guest; Secure; HttpOnly; Path=/")
+    private suspend fun visitsOffered() {
+        server.enqueue(json(offering(), cookie = "SITE=anon; Secure; HttpOnly; Path=/"))
+        sessions.connect(address()); take()
+        assertEquals(true, sessions.state.value.public?.guestVisits)
+    }
+    private suspend fun visiting() {
+        visitsOffered()
+        server.enqueue(json("""{"challenge":null}""")); server.enqueue(visit())
+        sessions.startVisit(null); take(); take()
+        assertEquals(SessionPhase.GUEST, sessions.state.value.phase)
+    }
+
+    @Test fun onlyAnActualTrueOffersAVisitAndWithoutItNothingIsSent() = runTest {
+        for (value in listOf("false", "null", "\"true\"", "1")) {
+            server.enqueue(json(bootstrapBody().dropLast(1) + ""","guest_access":$value}"""))
+            sessions.connect(address()); take()
+            assertEquals(value, false, sessions.state.value.public?.guestVisits)
+        }
+        sessions.startVisit(null)
+        assertEquals(4, server.requestCount)
+        assertEquals(GuestStart.IDLE, sessions.state.value.guestStart)
+    }
+
+    @Test fun aVisitSolvesAFreshCheckSendsOnePostAndIsNeverStored() = runTest {
+        visitsOffered()
+        server.enqueue(json("""{"challenge":{"nonce":"0123456789abcdef0123456789abcdef","bits":4}}"""))
+        server.enqueue(visit())
+        sessions.startVisit(4)
+        assertEquals("/api/v1/guest/challenge.php", take().url.encodedPath)
+        val request = take()
+        assertEquals("/api/v1/guest/start.php", request.url.encodedPath)
+        assertEquals(a, request.headers["X-CSRF-Token"])
+        val body = request.body!!.utf8()
+        assertTrue(body, body.contains(""""challenge_nonce":"0123456789abcdef0123456789abcdef"""") &&
+            body.contains(""""accepted_rules_version":4"""))
+        val state = sessions.state.value
+        assertEquals(SessionPhase.GUEST, state.phase)
+        assertTrue(state.signedIn); assertFalse(state.busy); assertFalse(state.canChangeServer)
+        assertEquals("Guest-k7q2", state.user?.username)
+        assertEquals(Instant.parse("2026-12-12T09:30:00Z"), state.visitEnds)
+        assertNull(vault.saved); assertEquals(0, vault.saves)
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test fun everyRefusedVisitIsNamedAndLeavesSigningInAlone() = runTest {
+        for ((status, code, expected) in listOf(Triple(403, "guest_access_blocked", GuestStart.BLOCKED),
+            Triple(429, "guest_limit_reached", GuestStart.FULL), Triple(403, "guest_access_disabled", GuestStart.NOT_OFFERED))) {
+            visitsOffered()
+            server.enqueue(json("""{"challenge":null}""")); server.enqueue(error(code, status))
+            sessions.startVisit(null); take(); take()
+            val state = sessions.state.value
+            assertEquals(code, expected, state.guestStart)
+            assertEquals(SessionPhase.ANONYMOUS, state.phase)
+            assertFalse(state.busy); assertFalse(state.refreshRequired); assertNull(state.error)
+            assertEquals("$code sets no session-wide wait", 0L, state.retryAtMillis)
+            assertEquals(code, expected != GuestStart.NOT_OFFERED, state.public?.guestVisits)
+        }
+        // The session still works for an ordinary sign-in.
+        server.enqueue(signedIn()); sessions.signIn("Alice", "fixture-password", false); take()
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    @Test fun aRefusedCheckSendsNoStart() = runTest {
+        visitsOffered()
+        server.enqueue(error("guest_access_disabled", 403))
+        sessions.startVisit(null)
+        assertEquals("/api/v1/guest/challenge.php", take().url.encodedPath)
+        assertEquals(GuestStart.NOT_OFFERED, sessions.state.value.guestStart)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun changedRulesAreReadAgainAndTheVisitIsNotResent() = runTest {
+        visitsOffered()
+        server.enqueue(json("""{"challenge":null}""")); server.enqueue(error("rules_version_outdated", 409))
+        server.enqueue(json(offering().dropLast(1) + publishedRules.replace("\"version\":4", "\"version\":5")))
+        sessions.startVisit(4)
+        assertEquals(listOf("/api/v1/guest/challenge.php", "/api/v1/guest/start.php", "/api/v1/session.php"),
+            List(3) { take().url.encodedPath })
+        assertEquals(GuestStart.RULES_CHANGED, sessions.state.value.guestStart)
+        assertEquals(5, sessions.state.value.public?.policies?.rules?.version)
+        assertEquals(4, server.requestCount)
+    }
+
+    /** A lost answer may be a started visit: one session read settles it, never a second start. */
+    @Test fun aLostAnswerIsSettledByASessionReadOnly() = runTest {
+        for (started in listOf(true, false)) {
+            visitsOffered()
+            server.enqueue(json("""{"challenge":null}""")); server.enqueue(error("server_error", 500))
+            sessions.startVisit(null); take(); take()
+            assertEquals(GuestStart.UNKNOWN, sessions.state.value.guestStart)
+            assertTrue(sessions.state.value.refreshRequired)
+            val before = server.requestCount
+            sessions.startVisit(null)
+            assertEquals("Nothing starts before the read", before, server.requestCount)
+            server.enqueue(json(offering(if (started) guest else "null", b)))
+            sessions.refresh()
+            assertEquals("/api/v1/session.php", take().url.encodedPath)
+            assertEquals(if (started) SessionPhase.GUEST else SessionPhase.ANONYMOUS, sessions.state.value.phase)
+            assertEquals(if (started) GuestStart.IDLE else GuestStart.NOT_STARTED, sessions.state.value.guestStart)
+            assertEquals(started, sessions.state.value.visitEnds != null)
+            if (started) { server.enqueue(json("{}")); sessions.signOut(); take() }
+        }
+    }
+
+    @Test fun aVisitThatEndsNamesTheGuestUntilTheNextConnection() = runTest {
+        visiting()
+        server.enqueue(json(offering()))
+        sessions.refresh(); take()
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertEquals("Guest-k7q2", sessions.state.value.endedVisit?.name)
+        server.enqueue(json(offering()))
+        sessions.connect(address()); take()
+        assertNull(sessions.state.value.endedVisit)
+        assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
+    }
+
+    /** As on the server, every call is closed to a guest unless it opts in. */
+    @Test fun aGuestReachesOnlyWhatOptsIn() = runTest {
+        visiting()
+        val rooms = io.github.thiesi.chitchat.core.rooms.SessionRoomRepository(sessions)
+        server.enqueue(json(roomList))
+        assertEquals(1, rooms.list().size)
+        assertEquals("/api/v1/rooms/list.php", take().url.encodedPath)
+        val before = server.requestCount
+        val state = sessions.state.value
+        suspend fun closed(block: suspend () -> Unit) {
+            try { block(); fail("Open to a guest") } catch (failure: ApiFailure) { assertEquals(FailureKind.EXPIRED, failure.kind) }
+        }
+        closed { rooms.transferSnapshot(42) }
+        closed { sessions.openAccess(state) }
+        closed { io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open() }
+        closed { io.github.thiesi.chitchat.core.direct.SessionDirectRepository(sessions).inbox() }
+        assertEquals("Refused on the phone", before, server.requestCount)
+        assertNull(vault.saved)
+    }
+
     private class MemoryVault : SessionVault {
         var saved: SavedSession? = null
         var failWrites = false
