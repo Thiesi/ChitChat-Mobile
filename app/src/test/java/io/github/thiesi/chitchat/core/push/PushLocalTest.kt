@@ -70,9 +70,9 @@ class PushLocalTest {
         local.on(7); local.expired(origin, 7); assertNotNull(note.note)
         local.retire(origin, 7); assertNull("Signed out after all", note.note)
         local.on(7).let { local.endpointFailed(it.instance, PushPhoneStatus.Unconfirmed) }
-        assertTrue(local.stopsForGood())
+        assertTrue(local.stopsForGood()); assertFalse(local.status.value.comesBack)
         local.expired(origin, 7); assertNull(note.note)
-        local.on(7); assertFalse(local.stopsForGood())
+        local.on(7); assertFalse(local.stopsForGood()); assertTrue(local.status.value.comesBack)
         app = null; assertTrue(local.stopsForGood())
         local.expired(origin, 7); assertNull(note.note)
     }
