@@ -27,6 +27,7 @@ import io.github.thiesi.chitchat.core.ui.ChoiceSheet
 import io.github.thiesi.chitchat.core.ui.Pebble
 import io.github.thiesi.chitchat.core.ui.SheetEdge
 import io.github.thiesi.chitchat.core.ui.SheetNote
+import io.github.thiesi.chitchat.core.ui.SheetRow
 import kotlinx.coroutines.delay
 
 @Composable
@@ -48,21 +49,18 @@ internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnte
     LaunchedEffect(phase, state?.presenceStale) {
         if (phase !in setOf(PresencePhase.ACTIVE, PresencePhase.WARNING) || state?.presenceStale != false) usersOpen = false
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // In the room's sheet the people are a row of their own; above the messages only the line and Stay show.
+    Column(if (people) Modifier.padding(horizontal = SheetEdge, vertical = 4.dp) else Modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(presenceStatus(eligible, phase)), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        if (eligible && phase == PresencePhase.WARNING) Text(pluralStringResource(R.plurals.presence_remaining, remaining, remaining))
         if (eligible && phase == PresencePhase.WARNING) {
-            TextButton(onClick = enter, enabled = canEnter) {
-                Text(stringResource(R.string.presence_stay))
-            }
+            Text(pluralStringResource(R.plurals.presence_remaining, remaining, remaining))
+            TextButton(onClick = enter, enabled = canEnter) { Text(stringResource(R.string.presence_stay)) }
         }
-        if (people && phase in setOf(PresencePhase.ACTIVE, PresencePhase.WARNING) && state != null) {
-            if (state.presenceStale) Text(stringResource(R.string.presence_list_stale))
-            else TextButton(onClick = { usersOpen = true }) {
-                Text(pluralStringResource(R.plurals.presence_people, state.users.size, state.users.size))
-            }
-        }
+        if (people && phase in setOf(PresencePhase.ACTIVE, PresencePhase.WARNING) && state?.presenceStale == true)
+            Text(stringResource(R.string.presence_list_stale))
     }
+    if (people && phase in setOf(PresencePhase.ACTIVE, PresencePhase.WARNING) && state != null && !state.presenceStale) SheetRow(R.drawable.ic_people,
+        pluralStringResource(R.plurals.presence_people, state.users.size, state.users.size), { usersOpen = true }, "presence_open")
     if (usersOpen && state != null && !state.presenceStale) ChoiceSheet(stringResource(R.string.presence_people_title), "presence_people",
         { usersOpen = false }, scrolls = false) {
         LazyColumn(Modifier.fillMaxWidth()) {

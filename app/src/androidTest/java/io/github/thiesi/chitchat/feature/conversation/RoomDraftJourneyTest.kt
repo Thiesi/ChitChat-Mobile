@@ -170,7 +170,7 @@ class RoomDraftJourneyTest {
         compose.onNodeWithTag("room_draft_discard:42").performScrollTo().assertIsDisplayed()
         typing.capture("room-draft-capacity-manager.png")
         compose.onNodeWithTag("room_draft_discard:42").assertIsEnabled().performClick()
-        dialogButton(R.string.rooms_close).assertIsDisplayed().performClick()
+        compose.onNodeWithTag("sheet_close").assertIsDisplayed().performClick()
         input().performTextInput("New room fixture")
         compose.onNodeWithTag("conversation_send").assertIsDisplayed().assertIsEnabled()
         compose.runOnIdle {

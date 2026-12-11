@@ -341,7 +341,7 @@ class CompletionJourneyTest {
             .assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         assertDialogFont()
         capture("$label-after-details")
-        compose.onNode(hasText(text(R.string.rooms_close)) and hasAnyAncestor(isDialog())).assertIsDisplayed().performNativeTap()
+        compose.onNodeWithTag("sheet_close").assertIsDisplayed().performNativeTap()
     }
     private fun capture(label: String) {
         // The pinned Compose library supports Dialog window capture from API28.

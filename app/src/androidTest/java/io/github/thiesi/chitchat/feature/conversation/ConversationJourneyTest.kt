@@ -163,7 +163,7 @@ class ConversationJourneyTest {
         if (!compose.onNodeWithText("Manual refresh; realtime", substring = true).isDisplayed()) {
             compose.onNodeWithContentDescription("Room details").performClick()
             compose.onNodeWithText("Manual refresh; realtime", substring = true).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Close").performClick()
+            compose.onNodeWithTag("sheet_close").performClick()
         }
         else compose.onNodeWithText("Manual refresh; realtime", substring = true).assertIsDisplayed()
         val body = (1..30).joinToString("\n") { "Tall fixture line $it" }
@@ -244,8 +244,8 @@ class ConversationJourneyTest {
         compose.onNodeWithTag("conversation_composer").assertIsDisplayed()
         compose.onNodeWithTag("conversation_send").assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithContentDescription("Room details").performClick()
-        compose.onNodeWithText("Room details").assertIsDisplayed()
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("conversation_details_sheet").assertIsDisplayed()
+        compose.onNodeWithTag("sheet_close").performClick()
         compose.runOnIdle { assertEquals(0, fake.sends); assertEquals(30L, fake.lastRead); assertEquals(1, fake.readCalls) }
     }
 
