@@ -177,21 +177,30 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
             if (!session.canChangeServer) Text(stringResource(R.string.sign_out_to_change_server))
         }
         Column(Modifier.testTag("you_session")) { AuthScreen(session, auth) }
-        Column(Modifier.testTag("you_about"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.you_about), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.you_app_version, BuildConfig.VERSION_NAME))
-            Row(R.string.oss_licences_open, "licences_open", onLicences)
-            // The app's own privacy policy and legal notice (PL): always, after the app's items and before the server's
-            // documents. No separate Datenschutz row: the privacy policy is it (owner, PL 2026-11-28).
-            AppPrivacyRow()
-            AppImpressumRow()
-            // The server's documents, each only when published (play-readiness.md §1); the legal notice is a link only.
-            // Nothing new starts while the update state shows (server-update.md), as on Server found.
-            if (onPolicy != null && !session.updateRequired) PolicyRows(session, server, onPolicy, "you")
-            LegalNoticeRow(session, server)
-            io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink(session.public?.accessibilityFeedback, Modifier.fillMaxWidth())
-        }
+        AboutSection(session, server, onLicences, onPolicy)
         PrivacyCard()
+    }
+}
+
+/** The app's and the server's own pages, for members and guests. */
+@Composable
+internal fun AboutSection(session: SessionState, server: String?, onLicences: () -> Unit,
+    onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)?) {
+    Column(Modifier.testTag("you_about"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.you_about), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.you_app_version, BuildConfig.VERSION_NAME))
+        LanternTextButton(onClick = onLicences, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("licences_open")) {
+            Text(stringResource(R.string.oss_licences_open))
+        }
+        // The app's own privacy policy and legal notice (PL): always, after the app's items and before the server's
+        // documents. No separate Datenschutz row: the privacy policy is it (owner, PL 2026-11-28).
+        AppPrivacyRow()
+        AppImpressumRow()
+        // The server's documents, each only when published (play-readiness.md §1); the legal notice is a link only.
+        // Nothing new starts while the update state shows (server-update.md), as on Server found.
+        if (onPolicy != null && !session.updateRequired) PolicyRows(session, server, onPolicy, "you")
+        LegalNoticeRow(session, server)
+        io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink(session.public?.accessibilityFeedback, Modifier.fillMaxWidth())
     }
 }
 
