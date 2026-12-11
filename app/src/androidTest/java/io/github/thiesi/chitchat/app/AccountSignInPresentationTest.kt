@@ -109,17 +109,23 @@ class AccountSignInPresentationTest {
             .assertTextContains(text(R.string.password_change_drafts), substring = true)
         compose.onNodeWithTag("password_submit").performScrollTo().assertIsNotEnabled()
         capture("$prefix-password", top = "password_change_also")
-        enter("password_current", "old-fixture-value"); enter("password_new", "new-fixture-value"); enter("password_confirm", "different-value")
+        enter("password_current", "old-fixture-value"); enter("password_new", "new-fixture-value"); enter("password_confirm", "different-value"); done()
         compose.onNodeWithTag("password_submit").performScrollTo().performClick()
         compose.onNodeWithText(text(R.string.password_mismatch)).assertExists()
         assertEquals("A mismatch sends nothing", 0, accounts.changes)
-        enter("password_confirm", "new-fixture-value")
+        enter("password_confirm", "new-fixture-value"); done()
         compose.onNodeWithTag("password_submit").performScrollTo().performClick()
         compose.waitUntil(5_000) { model.state.value.outcome == PasswordChange.Unknown }
         compose.onNodeWithTag("password_submit").assertDoesNotExist()
         compose.onNodeWithTag("password_check").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertEquals(1, checks); assertEquals("Never sent twice", 1, accounts.changes) }
         capture("$prefix-unconfirmed", top = "password_unknown")
+    }
+
+    /** Setting text can bring the keyboard up, and the button is away while it shows (#275); Done puts it down. */
+    private fun done() {
+        compose.onNodeWithTag("password_confirm").performImeAction()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("password_submit").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun enter(tag: String, value: String) = compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(value)

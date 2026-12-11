@@ -74,6 +74,16 @@ those truncated lines and booleans are kept, in the `r8-smoke-report` artifact, 
 the step reached and the reason); never raw logcat or field content. One
 attempt, no retries. Whether it becomes gating is decided once it has run clean.
 
+**R8 push check (2026-12-11, #438 a):** the same job then checks push in a shrunk build, since neither Tink nor the
+UnifiedPush libraries ship shrinker rules. The build type `r8smoke` exists only with `-Pccm.r8Smoke`. It's release with the
+debug key plus one activity (`app/src/r8smoke`), and it's never shipped. `.github/scripts/r8_push_smoke.py` compares its R8
+mapping with release's (it may keep no push class that release drops), installs it and starts the activity once, still
+offline. The app's own vault and key manager must decrypt the public RFC 8291 example. The embedded Google distributor must
+reach Google's services, read their offline refusal and report `INTERNAL_ERROR`. Every later failure has that same reason,
+so the library's own log lines prove the call; they're tied to embedded-fcm-distributor 3.1.0. The check uses its own vault
+file, Keystore alias and instance, and no server. `push.json` in the `r8-smoke-report` artifact keeps booleans, fixed words
+and truncated fatal lines only. It does not prove that a real push arrives; that stays a check on a phone.
+
 **Native job time limits (2026-11-20):** the API35 `journey` and the API36 `api36-observation` jobs have a 45-minute
 limit (it was 30). Over the 40 PR runs before the change, completed runs took 19.6–29.3 minutes (journey, median 23.8)
 and 21.0–29.6 (API36, median 25.1). Two were cancelled at 30 minutes, one of them (#315, run 44679216707) after the log
@@ -156,7 +166,9 @@ the PR, without retry or rewriting the failure status. Every other API35 case,
 api36-product-defects, JVM/lint/debug/release build gate and BOTH written current-head
 reviews must pass; the scope must be conflict-free. No other failure or API36/product
 defect is covered. The rule ends when fixed or immediately if user impact is shown.
-Release/device/accessibility gates remain required.
+Release/device/accessibility gates remain required. **This rule ended on 2026-12-11** with the
+[rotation correction](milestones/recreated-composer-insets-observation.md#cause-and-fix-2026-12-11): that failure now
+blocks like any other. Earlier failures stay recorded as failed.
 
 The earlier [Completion cleanup allowance](https://github.com/Thiesi/ChitChat-Mobile/issues/1#issuecomment-6729587072)
 and its owner-confirmed [API36/product-guard extension](https://github.com/Thiesi/ChitChat-Mobile/issues/1#issuecomment-6737201774)
@@ -168,8 +180,8 @@ observations hidden inside the same 5000ms wait, with no extra hide, tap or focu
 A later re-show from the test's own earlier tap is outside this completion-time contract.
 
 The owner-confirmed [#177 rule](https://github.com/Thiesi/ChitChat-Mobile/issues/1#issuecomment-6832503284)
-(2026-11-12) lets a PR merge when its only failures beyond the covered API35 ReplyComposer
-signature are the exact #177 Completion cleanup timeout, on API35 or API36:
+(2026-11-12) lets a PR merge when its only failures (until 2026-12-11, beyond the covered API35
+ReplyComposer signature) are the exact #177 Completion cleanup timeout, on API35 or API36:
 `CompletionJourneyTest` `@After` cleanup, `ComposeTimeoutException` 5000ms via
 `CompletionImeCleanup.awaitCompletionImeHidden`, with the existing failure-only sample pattern
 (Compose IME above 0, native observations unobserved) and no other cause. Record each occurrence
@@ -180,8 +192,8 @@ is fixed or immediately if user impact is shown; release, device and accessibili
 unchanged. PR205 was its first application.
 PR131's classifier is delivered; no manual-classifier deferral remains. The bounded
 pre-theme/current and real-MainActivity observations are recorded on issue69; the latter
-covers only its measured synthetic API35 path. The separate ReplyComposer investigation
-remains lower priority and is not scheduled.
+covers only its measured synthetic API35 path. The ReplyComposer investigation is closed
+(see the rotation correction above).
 
 The reporter can be manually dispatched with a completed Android PR run ID to report existing artifacts idempotently; it never invokes tests or changes a result. The privileged job checks out only the default branch, validates the originating workflow/PR/head and bounds/checksums the single JSON artifact. Raw assertions, messages, logcat and credentials are not copied into PR comments.
 
