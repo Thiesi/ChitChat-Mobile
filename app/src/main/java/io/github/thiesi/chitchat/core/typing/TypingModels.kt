@@ -4,7 +4,6 @@ import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.realtime.RealtimeEvent
 import io.github.thiesi.chitchat.core.session.SessionState
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,7 +19,7 @@ class TypingPerson(val id: Long, val username: String)
 
 data class TypingAccount(val server: String?, val generation: Long, val user: Long, val version: Int)
 
-internal fun SessionState.typingAccount() = user?.takeIf { phase == SessionPhase.AUTHENTICATED && !it.guest }
+internal fun SessionState.typingAccount() = user?.takeIf { signedIn }
     ?.let { TypingAccount(server?.value, generation, it.id, it.sessionVersion) }
 
 internal fun hasTypingContent(value: String): Boolean = value.trim().let { it.isNotEmpty() && !it.startsWith('/') }
