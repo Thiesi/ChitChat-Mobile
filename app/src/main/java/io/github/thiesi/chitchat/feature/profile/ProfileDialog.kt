@@ -36,16 +36,15 @@ fun ProfileDialog(state: ProfileState, canRefresh: Boolean, onRefresh: () -> Uni
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state.loading) { CircularProgressIndicator(); Text(stringResource(R.string.profile_loading)) }
                 state.snapshot?.profile?.let { person ->
-                    Text(profileInitial(person.username), style = MaterialTheme.typography.headlineLarge,
-                        modifier = Modifier.testTag("profile_initial"))
+                    val pictures = io.github.thiesi.chitchat.core.ui.LocalProfilePictures.current
+                    androidx.compose.runtime.LaunchedEffect(pictures, state.snapshot) { pictures?.known(person.id, person.avatarVersion) }
+                    io.github.thiesi.chitchat.core.ui.Pebble(person.username, person.id, Modifier.testTag("profile_initial"), size = 96.dp)
                     Text(person.username, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("profile_username"))
                     person.badge?.takeIf { it.isNotBlank() }?.let { Text(it, Modifier.testTag("profile_badge")) }
                     val date = serverInstant(person.memberSince)?.atZone(ZoneId.systemDefault())?.let {
                         noBreakDate(it, locale)
                     }
                     if (date != null) Text(stringResource(if (person.guest) R.string.profile_visit_since else R.string.profile_member_since, date))
-                    // Metadata is no permission or image URL. Do not describe an unloaded avatar as absent.
-                    Text(stringResource(R.string.profile_read_only))
                     // Reporting is a safety action, never destructive: a plain text row, not error-coloured (reporting.md).
                     if (!state.loading && state.error == null) {
                         if (onReport != null) TextButton(onClick = onReport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
