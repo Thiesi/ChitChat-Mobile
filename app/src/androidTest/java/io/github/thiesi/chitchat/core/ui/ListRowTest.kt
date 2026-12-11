@@ -41,7 +41,8 @@ class ListRowTest {
         val results = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
         val result = results.single()
-        assertEquals("$text on one line", 1, result.lineCount); assertFalse("$text whole", result.hasVisualOverflow)
+        // Not hasVisualOverflow: it compares the node's width with the whole width on offer (see NavShellPresentationTest).
+        assertEquals("$text on one line", 1, result.lineCount); assertFalse("$text whole", result.isLineEllipsized(0))
     }
 
     private fun bounds(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
