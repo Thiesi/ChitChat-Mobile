@@ -210,7 +210,7 @@ class AccountViewModelTest {
 
     @Test fun leavingCancelsWaitingVerificationAndNeverRetriesIt() = runTest(dispatcher) {
         start(); advanceUntilIdle()
-        model.leave(); advanceUntilIdle()
+        model.cancel(); advanceUntilIdle()
         model.verify("fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals(ExportStage.CANCELLED, model.state.value.stage)
         assertNull(model.state.value.methods)

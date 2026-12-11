@@ -67,7 +67,6 @@ private fun AccountContent(model: AccountViewModel, session: SessionState, onRef
         // Requests belong to the surviving ViewModel; rotation is not leaving the app.
         if (activity?.isChangingConfigurations != true) model.background()
     }
-    androidx.compose.runtime.DisposableEffect(model) { onDispose { if (activity?.isChangingConfigurations != true) model.leave() } }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(session.retryAtMillis) {
         do { now = System.currentTimeMillis(); if (now < session.retryAtMillis) delay(1000) }
