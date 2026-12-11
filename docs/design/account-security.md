@@ -2,7 +2,8 @@
 
 Built so far: **Change password** and **Where you're signed in**
 ([account sign-in](../milestones/account-sign-in.md), which also records where the wording became shorter or more exact
-than below). Set a password, two-step sign-in, sign-in methods and profile pictures are still to come.
+than below), and **Two-step sign-in** ([two-step](../milestones/two-step-sign-in.md)), with [passkeys](../milestones/passkeys.md). Set a
+password, sign-in methods and profile pictures are still to come.
 
 Status: presentation spec for the M6 account and security screens, written ahead of the
 engineering slices (technical lead, 2026-11-09). It's grounded in the ChitChat API docs at main
@@ -15,7 +16,7 @@ Maintainer decisions on 2026-11-09 (issue #1, comment 6734871007): authenticator
 (ChitChat#205) is wanted. **Both shipped in ChitChat v3.7.0, inside CCM's minimum server version
 (3.10.0 since 2026-11-14; 3.9.0 from 2026-11-12, 3.7.0 from 2026-11-11)** (technical lead). Native passkeys (ChitChat#145) and the browser sign-in
 handoff (ChitChat#146) shipped in v3.6.0, so the minimum includes their server halves too. The
-app half of passkeys (B1, Credential Manager) is still to be built. There are no per-feature
+app half of passkeys (B1, Credential Manager) is [built](../milestones/passkeys.md). There are no per-feature
 version checks or older-server fallbacks. Operator settings (`capabilities.totp`,
 `capabilities.native_passkey_origins`, `capabilities.signed_in_sessions`) still decide what a
 given server offers.
@@ -102,9 +103,8 @@ settings row (title, supporting text, chevron when it opens a screen).
 4. **Your data** (existing): **Export my data**.
 5. **Delete account** (play-readiness.md §2), an `error`-colored text row at the bottom.
 
-The **profile picture** is edited from the You header: tapping the pebble opens its sheet. The
-same sheet is reachable from a "Profile picture" row at the top of Privacy and security, for
-people who don't expect the header to be tappable.
+The **profile picture** has its own "Profile picture" row on You, opening a pushed screen (built as in
+[profile-pictures.md](../milestones/profile-pictures.md), which wins where the sheet below differs).
 
 ## Profile picture
 
@@ -172,9 +172,9 @@ people who don't expect the header to be tappable.
     re-reads the status and shows that note.
   - **Add a passkey**: **Dependency B1** (native passkeys through Credential Manager, trusted
     app origins and each server's Digital Asset Links). The backend half (ChitChat#145) is in
-    the 3.10.0 minimum. The row activates once B1 is built, on servers where
-    `native_passkey_origins` is true. Until then, the row reads "Adding passkeys in the app is
-    coming. You can add one on {installation}'s website." It never opens a browser by itself.
+    the 3.10.0 minimum. Built on servers where `native_passkey_origins` is true, from Android 14
+    ([passkeys](../milestones/passkeys.md)). Elsewhere the line names {installation}'s website; it
+    never opens a browser by itself.
 - **Recovery codes:** "{n} of your recovery codes are left." When it's 3 or fewer, add "Make new
   codes soon." in honey.
   - **Make new recovery codes**: a decision dialog first, "Replace your recovery codes? Your

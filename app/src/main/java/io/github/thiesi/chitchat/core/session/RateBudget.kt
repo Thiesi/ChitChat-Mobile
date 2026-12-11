@@ -51,6 +51,12 @@ enum class RateBudget {
      */
     ROOM_MENTIONABLE_USER_SEARCH,
 
+    /** `room_invite`: `public/api/v1/rooms/invite.php:23–26`, before RoomService. */
+    ROOM_INVITE,
+
+    /** `room_invitable_user_search`: `public/api/v1/admin/rooms/search-users.php:21–24`, before the lookup. */
+    ROOM_INVITABLE_USER_SEARCH,
+
     /** `direct_message_send`: `public/api/v1/direct-messages/send.php:23–24`, before DirectMessageService. */
     DIRECT_MESSAGE_SEND,
 
@@ -68,7 +74,8 @@ enum class RateBudget {
     /** `personal_data_export`: `public/api/v1/account/export.php:24–25`, before PersonalDataExportService. */
     PERSONAL_DATA_EXPORT,
 
-    /** `attachment_upload`: `public/api/v1/attachments/upload.php:25–26`, before AttachmentService (room uploads). */
+    /** `attachment_upload`: `public/api/v1/attachments/upload.php:25–26`, before AttachmentService (room uploads),
+     * and `account/avatar/upload.php`, which consumes the same policy before AvatarService (your profile picture). */
     ATTACHMENT_UPLOAD,
 
     /**
@@ -103,6 +110,12 @@ enum class RateBudget {
     MFA_RECOVERY,
 
     /**
+     * `mfa_assertion`: `src/Auth/MfaService.php:214` (a passkey's options) and `:238` (its answer), each before its work.
+     * Only confirming while signed in is mapped; a pending sign-in or reset has no account session to keep it with.
+     */
+    MFA_ASSERTION,
+
+    /**
      * `recovery_key_management`: `public/api/v1/account/recovery-key.php:22` via `src/Auth/RecoveryKeyService.php:27`,
      * before its transaction (:28).
      */
@@ -114,8 +127,37 @@ enum class RateBudget {
      */
     SESSIONS_MANAGEMENT,
 
+    /**
+     * `native_auth_start`: `src/Auth/NativeAuth/NativeAuthTransactions.php:60–61` (per address and per app session), before
+     * the step-up check. Only the signed-in starts are mapped; signing in has no session to keep it with.
+     */
+    NATIVE_AUTH_START,
+
     /** `username_change`: `public/api/v1/account/username.php:25`, before UsernameChangeService. */
     USERNAME_CHANGE,
+
+    /**
+     * `mfa_management`: `src/Auth/MfaService.php:120` and `:153` (adding a passkey), `:474` (recovery codes), `:499`
+     * (rename), `:519` (remove) and `src/Auth/Totp/TotpService.php` `managementAttempt` (begin, cancel, remove), each before its work. Confirm also
+     * spends the two code-verification policies, so it stays unmapped.
+     */
+    MFA_MANAGEMENT,
+
+    /**
+     * `moderation_action`: `public/api/v1/moderation/guest-end.php:24`, `guest-block.php:25`, `require-username-change.php:26`,
+     * `claim.php:23` and `resolve.php:23`, each before its service. One shared budget. Muting, signing out and banning have
+     * none.
+     */
+    MODERATION_ACTION,
+
+    /**
+     * `moderation_queue`: `public/api/v1/moderation/cases.php:21`, `case.php:21` and `case-avatar.php:20`, each before
+     * ReportService. One shared budget for reading reports.
+     */
+    MODERATION_QUEUE,
+
+    /** `admin_user_search`: `public/api/v1/admin/users.php:21–24`, before UserDirectoryService. */
+    ADMIN_USER_SEARCH,
 }
 
 /**

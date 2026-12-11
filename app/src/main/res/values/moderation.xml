@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The profile card's entry and its sheet. %1$s is the person. -->
+    <string name="moderation_open">Moderate %1$s…</string>
+    <string name="moderation_title">Moderation</string>
+    <string name="moderation_in_room">In %1$s</string>
+    <string name="moderation_everywhere">Everywhere</string>
+    <string name="moderation_visit">Their visit</string>
+
+    <string name="moderation_muted_until">Muted until %1$s</string>
+    <string name="moderation_muted_open">Muted until someone lifts it</string>
+    <string name="moderation_banned_until">Banned until %1$s</string>
+    <string name="moderation_banned_open">Banned until someone lifts it</string>
+    <string name="moderation_with_reason">%1$s: %2$s</string>
+    <string name="moderation_name_pending">Has to choose a new username</string>
+
+    <string name="moderation_mute_room">Mute in this room…</string>
+    <string name="moderation_unmute_room">Lift the mute in this room</string>
+    <string name="moderation_mute_everywhere">Mute everywhere…</string>
+    <string name="moderation_unmute_everywhere">Lift the mute everywhere</string>
+    <string name="moderation_new_name">Require a new username…</string>
+    <string name="moderation_picture">Remove profile picture…</string>
+    <string name="moderation_sign_out">Sign out everywhere…</string>
+    <string name="moderation_ban">Ban…</string>
+    <string name="moderation_unban">Lift the ban</string>
+    <string name="moderation_end_visit">End visit…</string>
+    <string name="moderation_block">Block guests from this connection…</string>
+
+    <!-- The questions, what each does, and its button. -->
+    <string name="moderation_remove_body">They can join again if the room is open to them. Otherwise they need an invitation.</string>
+    <string name="moderation_mute_room_title">Mute %1$s in %2$s?</string>
+    <string name="moderation_mute_room_body">They can still read, but they can’t write, react or send files in this room.</string>
+    <string name="moderation_mute_everywhere_title">Mute %1$s everywhere?</string>
+    <string name="moderation_mute_everywhere_body">They can still read, but they can’t write, react or send files in any room. It also stops their direct messages.</string>
+    <string name="moderation_mute_confirm">Mute</string>
+    <string name="moderation_new_name_title">Require a new username?</string>
+    <string name="moderation_new_name_body">The name %1$s disappears at once, and a neutral one takes its place. They can still read, but they have to choose a new name before they can write again.</string>
+    <string name="moderation_new_name_confirm">Require a new name</string>
+    <string name="moderation_picture_title">Remove %1$s’s profile picture?</string>
+    <string name="moderation_picture_body">They’ll be told that it was removed.</string>
+    <string name="moderation_sign_out_title">Sign %1$s out everywhere?</string>
+    <string name="moderation_sign_out_body">They’re signed out on every device. They can sign in again.</string>
+    <string name="moderation_sign_out_confirm">Sign out</string>
+    <string name="moderation_ban_title">Ban %1$s?</string>
+    <string name="moderation_ban_body">They’re signed out everywhere and can’t sign in until the ban ends.</string>
+    <string name="moderation_ban_confirm">Ban</string>
+    <string name="moderation_end_visit_title">End %1$s’s visit?</string>
+    <string name="moderation_end_visit_body">They’re signed out and leave every room.</string>
+    <string name="moderation_end_visit_confirm">End visit</string>
+    <string name="moderation_block_title">Block guests from this connection?</string>
+    <string name="moderation_block_body">Every guest on the same connection as %1$s leaves now, and nobody can visit from it for a while. You won’t see the connection’s address. Members on it aren’t affected.</string>
+    <string name="moderation_block_confirm">Block</string>
+
+    <string name="moderation_how_long">How long?</string>
+    <string name="moderation_hour">1 hour</string>
+    <string name="moderation_day">1 day</string>
+    <string name="moderation_week">1 week</string>
+    <string name="moderation_month">30 days</string>
+    <string name="moderation_until_lifted">Until someone lifts it</string>
+
+    <string name="moderation_reason">Reason</string>
+    <string name="moderation_reason_optional">Reason (optional)</string>
+    <string name="moderation_reason_seen">%1$s will see this reason.</string>
+    <string name="moderation_reason_private">%1$s won’t see this reason. Only people who run this server can.</string>
+    <string name="moderation_reason_counter">%1$d / %2$d</string>
+    <string name="moderation_reason_too_long">Too long: %1$d / %2$d</string>
+
+    <!-- The server posts these lines in English, so they're quoted as they'll stand in the room. -->
+    <string name="moderation_tell_choose">Choose how long to see what the room is told.</string>
+    <string name="moderation_tell_line">Everyone sees: “%1$s” Not the reason, and not your name.</string>
+    <string name="moderation_tell_muted" translatable="false">%1$s was muted in this room %2$s.</string>
+    <string name="moderation_tell_banned" translatable="false">%1$s was banned %2$s.</string>
+    <string name="moderation_tell_hour" translatable="false">for 1 hour</string>
+    <string name="moderation_tell_day" translatable="false">for 1 day</string>
+    <string name="moderation_tell_week" translatable="false">for 7 days</string>
+    <string name="moderation_tell_month" translatable="false">for 30 days</string>
+    <string name="moderation_tell_open" translatable="false">until further notice</string>
+
+    <!-- What happened. -->
+    <string name="moderation_done_removed">%1$s was removed from the room.</string>
+    <string name="moderation_done_muted_room">%1$s is muted in this room.</string>
+    <string name="moderation_done_unmuted_room">%1$s isn’t muted in this room any more.</string>
+    <string name="moderation_done_muted">%1$s is muted everywhere.</string>
+    <string name="moderation_done_unmuted">%1$s isn’t muted everywhere any more.</string>
+    <string name="moderation_done_new_name">%1$s has to choose a new username.</string>
+    <string name="moderation_done_picture">%1$s’s profile picture was removed.</string>
+    <string name="moderation_done_signed_out">%1$s was signed out everywhere.</string>
+    <string name="moderation_done_banned">%1$s is banned.</string>
+    <string name="moderation_done_unbanned">%1$s isn’t banned any more.</string>
+    <string name="moderation_done_visit">%1$s’s visit is over.</string>
+    <string name="moderation_done_blocked">Guests from that connection are blocked.</string>
+
+    <string name="moderation_unsure_body">Nothing was sent twice. Check before you do anything else.</string>
+    <string name="moderation_check">Check</string>
+    <string name="moderation_not_there">That didn’t go through. You can try again.</string>
+    <string name="moderation_unknowable">The answer got lost, so it may or may not have worked. Doing it again does no harm.</string>
+    <string name="moderation_read_failed">Couldn’t read what applies to this person now. Check your connection, then try again.</string>
+    <string name="moderation_nothing_left">There’s nothing more you can do here.</string>
+    <string name="moderation_rate">You’ve done that a lot in a short time. Try again in %1$s.</string>
+    <string name="moderation_rate_unknown">You’ve done that a lot in a short time. Try again later.</string>
+
+    <string name="moderation_rights_changed">You can’t do that any more. Someone’s role may have changed.</string>
+    <string name="moderation_mute_over">That mute had already ended.</string>
+    <string name="moderation_visit_over">That visit is already over.</string>
+    <string name="moderation_connection_unknown">This server doesn’t know which connection they’re on, so it can’t block it.</string>
+    <string name="moderation_name_already">%1$s already has to choose a new username.</string>
+    <string name="moderation_picture_gone">%1$s doesn’t have a profile picture any more.</string>
+
+    <!-- Someone else's room message. -->
+    <string name="remove_message_action">Remove message…</string>
+    <string name="remove_message_title">Remove this message?</string>
+    <string name="remove_message_quote">“%1$s”</string>
+    <string name="remove_message_body">It disappears for everyone in the room, together with its file. %1$s is told that a moderator removed it.</string>
+    <string name="remove_message_confirm">Remove</string>
+    <string name="remove_message_done">Message removed.</string>
+</resources>

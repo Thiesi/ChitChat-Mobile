@@ -14,7 +14,13 @@ internal class MfaStatus(
     @SerialName("recovery_codes_remaining") val remaining: Int,
     /** #436: `totp {enabled, available, …}` (totp.md); read through [totpUsable], presence-gated. */
     val totp: kotlinx.serialization.json.JsonElement? = null,
+    /** The ways the server would accept now; read through [passkeyUsable]. */
+    @SerialName("usable_methods") val usable: kotlinx.serialization.json.JsonElement? = null,
 ) {
+    /** Listed by the server, so the account has one and the server can check it. Missing or malformed is not usable. */
+    val passkeyUsable: Boolean get() = (usable as? kotlinx.serialization.json.JsonArray).orEmpty().any {
+        (it as? kotlinx.serialization.json.JsonPrimitive)?.let { method -> method.isString && method.content == "passkey" } == true }
+
     /** Usable for step-up only when both are the JSON literal true; missing or malformed is not usable, never an error. */
     val totpUsable: Boolean get() {
         val fields = totp as? JsonObject ?: return false
@@ -23,6 +29,18 @@ internal class MfaStatus(
         return strictTrue("enabled") && strictTrue("available")
     }
 }
+
+@Serializable
+internal class ConfirmAuthenticatorRequest(@SerialName("enrollment_id") val id: String, val code: String)
+
+@Serializable
+internal class CancelAuthenticatorRequest(@SerialName("enrollment_id") val id: String)
+
+@Serializable
+internal class RenamePasskeyRequest(@SerialName("credential_id") val id: Long, val label: String)
+
+@Serializable
+internal class RemovePasskeyRequest(@SerialName("credential_id") val id: Long)
 
 @Serializable
 internal class IdentityMethodsReply(@SerialName("has_password") val hasPassword: Boolean)

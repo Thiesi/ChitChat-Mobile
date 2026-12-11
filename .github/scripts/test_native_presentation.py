@@ -228,11 +228,14 @@ class PresentationGateTests(unittest.TestCase):
     def test_you_captures_are_copied_and_keep_the_original_status(self):
         self.results(7)
         files = [Path("you-light-default-header.png"), Path("you-dark-font200-pushedbar.png"),
-            Path("you-dark-default-about-termsprivacy.png"), Path("you-light-font200-about-all.png")]
+            Path("you-dark-default-about-termsprivacy.png"), Path("you-light-font200-about-all.png"),
+            Path("picture-dark-font200-crop.png"), Path("sheet-light-default-actions.png"),
+            Path("sheet-dark-font200-help.png"), Path("sheet-light-default-commands.png"), Path("dateformat-dark-font200-formats.png"), Path("invite-light-font200.png"),
+            Path("loading-light-font200.png")]
         self.you_files(files)
         self.assertEqual(7, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.YOU_DESTINATION / path.name)
-        self.assertEqual(5, self.copy.call_count)
+        self.assertEqual(12, self.copy.call_count)
 
     def bar_files(self, files):
         self.glob.side_effect = lambda pattern: (iter(files) if pattern == "ccm-bar-presentation/*"
@@ -240,7 +243,7 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_bar_captures_are_copied_and_keep_the_original_status(self):
         self.results(7)
-        files = [Path("bar-privacy-security-default.png"), Path("bar-direct-root-font200.png"),
+        files = [Path("bar-privacy-security-default.png"), Path("bar-conversation-font200.png"),
             Path("bar-activity-root-default.png"), Path("bar-privacy-security-font200-firstframe.png"),
             Path("bar-privacy-security-font200-settledcontent.png")]
         self.bar_files(files)
@@ -250,7 +253,7 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_excess_ambiguous_or_foreign_bar_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"bar-search-default-{n}.png") for n in range(17)],
+        for files in ([Path(f"bar-search-default-{n}.png") for n in range(19)],
             [Path("a/bar-search-default.png"), Path("b/bar-search-default.png")],
             # Light only, and the first frame is the 2.0 privacy-security scene only.
             [Path("bar-search-dark-default.png")], [Path("bar-search-font200-firstframe.png")],
@@ -262,7 +265,7 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_excess_ambiguous_or_foreign_you_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"you-light-default-session-{n}.png") for n in range(26)],
+        for files in ([Path(f"you-light-default-session-{n}.png") for n in range(42)],
             [Path("a/you-dark-default-about.png"), Path("b/you-dark-default-about.png")], [Path("other-app.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.you_files(files)
             self.assertEqual(0, runner.main())
@@ -437,15 +440,18 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_find_people_captures_are_copied_and_keep_the_original_status(self):
         self.results(5)
-        files = [Path("find-people-light-default-top.png"), Path("find-people-dark-font200-joined.png")]
+        files = [Path("find-people-light-default-top.png"), Path("find-people-dark-font200-joined.png"),
+            Path("manage-room-light-default-settings-guests.png"), Path("manage-room-dark-font200-unsure.png"),
+            Path("moderate-person-dark-font200-mute.png"), Path("reports-light-default-close.png"),
+            Path("remove-message-dark-font200.png"), Path("admin-dark-font200-lockdown-form.png")]
         self.find_people_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.FIND_PEOPLE_DESTINATION / path.name)
-        self.assertEqual(3, self.copy.call_count)
+        self.assertEqual(9, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_find_people_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"find-people-light-default-top-{n}.png") for n in range(17)],
+        for files in ([Path(f"find-people-light-default-top-{n}.png") for n in range(113)],
             [Path("a/find-people-dark-default-top.png"), Path("b/find-people-dark-default-top.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.find_people_files(files)
             self.assertEqual(0, runner.main())
@@ -460,15 +466,17 @@ class PresentationGateTests(unittest.TestCase):
         files = [Path("recovery-light-default-display-api32.png"), Path("recovery-dark-font200-display.png"),
             Path("recovery-dark-default-dialog.png"), Path("recovery-light-font200-display-end.png"),
             Path("recovery-light-font200-display-api32-end.png"), Path("recovery-dark-default-notset.png"),
-            Path("recovery-light-font200-notice.png"), Path("account-dark-font200-places-empty.png")]
+            Path("recovery-light-font200-notice.png"), Path("account-dark-font200-places-empty.png"),
+            Path("twostep-light-font200-setup-key.png"), Path("twostep-dark-default-codes.png"), Path("twostep-dark-font200-passkey-name.png"),
+            Path("methods-dark-font200-confirm-waiting.png"), Path("methods-light-default-set-password.png")]
         self.recovery_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.RECOVERY_DESTINATION / path.name)
-        self.assertEqual(9, self.copy.call_count)
+        self.assertEqual(14, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_recovery_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"recovery-light-default-display-{n}.png") for n in range(47)],
+        for files in ([Path(f"recovery-light-default-display-{n}.png") for n in range(107)],
             [Path("a/recovery-dark-default-dialog.png"), Path("b/recovery-dark-default-dialog.png")],
             [Path("recovery-dark-default-dialog-api32.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.recovery_files(files)
@@ -608,24 +616,24 @@ class PresentationGateTests(unittest.TestCase):
             self.assertEqual(0, runner.main())
             self.assertFalse(any(call.args[1].parent == runner.A11Y_NODES_DESTINATION for call in self.copy.call_args_list), name)
 
-    # Every capture the step-up presentation test writes (22 before #436) plus #436 T2's 6.
+    # Every capture the step-up presentation test writes (22 before #436) plus #436 T2's 6 and a passkey's 2.
     ALL_STEP_UP = ([f"stepup-{t}-{s}-{k}.png" for t in ("light", "dark") for s in ("default", "font200")
             for k in ("export", "replace", "create", "transfer", "recovery", "totp")]
         + [f"stepup-light-font200-landscape-{e}.png" for e in ("top", "end")]
-        + [f"stepup-light-{s}-totp-unavailable-nocodes.png" for s in ("default", "font200")])
+        + [f"stepup-light-{s}-{k}.png" for s in ("default", "font200") for k in ("totp-unavailable-nocodes", "passkey")])
 
-    def test_all_twenty_eight_step_up_captures_are_accepted(self):
+    def test_all_thirty_step_up_captures_are_accepted(self):
         self.results(5)
         files = [Path(name) for name in self.ALL_STEP_UP]
-        self.assertEqual(28, len(files)); self.assertEqual(28, len(set(self.ALL_STEP_UP)))
+        self.assertEqual(30, len(files)); self.assertEqual(30, len(set(self.ALL_STEP_UP)))
         self.step_up_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.STEP_UP_DESTINATION / path.name)
-        self.assertEqual(29, self.copy.call_count)
+        self.assertEqual(31, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_step_up_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"stepup-light-default-export-{n}.png") for n in range(29)],
+        for files in ([Path(f"stepup-light-default-export-{n}.png") for n in range(31)],
             [Path(name) for name in self.ALL_STEP_UP] + [Path("stepup-light-default-export-extra.png")],
             [Path("a/stepup-dark-default-export.png"), Path("b/stepup-dark-default-export.png")],
             [Path("stepup-dark-default-delete.png")], [Path("stepup-dark-font200-landscape-top.png")], [Path("other.png")],
@@ -728,16 +736,16 @@ class PresentationGateTests(unittest.TestCase):
         + [f"reset-{t}-default-{k}.png" for t in ("light", "dark") for k in ("stop", "cancelled")]
         + [f"reset-{t}-font200-{k}.png" for t in ("light", "dark") for k in ("passkey", "failed", "unknown", "cancel-unknown")]
         + [f"reset-light-{s}-429-known.png" for s in ("default", "font200")]
-        + [f"reset-light-{s}-mfa-totp.png" for s in ("default", "font200")]) # #436 T2
+        + [f"reset-light-{s}-mfa-{k}.png" for s in ("default", "font200") for k in ("totp", "passkey")]) # #436 T2, passkeys
 
-    def test_all_twenty_eight_reset_captures_are_accepted(self):
+    def test_all_thirty_reset_captures_are_accepted(self):
         self.results(5)
         files = [Path(name) for name in self.ALL_RESET]
-        self.assertEqual(28, len(files)); self.assertEqual(28, len(set(self.ALL_RESET)))
+        self.assertEqual(30, len(files)); self.assertEqual(30, len(set(self.ALL_RESET)))
         self.reset_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.RESET_DESTINATION / path.name)
-        self.assertEqual(29, self.copy.call_count)
+        self.assertEqual(31, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_reset_output_is_rejected_before_copy(self):
         self.results(0)
@@ -918,7 +926,7 @@ class PresentationGateTests(unittest.TestCase):
         files = [Path("rate-room-send-light-default.png"), Path("rate-dm-send-dark-font200.png"),
             Path("rate-room-send-light-font200-landscape-ime.png"), Path("rate-room-ping-light-default.png"),
             Path("rate-room-send-unknown-light-default.png"), Path("rate-room-conversation-light-default.png"),
-            Path("rate-room-send-light-font200-details.png"), Path("rate-room-send-light-font200-landscape-after-tap.png"),
+            Path("rate-room-send-twoline-light-font200-details.png"), Path("rate-room-send-light-font200-landscape-after-tap.png"),
             Path("rate-broadcast-dark-font200.png"), Path("rate-broadcast-unknown-light-default.png"), Path("rate-fit-log.txt"),
             Path("rate-search-messages-light-default.png"), Path("rate-search-people-light-default.png")]
         self.rate_files(files)
@@ -971,17 +979,18 @@ class PresentationGateTests(unittest.TestCase):
         + [f"auth-{t}-{s}-register-429-{w}.png" for t in ("light", "dark") for s in ("default", "font200") for w in ("known", "unknown")]
         + [f"auth-light-{s}-register-429-ended.png" for s in ("default", "font200")]
         # #436 T2: the authenticator step and its three light states.
-        + [f"auth-{t}-{s}-mfa-totp.png" for t in ("light", "dark") for s in ("default", "font200")]
-        + [f"auth-light-{s}-mfa-totp-{k}.png" for s in ("default", "font200") for k in ("switched", "invalid", "unavailable")])
+        + [f"auth-{t}-{s}-mfa-{k}.png" for k in ("totp", "passkey") for t in ("light", "dark") for s in ("default", "font200")]
+        + [f"auth-light-{s}-mfa-totp-{k}.png" for s in ("default", "font200") for k in ("switched", "invalid", "unavailable")]
+        + [f"auth-invalidated-revoked-light-{s}.png" for s in ("default", "font200")])
 
-    def test_all_fifty_four_auth_captures_are_accepted(self):
+    def test_all_sixty_auth_captures_are_accepted(self):
         self.results(5)
         files = [Path(name) for name in self.ALL_AUTH]
-        self.assertEqual(54, len(files)); self.assertEqual(54, len(set(self.ALL_AUTH)))
+        self.assertEqual(60, len(files)); self.assertEqual(60, len(set(self.ALL_AUTH)))
         self.auth_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.AUTH_DESTINATION / path.name)
-        self.assertEqual(55, self.copy.call_count)
+        self.assertEqual(61, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_auth_output_is_rejected_before_copy(self):
         self.results(0)
@@ -1035,17 +1044,18 @@ class PresentationGateTests(unittest.TestCase):
     def test_guidelines_captures_are_copied_and_keep_the_original_status(self):
         self.results(5)
         files = [Path("guidelines-light-default-plain.png"), Path("guidelines-dark-font200-rules-actions.png"),
-            Path("guidelines-light-font200-outdated.png"), Path("guidelines-dark-font200-create-dialog.png")]
+            Path("guidelines-light-font200-outdated.png"), Path("guidelines-dark-font200-create-dialog.png"),
+            Path("guest-dark-font200-question.png"), Path("browser-light-font200-sign-up.png")]
         self.guidelines_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.GUIDELINES_DESTINATION / path.name)
-        self.assertEqual(5, self.copy.call_count)
+        self.assertEqual(7, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_guidelines_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"guidelines-light-default-plain-{n}.png") for n in range(30)],
+        for files in ([Path(f"guidelines-light-default-plain-{n}.png") for n in range(62)],
             [Path("a/guidelines-dark-default-plain.png"), Path("b/guidelines-dark-default-plain.png")],
-            [Path("guidelines-dark-default-create-actions.png")], [Path("other.png")]):
+            [Path("guidelines-dark-default-create-actions.png")], [Path("guest-dark-default-rooms.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.guidelines_files(files)
             self.assertEqual(0, runner.main())
             self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()

@@ -160,9 +160,7 @@ class MessageSearchJourneyTest {
         content(privacy = false); input("needle")
         compose.onNodeWithTag("message_search_submit").assertIsNotEnabled()
         compose.runOnIdle { assertTrue(api.calls.isEmpty()) }
-        compose.onNodeWithContentDescription("Search options and privacy").performNativeTap()
         compose.onNodeWithTag("message_search_scope_ROOMS").performNativeTap()
-        compose.onNodeWithText("Close").performNativeTap()
         compose.onNodeWithTag("message_search_submit").performNativeTap()
         compose.waitUntil(5_000) { model.state.value.results != null }
         compose.runOnIdle { assertEquals(MessageSearchScope.ROOMS, api.calls.single().scope) }
@@ -237,7 +235,7 @@ class MessageSearchJourneyTest {
         compose.runOnIdle { repeat(200) {
             checkNotNull(model.next(checkNotNull(model.state.value.entry), checkNotNull(model.state.value.results)))
         } }
-        val ceiling = "The search page limit has been reached. Refine your terms to find more specific results."
+        val ceiling = "That’s as far as a search goes. Add a word to narrow it down."
         compose.onNodeWithTag("message_search_results").performScrollToNode(hasText(ceiling))
         compose.onNodeWithText(ceiling).assertIsDisplayed()
         compose.onNodeWithTag("message_search_next").assertIsNotEnabled()

@@ -102,12 +102,16 @@ class RoomReactionStateTest {
         model.reveal(10); assertTrue(model.beginReactions(fake.session.value, 42, row()))
     }
 
-    @Test fun guestAndNonmemberDoNotAcquireMemberReactionState() = runTest(dispatcher) {
+    @Test fun aGuestReactsOnlyWhereGuestsMayWriteAndANonmemberNever() = runTest(dispatcher) {
         open(); fake.member = false; model.refresh(); runCurrent()
         assertFalse(model.beginReactions(fake.session.value, 42, row()))
         fake.member = true; fake.session.value = fake.session.value.copy(phase = SessionPhase.GUEST,
             user = SessionUser(7, "Fixture", listOf("guest"), 1, true)); runCurrent(); model.open(42); runCurrent()
         assertFalse(model.beginReactions(fake.session.value, 42, row()))
+        fake.guestAccess = "read"; model.refresh(); runCurrent()
+        assertFalse(model.beginReactions(fake.session.value, 42, row()))
+        fake.guestAccess = "write"; model.refresh(); runCurrent()
+        model.setReaction(begin(), ReactionEmoji.HEART, true); runCurrent(); assertEquals(1, fake.writes)
     }
 
     /** #447: the reload after a confirmed add or remove reads no fresh policy (the ACK is in hand); Check history does. */
@@ -358,7 +362,7 @@ class RoomReactionStateTest {
         override val session = MutableStateFlow(SessionState(generation = 1, phase = SessionPhase.AUTHENTICATED,
             user = SessionUser(7, "Fixture", listOf("member"), 1, false), chatPolicy = policy()))
         val rows = mutableMapOf<Long, List<RoomMessage>>()
-        var member = true; var mute: RoomMute? = null
+        var member = true; var guestAccess = "none"; var mute: RoomMute? = null
         var writes = 0; var reads = 0; var sends = 0; var histories = 0
         var failure: ApiFailure? = null; var getFailure: ApiFailure? = null; var sendFailure: ApiFailure? = null
         var authorFailure: ApiFailure? = null; var cancelWrite = false
@@ -366,7 +370,7 @@ class RoomReactionStateTest {
         var gate: CompletableDeferred<Unit>? = null; var historyGate: CompletableDeferred<Unit>? = null
         var readGate: CompletableDeferred<Unit>? = null
         override suspend fun context(roomId: Long) = ConversationContext(RoomInfo(roomId, "fixture", "Fixture", "", "private", 0, 0, 7,
-            if (member) "member" else null, false, "none", 0, 0, mute), session.value.chatPolicy ?: policy())
+            if (member) "member" else null, false, guestAccess, 0, 0, mute), session.value.chatPolicy ?: policy())
         /** #447: the model's context reads' freshness (true = a bootstrap), in order. */
         val fresh = mutableListOf<Boolean>()
         override suspend fun context(roomId: Long, fresh: Boolean): ConversationContext { this.fresh += fresh; return context(roomId) }
@@ -397,6 +401,7 @@ class RoomReactionStateTest {
         }
         override suspend fun setDirect(expected: SessionState, original: DirectMessage, emoji: ReactionEmoji, selected: Boolean): List<MessageReaction> = error("No DM consumer")
         override suspend fun editRoom(expected: SessionState, original: RoomMessage, body: String): RoomMessage = error("No author write expected")
+        override suspend fun removeRoom(expected: SessionState, original: RoomMessage, reason: String): RoomMessage = error("Own messages only")
         override suspend fun deleteRoom(expected: SessionState, original: RoomMessage): RoomMessage {
             authorFailure?.let { throw it }; error("No author write expected")
         }

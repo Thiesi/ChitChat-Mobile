@@ -158,18 +158,24 @@ internal fun ShellBar(tabs: List<ShellTab>, current: ShellTab, unread: Int?, cou
 internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: String?, pushAvailable: Boolean,
     onNotifications: () -> Unit, onAppearance: () -> Unit, onAccount: () -> Unit, onChangeServer: () -> Unit,
     onLicences: () -> Unit, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null,
-    onChooseUsername: (() -> Unit)? = null) {
+    onPicture: (() -> Unit)? = null, onChooseUsername: (() -> Unit)? = null, onInvite: (() -> Unit)? = null,
+    openReports: io.github.thiesi.chitchat.feature.moderation.OpenReports? = null,
+    steward: io.github.thiesi.chitchat.feature.admin.StewardRoutes? = null) {
     @Composable fun Row(text: Int, tag: String, onClick: () -> Unit) =
         LanternTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) { Text(stringResource(text)) }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        session.user?.let { user -> ProfileHeader(user.username, user.roles) }
+        session.user?.let { user -> ProfileHeader(user.username, user.id, user.roles) }
         if (onChooseUsername != null && session.requiredUsername != null && !session.updateRequired)
             Row(R.string.username_choose_title, "you_choose_username", onChooseUsername)
         Column {
             if (pushAvailable) Row(R.string.notification_settings_open, "notification_settings_open", onNotifications)
+            // Nothing new starts while the update state shows, as for the other account rows.
+            if (onPicture != null && !session.updateRequired) Row(R.string.picture_title, "you_picture", onPicture)
             Row(R.string.appearance, "you_appearance", onAppearance)
             Row(R.string.you_privacy_security, "you_account", onAccount)
+            if (onInvite != null) Row(R.string.invite_title, "you_invite", onInvite)
         }
+        if (steward != null && !session.updateRequired) io.github.thiesi.chitchat.feature.admin.LookingAfter(openReports, session, steward)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.saved_server), style = MaterialTheme.typography.titleMedium)
             server?.let { Text(it) }
@@ -177,21 +183,30 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
             if (!session.canChangeServer) Text(stringResource(R.string.sign_out_to_change_server))
         }
         Column(Modifier.testTag("you_session")) { AuthScreen(session, auth) }
-        Column(Modifier.testTag("you_about"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.you_about), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.you_app_version, BuildConfig.VERSION_NAME))
-            Row(R.string.oss_licences_open, "licences_open", onLicences)
-            // The app's own privacy policy and legal notice (PL): always, after the app's items and before the server's
-            // documents. No separate Datenschutz row: the privacy policy is it (owner, PL 2026-11-28).
-            AppPrivacyRow()
-            AppImpressumRow()
-            // The server's documents, each only when published (play-readiness.md §1); the legal notice is a link only.
-            // Nothing new starts while the update state shows (server-update.md), as on Server found.
-            if (onPolicy != null && !session.updateRequired) PolicyRows(session, server, onPolicy, "you")
-            LegalNoticeRow(session, server)
-            io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink(session.public?.accessibilityFeedback, Modifier.fillMaxWidth())
-        }
+        AboutSection(session, server, onLicences, onPolicy)
         PrivacyCard()
+    }
+}
+
+/** The app's and the server's own pages, for members and guests. */
+@Composable
+internal fun AboutSection(session: SessionState, server: String?, onLicences: () -> Unit,
+    onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)?) {
+    Column(Modifier.testTag("you_about"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.you_about), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.you_app_version, BuildConfig.VERSION_NAME))
+        LanternTextButton(onClick = onLicences, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("licences_open")) {
+            Text(stringResource(R.string.oss_licences_open))
+        }
+        // The app's own privacy policy and legal notice (PL): always, after the app's items and before the server's
+        // documents. No separate Datenschutz row: the privacy policy is it (owner, PL 2026-11-28).
+        AppPrivacyRow()
+        AppImpressumRow()
+        // The server's documents, each only when published (play-readiness.md §1); the legal notice is a link only.
+        // Nothing new starts while the update state shows (server-update.md), as on Server found.
+        if (onPolicy != null && !session.updateRequired) PolicyRows(session, server, onPolicy, "you")
+        LegalNoticeRow(session, server)
+        io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink(session.public?.accessibilityFeedback, Modifier.fillMaxWidth())
     }
 }
 
@@ -211,21 +226,15 @@ private fun LegalNoticeRow(session: SessionState, server: String?) {
     if (choosing) io.github.thiesi.chitchat.core.ui.ExternalLinkChoice(url, title, "you_legal_notice") { choosing = false }
 }
 
-/** The global roles the server reports, highest first; anything else (member, unknown) shows no badge. */
-private val GLOBAL_ROLES = listOf("super_admin" to R.string.role_super_admin, "admin" to R.string.role_admin,
-    "chat_admin" to R.string.role_chat_admin, "global_moderator" to R.string.role_global_moderator)
-
-/** You's header: initial pebble, username and a display-only badge for the highest reported global role. */
+/** You's header: your picture or initial, username and a display-only badge for the highest reported global role. */
 @Composable
-private fun ProfileHeader(username: String, roles: List<String>) {
+private fun ProfileHeader(username: String, userId: Long, roles: List<String>) {
     val colors = ChitChatTheme.colors
     Row(Modifier.testTag("you_header"), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).background(colors.raised, CircleShape), contentAlignment = Alignment.Center) {
-            Text(username.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = colors.text)
-        }
+        io.github.thiesi.chitchat.core.ui.Pebble(username, userId, size = 48.dp)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(username, style = MaterialTheme.typography.titleLarge)
-            GLOBAL_ROLES.firstOrNull { it.first in roles }?.let { (_, label) ->
+            io.github.thiesi.chitchat.feature.admin.highestRole(roles)?.let { label ->
                 Text(stringResource(label), Modifier.testTag("you_role").background(colors.steward, CircleShape)
                     .padding(horizontal = 10.dp, vertical = 2.dp), color = colors.onSteward, style = MaterialTheme.typography.labelMedium)
             }

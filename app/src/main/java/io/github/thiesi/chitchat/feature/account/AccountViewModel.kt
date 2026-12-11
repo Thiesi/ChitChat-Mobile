@@ -8,6 +8,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.thiesi.chitchat.core.account.AccountAccess
 import io.github.thiesi.chitchat.core.account.AccountOperations
 import io.github.thiesi.chitchat.core.account.allowedBy
+import io.github.thiesi.chitchat.core.account.holdsDialog
+import io.github.thiesi.chitchat.core.account.prove
+import io.github.thiesi.chitchat.core.account.refusesProof
 import io.github.thiesi.chitchat.core.account.VerificationMethods
 import io.github.thiesi.chitchat.core.account.withStepUp
 import io.github.thiesi.chitchat.core.network.ApiFailure
@@ -124,19 +127,15 @@ class AccountViewModel(private val operations: AccountOperations) : ViewModel() 
         val current = access ?: return
         val waiting = gate ?: return
         val methods = mutable.value.methods ?: return
-        if (mutable.value.stage != ExportStage.VERIFYING || mutable.value.verificationBusy || secret.isEmpty() ||
+        if (mutable.value.stage != ExportStage.VERIFYING || mutable.value.verificationBusy || verification?.isActive == true || secret.isEmpty() ||
             !proof.allowedBy(methods)) return
         val recovery = proof == io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE
         val attempt = sequence
         recoveryInFlight = recovery
-        mutable.value = mutable.value.copy(verificationBusy = true, error = null)
+        mutable.value = mutable.value.copy(verificationBusy = proof.holdsDialog, error = null)
         verification = viewModelScope.launch {
             try {
-                val remaining = when (proof) {
-                    io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE -> current.verifyRecovery(secret)
-                    io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD -> { current.verifyPassword(secret); null }
-                    io.github.thiesi.chitchat.core.account.StepUpProof.TOTP -> { current.verifyTotp(secret); null }
-                }
+                val remaining = current.prove(secret, proof)
                 current.ensureCurrent()
                 if (sequence == attempt) {
                     mutable.value = mutable.value.copy(stage = ExportStage.RUNNING, methods = null,
@@ -146,8 +145,7 @@ class AccountViewModel(private val operations: AccountOperations) : ViewModel() 
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: ApiFailure) {
                 if (sequence == attempt) {
-                    if (failure.code == "step_up_invalid_credentials" || failure.code == "invalid_recovery_code" ||
-                        failure.code == "invalid_totp") {
+                    if (failure.refusesProof(proof)) {
                         mutable.value = mutable.value.copy(error = failure, verificationBusy = false)
                     } else if (proof == io.github.thiesi.chitchat.core.account.StepUpProof.TOTP && failure.isTotpUnavailable()) {
                         // #436: definite; the authenticator isn't offered again in this dialog, the other choices remain.

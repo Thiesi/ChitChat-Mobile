@@ -82,6 +82,15 @@ class NavShellJourneyTest {
         override suspend fun savePureBlack(enabled: Boolean) = Unit
         override suspend fun saveTheme(theme: ThemePreference) = Unit
     })
+    private val dateFormat = io.github.thiesi.chitchat.feature.account.DateFormatViewModel(
+        object : io.github.thiesi.chitchat.core.account.DisplayPreferenceOperations {
+            override val session = sessions.state
+            override suspend fun change(expected: io.github.thiesi.chitchat.core.session.SessionState,
+                value: io.github.thiesi.chitchat.core.conversation.DisplayPreferences) {
+                sessions.state.value = sessions.state.value.copy(chatPolicy =
+                    io.github.thiesi.chitchat.core.conversation.ChatPolicy(emptySet(), null, value))
+            }
+        })
     @Volatile private var ime = 0
     private var taps: PendingPushTap? = null
     private var targets: io.github.thiesi.chitchat.feature.targets.MessageTargetViewModel? = null
@@ -95,7 +104,8 @@ class NavShellJourneyTest {
         val bottom = WindowInsets.ime.getBottom(LocalDensity.current)
         SideEffect { ime = bottom }
         Box(Modifier.fillMaxSize()) { TestChitChatApp(settings, auth, roomModel = directory, conversationModel = room,
-            directInbox = inbox, directThread = thread, notifications = notices, messageTargets = targets, pushTaps = taps) }
+            directInbox = inbox, directThread = thread, notifications = notices, messageTargets = targets, pushTaps = taps,
+            dateFormat = dateFormat) }
     }
     private fun signedIn() {
         compose.runOnUiThread { install(compose.activity) }
@@ -121,7 +131,11 @@ class NavShellJourneyTest {
     @Test fun barIsOnTheFourRootsOnlyAndNeverSignedOut() {
         signedIn(); bar(true)
         compose.onNodeWithContentDescription(text(R.string.back)).assertDoesNotExist() // The Rooms root has no Back.
-        openRoom(); bar(false); back(); bar(true)
+        compose.onNodeWithTag("conversation_header").assertDoesNotExist()
+        openRoom(); bar(false)
+        // The room names itself in the top bar, and only while it's the screen on show.
+        compose.onNodeWithTag("conversation_header").assertIsDisplayed().assertTextContains("Room 43")
+        back(); bar(true); compose.onNodeWithTag("conversation_header").assertDoesNotExist()
         compose.openTab("direct").performClick(); compose.onNodeWithTag("dm_inbox").assertExists(); bar(true); noBack()
         compose.openTab("activity").performClick(); compose.onNodeWithTag("notification_list").assertExists(); bar(true); noBack()
         compose.openTab("you").performClick(); compose.onNodeWithTag("you_session").assertExists(); bar(true); noBack()
@@ -313,9 +327,21 @@ class NavShellJourneyTest {
         }
     }
 
+    @Test fun appearanceOffersTheAccountsDateFormatAndClockOnlyWhileSignedIn() {
+        signedIn(); compose.openTab("you").performClick()
+        compose.onNodeWithTag("you_appearance").performScrollTo().performClick()
+        compose.onNodeWithTag("date_format_format").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("date_format:de-DE").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("date_format:de-DE").performScrollTo().performClick()
+        compose.waitUntil(5_000) { sessions.state.value.chatPolicy!!.display.dateLocale == "de-DE" }
+        compose.onNodeWithTag("date_format_format").performScrollTo().assertTextContains("Deutsch (Deutschland)")
+        compose.runOnIdle { sessions.state.value = sessions.state.value.copy(chatPolicy = null) }
+        compose.onNodeWithTag("date_format").assertDoesNotExist() // Unknown is never shown as Automatic.
+    }
+
     @Test fun youHoldsEveryOldHubAccountAndSettingsControl() {
         signedIn(); compose.openTab("you").performClick()
-        for (tag in listOf("you_appearance", "you_account", "you_session", "you_about", "licences_open"))
+        for (tag in listOf("you_appearance", "you_account", "you_invite", "you_session", "you_about", "licences_open"))
             compose.onNodeWithTag(tag).performScrollTo().assertExists()
         compose.onNodeWithTag("notification_settings_open").assertDoesNotExist() // No push in this host: no row, no placeholder.
         compose.onNode(hasText(text(R.string.sign_out)) and hasAnyAncestor(hasTestTag("you_session"))).performScrollTo().assertIsEnabled()
@@ -327,6 +353,8 @@ class NavShellJourneyTest {
         compose.onNodeWithText(text(R.string.appearance)).assertExists(); compose.onNodeWithTag("theme_pure_black").assertExists()
         back(); compose.onNodeWithTag("you_account").performScrollTo().performClick()
         compose.onNodeWithTag("licences_open").assertDoesNotExist() // Moved from account to You.
+        back(); compose.onNodeWithTag("you_invite").performScrollTo().performClick()
+        compose.onNodeWithTag("invite_link").performScrollTo().assertTextEquals("https://chat.example.test/")
         back(); compose.onNodeWithTag("licences_open").performScrollTo().performClick()
         compose.onNodeWithText(text(R.string.oss_licences_title)).assertExists()
     }

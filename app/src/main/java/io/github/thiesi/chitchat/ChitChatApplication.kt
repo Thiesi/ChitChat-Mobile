@@ -45,6 +45,8 @@ import kotlinx.coroutines.launch
 class ChitChatApplication : Application() {
     /** Server prefill P1: the link LinkEntryActivity received, waiting for onboarding (memory only, taken once). */
     val serverLinks = io.github.thiesi.chitchat.core.server.PendingServerLink()
+    /** What a browser sign-in brought back, waiting for the app (memory only, taken once). */
+    val browserReturns = io.github.thiesi.chitchat.core.session.PendingBrowserReturn()
     /** Server prefill P2: the one bounded Play referrer read of this process, offered into [serverLinks]. */
     val referrerPrefill by lazy {
         io.github.thiesi.chitchat.core.server.ReferrerPrefill(io.github.thiesi.chitchat.core.server.PlayInstallReferrer(this),
@@ -69,8 +71,18 @@ class ChitChatApplication : Application() {
         io.github.thiesi.chitchat.core.media.ShareCopies(io.github.thiesi.chitchat.core.media.ShareProvider.root(this),
             revoke = { io.github.thiesi.chitchat.core.media.ShareProvider.revoke(this, it) })
     }
+    /**
+     * Passkeys through Android's own Credential Manager, from Android 14. On older versions the library would need Google
+     * Play services, which this app doesn't ship; a code works there as before.
+     */
+    internal val passkeys by lazy {
+        io.github.thiesi.chitchat.core.account.PasskeyPrompts(supported =
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CREDENTIALS))
+    }
     private val sessionRepository by lazy {
         SessionRepository(KeystoreSessionVault(this), push = io.github.thiesi.chitchat.core.media.ShareCopyTeardown(pushLocal, shareCopies),
+            passkeys = passkeys,
             elapsed = android.os.SystemClock::elapsedRealtime) // #323: counts deep sleep, so a rate gate never outlasts the server's.
     }
     internal val pushRegistrar by lazy {
@@ -81,15 +93,23 @@ class ChitChatApplication : Application() {
     val sessions: SessionController get() = sessionRepository
     /** Received-file downloads on the shared memory budget (F1); the transcript's loader reads through it (F3). */
     internal val attachmentDownloads by lazy { io.github.thiesi.chitchat.core.media.AttachmentDownloads(sessionRepository, attachmentMemory) }
+    /** Profile pictures beside names, and changing your own; both live with the app's screens. */
+    internal val pictureModels get() = io.github.thiesi.chitchat.core.media.ProfilePicturesViewModel.factory(this, sessionRepository)
+    internal val ownPicture: io.github.thiesi.chitchat.feature.picture.OwnPictureOperations by lazy {
+        io.github.thiesi.chitchat.feature.picture.SessionOwnPicture(sessionRepository)
+    }
     internal val policyReads: io.github.thiesi.chitchat.core.policies.PolicyReads get() = sessionRepository
     internal val usernameOperations: io.github.thiesi.chitchat.core.account.UsernameOperations get() = sessionRepository
     internal val rulesOperations: io.github.thiesi.chitchat.core.policies.RulesOperations get() = sessionRepository
     val accounts: AccountOperations by lazy { SessionAccountRepository(sessionRepository) }
     val typingPreferences: TypingPreferenceOperations by lazy { SessionTypingPreferences(sessionRepository) }
+    val displayPreferences: io.github.thiesi.chitchat.core.account.DisplayPreferenceOperations by lazy {
+        io.github.thiesi.chitchat.core.account.SessionDisplayPreferences(sessionRepository) }
     val ignores: IgnoreOperations by lazy { SessionIgnoreRepository(sessionRepository) }
     private val roomRepository by lazy { SessionRoomRepository(sessionRepository) }
     val rooms: RoomOperations get() = roomRepository
     val roomOwnership: io.github.thiesi.chitchat.core.rooms.RoomOwnershipOperations get() = roomRepository
+    val roomManagement: io.github.thiesi.chitchat.core.rooms.RoomManagementOperations get() = roomRepository
     val conversations: ConversationOperations by lazy { SessionConversationRepository(sessionRepository) }
     internal val attachmentUploads by lazy { io.github.thiesi.chitchat.core.media.SessionAttachmentRepository(sessionRepository) }
     internal val messageMutations by lazy { SessionMessageMutationRepository(sessionRepository) }
@@ -100,6 +120,12 @@ class ChitChatApplication : Application() {
     val push: io.github.thiesi.chitchat.core.push.PushOperations by lazy { io.github.thiesi.chitchat.core.push.SessionPushRepository(sessionRepository) }
     val messageSearch: MessageSearchOperations by lazy { SessionMessageSearchRepository(sessionRepository) }
     val profiles: ProfileOperations by lazy { SessionProfileRepository(sessionRepository) }
+    val moderation: io.github.thiesi.chitchat.core.moderation.ModerationOperations by lazy {
+        io.github.thiesi.chitchat.core.moderation.SessionModerationRepository(sessionRepository) }
+    val administration: io.github.thiesi.chitchat.core.admin.AdminOperations by lazy {
+        io.github.thiesi.chitchat.core.admin.SessionAdminRepository(sessionRepository) }
+    val reportCases: io.github.thiesi.chitchat.core.moderation.ReportCaseOperations by lazy {
+        io.github.thiesi.chitchat.core.moderation.SessionReportCaseRepository(sessionRepository) }
     val reports: io.github.thiesi.chitchat.core.reports.ReportOperations by lazy {
         io.github.thiesi.chitchat.core.reports.SessionReportRepository(sessionRepository)
     }

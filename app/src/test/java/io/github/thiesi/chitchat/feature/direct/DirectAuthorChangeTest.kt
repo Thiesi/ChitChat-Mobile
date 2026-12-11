@@ -457,6 +457,7 @@ class DirectAuthorChangeTest {
             deletes++; return mutate(original, null, true)
         }
         override suspend fun editRoom(expected: SessionState, original: RoomMessage, body: String): RoomMessage = error("Not a room operation")
+        override suspend fun removeRoom(expected: SessionState, original: RoomMessage, reason: String): RoomMessage = error("Not a room operation")
         override suspend fun deleteRoom(expected: SessionState, original: RoomMessage): RoomMessage = error("Not a room operation")
     }
     companion object {

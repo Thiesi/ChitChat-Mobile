@@ -56,14 +56,23 @@ class MainActivity : ComponentActivity() {
                 factory = io.github.thiesi.chitchat.feature.account.RecoveryKeyViewModel.factory((application as ChitChatApplication).accounts))
             val passwords: io.github.thiesi.chitchat.feature.account.PasswordViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.feature.account.PasswordViewModel.factory((application as ChitChatApplication).accounts))
+            val twoStep: io.github.thiesi.chitchat.feature.account.TwoStepViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.account.TwoStepViewModel.factory((application as ChitChatApplication).accounts))
             val usernames: io.github.thiesi.chitchat.feature.account.UsernameViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.feature.account.UsernameViewModel.factory((application as ChitChatApplication).usernameOperations))
             val signInPlaces: io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel.factory((application as ChitChatApplication).accounts))
+            val signInMethods: io.github.thiesi.chitchat.feature.account.SignInMethodsViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.account.SignInMethodsViewModel.factory((application as ChitChatApplication).accounts))
             val receivedImages: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel.factory(application,
                     (application as ChitChatApplication).sessions.state, (application as ChitChatApplication).attachmentDownloads,
                     (application as ChitChatApplication).attachmentMemory))
+            val pictures: io.github.thiesi.chitchat.core.media.ProfilePicturesViewModel = viewModel(
+                factory = (application as ChitChatApplication).pictureModels)
+            val ownPicture: io.github.thiesi.chitchat.feature.picture.PictureViewModel<android.net.Uri> = viewModel(
+                factory = io.github.thiesi.chitchat.feature.picture.PictureViewModel.factory((application as ChitChatApplication).ownPicture,
+                    io.github.thiesi.chitchat.feature.picture.AndroidPictureCodec(application.contentResolver), pictures.pictures))
             // F5: Save, Share and Open, app-scoped like the images; the host below needs this Activity.
             val fileTransfers: io.github.thiesi.chitchat.core.media.FileTransfersViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.core.media.FileTransfersViewModel.factory(application,
@@ -81,11 +90,26 @@ class MainActivity : ComponentActivity() {
                 factory = io.github.thiesi.chitchat.feature.account.AccountDeletionViewModel.factory((application as ChitChatApplication).accounts))
             val typing: TypingPreferenceViewModel = viewModel(factory = TypingPreferenceViewModel.factory(
                 (application as ChitChatApplication).typingPreferences))
+            val dateFormat: io.github.thiesi.chitchat.feature.account.DateFormatViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.account.DateFormatViewModel.factory((application as ChitChatApplication).displayPreferences))
             val ignores: IgnorePersonViewModel = viewModel(factory = IgnorePersonViewModel.factory(
                 (application as ChitChatApplication).ignores))
             val rooms: RoomsViewModel = viewModel(factory = RoomsViewModel.factory((application as ChitChatApplication).rooms,
                 (application as ChitChatApplication).realtime, (application as ChitChatApplication).roomOwnership,
                 (application as ChitChatApplication).accounts))
+            val manageRoom: io.github.thiesi.chitchat.feature.rooms.ManageRoomViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.rooms.ManageRoomViewModel.factory((application as ChitChatApplication).roomManagement))
+            val reportQueue: io.github.thiesi.chitchat.feature.moderation.ReportQueueViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.moderation.ReportQueueViewModel.factory((application as ChitChatApplication).reportCases))
+            val reportCase: io.github.thiesi.chitchat.feature.moderation.ReportCaseViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.moderation.ReportCaseViewModel.factory((application as ChitChatApplication).reportCases,
+                    (application as ChitChatApplication).profiles))
+            val people: io.github.thiesi.chitchat.feature.admin.PeopleViewModel = viewModel(factory = io.github.thiesi.chitchat.feature.admin.PeopleViewModel.factory(
+                (application as ChitChatApplication).administration, (application as ChitChatApplication).profiles))
+            val serverStatus: io.github.thiesi.chitchat.feature.admin.ServerStatusViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.admin.ServerStatusViewModel.factory((application as ChitChatApplication).administration))
+            val lockdown: io.github.thiesi.chitchat.feature.admin.LockdownViewModel = viewModel(factory = io.github.thiesi.chitchat.feature.admin.LockdownViewModel.factory(
+                (application as ChitChatApplication).administration, (application as ChitChatApplication).accounts))
             val conversations: ConversationViewModel = viewModel(factory = ConversationViewModel.factory((application as ChitChatApplication).conversations,
                 (application as ChitChatApplication).realtime, (application as ChitChatApplication).typing,
                 (application as ChitChatApplication).messageMutations, (application as ChitChatApplication).messageReactions,
@@ -107,8 +131,13 @@ class MainActivity : ComponentActivity() {
                 (application as ChitChatApplication).messageSearch))
             val profiles: ProfileViewModel = viewModel(factory = ProfileViewModel.factory(
                 (application as ChitChatApplication).profiles))
+            val moderation: io.github.thiesi.chitchat.feature.moderation.ModerationViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.moderation.ModerationViewModel.factory(
+                    (application as ChitChatApplication).moderation, (application as ChitChatApplication).profiles))
             val completion: CompletionViewModel = viewModel(factory = CompletionViewModel.factory(
                 (application as ChitChatApplication).roomMentions))
+            val directCommands: io.github.thiesi.chitchat.feature.direct.DirectCommandViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.direct.DirectCommandViewModel.factory((application as ChitChatApplication).directMessages))
             val pushSettings: io.github.thiesi.chitchat.feature.push.NotificationSettingsViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.feature.push.NotificationSettingsViewModel.factory((application as ChitChatApplication).push))
             val pushPhone: io.github.thiesi.chitchat.feature.push.PushPhoneViewModel = viewModel(
@@ -127,15 +156,18 @@ class MainActivity : ComponentActivity() {
             io.github.thiesi.chitchat.core.ui.FileTransfersHost(transfersUi) {
             io.github.thiesi.chitchat.feature.reports.ReportsHost(reports) {
             ChitChatApp(model, auth, account, rooms, conversations, directInbox = directInbox, directThread = directThread, messageTargets = targets,
-                realtime = (application as ChitChatApplication).realtime, typingPreferences = typing, ignores = ignores,
-                notifications = notifications, search = search, profiles = profiles, completion = completion, pushSettings = pushSettings, pushPhone = pushPhone,
-                pushTaps = pushTaps.taps, policies = policies, guidelines = guidelines, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, usernames = usernames, receivedImages = receivedImages, rulesUpdate = rulesUpdate,
-                accountDeletion = accountDeletion,
+                realtime = (application as ChitChatApplication).realtime, typingPreferences = typing, dateFormat = dateFormat, ignores = ignores,
+                notifications = notifications, search = search, profiles = profiles, moderation = moderation, completion = completion, pushSettings = pushSettings, pushPhone = pushPhone,
+                pushTaps = pushTaps.taps, policies = policies, guidelines = guidelines, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, signInMethods = signInMethods, twoStep = twoStep, usernames = usernames, receivedImages = receivedImages, rulesUpdate = rulesUpdate,
+                accountDeletion = accountDeletion, manageRoom = manageRoom, directCommands = directCommands, reportQueue = reportQueue, reportCase = reportCase,
+                people = people, serverStatus = serverStatus, lockdown = lockdown,
                 // Server prefill P1: the process's pending link (from LinkEntryActivity) and its UI state.
                 serverLinks = (application as ChitChatApplication).serverLinks,
+                browserReturns = (application as ChitChatApplication).browserReturns,
                 // Server prefill P2: the Play referrer, read once on first launch, into the same pending link.
                 referrer = (application as ChitChatApplication).referrerPrefill,
                 linkUi = viewModel<io.github.thiesi.chitchat.app.ServerLinkViewModel>(),
+                pictures = pictures.pictures, ownPicture = ownPicture, passkeys = (application as ChitChatApplication).passkeys,
                 onThemeChanged = { dark ->
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },

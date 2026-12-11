@@ -75,6 +75,9 @@ internal object Lantern {
     val wrappingButtonCorner = 28.dp
     val wrappingButton = RoundedCornerShape(wrappingButtonCorner)
     val target = 48.dp
+    /** Bottom sheets: rounded at the top only (modals-restyle.md). */
+    val sheetCorner = 28.dp
+    val sheet = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
     /** Received image frames and file cards: 14dp inner corners (files-media.md). */
     val frame = RoundedCornerShape(14.dp)
     /** A small label chip over an image, such as the GIF badge. */
@@ -82,6 +85,9 @@ internal object Lantern {
     /** Text and scrim for a chip drawn over an image: theme-independent, since the image is (PL, #310 J1). */
     val overlayText = Color.White
     val overlayScrim = Color.Black.copy(alpha = 0.6f)
+    /** A QR code's tile and squares: dark on light in every theme, because scanners need it. */
+    val codeTile = Color.White
+    val codeInk = Color.Black
     val badge = 24.dp
     val gap = 8.dp
     val inset = 12.dp

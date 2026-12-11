@@ -10,6 +10,7 @@ import io.github.thiesi.chitchat.core.conversation.RoomMessage
 import io.github.thiesi.chitchat.core.conversation.RoomMute
 import io.github.thiesi.chitchat.core.conversation.RoomPing
 import io.github.thiesi.chitchat.core.conversation.SendResult
+import io.github.thiesi.chitchat.core.conversation.SHRUG
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.network.SessionUser
@@ -54,6 +55,30 @@ class ConversationViewModelTest {
         model.background(); model.viewport(null, 3, true); advanceUntilIdle(); assertEquals(1, fake.reads)
     }
 
+    /** room-commands.md: whatever the screen does with a command, the model itself never posts one as a message. */
+    @Test fun onlyACommandThatIsAMessageIsEverPosted() = runTest(dispatcher) {
+        open()
+        for (text in listOf("/dm Bob just for you", "/topic New", "/help", "/dance")) {
+            model.updateDraft(text); model.send(); advanceUntilIdle()
+            assertEquals(text, 0, fake.sends); assertEquals("unknown_command", model.state.value.validation); assertEquals(text, model.state.value.draft)
+        }
+        model.refuseCommand(fake.session.value, 42, "topic_empty"); assertEquals("topic_empty", model.state.value.validation)
+        model.refuseCommand(fake.session.value, 43, "direct_empty"); assertEquals("topic_empty", model.state.value.validation)
+        model.updateDraft("/shrug oh well"); assertNull(model.state.value.validation)
+        model.send(); advanceUntilIdle()
+        assertEquals(1, fake.sends); assertEquals("oh well $SHRUG", fake.lastBody); assertEquals("", model.state.value.draft)
+        // A phone's keyboard may start with a capital: this must not reach the whole room.
+        model.updateDraft("/Ping Bob just for you"); model.send(); advanceUntilIdle()
+        assertEquals("/ping Bob just for you", fake.lastBody)
+    }
+
+    /** An answer that was lost keeps what was typed, not what was sent. */
+    @Test fun aLostShrugKeepsTheTypedCommand() = runTest(dispatcher) {
+        open(); fake.sendFailure = ApiFailure(FailureKind.TIMEOUT)
+        model.updateDraft("/shrug"); model.send(); advanceUntilIdle()
+        assertEquals(1, fake.sends); assertTrue(model.state.value.uncertainSend); assertEquals("/shrug", model.state.value.draft)
+    }
+
     @Test fun actualReadCursorIsMonotonicAndInitialUnreadDividerDoesNotMove() = runTest(dispatcher) {
         open(); val divider = model.state.value.unreadDividerId
         fake.readResult = 10
@@ -82,6 +107,11 @@ class ConversationViewModelTest {
         model.latest(); advanceUntilIdle(); assertTrue(model.state.value.scrollRequest > scroll)
         model.viewport(TimelineAnchor(1, 5), null, false); model.refresh(); advanceUntilIdle()
         assertEquals("latest_reset", model.state.value.notice)
+    }
+
+    @Test fun aReloadBeforeAnyPositionWasReportedClaimsNoLostSpot() = runTest(dispatcher) {
+        open(); model.refresh(); advanceUntilIdle()
+        assertTrue(model.state.value.loaded); assertNull(model.state.value.notice)
     }
 
     @Test fun readFailureDoesNotLoopAndHasAnExplicitRetry() = runTest(dispatcher) {

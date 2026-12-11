@@ -156,6 +156,7 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
             return changed
         }
         override suspend fun editRoom(expected: SessionState, original: RoomMessage, body: String) = change(original, body, false)
+        override suspend fun removeRoom(expected: SessionState, original: RoomMessage, reason: String): RoomMessage = change(original, null, true)
         override suspend fun deleteRoom(expected: SessionState, original: RoomMessage) = change(original, null, true)
         private suspend fun changeDirect(original: DirectMessage, body: String?, deleting: Boolean): DirectMessage {
             directWrites += original.id to deleting
@@ -172,8 +173,12 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         override val session = sessions.state
         val reads = mutableListOf<Long>()
         private val readPeers = mutableSetOf<Long>()
+        /** How many messages the first read of a conversation marks, by default more than were shown. */
+        var firstRead = 100
         var sends = 0
         var sendFailure: ApiFailure? = null
+        /** Who a search finds, whatever was typed. */
+        @Volatile var found = emptyList<MessagePerson>()
         val sent = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, String, Long?>>()
         var sendGate: CompletableDeferred<Unit>? = null
         var ignoreSendCancellation = false
@@ -225,7 +230,7 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         var searchFailure: ApiFailure? = null
         override suspend fun search(prefix: String, limit: Int): List<MessagePerson> {
             searchFailure?.let { throw it }
-            return emptyList()
+            return found
         }
         override suspend fun send(peerId: Long, body: String, replyId: Long?): Long {
             sends++; sent += Triple(peerId, body, replyId)
@@ -236,7 +241,7 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
             val messages = posted.getOrPut(peerId) { mutableListOf() }
             val id = 101L + messages.size; messages += Triple(id, body, replyId); return id
         }
-        override suspend fun read(peerId: Long): Int { reads += peerId; return if (readPeers.add(peerId)) 100 else 0 }
+        override suspend fun read(peerId: Long): Int { reads += peerId; return if (readPeers.add(peerId)) firstRead else 0 }
         override suspend fun setBlocked(peerId: Long, blocked: Boolean) = DirectRelationship(blocked, !blocked).also { relationships[peerId] = it }
     }
 

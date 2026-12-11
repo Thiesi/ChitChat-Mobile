@@ -37,12 +37,14 @@ internal fun excerptWithMatches(excerpt: String, matches: List<ExcerptMatch>, wa
 /** A result row's text: where it is, the excerpt with its highlighted matches, the sender and the time. */
 @Composable
 internal fun SearchResultText(row: MessageSearchHit, time: String) {
+    val muted = ChitChatTheme.colors.textMuted
     Text(when (row) {
-        is MessageSearchHit.Room -> stringResource(R.string.message_search_room, row.room.name)
-        is MessageSearchHit.Direct -> stringResource(R.string.message_search_direct, row.peer.username)
-    }, style = MaterialTheme.typography.titleMedium)
-    Text(highlightedExcerpt(row.excerpt, row.excerptMatches), Modifier.testTag("message_search_excerpt"))
-    Text(row.sender?.username ?: stringResource(R.string.message_search_sender_unknown), style = MaterialTheme.typography.bodySmall)
-    Text(time + if (row.editedAt != null) stringResource(R.string.message_search_edited) else "", style = MaterialTheme.typography.bodySmall)
+        is MessageSearchHit.Room -> row.room.name
+        is MessageSearchHit.Direct -> row.peer.username
+    }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+    Text(highlightedExcerpt(row.excerpt, row.excerptMatches), Modifier.testTag("message_search_excerpt"), style = MaterialTheme.typography.bodyMedium)
+    val sender = row.sender?.username ?: stringResource(R.string.message_search_sender_unknown)
+    Text("$sender · $time" + if (row.editedAt != null) stringResource(R.string.message_search_edited) else "",
+        style = MaterialTheme.typography.labelMedium, color = muted)
 }
 

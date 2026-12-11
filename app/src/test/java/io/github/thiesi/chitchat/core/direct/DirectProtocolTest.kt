@@ -1,5 +1,7 @@
 package io.github.thiesi.chitchat.core.direct
 
+import io.github.thiesi.chitchat.feature.direct.PeerState
+import io.github.thiesi.chitchat.feature.direct.peerState
 import io.github.thiesi.chitchat.core.network.*
 import io.github.thiesi.chitchat.core.server.AddressResult
 import io.github.thiesi.chitchat.core.server.ServerAddress
@@ -148,6 +150,24 @@ class DirectProtocolTest {
         assertFalse(value.lastMessage.deleted); assertEquals("note.txt", value.lastMessage.attachment?.name)
         assertEquals("/api/v1/session.php", take().url.encodedPath)
         assertEquals("100", take().url.queryParameter("limit")); take(); take()
+    }
+
+    @Test fun theInboxReadsWhetherAPersonCanBeMessagedAndLeavesItUnknownWhenAbsent() = runTest {
+        login()
+        suspend fun row(user: String, relationship: String) = run {
+            server.enqueue(json(bootstrap()))
+            server.enqueue(json("""{"conversations":[{"user":{"id":8,"username":"Peer"$user},"last_message":{"id":18,"sender_id":8,"body":"Hi","created_at":"2026-10-20T10:00:00Z","outgoing":false},"unread_count":0$relationship}]}"""))
+            server.enqueue(json("""{"messages":[${mutation(body = "Hi")}]}""")); server.enqueue(json("""{"attachments":[]}"""))
+            direct.inbox().conversations.single().also { repeat(4) { take() } }
+        }
+        val blocked = row(""","available":true""", ""","relationship":{"blocked_by_me":true,"messaging_available":false}""")
+        assertEquals(true, blocked.available); assertEquals(PeerState.BLOCKED_BY_ME, peerState(blocked))
+        // A closed account comes first, even where the block is still there.
+        assertEquals(PeerState.INACTIVE, peerState(row(""","available":false""", ""","relationship":{"blocked_by_me":true,"messaging_available":false}""")))
+        // Neutral: the app never says that the other person blocked someone.
+        assertEquals(PeerState.UNAVAILABLE, peerState(row(""","available":true""", ""","relationship":{"blocked_by_me":false,"messaging_available":false}""")))
+        assertNull(peerState(row(""","available":true""", ""","relationship":{"blocked_by_me":false,"messaging_available":true}""")))
+        val unknown = row("", ""); assertNull(unknown.available); assertNull(unknown.relationship); assertNull(peerState(unknown))
     }
 
     @Test fun confirmedSendReturnsItsIdWithoutFalliblePostAcknowledgmentEnrichmentOrReplay() = runTest {

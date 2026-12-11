@@ -32,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.account.passkeyProblem
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.session.SessionState
@@ -42,12 +43,16 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun AccountScreen(model: AccountViewModel, session: SessionState, onRefresh: () -> Unit, installation: String = "",
-    onRecoveryKey: (() -> Unit)? = null, onPassword: (() -> Unit)? = null, onPlaces: (() -> Unit)? = null, focusExport: Boolean = false, onExportFocused: () -> Unit = {}) {
-    // The sign-in group: password, recovery key, where you're signed in. Nothing new starts under the update state. Only an
+    onRecoveryKey: (() -> Unit)? = null, onPassword: (() -> Unit)? = null, twoStep: TwoStepViewModel? = null, onTwoStep: () -> Unit = {},
+    onPlaces: (() -> Unit)? = null, onMethods: (() -> Unit)? = null, focusExport: Boolean = false, onExportFocused: () -> Unit = {}) {
+    // The sign-in group: password, two-step sign-in, recovery key, where you're signed in. Nothing new starts under the update state. Only an
     // account with a password has a known recovery-key status (password-recovery.md), so the password row needs it too.
     if (!session.updateRequired) {
+        if (onMethods != null && session.public?.providers.orEmpty().isNotEmpty())
+            AccountRow(stringResource(R.string.methods_title), stringResource(R.string.methods_row), "methods_row", onMethods)
         if (onPassword != null && session.recoveryKey is io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known)
             AccountRow(stringResource(R.string.password_change), null, "password_row", onPassword)
+        if (twoStep != null) TwoStepRow(twoStep, session, onTwoStep)
         if (onRecoveryKey != null) RecoveryKeyRow(session, installation, onRecoveryKey)
         if (onPlaces != null && session.signInPlacesOffered)
             AccountRow(stringResource(R.string.places_title), stringResource(R.string.places_row), "places_row", onPlaces)
@@ -149,6 +154,7 @@ internal fun accountError(failure: ApiFailure, refreshShown: Boolean = true): St
 internal fun accountErrorRes(failure: ApiFailure, refreshShown: Boolean = true): Int = when {
     // #442 (PL): every caller is a POST or its step-up (Replace or Create key, Delete account); nothing was sent.
     failure.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready
+    failure.passkeyProblem() != null -> io.github.thiesi.chitchat.feature.auth.passkeyText(failure.passkeyProblem()!!)
     failure.kind == FailureKind.EXPIRED || failure.status == 401 -> R.string.session_not_available
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error

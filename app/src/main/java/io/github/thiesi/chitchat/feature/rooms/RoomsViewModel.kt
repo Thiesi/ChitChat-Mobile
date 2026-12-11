@@ -17,7 +17,6 @@ import io.github.thiesi.chitchat.core.rooms.RoomOperations
 import io.github.thiesi.chitchat.core.rooms.RoomOwnershipOperations
 import io.github.thiesi.chitchat.core.rooms.canCreateRooms
 import io.github.thiesi.chitchat.core.rooms.validateRoomCreation
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -31,14 +30,24 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Deliberately only VM memory: room drafts and lookup IDs never enter saved-instance state. */
 data class RoomDraft(
     val key: String = "", val name: String = "", val info: String = "",
-    val visibility: String = "public", val minimumAge: String = "0",
-    val inactivitySeconds: String = "0", val guestAccess: String = "none",
+    val visibility: String = "public", val minimumAge: String = "",
+    val quietSeconds: Int = 0, val guestAccess: String = "none",
+    /** The short name was typed by hand, so it no longer follows the room's name. */
+    val ownKey: Boolean = false,
 ) {
-    fun request(): CreateRoom? {
-        val age = minimumAge.toIntOrNull() ?: return null
-        val inactivity = inactivitySeconds.toIntOrNull() ?: return null
-        return CreateRoom(key, name, info, visibility, age, inactivity, guestAccess)
-    }
+    fun form() = RoomForm(name, info, visibility, minimumAge, quietSeconds, guestAccess)
+    fun with(form: RoomForm) = copy(key = if (ownKey) key else suggestedRoomKey(form.name), name = form.name, info = form.info,
+        visibility = form.visibility, minimumAge = form.minimumAge, quietSeconds = form.quietSeconds, guestAccess = form.guests)
+    /** Null while the age isn't a number. The guest choice only goes out while the room qualifies for it. */
+    fun request(): CreateRoom? = form().settings()?.let {
+        CreateRoom(key, it.name, it.infoLine, it.visibility, it.minimumAge, it.inactivityTimeoutSeconds, it.guestAccess) }
+}
+
+/** A short name the server accepts, made from the room's name; empty when there's nothing to make one of. */
+internal fun suggestedRoomKey(name: String): String {
+    val plain = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace("ß", "ss")
+    val key = plain.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-').take(48).trimEnd('-')
+    return key.takeIf { it.length >= 3 }.orEmpty()
 }
 
 data class RoomsUiState(
@@ -269,7 +278,7 @@ class RoomsViewModel(private val operations: RoomOperations, private val realtim
     fun create() {
         if (!canMutate() || !canCreateRooms(session.value.user)) return
         val request = mutable.value.draft?.request()
-        val invalid = if (request == null) "invalid_room_numbers" else validateRoomCreation(request)
+        val invalid = if (request == null) "invalid_minimum_age" else validateRoomCreation(request)
         if (invalid != null) { mutable.value = mutable.value.copy(validation = invalid); return }
         start(true) { current ->
             val created = operations.create(checkNotNull(request))
@@ -388,7 +397,7 @@ class RoomsViewModel(private val operations: RoomOperations, private val realtim
     private fun retire() { sequence++; job?.cancel(); job = null; mutationInFlight = false; pendingSync = 0; attemptedSync = 0 }
 
     private data class Identity(val server: String?, val generation: Long, val id: Long, val version: Int)
-    private fun SessionState.identity(): Identity? = user?.takeIf { phase == SessionPhase.AUTHENTICATED }
+    private fun SessionState.identity(): Identity? = user?.takeIf { signedIn }
         ?.let { Identity(server?.value, generation, it.id, it.sessionVersion) }
     private fun ApiFailure.isAmbiguous() = kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT,
         FailureKind.TLS, FailureKind.REDIRECT, FailureKind.INCOMPATIBLE, FailureKind.TOO_LARGE) || (status ?: 0) >= 500

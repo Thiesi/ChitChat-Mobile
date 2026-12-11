@@ -6,14 +6,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import io.github.thiesi.chitchat.core.ui.FormDialog
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.ui.graphics.takeOrElse
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -218,6 +214,9 @@ private fun outcomeLine(outcome: ReportOutcome, state: ReportState, place: Repor
 private fun NoticeLine(text: String, tag: String) = Text(text, color = ChitChatTheme.colors.textMuted, style = MaterialTheme.typography.bodyMedium,
     modifier = Modifier.padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag(tag))
 
+/** A category's name, for the moderators who read the report. */
+internal fun reportCategoryLabel(category: ReportCategory): Int = categoryText.getValue(category).first
+
 private val categoryText = mapOf(
     ReportCategory.SPAM to (R.string.report_spam to R.string.report_spam_help),
     ReportCategory.HARASSMENT to (R.string.report_harassment to R.string.report_harassment_help),
@@ -326,11 +325,7 @@ private fun ReportDialog(reports: ReportViewModel, state: ReportState, place: Re
 @Composable
 private fun PersonContext(name: String, userId: Long) = Row(Modifier.fillMaxWidth().testTag("report_context"),
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-    androidx.compose.foundation.layout.Box(Modifier.size(32.dp).background(io.github.thiesi.chitchat.core.theme.identityHue(userId), CircleShape)
-        .clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        Text(io.github.thiesi.chitchat.feature.profile.profileInitial(name), style = MaterialTheme.typography.labelLarge,
-            color = io.github.thiesi.chitchat.core.theme.Lantern.ink)
-    }
+    io.github.thiesi.chitchat.core.ui.Pebble(name, userId)
     Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
         modifier = Modifier.weight(1f).testTag("report_person"))
 }
@@ -394,8 +389,7 @@ private fun Form(reports: ReportViewModel, state: ReportState, sending: Boolean)
     // labeledBy, so naming the field itself left it unnamed (TL, PL; measured on the real node).
     // #378 (PL): the label publishes its whole node to the form dialog, so the label rule keeps it in or entirely out.
     val caret = io.github.thiesi.chitchat.core.ui.LocalFormDialogCaret.current
-    // #391: the field's whole node too, for SHOW_ON_SCREEN's label rule.
-    DisposableEffect(caret) { onDispose { caret?.publishLabel(null); caret?.publishShowField(null) } }
+    DisposableEffect(caret) { onDispose { caret?.publishLabel(null) } }
     Text(stringResource(R.string.report_details_label), style = MaterialTheme.typography.titleSmall,
         modifier = Modifier.testTag("report_details_label").onGloballyPositioned { caret?.publishLabel(it) })
     // The field's own value, seeded from the VM per form and pushed to it on every change: a value read back through
@@ -415,80 +409,14 @@ private fun Form(reports: ReportViewModel, state: ReportState, sending: Boolean)
         // here, once, as a scroll only.
         if (shownNow && hadFocus && reports.keyboardShown()) { androidx.compose.runtime.withFrameNanos { }; fieldInView.bringIntoView() }
     }
-    // #369 (TL, PL): the MessageInput pattern, a BasicTextField with M3's outlined decoration, exactly what
-    // OutlinedTextField composes with these parameters (same colours, text style, cursor, minimum size, container and
-    // keyboard defaults), so the field looks and behaves as before. What it adds is onTextLayout: the field publishes its
-    // caret's line to the form dialog from its own selection and layout, so the dialog can keep that line in view after
-    // any change, including text an accessibility service sets through semantics (which doesn't bring the caret into
-    // view by itself).
-    val enabled = !sending
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors()
-    val fieldFocused by interaction.collectIsFocusedAsState()
-    val style = androidx.compose.material3.LocalTextStyle.current
-    val textColor = style.color.takeOrElse {
-        when { !enabled -> colors.disabledTextColor; fieldFocused -> colors.focusedTextColor; else -> colors.unfocusedTextColor }
-    }
-    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-    var textArea by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-    LaunchedEffect(layout, field.selection, textArea) {
-        val result = layout ?: return@LaunchedEffect
-        val area = textArea ?: return@LaunchedEffect
-        val end = field.selection.end.coerceIn(0, result.layoutInput.text.length)
-        // A2: whether the caret is on the last line, by line index (an empty field is on its last line).
-        caret?.publish(area, result.getCursorRect(end), lastLine = result.getLineForOffset(end) == result.lineCount - 1)
-    }
-    CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides colors.textSelectionColors) {
-        androidx.compose.foundation.text.BasicTextField(field, { field = it; reports.edit(it.text) },
-            modifier = Modifier.onGloballyPositioned { caret?.publishShowField(it) }.fillMaxWidth().heightIn(min = 48.dp)
-                .bringIntoViewRequester(fieldInView).onFocusChanged { focus ->
-                if (focus.isFocused && !hadFocus) reports.fieldFocused()
-                hadFocus = focus.isFocused
-            }.testTag("report_details").defaultMinSize(minWidth = androidx.compose.material3.OutlinedTextFieldDefaults.MinWidth,
-                minHeight = androidx.compose.material3.OutlinedTextFieldDefaults.MinHeight),
-            enabled = enabled, textStyle = style.merge(androidx.compose.ui.text.TextStyle(color = textColor)),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.cursorColor), interactionSource = interaction,
-            minLines = 3, onTextLayout = { layout = it },
-            decorationBox = { inner ->
-                androidx.compose.material3.OutlinedTextFieldDefaults.DecorationBox(value = field.text,
-                    innerTextField = {
-                        // Transparent to layout (the child keeps its constraints); only reports where the text area is.
-                        Box(Modifier.onGloballyPositioned { textArea = it }, propagateMinConstraints = true) { inner() }
-                    },
-                    enabled = enabled, singleLine = false, visualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
-                    interactionSource = interaction, colors = colors,
-                    container = {
-                        androidx.compose.material3.OutlinedTextFieldDefaults.Container(enabled = enabled, isError = false,
-                            interactionSource = interaction, colors = colors, shape = androidx.compose.material3.OutlinedTextFieldDefaults.shape)
-                    })
-            })
-    }
-    Counter(state.details)
-}
-
-/**
- * "0 / 1000", or "Too long: 1012 / 1000" in error (words and colour, PL). Brought into view when it changes state with
- * the keyboard up (TL). TalkBack hears it only at the crossing: a live node whose text changes only then.
- */
-@Composable
-private fun Counter(details: String) {
-    val count = ReportDetails.length(details)
-    val tooLong = count > ReportDetails.MAX
-    val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(tooLong) { if (tooLong) requester.bringIntoView() }
-    val visible = if (tooLong) stringResource(R.string.report_counter_too_long, count) else stringResource(R.string.report_counter, count)
-    // A2 (PL): the counter is the field's trailing line, kept in view with the caret's line while the caret is on the
-    // last line; it unpublishes when it leaves composition.
-    val caret = io.github.thiesi.chitchat.core.ui.LocalFormDialogCaret.current
-    DisposableEffect(caret) { onDispose { caret?.publishTrailing(null) } }
-    Text(visible, style = MaterialTheme.typography.bodySmall,
-        color = if (tooLong) MaterialTheme.colorScheme.error else ChitChatTheme.colors.textMuted,
-        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester).onGloballyPositioned { caret?.publishTrailing(it) }
-            .testTag("report_counter"))
-    val crossing = remember(tooLong) { if (tooLong) visible else "" }
-    if (tooLong) Text("", modifier = Modifier.semantics {
-        contentDescription = crossing; liveRegion = LiveRegionMode.Polite; testTag = "report_counter_crossing"
-    })
+    io.github.thiesi.chitchat.core.ui.DialogTextArea(field, { field = it; reports.edit(it.text) }, enabled = !sending, tag = "report_details",
+        modifier = Modifier.bringIntoViewRequester(fieldInView).onFocusChanged { focus ->
+            if (focus.isFocused && !hadFocus) reports.fieldFocused()
+            hadFocus = focus.isFocused
+        })
+    val count = ReportDetails.length(state.details)
+    io.github.thiesi.chitchat.core.ui.DialogTextCounter(stringResource(R.string.report_counter, count),
+        stringResource(R.string.report_counter_too_long, count), tooLong = count > ReportDetails.MAX, tag = "report_counter")
 }
 
 @Composable

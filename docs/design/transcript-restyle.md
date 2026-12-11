@@ -1,8 +1,8 @@
 # Transcript restyle: implementation specification
 
 Status: bubbles, runs, day separators, pebbles and reactions are
-[shipped](../milestones/transcript-bubbles.md); the header, composer, its notices, the jump pill and the loading
-placeholders are not. Implementation-ready spec for restyling the room and DM transcripts and their
+[shipped](../milestones/transcript-bubbles.md), and so are the header, the message field, its notices and the jump pill
+([the frame](../milestones/conversation-chrome.md), with the differences listed there). The loading placeholders are not. Implementation-ready spec for restyling the room and DM transcripts and their
 composers. It follows the [theme foundation](theme-foundation.md) and
 [navigation shell](navigation-shell.md) slices, and the coordinator schedules it. Mockups:
 `RoomCrowded`, `RoomEmpty`, `DirectThread`, `Offline`, `AdminRoom` and their AMOLED variants.
@@ -232,7 +232,8 @@ never widens historical bounds by itself (M4c4b2a).
 - Empty room: the `RoomEmpty` design (dashed bubble, "It's quiet in here.", suggestion chips).
 - Empty DM: "Say hello to {name}." with the not-end-to-end-encrypted line under it.
 - Loading history: up to three static placeholder bubbles (no shimmer beyond about 2 s, P-34),
-  then "Still loading…".
+  then "Still loading…". Delivered 2026-12-11 as `core/ui` `LoadingBubbles`, with `LoadingRows` for the rooms, direct
+  message and activity lists. Nothing moves, and only a first load shows them: a refresh keeps what's on screen.
 
 ## Out of scope
 

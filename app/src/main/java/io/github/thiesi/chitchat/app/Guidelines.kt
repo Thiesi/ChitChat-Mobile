@@ -35,9 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -83,31 +81,8 @@ internal fun GuidelinesScreen(session: SessionState, server: String?, model: Gui
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.guidelines_title), Modifier.testTag("guidelines_title").semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall)
-                Text(buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(stringResource(R.string.guidelines_lead)) }
-                    append(' '); append(stringResource(R.string.guidelines_rules))
-                }, Modifier.testTag("guidelines_body"))
-                Text(stringResource(R.string.guidelines_reporting))
+                GuidelinesText(session, installation, if (documents == null) null else { name -> document = name })
                 val rules = policies?.rules
-                if (rules != null) {
-                    Text(stringResource(R.string.policy_rules_title, installation), Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.labelLarge)
-                    Surface(color = ChitChatTheme.colors.raised, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-                        Column {
-                            DocumentRow(stringResource(R.string.guidelines_read_rules, installation), updatedCaption(rules.updatedAt),
-                                "guidelines_rules_row", enabled = documents != null) { document = PolicyDocumentName.RULES }
-                            if (policies.privacy != null) DocumentRow(stringResource(R.string.policy_privacy_title, installation), null,
-                                "guidelines_privacy_row", enabled = documents != null) { document = PolicyDocumentName.PRIVACY }
-                        }
-                    }
-                }
-                Text(stringResource(if (rules != null) R.string.guidelines_operator_rules else R.string.guidelines_operator, installation),
-                    Modifier.testTag("guidelines_operator"))
-                // The app's own privacy policy (PL): a separate text link after the operator line, with or without the
-                // server's documents (those belong to the server).
-                AppPrivacyTextLink(stringResource(R.string.app_privacy_policy), "guidelines_app_privacy")
                 val serverDue = rules != null && session.rules?.acceptanceRequired == true
                 if (mine?.outdated == true) InlineError(stringResource(R.string.guidelines_rules_outdated, installation))
                 mine?.failure?.let { InlineError(guidelinesFailure(it)) }
@@ -126,6 +101,39 @@ internal fun GuidelinesScreen(session: SessionState, server: String?, model: Gui
     }
 }
 
+/** What "Before you chat" says, for a member after signing in and for a guest before the visit starts. */
+@Composable
+internal fun GuidelinesText(session: SessionState, installation: String, onDocument: ((PolicyDocumentName) -> Unit)?) {
+    val policies = session.public?.policies
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(stringResource(R.string.guidelines_title), Modifier.testTag("guidelines_title").semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall)
+        Text(buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(stringResource(R.string.guidelines_lead)) }
+            append(' '); append(stringResource(R.string.guidelines_rules))
+        }, Modifier.testTag("guidelines_body"))
+        Text(stringResource(R.string.guidelines_reporting))
+        val rules = policies?.rules
+        if (rules != null) {
+            Text(stringResource(R.string.policy_rules_title, installation), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.labelLarge)
+            Surface(color = ChitChatTheme.colors.raised, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    DocumentRow(stringResource(R.string.guidelines_read_rules, installation), updatedCaption(rules.updatedAt),
+                        "guidelines_rules_row", enabled = onDocument != null) { onDocument?.invoke(PolicyDocumentName.RULES) }
+                    if (policies.privacy != null) DocumentRow(stringResource(R.string.policy_privacy_title, installation), null,
+                        "guidelines_privacy_row", enabled = onDocument != null) { onDocument?.invoke(PolicyDocumentName.PRIVACY) }
+                }
+            }
+        }
+        Text(stringResource(if (rules != null) R.string.guidelines_operator_rules else R.string.guidelines_operator, installation),
+            Modifier.testTag("guidelines_operator"))
+        // The app's own privacy policy (PL): a separate text link after the operator line, with or without the
+        // server's documents (those belong to the server).
+        AppPrivacyTextLink(stringResource(R.string.app_privacy_policy), "guidelines_app_privacy")
+    }
+}
+
 @Composable
 internal fun DocumentRow(label: String, caption: String?, tag: String, enabled: Boolean, onClick: () -> Unit) {
     // The row's text is its label; the icons are decorative (PL, O3b2).
@@ -141,11 +149,13 @@ internal fun DocumentRow(label: String, caption: String?, tag: String, enabled: 
     }
 }
 
-/** "Updated {date}" in the device's medium date format, as on the document screen; nothing when the date is unreadable. */
+/** "Updated {date}" in the medium date format, as on the document screen; nothing when the date is unreadable. */
 @Composable
-private fun updatedCaption(updatedAt: String?): String? = updatedAt
-    ?.let { runCatching { noBreakDate(OffsetDateTime.parse(it)) }.getOrNull() }
-    ?.let { stringResource(R.string.policy_updated, it) }
+private fun updatedCaption(updatedAt: String?): String? {
+    val locale = io.github.thiesi.chitchat.core.ui.shownLocale()
+    return updatedAt?.let { runCatching { noBreakDate(OffsetDateTime.parse(it), locale) }.getOrNull() }
+        ?.let { stringResource(R.string.policy_updated, it) }
+}
 
 /** The existing status ladder for a refused or unconfirmed accept, and a failed local save. The screen stays. */
 @Composable

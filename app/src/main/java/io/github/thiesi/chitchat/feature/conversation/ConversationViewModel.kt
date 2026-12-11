@@ -19,7 +19,6 @@ import io.github.thiesi.chitchat.core.media.PickedAttachmentRead
 import io.github.thiesi.chitchat.core.media.RetainedAttachmentPreparation
 import io.github.thiesi.chitchat.core.media.AttachmentUploadOperations
 import io.github.thiesi.chitchat.core.media.AttachmentUploadPolicyFailure
-import io.github.thiesi.chitchat.core.media.UploadTransferFacts
 import io.github.thiesi.chitchat.core.conversation.ComposerReply
 
 import androidx.lifecycle.ViewModel
@@ -33,11 +32,15 @@ import io.github.thiesi.chitchat.core.conversation.RoomMessage
 import io.github.thiesi.chitchat.core.conversation.RoomPing
 import io.github.thiesi.chitchat.core.conversation.SendResult
 import io.github.thiesi.chitchat.core.conversation.validateMessageBody
+import io.github.thiesi.chitchat.core.conversation.ComposerIntent
+import io.github.thiesi.chitchat.core.conversation.composerIntent
+import io.github.thiesi.chitchat.core.conversation.roomCommands
 import io.github.thiesi.chitchat.core.conversation.phpTrim
 import io.github.thiesi.chitchat.core.conversation.serverInstant
 import java.time.Instant
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.network.SessionUser
 import io.github.thiesi.chitchat.core.mutations.MessageMutationOperations
 import io.github.thiesi.chitchat.core.mutations.AuthorChangeKind
 import io.github.thiesi.chitchat.core.mutations.validateEditedBody
@@ -50,7 +53,6 @@ import io.github.thiesi.chitchat.core.typing.TypingController
 import io.github.thiesi.chitchat.core.typing.TypingTarget
 import io.github.thiesi.chitchat.core.realtime.RealtimePhase
 import io.github.thiesi.chitchat.core.realtime.awaitSendWhenBackOnline
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.conversation.containsBroadcastToken
 import io.github.thiesi.chitchat.core.conversation.roomSendBudget
 import io.github.thiesi.chitchat.core.session.RateBudget
@@ -772,13 +774,14 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val message = request.original
         val hints = message.authorActions ?: return false
         return mutations != null && foreground && belongsTo(request.expected) && ready(session.value) &&
-            session.value.phase == SessionPhase.AUTHENTICATED && !user.guest && value.loaded && !value.stale &&
-            value.roomId == message.roomId && value.attachmentReview == null && value.pingSelection == null && context.room.isMember &&
-            message.id > 0 && message.senderId == user.id && !message.deleted && message.body != null &&
+            session.value.signedIn && value.loaded && !value.stale &&
+            value.roomId == message.roomId && value.attachmentReview == null && value.pingSelection == null && (context.room.isMember || request.kind == AuthorChangeKind.REMOVE) &&
+            message.id > 0 && (message.senderId == user.id) == (request.kind != AuthorChangeKind.REMOVE) && !message.deleted && message.body != null &&
             message.type in setOf("text", "emote", "attachment") && value.messages.any { it === message } &&
             when (request.kind) {
                 AuthorChangeKind.EDIT -> hints.canEdit && currentPolicy(context).mute == null
                 AuthorChangeKind.DELETE -> hints.canDelete
+                AuthorChangeKind.REMOVE -> hints.canModerate
             }
     }
 
@@ -846,7 +849,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
     }
 
     fun updateAuthorBody(request: RoomAuthorRequest, body: String) {
-        if (authorAvailable(request) && !mutable.value.busy && request.kind == AuthorChangeKind.EDIT)
+        if (authorAvailable(request) && !mutable.value.busy && request.kind != AuthorChangeKind.DELETE)
             mutable.value = mutable.value.copy(authorDialog = RoomAuthorDialog(request, body,
                 recovery = mutable.value.authorDialog?.takeIf { it.request === request }?.recovery == true))
     }
@@ -868,6 +871,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
                     recovery = value.authorDialog?.takeIf { it.request === request }?.recovery == true)); return
             }
         }
+        if (request.kind == AuthorChangeKind.REMOVE && io.github.thiesi.chitchat.core.moderation.moderationReasonTooLong(body)) return
         mutationRequest(request.original.roomId) { current ->
             // Check the same canonical instance again after waiting for session readiness.
             if (!authorAvailable(request)) throw CancellationException("Author selection changed")
@@ -876,17 +880,22 @@ class ConversationViewModel internal constructor(private val operations: Convers
             val result = when (request.kind) {
                 AuthorChangeKind.EDIT -> checkNotNull(mutations).editRoom(request.expected, request.original, body)
                 AuthorChangeKind.DELETE -> checkNotNull(mutations).deleteRoom(request.expected, request.original)
+                AuthorChangeKind.REMOVE -> checkNotNull(mutations).removeRoom(request.expected, request.original, body)
             }
             current()
             if (result.id != request.original.id || result.roomId != request.original.roomId ||
                 result.senderId != request.original.senderId || result.type != request.original.type ||
-                (request.kind == AuthorChangeKind.DELETE && !result.deleted)) throw ApiFailure(FailureKind.INCOMPATIBLE)
+                (request.kind != AuthorChangeKind.EDIT && !result.deleted)) throw ApiFailure(FailureKind.INCOMPATIBLE)
             // Acknowledgment precedes every fallible GET. A later failure is NOT write uncertainty.
             authorPosting = null
             val stale = mutable.value.stale
             mutable.value = mutable.value.copy(messages = applyRoomAuthorResult(mutable.value.messages, result),
                 authorDialog = null, authorWriting = false, stale = true,
-                notice = if (request.kind == AuthorChangeKind.EDIT) "author_edited" else "author_deleted")
+                notice = when (request.kind) {
+                    AuthorChangeKind.EDIT -> "author_edited"
+                    AuthorChangeKind.DELETE -> "author_deleted"
+                    AuthorChangeKind.REMOVE -> "author_removed"
+                })
             val revision = requestedSync
             if (!reloadAfterWrite(stale) { synchronizeWindow(mutable.value, sequence, fresh = false, current = current) }) return@mutationRequest
             appliedSync = maxOf(appliedSync, revision); attemptedSync = maxOf(attemptedSync, revision)
@@ -930,7 +939,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val row = request.original
         val policy = session.value.chatPolicy ?: return false
         return reactions != null && foreground && belongsTo(request.expected) && ready(session.value) &&
-            session.value.phase == SessionPhase.AUTHENTICATED && !user.guest && value.loaded && !value.stale &&
+            session.value.signedIn && mayWrite(user, context) && value.loaded && !value.stale &&
             value.roomId == row.roomId && value.attachmentReview == null && value.pingSelection == null && context.room.isMember && row.id > 0 &&
             value.messages.any { it === row } && (row.senderId !in policy.ignoredUserIds || row.id in value.revealed)
     }
@@ -1279,9 +1288,19 @@ class ConversationViewModel internal constructor(private val operations: Convers
         if (canWaitToSend()) { startWaiting(); return }
         val value = mutable.value
         if (!canSend() || value.busy) return
-        val invalid = validateMessageBody(value.draft)
-        if (invalid != null) { mutable.value = value.copy(validation = invalid); return }
-        performSend(value.draft, value.composerReply?.messageId)
+        val body = outgoing(value.draft)
+        val invalid = if (body == null) "unknown_command" else validateMessageBody(body)
+        if (body == null || invalid != null) { mutable.value = value.copy(validation = invalid); return }
+        performSend(body, value.composerReply?.messageId)
+    }
+
+    /** The text Send would post for [draft] (room-commands.md); null for a command that is never a message. */
+    private fun outgoing(draft: String): String? = (composerIntent(draft,
+        roomCommands(session.value.user?.guest == true, topic = true, direct = true)) as? ComposerIntent.Message)?.body
+
+    /** A command that can't run as typed: says why and keeps the text. */
+    fun refuseCommand(expected: SessionState, roomId: Long, code: String) {
+        if (belongsTo(expected) && mutable.value.roomId == roomId) mutable.value = mutable.value.copy(validation = code)
     }
 
     private fun performSend(body: String, replyId: Long?) {
@@ -1325,8 +1344,8 @@ class ConversationViewModel internal constructor(private val operations: Convers
             attachments[value.roomId] == null && uploadPosting == null && !postInFlight && !value.busy && !value.sending &&
             value.attachmentReview == null && value.pingSelection == null && value.authorDialog == null && !value.authorWriting &&
             value.reactionDialog == null && !value.reactionWriting && canEditDraft() && !value.uncertainSend &&
-            context.room.isMember && (current.user?.guest != true || context.room.guestAccess == "write") && context.mute == null &&
-            value.draft.phpTrim().isNotEmpty() && validateMessageBody(value.draft) == null
+            context.room.isMember && mayWrite(current.user, context) && context.mute == null &&
+            value.draft.phpTrim().isNotEmpty() && outgoing(value.draft)?.let { validateMessageBody(it) == null } == true
     }
 
     /** Cancel returns the text to an editable draft; it never touches delivery state or consent. */
@@ -1336,7 +1355,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val value = mutable.value
         val roomId = value.roomId ?: return
         val expected = identity ?: return
-        val entry = WaitingSend(roomId, value.draft, value.composerReply?.messageId)
+        val entry = WaitingSend(roomId, outgoing(value.draft) ?: return, value.composerReply?.messageId)
         waiting = entry
         mutable.value = value.copy(waitingToSend = true, validation = null)
         waitJob = viewModelScope.launch { awaitThenSendOnce(entry, expected) }
@@ -1378,6 +1397,10 @@ class ConversationViewModel internal constructor(private val operations: Convers
         return foreground && waiting == null && attachmentBudget != null && !value.busy && !value.sending && composerCanSend()
     }
 
+    /** A guest writes and reacts only where the room lets guests write. */
+    private fun mayWrite(user: SessionUser?, context: ConversationContext) =
+        user != null && (!user.guest || context.room.guestAccess == "write")
+
     private fun composerCanSend(): Boolean {
         val value = mutable.value
         val current = session.value
@@ -1385,7 +1408,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         return uploadPosting == null && attachments[value.roomId]?.view?.phase !in setOf(RoomAttachmentPhase.UNKNOWN,
             RoomAttachmentPhase.CONFIRMED, RoomAttachmentPhase.CANCELLING) && ready(current) && value.attachmentReview == null && value.pingSelection == null && value.authorDialog == null && !value.authorWriting &&
             value.reactionDialog == null && !value.reactionWriting && canEditDraft() && !value.stale && !value.uncertainSend && activePresence() && context.room.isMember &&
-            (!current.user!!.guest || context.room.guestAccess == "write") && context.mute == null
+            mayWrite(current.user, context) && context.mute == null
     }
 
     /** UI reports actual layout visibility; merely fetching the history never acknowledges reads. */
@@ -1462,7 +1485,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
             anchor = if (!automatic && !reset) anchor?.copy(revision = sequence) else null, unreadDividerId = divider,
             readCursor = maxOf(value.readCursor, context.room.lastReadMessageId ?: 0), readError = null,
             reconciledAfterUncertain = value.uncertainSend && (value.reconciledAfterUncertain || explicitReconciliation),
-            notice = if (reset) "latest_reset" else value.notice,
+            notice = if (reset && viewport != null) "latest_reset" else value.notice, // Without a reported position, none was lost.
             syncError = null, newerAvailable = false, anchorUnavailable = false)
         appliedSync = maxOf(appliedSync, revision); attemptedSync = maxOf(attemptedSync, revision)
         selectPresence()
@@ -1745,7 +1768,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
     private fun isCurrent(expected: Identity, attempt: Long, roomId: Long) = sequence == attempt &&
         session.value.identity() == expected && mutable.value.roomId == roomId
     private data class Identity(val server: String?, val generation: Long, val user: Long, val version: Int)
-    private fun SessionState.identity() = user?.takeIf { phase in setOf(SessionPhase.AUTHENTICATED, SessionPhase.GUEST) }
+    private fun SessionState.identity() = user?.takeIf { signedIn }
         ?.let { Identity(server?.value, generation, it.id, it.sessionVersion) }
     private fun ApiFailure.ambiguous() = kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT, FailureKind.TLS,
         FailureKind.REDIRECT, FailureKind.INCOMPATIBLE, FailureKind.TOO_LARGE) || (status ?: 0) >= 500

@@ -54,10 +54,13 @@ import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
+import io.github.thiesi.chitchat.core.ui.OnScreenLeft
 import io.github.thiesi.chitchat.core.ui.PinnedAction
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.WarningNotice
 import io.github.thiesi.chitchat.feature.auth.ResetProblem
+import io.github.thiesi.chitchat.feature.auth.StepUpDialog
+import io.github.thiesi.chitchat.feature.auth.installationOf
 import io.github.thiesi.chitchat.feature.auth.resetProblem
 
 /** A settings row that opens a screen: a title and, when there's something to say, a muted line. */
@@ -71,14 +74,17 @@ internal fun AccountRow(title: String, supporting: String?, tag: String, onOpen:
 }
 
 /**
- * Change password. The three fields live in composition memory only: never saved, cleared when the app leaves the screen,
+ * Change password, or the [first] one of an account that has none (no current one to ask for). The fields live in composition memory only: never saved, cleared when the app leaves the screen,
  * kept after a refusal so only the wrong one needs typing again. A change that went through shows on Rooms as a fresh
  * sign-in ([PasswordChangedStrip]); one whose answer was lost offers Check, never a second attempt.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PasswordScreen(model: PasswordViewModel, session: SessionState, onRefresh: () -> Unit, pushOn: Boolean, unsentDrafts: Boolean) {
+fun PasswordScreen(model: PasswordViewModel, session: SessionState, onRefresh: () -> Unit, pushOn: Boolean, unsentDrafts: Boolean,
+    first: Boolean = false) {
     val state by model.state.collectAsStateWithLifecycle()
+    val prompt by model.stepUp.collectAsStateWithLifecycle()
+    OnScreenLeft(model::cancelVerification)
     var current by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
@@ -97,12 +103,12 @@ fun PasswordScreen(model: PasswordViewModel, session: SessionState, onRefresh: (
     val transformation = if (visible) VisualTransformation.None else PasswordVisualTransformation()
     fun options(action: ImeAction) = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = action)
     Column(Modifier.testTag("password_screen"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(R.string.password_change_lead))
+        Text(if (first) stringResource(R.string.password_set_lead, session.user?.username.orEmpty()) else stringResource(R.string.password_change_lead))
         val also = listOfNotNull(R.string.password_change_push.takeIf { pushOn }, R.string.password_change_drafts.takeIf { unsentDrafts })
         if (also.isNotEmpty()) Text(also.map { stringResource(it) }.joinToString(" "), Modifier.testTag("password_change_also"), color = colors.textMuted)
-        if (unknown) WarningNotice(stringResource(R.string.password_unknown_lead), stringResource(R.string.password_unknown_body),
+        if (unknown) WarningNotice(stringResource(if (first) R.string.password_set_unknown_lead else R.string.password_unknown_lead), stringResource(R.string.password_unknown_body),
             Modifier.testTag("password_unknown"))
-        OutlinedTextField(current, { edit { current = it } }, Modifier.fillMaxWidth().testTag("password_current")
+        if (!first) OutlinedTextField(current, { edit { current = it } }, Modifier.fillMaxWidth().testTag("password_current")
             .semantics { contentType = ContentType.Password }, label = { Text(stringResource(R.string.password_current)) },
             enabled = !state.sending, singleLine = true, isError = outcome == PasswordChange.WrongCurrentPassword,
             supportingText = if (outcome == PasswordChange.WrongCurrentPassword) { {
@@ -135,23 +141,28 @@ fun PasswordScreen(model: PasswordViewModel, session: SessionState, onRefresh: (
         if (!WindowInsets.isImeVisible) PinnedAction(hideWhileImeVisible = true) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
-                    outcome == PasswordChange.NotChanged -> InlineError(stringResource(R.string.password_not_changed))
+                    outcome == PasswordChange.NotChanged -> InlineError(stringResource(if (first) R.string.password_not_set else R.string.password_not_changed))
                     outcome is PasswordChange.Failed -> InlineError(accountError(outcome.failure, refreshShown = false))
                 }
                 if (state.sending) Row(Modifier.testTag("password_sending").semantics { liveRegion = LiveRegionMode.Polite },
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator()
-                    Text(stringResource(R.string.password_changing))
+                    Text(stringResource(if (first) R.string.password_setting else R.string.password_changing))
                 }
                 if (unknown) PrimaryButton(onClick = onRefresh, enabled = !session.busy,
                     modifier = Modifier.fillMaxWidth().testTag("password_check")) { Text(stringResource(R.string.password_check)) }
                 else PrimaryButton(onClick = {
                     attempted = true
-                    if (problem == null) { focus.clearFocus(); keyboard?.hide(); model.change(current, next) }
-                }, enabled = ready && current.isNotEmpty() && next.isNotEmpty() && confirmation.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().testTag("password_submit")) { Text(stringResource(R.string.password_change)) }
+                    if (problem == null) { focus.clearFocus(); keyboard?.hide(); if (first) model.set(next) else model.change(current, next) }
+                }, enabled = ready && (first || current.isNotEmpty()) && next.isNotEmpty() && confirmation.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().testTag("password_submit")) { Text(stringResource(if (first) R.string.password_set else R.string.password_change)) }
             }
         }
+    }
+    prompt?.let { shown ->
+        StepUpDialog(title = stringResource(R.string.password_set_step_up_title), methods = shown.methods, busy = shown.busy,
+            errorMessage = shown.error?.let { accountError(it, refreshShown = false) }, onVerify = model::verify,
+            onCancel = model::cancelVerification, failure = shown.error, installation = installationOf(session))
     }
 }
 
@@ -163,7 +174,12 @@ internal fun PasswordChangedStrip(notice: PasswordChangedNotice, onNotifications
         .semantics { liveRegion = LiveRegionMode.Polite }, color = ChitChatTheme.colors.raised, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Box(Modifier.padding(end = 8.dp)) {
-                Text(stringResource(if (notice.pushStopped) R.string.password_changed_push else R.string.password_changed))
+                Text(stringResource(when {
+                    notice.twoStepOff -> if (notice.pushStopped) R.string.two_step_turned_off_push else R.string.two_step_turned_off
+                    notice.firstPassword -> if (notice.pushStopped) R.string.password_added_push else R.string.password_added
+                    notice.pushStopped -> R.string.password_changed_push
+                    else -> R.string.password_changed
+                }))
             }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 LanternTextButton(onClick = onDone, Modifier.heightIn(min = 48.dp).testTag("password_changed_ok")) {

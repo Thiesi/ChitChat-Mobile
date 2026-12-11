@@ -233,6 +233,7 @@ class SessionRepositoryTest {
         try { SessionRealtimeRepository(sessions).stream(0) {}; error("Expected cancellation") }
         catch (_: CancellationException) { }
         assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase); assertNull(vault.saved)
+        assertEquals("It says who did it, as a 401 would", "session_revoked", sessions.state.value.error?.code)
     }
     /** #431 (a): a persistent logout with a malformed version is skipped, not a sign-out. A real revocation still ends the
      * session through the next stream connection's 401 (realtimeHttp401UsesTheExistingGlobalInvalidationPath). */
@@ -2451,6 +2452,36 @@ class SessionRepositoryTest {
         assertEquals(count, server.requestCount)
     }
 
+    @Test fun aDateFormatIsShownOnceTheServerConfirmsItAndKeepsTheOtherPolicy() = runTest {
+        ignoreReady(); val original = sessions.state.value
+        val german = io.github.thiesi.chitchat.core.conversation.DisplayPreferences("de-DE", "h23")
+        server.enqueue(error("validation_error", 400))
+        try { sessions.setDisplayPreferences(german, original); fail("Refused") }
+        catch (failure: ApiFailure) { assertEquals(400, failure.status) }
+        assertEquals("/api/v1/account/display-preferences.php", server.takeRequest().url.encodedPath)
+        assertEquals("The old choice stays", original.chatPolicy!!.display, sessions.state.value.chatPolicy!!.display)
+        assertFalse("A refusal needs no session read", sessions.state.value.refreshRequired); assertFalse(sessions.state.value.busy)
+        server.enqueue(json("""{"preferences":{"date_locale":"de-DE","hour_cycle":"h23"}}"""))
+        assertEquals(german, sessions.setDisplayPreferences(german, sessions.state.value))
+        assertEquals(c, server.takeRequest().headers["X-CSRF-Token"])
+        assertEquals(german, sessions.state.value.chatPolicy!!.display)
+        assertEquals(original.chatPolicy!!.ignoredUserIds, sessions.state.value.chatPolicy!!.ignoredUserIds)
+        assertFalse(sessions.state.value.busy); assertFalse(sessions.state.value.refreshRequired)
+    }
+
+    @Test fun aCancelledDateFormatAsksForASessionReadAndIsNeverSentAgain() = runTest {
+        ignoreReady(); val shown = sessions.state.value.chatPolicy!!.display
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/json")
+            .body("""{"preferences":{"date_locale":"de-DE","hour_cycle":null}}""").bodyDelay(2, TimeUnit.SECONDS).build())
+        val write = async { sessions.setDisplayPreferences(io.github.thiesi.chitchat.core.conversation.DisplayPreferences("de-DE"), sessions.state.value) }
+        kotlinx.coroutines.yield(); assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        val count = server.requestCount
+        sessions.refresh(); assertEquals("No session read while it runs", count, server.requestCount)
+        write.cancel(); write.join()
+        assertFalse(sessions.state.value.busy); assertTrue(sessions.state.value.refreshRequired)
+        assertEquals(shown, sessions.state.value.chatPolicy!!.display); assertEquals(count, server.requestCount)
+    }
+
     @Test fun ignoreRequiresKnownPolicyAndOriginalSession() = runTest {
         login(); val unknown = sessions.state.value
         val count = server.requestCount
@@ -3714,6 +3745,46 @@ class SessionRepositoryTest {
         assertNull(sessions.state.value.passwordChanged)
     }
 
+    private suspend fun turnOffTwoStep() = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open().turnOffTwoStep()
+    private fun twoStepServer(answer: () -> MockResponse, after: () -> MockResponse) {
+        var posted = false
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v1/account/mfa/disable.php" -> { posted = true; answer() }
+                "/api/v1/session.php" -> if (posted) after() else json(bootstrapBody(user, b))
+                else -> error("not_found", 404)
+            }
+        }
+    }
+
+    /** The server ends every sign-in and answers with a new one, exactly as for a changed password. */
+    @Test fun turningTwoStepOffAdoptsTheFreshSignInAndAsksForAProofFirst() = runTest {
+        login(); drain()
+        val before = sessions.state.value
+        twoStepServer({ error("step_up_required", 403) }) { json(bootstrapBody(user, b)) }
+        val refused = runCatching { turnOffTwoStep() }.exceptionOrNull() as ApiFailure
+        assertEquals("The proof dialog follows", "step_up_required", refused.code)
+        assertEquals(before, sessions.state.value)
+        twoStepServer({ changed() }) { json(bootstrapBody(userAfter, c)) }
+        assertEquals(io.github.thiesi.chitchat.core.account.SignInRenewal.Renewed, turnOffTwoStep())
+        val after = sessions.state.value
+        assertEquals(3, after.user?.sessionVersion); assertTrue(after.generation > before.generation)
+        assertTrue(after.passwordChanged!!.twoStepOff)
+        assertEquals("One request each", 2, requests("/api/v1/account/mfa/disable.php"))
+    }
+
+    @Test fun aLostTwoStepAnswerSaysNothingAboutThePassword() = runTest {
+        login(); drain()
+        twoStepServer({ error("server_error", 500) }) { json(bootstrapBody(user, b)) }
+        assertEquals(io.github.thiesi.chitchat.core.account.SignInRenewal.NotChanged, turnOffTwoStep())
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        twoStepServer({ error("server_error", 500) }) { json(bootstrapBody()) }
+        assertEquals(io.github.thiesi.chitchat.core.account.SignInRenewal.Unknown, turnOffTwoStep())
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertFalse("The password is the same either way", sessions.state.value.passwordUnconfirmed)
+        assertEquals("Never resent", 2, requests("/api/v1/account/mfa/disable.php"))
+    }
+
     @Test fun aWrongOrWeakPasswordLeavesTheSessionExactlyAsItWas() = runTest {
         login(); drain()
         val before = sessions.state.value
@@ -3890,6 +3961,735 @@ class SessionRepositoryTest {
         withContext(Dispatchers.Default) { withTimeout(5_000) { sessions.state.first { it.usernameRefusal > 0 } } }
         assertEquals(1L, sessions.state.value.usernameRefusal)
         assertFalse("Not the rules", sessions.state.value.rulesRefused)
+    }
+
+    // Guest visits (guest-access.md).
+    private val guest = """{"id":90,"username":"Guest-k7q2","roles":["guest"],"session_version":1,"guest":true,
+        "guest_expires_at":"2026-12-12 09:30:00+00"}"""
+    private fun offering(person: String = "null", csrf: String = a) = bootstrapBody(person, csrf).dropLast(1) + ""","guest_access":true}"""
+    private fun visit() = json("""{"csrf_token":"$b","user":$guest}""", 201, "SITE=guest; Secure; HttpOnly; Path=/")
+    private suspend fun visitsOffered() {
+        server.enqueue(json(offering(), cookie = "SITE=anon; Secure; HttpOnly; Path=/"))
+        sessions.connect(address()); take()
+        assertEquals(true, sessions.state.value.public?.guestVisits)
+    }
+    private suspend fun visiting() {
+        visitsOffered()
+        server.enqueue(json("""{"challenge":null}""")); server.enqueue(visit())
+        sessions.startVisit(null); take(); take()
+        assertEquals(SessionPhase.GUEST, sessions.state.value.phase)
+    }
+
+    @Test fun onlyAnActualTrueOffersAVisitAndWithoutItNothingIsSent() = runTest {
+        for (value in listOf("false", "null", "\"true\"", "1")) {
+            server.enqueue(json(bootstrapBody().dropLast(1) + ""","guest_access":$value}"""))
+            sessions.connect(address()); take()
+            assertEquals(value, false, sessions.state.value.public?.guestVisits)
+        }
+        sessions.startVisit(null)
+        assertEquals(4, server.requestCount)
+        assertEquals(GuestStart.IDLE, sessions.state.value.guestStart)
+    }
+
+    @Test fun aVisitSolvesAFreshCheckSendsOnePostAndIsNeverStored() = runTest {
+        visitsOffered()
+        server.enqueue(json("""{"challenge":{"nonce":"0123456789abcdef0123456789abcdef","bits":4}}"""))
+        server.enqueue(visit())
+        sessions.startVisit(4)
+        assertEquals("/api/v1/guest/challenge.php", take().url.encodedPath)
+        val request = take()
+        assertEquals("/api/v1/guest/start.php", request.url.encodedPath)
+        assertEquals(a, request.headers["X-CSRF-Token"])
+        val body = request.body!!.utf8()
+        assertTrue(body, body.contains(""""challenge_nonce":"0123456789abcdef0123456789abcdef"""") &&
+            body.contains(""""accepted_rules_version":4"""))
+        val state = sessions.state.value
+        assertEquals(SessionPhase.GUEST, state.phase)
+        assertTrue(state.signedIn); assertFalse(state.busy); assertFalse(state.canChangeServer)
+        assertEquals("Guest-k7q2", state.user?.username)
+        assertEquals(Instant.parse("2026-12-12T09:30:00Z"), state.visitEnds)
+        assertNull(vault.saved); assertEquals(0, vault.saves)
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test fun everyRefusedVisitIsNamedAndLeavesSigningInAlone() = runTest {
+        for ((status, code, expected) in listOf(Triple(403, "guest_access_blocked", GuestStart.BLOCKED),
+            Triple(429, "guest_limit_reached", GuestStart.FULL), Triple(403, "guest_access_disabled", GuestStart.NOT_OFFERED))) {
+            visitsOffered()
+            server.enqueue(json("""{"challenge":null}""")); server.enqueue(error(code, status))
+            sessions.startVisit(null); take(); take()
+            val state = sessions.state.value
+            assertEquals(code, expected, state.guestStart)
+            assertEquals(SessionPhase.ANONYMOUS, state.phase)
+            assertFalse(state.busy); assertFalse(state.refreshRequired); assertNull(state.error)
+            assertEquals("$code sets no session-wide wait", 0L, state.retryAtMillis)
+            assertEquals(code, expected != GuestStart.NOT_OFFERED, state.public?.guestVisits)
+        }
+        // The session still works for an ordinary sign-in.
+        server.enqueue(signedIn()); sessions.signIn("Alice", "fixture-password", false); take()
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    @Test fun aRefusedCheckSendsNoStart() = runTest {
+        visitsOffered()
+        server.enqueue(error("guest_access_disabled", 403))
+        sessions.startVisit(null)
+        assertEquals("/api/v1/guest/challenge.php", take().url.encodedPath)
+        assertEquals(GuestStart.NOT_OFFERED, sessions.state.value.guestStart)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun changedRulesAreReadAgainAndTheVisitIsNotResent() = runTest {
+        visitsOffered()
+        server.enqueue(json("""{"challenge":null}""")); server.enqueue(error("rules_version_outdated", 409))
+        server.enqueue(json(offering().dropLast(1) + publishedRules.replace("\"version\":4", "\"version\":5")))
+        sessions.startVisit(4)
+        assertEquals(listOf("/api/v1/guest/challenge.php", "/api/v1/guest/start.php", "/api/v1/session.php"),
+            List(3) { take().url.encodedPath })
+        assertEquals(GuestStart.RULES_CHANGED, sessions.state.value.guestStart)
+        assertEquals(5, sessions.state.value.public?.policies?.rules?.version)
+        assertEquals(4, server.requestCount)
+    }
+
+    /** A lost answer may be a started visit: one session read settles it, never a second start. */
+    @Test fun aLostAnswerIsSettledByASessionReadOnly() = runTest {
+        for (started in listOf(true, false)) {
+            visitsOffered()
+            server.enqueue(json("""{"challenge":null}""")); server.enqueue(error("server_error", 500))
+            sessions.startVisit(null); take(); take()
+            assertEquals(GuestStart.UNKNOWN, sessions.state.value.guestStart)
+            assertTrue(sessions.state.value.refreshRequired)
+            val before = server.requestCount
+            sessions.startVisit(null)
+            assertEquals("Nothing starts before the read", before, server.requestCount)
+            server.enqueue(json(offering(if (started) guest else "null", b)))
+            sessions.refresh()
+            assertEquals("/api/v1/session.php", take().url.encodedPath)
+            assertEquals(if (started) SessionPhase.GUEST else SessionPhase.ANONYMOUS, sessions.state.value.phase)
+            assertEquals(if (started) GuestStart.IDLE else GuestStart.NOT_STARTED, sessions.state.value.guestStart)
+            assertEquals(started, sessions.state.value.visitEnds != null)
+            if (started) { server.enqueue(json("{}")); sessions.signOut(); take() }
+        }
+    }
+
+    @Test fun aVisitThatEndsNamesTheGuestUntilTheNextConnection() = runTest {
+        visiting()
+        server.enqueue(json(offering()))
+        sessions.refresh(); take()
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertEquals("Guest-k7q2", sessions.state.value.endedVisit?.name)
+        server.enqueue(json(offering()))
+        sessions.connect(address()); take()
+        assertNull(sessions.state.value.endedVisit)
+        assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
+    }
+
+    /** As on the server, every call is closed to a guest unless it opts in. */
+    @Test fun aGuestReachesOnlyWhatOptsIn() = runTest {
+        visiting()
+        val rooms = io.github.thiesi.chitchat.core.rooms.SessionRoomRepository(sessions)
+        server.enqueue(json(roomList))
+        assertEquals(1, rooms.list().size)
+        assertEquals("/api/v1/rooms/list.php", take().url.encodedPath)
+        val before = server.requestCount
+        val state = sessions.state.value
+        suspend fun closed(block: suspend () -> Unit) {
+            try { block(); fail("Open to a guest") } catch (failure: ApiFailure) { assertEquals(FailureKind.EXPIRED, failure.kind) }
+        }
+        closed { rooms.transferSnapshot(42) }
+        closed { rooms.snapshot(42) }
+        closed { rooms.invite(42, 8) }
+        closed { rooms.candidates(42, "ann") }
+        closed { sessions.openAccess(state) }
+        closed { io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open() }
+        closed { io.github.thiesi.chitchat.core.direct.SessionDirectRepository(sessions).inbox() }
+        assertEquals("Refused on the phone", before, server.requestCount)
+        assertNull(vault.saved)
+    }
+
+    // Signing in with another service in the browser (native-auth.md).
+    private val google = """[{"id":"google","label":"Google"}]"""
+    private val transaction = "fixture-transaction-000001"
+    private fun withProviders(person: String = "null", csrf: String = a, pending: String = "null", handoff: String = "true") =
+        bootstrapBody(person, csrf).replace(""""sign_in_providers":[]""", """"sign_in_providers":$google""")
+            .replace(""""schema_version":1""", """"schema_version":1,"native_auth_handoff":$handoff""").dropLast(1) + ""","pending_sign_up":$pending}"""
+    private suspend fun providersOffered() {
+        server.enqueue(json(withProviders(), cookie = "SITE=anon; Secure; HttpOnly; Path=/"))
+        sessions.connect(address()); take()
+        assertEquals(true, sessions.state.value.public?.browserSignIn)
+    }
+    private fun started(url: String = server.url("/native-auth.php").toString() + "?transaction_id=$transaction&entry=fixture") =
+        json("""{"transaction_id":"$transaction","browser_url":"$url","expires_at":"2026-12-12T09:30:00Z"}""")
+    private fun sent(request: mockwebserver3.RecordedRequest, name: String) =
+        Regex(""""$name":"([^"]*)"""").find(request.body!!.utf8())?.groupValues?.get(1)
+    /** Starts a sign-in and returns its start request and the matching return. */
+    private suspend fun waiting(restore: Boolean = false): Pair<mockwebserver3.RecordedRequest, BrowserReturn> {
+        providersOffered()
+        server.enqueue(started())
+        assertNotNull(sessions.startBrowser("google", restore))
+        val request = take()
+        return request to comingBack(sent(request, "state")!!)
+    }
+    private fun comingBack(state: String, code: String = "fixture-return-code-0001", from: String = transaction) = BrowserReturn.from(
+        "de.networkxxiii.chitchat:/native-auth/callback?code=$code&transaction_id=$from&state=$state", "de.networkxxiii.chitchat")!!
+    private fun exchanged(outcome: String, fields: String, purpose: String = "login", status: Int = 200) =
+        json("""{"outcome":"$outcome","purpose":"$purpose","csrf_token":"$b",$fields}""", status, "SITE=auth; Secure; HttpOnly; Path=/")
+
+    @Test fun aBrowserSignInNeedsTheServersOffer() = runTest {
+        for (value in listOf("false", "null", "\"true\"")) {
+            server.enqueue(json(withProviders(handoff = value))); sessions.connect(address()); take()
+            assertEquals(value, false, sessions.state.value.public?.browserSignIn)
+            assertNull(sessions.startBrowser("google", false))
+        }
+        providersOffered()
+        assertNull("Only a service the server lists", sessions.startBrowser("twitch", false))
+        assertEquals(4, server.requestCount)
+        assertFalse(sessions.state.value.busy)
+    }
+
+    @Test fun aBrowserSignInKeepsItsSecretsAndSignsInWithOneExchange() = runTest {
+        val (start, back) = waiting()
+        assertEquals("/api/v1/native-auth/start.php", start.url.encodedPath)
+        assertEquals("login", sent(start, "purpose")); assertEquals("google", sent(start, "provider")); assertEquals("S256", sent(start, "code_challenge_method"))
+        assertNull("The verifier never leaves before the exchange", sent(start, "code_verifier"))
+        val shown = sessions.state.value.browser!!
+        assertEquals("Google", shown.provider.label); assertFalse(sessions.state.value.busy)
+        assertFalse("Not printed", sessions.state.value.toString().contains("entry=fixture"))
+        server.enqueue(exchanged("completed", """"user":$user,"restored":false"""))
+        sessions.finishBrowser(back)
+        val exchange = take()
+        assertEquals("/api/v1/native-auth/exchange.php", exchange.url.encodedPath)
+        assertEquals(transaction, sent(exchange, "transaction_id")); assertEquals("fixture-return-code-0001", sent(exchange, "code"))
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(sent(exchange, "code_verifier")!!.toByteArray())
+        assertEquals(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest), sent(start, "code_challenge"))
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        assertEquals("Alice", sessions.state.value.user?.username)
+        assertNull(sessions.state.value.browser); assertNotNull(vault.saved)
+        val before = server.requestCount
+        sessions.finishBrowser(back)
+        assertEquals("The same return is worth nothing twice", before, server.requestCount)
+    }
+
+    @Test fun aReturnThatDoesNotMatchChangesNothing() = runTest {
+        val (start, back) = waiting()
+        val state = sent(start, "state")!!
+        val before = server.requestCount
+        sessions.finishBrowser(comingBack("x".repeat(43)))
+        sessions.finishBrowser(comingBack(state, from = "another-transaction-0001"))
+        assertEquals(before, server.requestCount)
+        assertNotNull("Still waiting", sessions.state.value.browser?.page)
+        server.enqueue(exchanged("completed", """"user":$user,"restored":false"""))
+        sessions.finishBrowser(back); take()
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    @Test fun aReturnThisAppNoLongerKnowsSaysSoAndSendsNothing() = runTest {
+        providersOffered()
+        sessions.finishBrowser(comingBack("x".repeat(43)))
+        assertTrue(sessions.state.value.browserInterrupted)
+        assertEquals(1, server.requestCount)
+        sessions.selectAuthFlow(AuthFlow.SIGN_IN)
+        assertFalse(sessions.state.value.browserInterrupted)
+    }
+
+    @Test fun thePageMustBeTheChosenServersOwn() = runTest {
+        val port = server.port
+        for (url in listOf("https://elsewhere.example/native-auth.php?entry=x", "http://localhost:$port/native-auth.php?entry=x",
+            "https://localhost:$port/other.php?entry=x", "https://localhost:1/native-auth.php", "https://me@localhost:$port/native-auth.php")) {
+            providersOffered()
+            server.enqueue(started(url))
+            assertNull(url, sessions.startBrowser("google", false)); take()
+            assertNull(url, sessions.state.value.browser)
+            assertEquals(url, BrowserProblem.NOT_HERE, sessions.state.value.error?.browserProblem())
+            assertEquals("Signing in with a password still works", 0L, sessions.state.value.retryAtMillis)
+            assertFalse(sessions.state.value.refreshRequired)
+        }
+    }
+
+    @Test fun aServerThatDoesNotTrustTheAppLeavesPasswordsUsable() = runTest {
+        for ((status, code) in listOf(503 to "native_auth_unavailable", 403 to "native_client_unavailable")) {
+            providersOffered()
+            server.enqueue(error(code, status))
+            assertNull(sessions.startBrowser("google", false)); take()
+            assertEquals(code, BrowserProblem.NOT_HERE, sessions.state.value.error?.browserProblem())
+            assertEquals(code, 0L, sessions.state.value.retryAtMillis)
+            assertEquals(AuthFlow.SIGN_IN, sessions.state.value.authFlow)
+        }
+        server.enqueue(signedIn()); sessions.signIn("Alice", "fixture-password"); take()
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    @Test fun aBrowserSignInCanStillNeedTheSecondStep() = runTest {
+        val (_, back) = waiting()
+        server.enqueue(exchanged("pending_mfa", """"user":null,"mfa_required":true,"methods":["passkey","recovery_code","totp"]""", status = 202))
+        sessions.finishBrowser(back); take()
+        assertEquals(SessionPhase.PENDING_MFA, sessions.state.value.phase)
+        assertEquals(true, sessions.state.value.pendingMfa?.totpOffered)
+        assertNull(sessions.state.value.browser); assertNull(vault.saved)
+    }
+
+    @Test fun restoringInTheBrowserAsksForThatAndAcceptsNothingElse() = runTest {
+        val (start, back) = waiting(restore = true)
+        assertEquals("restore", sent(start, "purpose")); assertEquals(AuthFlow.RESTORE, sessions.state.value.authFlow)
+        server.enqueue(exchanged("completed", """"user":$user,"restored":true""", purpose = "restore"))
+        sessions.finishBrowser(back); take()
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase); assertTrue(sessions.state.value.accountRestored)
+
+        server.enqueue(json("{}")); sessions.signOut(); take()
+        val (_, other) = waiting(restore = true)
+        server.enqueue(exchanged("completed", """"user":$user,"restored":false"""))
+        sessions.finishBrowser(other); take()
+        assertEquals(FailureKind.INCOMPATIBLE, sessions.state.value.error?.kind); assertNull(sessions.state.value.user)
+    }
+
+    private suspend fun someoneNew() {
+        val (_, back) = waiting()
+        server.enqueue(exchanged("pending_sign_up", """"user":null,"pending_sign_up":{"id":"google","label":"Google"}""", status = 202))
+        sessions.finishBrowser(back); take()
+        assertEquals("Google", sessions.state.value.pendingSignUp?.label)
+        assertEquals(AuthFlow.REGISTER, sessions.state.value.authFlow); assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
+        server.enqueue(json("""{"challenge":null}""")); sessions.prepareRegistration(); take()
+        assertEquals(RegistrationPreparation.READY, sessions.state.value.registration)
+    }
+
+    @Test fun someoneNewChoosesAUsernameAndGetsAnAccountWithoutAPassword() = runTest {
+        someoneNew()
+        server.enqueue(json("""{"csrf_token":"$c","user":$user}""", 201, "SITE=auth; Secure; HttpOnly; Path=/"))
+        sessions.register("Alice", "", null)
+        val request = take()
+        assertEquals("/api/v1/oidc/register.php", request.url.encodedPath); assertEquals(b, request.headers["X-CSRF-Token"])
+        assertEquals("Alice", sent(request, "username")); assertFalse(request.body!!.utf8().contains("password"))
+        val state = sessions.state.value
+        assertEquals(SessionPhase.AUTHENTICATED, state.phase); assertNull(state.pendingSignUp)
+        assertNull("This account never has a recovery key", state.recoveryKeyUndelivered)
+    }
+
+    @Test fun aTakenUsernameKeepsTheSignUpAndAnExpiredOneStartsAgain() = runTest {
+        someoneNew()
+        server.enqueue(error("username_taken", 409)); server.enqueue(json("""{"challenge":null}"""))
+        sessions.register("Alice", "", null); take()
+        assertEquals("username_taken", sessions.state.value.error?.code); assertNotNull(sessions.state.value.pendingSignUp)
+        if (sessions.state.value.registration != RegistrationPreparation.READY) { sessions.prepareRegistration() }
+        take()
+        server.enqueue(error("oidc_sign_up_expired", 400))
+        sessions.register("Alicia", "", null); take()
+        val state = sessions.state.value
+        assertEquals(BrowserProblem.TOO_LATE, state.error?.browserProblem())
+        assertNull(state.pendingSignUp); assertEquals(AuthFlow.SIGN_IN, state.authFlow); assertFalse(state.registrationMayHaveSucceeded)
+    }
+
+    @Test fun leavingASignUpTellsTheServerAndMakesNoAccount() = runTest {
+        someoneNew()
+        server.enqueue(json("{}")); sessions.cancelSignUp()
+        assertEquals("/api/v1/oidc/cancel-sign-up.php", take().url.encodedPath)
+        assertNull(sessions.state.value.pendingSignUp); assertEquals(AuthFlow.SIGN_IN, sessions.state.value.authFlow)
+        // An old sign-up the server still remembers isn't taken up again by itself.
+        server.enqueue(json(withProviders(pending = """{"id":"google","label":"Google"}"""))); sessions.refresh(); take()
+        assertNull(sessions.state.value.pendingSignUp); assertNull(sessions.state.value.error)
+    }
+
+    /** A lost exchange may have signed in. One session read settles it; the code is never sent again. */
+    @Test fun aLostExchangeIsSettledByOneSessionRead() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        for (case in listOf("in", "new", "nothing")) {
+            val (_, back) = waiting()
+            server.enqueue(lostResponse())
+            server.enqueue(json(withProviders(if (case == "in") user else "null", b, if (case == "new") """{"id":"google","label":"Google"}""" else "null")))
+            sessions.finishBrowser(back)
+            assertEquals(case, listOf("/api/v1/native-auth/exchange.php", "/api/v1/session.php"), List(2) { take().url.encodedPath })
+            val state = sessions.state.value
+            assertNull(case, state.browser); assertFalse(case, state.busy); assertFalse(case, state.refreshRequired)
+            when (case) {
+                "in" -> { assertEquals(SessionPhase.AUTHENTICATED, state.phase); server.enqueue(json("{}")); sessions.signOut(); take() }
+                "new" -> { assertEquals("Google", state.pendingSignUp?.label); assertEquals(AuthFlow.REGISTER, state.authFlow) }
+                else -> { assertEquals(SessionPhase.ANONYMOUS, state.phase); assertEquals(BrowserProblem.START_AGAIN, state.error?.browserProblem()) }
+            }
+        }
+    }
+
+    @Test fun cancellingStopsTheWaitAtOnceAndALateReturnIsIgnored() = runTest {
+        val (_, back) = waiting()
+        server.enqueue(json("{}")); sessions.cancelBrowser()
+        val request = take()
+        assertEquals("/api/v1/native-auth/cancel.php", request.url.encodedPath); assertEquals(transaction, sent(request, "transaction_id"))
+        assertNull(sessions.state.value.browser)
+        val before = server.requestCount
+        sessions.finishBrowser(back)
+        assertEquals(before, server.requestCount); assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
+        assertFalse("Nothing was interrupted", sessions.state.value.browserInterrupted)
+    }
+
+    // Connecting a service, and confirming with one, while signed in: the server replaces the session's ID and token.
+    private suspend fun member() {
+        login()
+        server.enqueue(json(withProviders(user, b))); sessions.refresh(); take()
+        assertEquals(true, sessions.state.value.public?.browserSignIn)
+    }
+    private fun accounts() = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions)
+    private fun replaced(purpose: String, person: String = user) =
+        json("""{"outcome":"completed","purpose":"$purpose","csrf_token":"$c","user":$person}""", cookie = "SITE=after; Secure; HttpOnly; Path=/")
+    private val methodsList = """{"providers":$google,"identities":[{"provider":"google","label":"Google","linked_at":"2026-10-04T12:00:00+00:00","last_used_at":null}],"has_password":false}"""
+    private suspend fun pageShown() = sessions.state.first { it.browser?.page != null }.browser!!
+
+    @Test fun connectingAServiceKeepsTheSignInUnderItsNewIdAndToken() = runTest {
+        member()
+        val before = sessions.state.value
+        val other = sessions.openAccess()
+        val access = accounts().open()
+        server.enqueue(started())
+        val connecting = async { access.connect("google") }
+        assertEquals(BrowserPurpose.CONNECT, pageShown().purpose)
+        val start = take()
+        assertEquals("link", sent(start, "purpose")); assertEquals(b, start.headers["X-CSRF-Token"])
+        assertTrue("Waiting holds nothing else up", sessions.state.value.let { !it.busy && it.signedIn } && connecting.isActive)
+        server.enqueue(replaced("link"))
+        sessions.finishBrowser(comingBack(sent(start, "state")!!)); connecting.await()
+        val exchange = take()
+        assertEquals("SITE=auth", exchange.headers["Cookie"]); assertEquals(b, exchange.headers["X-CSRF-Token"])
+        val after = sessions.state.value
+        assertEquals("The same sign-in", before.generation, after.generation)
+        assertEquals(SessionPhase.AUTHENTICATED, after.phase); assertNull(after.browser); assertFalse(after.busy); assertNull(after.error)
+        assertTrue(vault.saved!!.cookies.single().startsWith("SITE=after"))
+        // The flow that waited carries on; another one that still holds the old token sends nothing.
+        server.enqueue(json(methodsList))
+        assertEquals("Google", access.signInMethods().connected.single().provider.label)
+        assertEquals("SITE=after", take().headers["Cookie"])
+        val count = server.requestCount
+        val stale = runCatching { sessions.authorized(other) { signInPlaces() } }.exceptionOrNull() as ApiFailure
+        assertEquals(LocalRefusal.SESSION_NOT_READY, stale.code); assertEquals(count, server.requestCount)
+        server.enqueue(json("""{"status":"disconnected"}""")); accounts().open().disconnect("google")
+        assertEquals(c, take().headers["X-CSRF-Token"])
+    }
+
+    /** Sent with the old cookie, answered after it was replaced: a 401 and a new signed-out cookie mean nothing here. */
+    @Test fun aRequestTheReplacementOvertookNeverSignsOut() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        member(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        var after: String? = null
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v1/native-auth/start.php" -> started()
+                "/api/v1/native-auth/exchange.php" -> replaced("step_up")
+                "/api/v1/account/identities/list.php" -> { after = request.headers["Cookie"]; json(methodsList) }
+                else -> { arrived.countDown(); release.await(10, TimeUnit.SECONDS)
+                    json("""{"error":{"code":"authentication_required","message":"fixture"}}""", 401, "SITE=stranger; Secure; HttpOnly; Path=/") }
+            }
+        }
+        val access = accounts().open()
+        val late = async(Dispatchers.IO) { runCatching { accounts().open().signInPlaces() }.exceptionOrNull() }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        val confirming = async(Dispatchers.IO) { access.confirmInBrowser("google") }
+        pageShown()
+        val start = drain().single { it.url.encodedPath.endsWith("start.php") }
+        assertEquals("step_up", sent(start, "purpose"))
+        sessions.finishBrowser(comingBack(sent(start, "state")!!))
+        withContext(Dispatchers.IO) { withTimeout(10_000) { confirming.await() } }
+        release.countDown()
+        val failure = withContext(Dispatchers.IO) { withTimeout(10_000) { late.await() } } as ApiFailure
+        assertEquals("Not news about this sign-in", LocalRefusal.SESSION_NOT_READY, failure.code)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        access.signInMethods()
+        assertEquals("SITE=after", after)
+    }
+
+    @Test fun aRefusedConfirmationLeavesTheSignInAsItWas() = runTest {
+        member()
+        for ((code, status) in listOf("code_expired" to 410, "identity_changed" to 409, "passkey_step_up_required" to 403,
+            "provider_reauthentication_required" to 403, "rate_limited" to 429)) {
+            val access = accounts().open()
+            server.enqueue(started())
+            val confirming = async { runCatching { access.confirmInBrowser("google") }.exceptionOrNull() }
+            pageShown()
+            server.enqueue(error(code, status))
+            sessions.finishBrowser(comingBack(sent(take(), "state")!!)); take()
+            assertEquals(code, (confirming.await() as ApiFailure).code)
+            val state = sessions.state.value
+            assertTrue(code, state.phase == SessionPhase.AUTHENTICATED && !state.busy && !state.refreshRequired && state.error == null && state.browser == null)
+            assertEquals(code, 0L, state.retryAtMillis)
+            server.enqueue(json(methodsList)); access.signInMethods()
+            assertEquals("Still the old one", "SITE=auth", take().headers["Cookie"])
+        }
+    }
+
+    /** The old session may be gone with the lost answer. One read says; the code is never sent again. */
+    @Test fun aLostReplacementIsSettledByOneSessionRead() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        for (kept in listOf(true, false)) {
+            member()
+            val access = accounts().open()
+            server.enqueue(started())
+            val connecting = async { runCatching { access.connect("google") }.exceptionOrNull() }
+            pageShown()
+            val state = sent(take(), "state")!!
+            server.enqueue(lostResponse())
+            server.enqueue(json(if (kept) withProviders(user, b) else withProviders()))
+            sessions.finishBrowser(comingBack(state))
+            assertEquals(listOf("/api/v1/native-auth/exchange.php", "/api/v1/session.php"), List(2) { take().url.encodedPath })
+            val failure = connecting.await()
+            if (kept) {
+                assertEquals(BrowserProblem.START_AGAIN, (failure as ApiFailure).browserProblem())
+                assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase); assertFalse(sessions.state.value.refreshRequired)
+                server.enqueue(json("{}")); sessions.signOut(); take()
+            } else assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+            assertNull(sessions.state.value.browser)
+        }
+    }
+
+    @Test fun notWaitingAnyLongerTellsTheServerOnceAndALateReturnIsIgnored() = runTest {
+        member()
+        val access = accounts().open()
+        server.enqueue(started())
+        val connecting = async { access.connect("google") }
+        pageShown()
+        val start = take()
+        server.enqueue(json("{}"))
+        connecting.cancelAndJoin()
+        val cancel = take()
+        assertEquals("/api/v1/native-auth/cancel.php", cancel.url.encodedPath); assertEquals(transaction, sent(cancel, "transaction_id"))
+        assertNull(sessions.state.value.browser)
+        val count = server.requestCount
+        sessions.finishBrowser(comingBack(sent(start, "state")!!))
+        assertEquals(count, server.requestCount); assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    /** An operator's setting for browser sign-in (a 503) is no reason to hold the whole session back. */
+    @Test fun aServerThatDoesNotKnowTheAppOnlyRefusesThis() = runTest {
+        member()
+        server.enqueue(error("native_client_unavailable", 503))
+        val failure = runCatching { accounts().open().connect("google") }.exceptionOrNull() as ApiFailure; take()
+        assertEquals(BrowserProblem.NOT_HERE, failure.browserProblem())
+        assertTrue(sessions.state.value.let { it.retryAtMillis == 0L && it.error == null && it.browser == null && it.signedIn })
+    }
+
+    @Test fun onlyServicesTheServerOffersCanConfirmAndNoneWithTwoStepSignIn() = runTest {
+        member()
+        fun status(on: Boolean) = json("""{"mfa":{"enabled":$on,"recovery_codes_remaining":${if (on) 8 else 0}}}""")
+        for ((two, list, expected) in listOf(Triple(false, methodsList, listOf("google")), Triple(true, methodsList, emptyList()),
+            Triple(false, methodsList.replace(""""provider":"google"""", """"provider":"gone""""), emptyList()),
+            Triple(false, methodsList.replace("2026-10-04T12:00:00+00:00", "once"), emptyList()))) {
+            server.enqueue(status(two)); server.enqueue(json(list))
+            val methods = accounts().open().verificationMethods(); take(); take()
+            assertEquals(list, expected, methods.providers.map { it.id })
+            assertFalse(methods.hasPassword)
+        }
+    }
+
+    @Test fun theFirstPasswordAsksForAProofAndThenIsANewSignIn() = runTest {
+        login(); drain()
+        suspend fun set() = accounts().open().setPassword("new-fixture-value")
+        passwordServer({ error("step_up_required", 403) }) { json(bootstrapBody(user, b)) }
+        assertEquals("step_up_required", (runCatching { set() }.exceptionOrNull() as ApiFailure).code)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        drain()
+        passwordServer({ changed() }) { json(bootstrapBody(userAfter, c)) }
+        assertEquals(io.github.thiesi.chitchat.core.account.PasswordChange.Changed, set())
+        assertTrue(sessions.state.value.passwordChanged!!.firstPassword)
+        assertEquals("""{"current_password":"","new_password":"new-fixture-value"}""",
+            drain().single { it.url.encodedPath == "/api/v1/password.php" }.body?.utf8())
+    }
+
+    // Passkeys (mfa.md): two POSTs with the phone's own window in between, neither ever resent.
+    private class Phone(override val supported: Boolean = true) : io.github.thiesi.chitchat.core.account.Passkeys {
+        val asked = mutableListOf<String>()
+        val arrived = CompletableDeferred<Unit>()
+        var answer: suspend () -> String = { ANSWER }
+        override suspend fun use(options: String): String { asked += options; arrived.complete(Unit); return answer() }
+        override suspend fun create(options: String): String { asked += "new $options"; return answer() }
+        companion object { const val ANSWER = """{"id":"x","type":"public-key","response":{"signature":"s"}}""" }
+    }
+    private val phone = Phone()
+    private val question = """{"challenge":"abc","rpId":"localhost","timeout":300000}"""
+    private fun asking(options: String = question) = json("""{"public_key":$options}""")
+    private fun passkeyOffer(person: String = "null", csrf: String = a, value: String = "true") = json(bootstrapBody(person, csrf)
+        .replace(""""schema_version":1""", """"schema_version":1,"native_passkey_origins":$value"""), cookie = "SITE=anon; Secure; HttpOnly; Path=/")
+    private suspend fun offeringPasskeys(with: Phone = phone, value: String = "true") {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        vault.saved = null
+        sessions = SessionRepository(vault, clock, PushTeardown.NONE, elapsed = { elapsedNow }, passkeys = with) { SessionHttp(it, client).also(apis::add) }
+        server.enqueue(passkeyOffer(value = value)); sessions.connect(address()); take()
+    }
+    private suspend fun passkeyPending(restore: Boolean = false) {
+        offeringPasskeys()
+        server.enqueue(if (!restore) totpPending() else json("""{"csrf_token":"$b","restored":false,"restoration_pending":true,"mfa_required":true,"methods":["passkey","recovery_code","totp"]}""", 202))
+        sessions.signIn("Alice", "fixture-password", restore); take()
+        assertEquals(true, sessions.state.value.pendingMfa?.passkeyOffered)
+    }
+    private fun passkeySignedIn(restored: Boolean = false) = json("""{"csrf_token":"$c","user":$user,"mfa_method":"passkey","restored":$restored}""",
+        cookie = "SITE=completed; Secure; HttpOnly; Path=/")
+
+    @Test fun passkeysNeedTheServersOfferAndAPhoneThatCanUseThem() = runTest {
+        for ((with, value) in listOf(phone to "false", phone to "\"true\"", phone to "null", Phone(supported = false) to "true")) {
+            offeringPasskeys(with, value)
+            assertEquals(value, false, sessions.state.value.public?.passkeys)
+            server.enqueue(totpPending()); sessions.signIn("Alice", "fixture-password"); take()
+            assertEquals(PendingMfa(setOf("recovery_code", "totp")), sessions.state.value.pendingMfa)
+            val before = server.requestCount
+            sessions.completePasskey()
+            assertEquals(before, server.requestCount)
+        }
+        assertTrue(phone.asked.isEmpty())
+    }
+
+    @Test fun aPasskeySignsInWithOneQuestionAndOneAnswer() = runTest {
+        passkeyPending()
+        server.enqueue(asking()); server.enqueue(passkeySignedIn())
+        sessions.completePasskey()
+        val options = take(); val finish = take()
+        assertEquals("/api/v1/mfa/login-options.php", options.url.encodedPath); assertEquals("{}", options.body!!.utf8())
+        assertEquals(b, options.headers["X-CSRF-Token"])
+        assertEquals(listOf(question), phone.asked)
+        assertEquals("/api/v1/mfa/login-finish.php", finish.url.encodedPath)
+        assertEquals("""{"credential":${Phone.ANSWER}}""", finish.body!!.utf8())
+        val state = sessions.state.value
+        assertEquals(SessionPhase.AUTHENTICATED, state.phase); assertNull(state.pendingMfa); assertNotNull(vault.saved)
+    }
+
+    @Test fun restoringWithAPasskeyNeedsRestored() = runTest {
+        for (restored in listOf(false, true)) {
+            passkeyPending(restore = true)
+            server.enqueue(asking()); server.enqueue(passkeySignedIn(restored))
+            sessions.completePasskey(); take(); take()
+            assertEquals(if (restored) SessionPhase.AUTHENTICATED else SessionPhase.INVALIDATED, sessions.state.value.phase)
+        }
+        assertTrue(sessions.state.value.accountRestored)
+    }
+
+    /** Nothing has happened before the answer is sent, and a refusal is definite: every other way in stays open. */
+    @Test fun aPasskeyThatComesToNothingLeavesTheSignInPending() = runTest {
+        class Case(val code: String, val replies: List<MockResponse>, val offered: Boolean, val answer: suspend () -> String = { Phone.ANSWER })
+        fun refused(code: String): suspend () -> String = { throw io.github.thiesi.chitchat.core.account.passkeyRefusal(code) }
+        for (case in listOf(
+            Case("passkey_cancelled", listOf(asking()), true, refused("passkey_cancelled")),
+            Case("passkey_none_here", listOf(asking()), true, refused("passkey_none_here")),
+            Case("invalid_passkey_assertion", listOf(asking(), error("invalid_passkey_assertion", 403)), true),
+            Case("passkey_failed", listOf(asking()), true) { "not json" },
+            // These can't change by trying again, so the passkey isn't offered any more.
+            Case("passkey_not_configured", listOf(error("passkey_not_configured", 409)), false),
+            Case("webauthn_not_configured", listOf(error("webauthn_not_configured", 503)), false),
+            Case("passkey_other_server", listOf(asking(question.replace("localhost", "bank.example"))), false),
+            Case("webauthn_origin_mismatch", listOf(asking(), error("webauthn_origin_mismatch", 403)), false))) {
+            passkeyPending(); phone.answer = case.answer
+            case.replies.forEach(server::enqueue)
+            val before = server.requestCount
+            sessions.completePasskey()
+            repeat(case.replies.size) { take() }
+            assertEquals(case.code, before + case.replies.size, server.requestCount)
+            val state = sessions.state.value
+            assertEquals(case.code, state.error?.code); assertEquals(case.code, SessionPhase.PENDING_MFA, state.phase)
+            assertTrue(case.code, !state.busy && !state.refreshRequired && state.retryAtMillis == 0L)
+            assertEquals(case.code, case.offered, state.pendingMfa?.passkeyOffered)
+        }
+        assertFalse("Another server's passkey is never asked for", phone.asked.any { "bank.example" in it })
+        server.enqueue(json("""{"csrf_token":"$c","user":$user,"recovery_codes_remaining":6}""", cookie = "SITE=completed; Secure; HttpOnly; Path=/"))
+        sessions.completeRecovery("UNUSED-FIXTURE-CODE"); take()
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    @Test fun onlyALostAnswerNeedsAFreshStartNotALostQuestion() = runTest {
+        passkeyPending()
+        server.enqueue(lostResponse())
+        sessions.completePasskey(); take()
+        assertEquals(SessionPhase.PENDING_MFA, sessions.state.value.phase)
+        assertFalse("Nothing was sent that could have signed in", sessions.state.value.refreshRequired)
+        assertFalse(sessions.state.value.busy); assertTrue(phone.asked.isEmpty())
+        server.enqueue(asking()); server.enqueue(lostResponse())
+        sessions.completePasskey(); take(); take()
+        assertTrue("It may have signed in", sessions.state.value.refreshRequired)
+        val before = server.requestCount
+        sessions.completePasskey()
+        assertEquals("Never sent again", before, server.requestCount)
+    }
+
+    @Test fun leavingWhileThePhoneAsksFreesTheSignIn() = runTest {
+        passkeyPending()
+        phone.answer = { kotlinx.coroutines.awaitCancellation() }
+        server.enqueue(asking())
+        val waiting = async { sessions.completePasskey() }
+        phone.arrived.await()
+        assertTrue(sessions.state.value.busy)
+        waiting.cancel(); waiting.join()
+        assertFalse(sessions.state.value.busy); assertEquals(SessionPhase.PENDING_MFA, sessions.state.value.phase)
+        assertTrue("It can be used again", sessions.state.value.pendingMfa!!.passkeyOffered)
+    }
+
+    private suspend fun passkeyReset() {
+        phone.answer = { Phone.ANSWER }
+        offeringPasskeys(); resetReady()
+        server.enqueue(json("""{"status":"pending_mfa","mfa_required":true,"csrf_token":"$b","methods":["passkey","recovery_code"]}""", 202))
+        sessions.resetPassword("Alice", fixtureKey, "new fixture password"); take()
+        assertEquals(true, sessions.state.value.reset.pending?.passkeyOffered)
+    }
+
+    @Test fun aPendingResetTakesAPasskeyLikeItsOtherCodes() = runTest {
+        passkeyReset()
+        phone.answer = { throw io.github.thiesi.chitchat.core.account.passkeyRefusal("passkey_cancelled") }
+        server.enqueue(asking()); sessions.completeResetPasskey()
+        assertEquals("/api/v1/password-reset/mfa-options.php", take().url.encodedPath)
+        assertNull("Nothing uncertain", sessions.state.value.reset.outcome); assertNotNull(sessions.state.value.reset.pending)
+        server.enqueue(error("passkey_not_configured", 409)); sessions.completeResetPasskey(); take()
+        assertEquals(false, sessions.state.value.reset.pending?.passkeyOffered)
+        passkeyReset()
+        server.enqueue(error("reset_not_pending", 409)); sessions.completeResetPasskey(); take()
+        assertEquals(ResetOutcome.EXPIRED, sessions.state.value.reset.outcome); assertNull(sessions.state.value.reset.pending)
+        passkeyReset()
+        server.enqueue(asking()); server.enqueue(error("server_error", 500)); sessions.completeResetPasskey(); take(); take()
+        assertEquals(ResetOutcome.UNCERTAIN, sessions.state.value.reset.outcome)
+    }
+
+    @Test fun aPasskeyCompletesThePendingReset() = runTest {
+        passkeyReset()
+        server.enqueue(asking())
+        server.enqueue(json("""{"status":"complete","user":$keyedUser,"csrf_token":"$c","recovery_key":"$fixtureKey"}""", cookie = "SITE=auth; Secure; HttpOnly; Path=/"))
+        sessions.completeResetPasskey(); take()
+        val finish = take()
+        assertEquals("/api/v1/password-reset/mfa-finish.php", finish.url.encodedPath)
+        assertEquals("""{"credential":${Phone.ANSWER}}""", finish.body!!.utf8())
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        assertEquals(KeyOrigin, sessions.state.value.recoveryKeyOrigin)
+    }
+
+    private suspend fun passkeyMember() {
+        offeringPasskeys()
+        server.enqueue(signedIn()); sessions.signIn("Alice", "fixture-password"); take()
+        server.enqueue(passkeyOffer(user, b)); sessions.refresh(); take()
+        assertEquals(true, sessions.state.value.public?.passkeys)
+    }
+    private fun stepUp(method: String) = json("""{"security":{"privileged_step_up":{"active":true,"method":"$method","verified_at":"2026-12-11T00:00:00+00:00","expires_at":"2026-12-11T00:10:00+00:00","max_age_seconds":600}}}""")
+
+    @Test fun aPasskeyConfirmsWhoYouAre() = runTest {
+        passkeyMember()
+        for ((usable, expected) in listOf("[\"passkey\"]" to true, "[\"totp\"]" to false, "\"passkey\"" to false)) {
+            server.enqueue(json("""{"mfa":{"enabled":true,"recovery_codes_remaining":3,"usable_methods":$usable}}"""))
+            server.enqueue(json("""{"has_password":true,"providers":[],"identities":[]}"""))
+            assertEquals(usable, expected, accounts().open().verificationMethods().passkeyUsable); take(); take()
+        }
+        server.enqueue(asking()); server.enqueue(stepUp("passkey"))
+        accounts().open().confirmWithPasskey()
+        assertEquals("/api/v1/mfa/step-up-options.php", take().url.encodedPath)
+        val finish = take()
+        assertEquals("/api/v1/mfa/step-up-finish.php", finish.url.encodedPath); assertEquals("""{"credential":${Phone.ANSWER}}""", finish.body!!.utf8())
+        server.enqueue(error("webauthn_not_configured", 503))
+        assertEquals("webauthn_not_configured", (runCatching { accounts().open().confirmWithPasskey() }.exceptionOrNull() as ApiFailure).code); take()
+        assertEquals("Says nothing about the rest of the server", 0L, sessions.state.value.retryAtMillis)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        server.enqueue(asking()); server.enqueue(stepUp("password"))
+        assertEquals(FailureKind.INCOMPATIBLE, (runCatching { accounts().open().confirmWithPasskey() }.exceptionOrNull() as ApiFailure).kind)
+    }
+
+    @Test fun addingAPasskeySendsItsNameAndKeepsTheFirstCodes() = runTest {
+        passkeyMember()
+        val options = """{"challenge":"abc","rp":{"id":"localhost","name":"Chat"}}"""
+        server.enqueue(asking(options))
+        server.enqueue(json("""{"mfa":{},"recovery_codes":["0123-4567-89AB-CDEF-0123-4567"]}""", 201))
+        val access = accounts().open()
+        val credential = access.createPasskey()
+        assertEquals("/api/v1/account/mfa/register-options.php", take().url.encodedPath)
+        assertEquals(listOf("new $options"), phone.asked)
+        assertEquals(1, access.addPasskey("My phone", credential).values.size)
+        val finish = take()
+        assertEquals("/api/v1/account/mfa/register-finish.php", finish.url.encodedPath)
+        assertEquals("""{"label":"My phone","credential":${Phone.ANSWER}}""", finish.body!!.utf8())
     }
 
     private class MemoryVault : SessionVault {

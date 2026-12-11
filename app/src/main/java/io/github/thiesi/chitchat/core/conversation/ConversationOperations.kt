@@ -53,7 +53,8 @@ class MessageAttachment(val id: Long, val name: String,
     @SerialName("created_at") val createdAt: String)
 @Serializable class RoomMute(val id: Long, val scope: String,
     @SerialName("room_id") val roomId: Long?, @SerialName("expires_at") val expiresAt: String?, val reason: String)
-@Serializable class DisplayPreferences(@SerialName("date_locale") val dateLocale: String? = null,
+/** How the account shows dates and times; null is Automatic, as the phone does it (date-format.md). */
+@Serializable data class DisplayPreferences(@SerialName("date_locale") val dateLocale: String? = null,
     @SerialName("hour_cycle") val hourCycle: String? = null)
 class ChatPolicy(val ignoredUserIds: Set<Long>, val mutedEverywhere: RoomMute?, val display: DisplayPreferences)
 class ConversationContext(val room: RoomInfo, val policy: ChatPolicy) {

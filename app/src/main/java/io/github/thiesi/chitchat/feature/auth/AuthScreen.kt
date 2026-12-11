@@ -49,12 +49,16 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.network.SESSION_REVOKED
 import io.github.thiesi.chitchat.core.network.isTotpUnavailable
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.session.AuthFlow
+import io.github.thiesi.chitchat.core.session.BrowserProblem
+import io.github.thiesi.chitchat.core.session.browserProblem
 import io.github.thiesi.chitchat.core.session.RegistrationPreparation
 import io.github.thiesi.chitchat.core.session.ResetSupport
+import io.github.thiesi.chitchat.core.account.passkeyProblem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -106,12 +110,14 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 CircularProgressIndicator()
                 Text(stringResource(R.string.checking_session))
             }
-            SessionPhase.ANONYMOUS -> {
+            SessionPhase.ANONYMOUS -> if (state.browser != null) BrowserWaiting(state.browser, state.busy, model::cancelBrowser) else {
                 // The flow was chosen on Server found (O2a); each form has its own title.
                 if (state.authFlow == AuthFlow.SIGN_IN) {
                     Text(stringResource(R.string.onboarding_sign_in_title), style = MaterialTheme.typography.titleLarge)
                     ResetCancelOutcome(state)
                     PasswordUnconfirmed(state)
+                    if (state.browserInterrupted) io.github.thiesi.chitchat.core.ui.WarningNotice(stringResource(R.string.browser_interrupted_lead),
+                        stringResource(R.string.browser_interrupted_body), Modifier.testTag("browser_interrupted"))
                 }
                 state.public?.lockdown?.takeIf { it.enabled }?.let {
                     Text(stringResource(R.string.maintenance_notice))
@@ -134,7 +140,13 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                     PasswordForm(model, enabled, state.authFlow == AuthFlow.RESTORE,
                         forgot = if (state.authFlow == AuthFlow.SIGN_IN) { username -> ForgotPasswordRow(state, model, username) } else null)
                 }
-                if (state.public?.providers?.isNotEmpty() == true && state.authFlow != AuthFlow.RESET) Text(stringResource(R.string.providers_unavailable))
+                if (state.authFlow != AuthFlow.RESET && state.pendingSignUp == null) {
+                    if (state.public?.browserSignIn == true) ProviderButtons(state.public, enabled &&
+                        !(state.authFlow == AuthFlow.REGISTER && state.public.lockdown.enabled)) { provider ->
+                        model.continueWith(provider, restore = state.authFlow == AuthFlow.RESTORE)
+                    }
+                    else if (state.public?.providers?.isNotEmpty() == true) Text(stringResource(R.string.providers_unavailable))
+                }
                 // Flow selection moved to Server found; Back returns there (onboarding-restyle.md). The reset form has its
                 // own Back to sign in.
                 if (onBack != null && state.authFlow != AuthFlow.RESET) TextButton(onClick = onBack, enabled = !state.busy, modifier = Modifier.testTag("onboarding_back")) {
@@ -152,17 +164,35 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 val recoveryOffered = state.recoveryCodeOffered()
                 var recoveryChosen by rememberSaveable { mutableStateOf(false) }
                 val authenticator = totpOffered && (!recoveryChosen || !recoveryOffered)
+                // The server names "passkey" for every account, so with an authenticator app it's only an offer beside the
+                // code. Without one, it's most likely what the person has.
+                val passkeyOffered = pending?.passkeyOffered == true
+                val passkeyFirst = passkeyOffered && !totpOffered && !(recoveryChosen && recoveryOffered)
+                val ready = !state.busy && !waiting && !state.refreshRequired
                 Text(stringResource(if (state.authFlow == AuthFlow.RESTORE) R.string.finish_restoration else R.string.finish_sign_in), style = MaterialTheme.typography.titleLarge)
                 if (state.authFlow == AuthFlow.RESTORE) Text(stringResource(R.string.restoration_mfa_pending))
-                Text(stringResource(if (authenticator) R.string.mfa_totp_explanation else R.string.mfa_recovery_explanation))
+                Text(stringResource(when {
+                    passkeyFirst -> R.string.mfa_passkey_explanation
+                    authenticator -> R.string.mfa_totp_explanation
+                    passkeyOffered -> R.string.mfa_recovery_only_explanation
+                    else -> R.string.mfa_recovery_explanation
+                }))
                 if (state.refreshRequired) Text(stringResource(if (pending != null && "totp" in pending.methods)
                     R.string.mfa_restart_needed_totp else R.string.mfa_restart_needed))
-                MfaCodeForm(model, !state.busy && !waiting && !state.refreshRequired, authenticator,
-                    switchTo = when {
-                        authenticator && recoveryOffered -> true
-                        !authenticator && totpOffered -> false
-                        else -> null
-                    }, onSwitch = { recoveryChosen = authenticator })
+                if (passkeyFirst) {
+                    PrimaryButton(onClick = model::passkey, modifier = Modifier.testTag("mfa_passkey"), enabled = ready) {
+                        Text(stringResource(R.string.passkey_use))
+                    }
+                    if (recoveryOffered) MfaSwitch(toRecovery = true, enabled = ready) { recoveryChosen = true }
+                } else {
+                    MfaCodeForm(model, ready, authenticator,
+                        switchTo = when {
+                            authenticator && recoveryOffered -> true
+                            !authenticator && totpOffered -> false
+                            else -> null
+                        }, onSwitch = { recoveryChosen = authenticator })
+                    if (passkeyOffered) PasskeyInstead(enabled = ready, onClick = model::passkey)
+                }
                 TextButton(onClick = model::signOut) { Text(stringResource(R.string.cancel_sign_in)) }
             }
             SessionPhase.AUTHENTICATED -> {
@@ -175,12 +205,11 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 LanternOutlinedButton(onClick = model::refresh, enabled = !state.busy && !waiting) { Text(stringResource(R.string.refresh_session)) }
                 LanternOutlinedButton(onClick = model::signOut) { Text(stringResource(R.string.sign_out)) }
             }
-            SessionPhase.GUEST -> {
-                Text(stringResource(R.string.guest_detected))
-                LanternOutlinedButton(onClick = model::signOut) { Text(stringResource(R.string.end_guest_visit)) }
-            }
+            SessionPhase.GUEST -> Unit // The visit's own screens are in the shell.
             SessionPhase.INVALIDATED -> {
-                Text(stringResource(R.string.session_not_available), style = MaterialTheme.typography.titleLarge)
+                // Nothing is lost when only the connection failed: the saved sign-in is still here.
+                Text(stringResource(if (state.retriesAutomatically()) R.string.session_unreachable else R.string.session_not_available),
+                    style = MaterialTheme.typography.titleLarge)
                 // A deletion refused after the session ended for another reason (PL, D2): a caption under the title.
                 io.github.thiesi.chitchat.feature.account.EndedRefusalCaption(state.closure)
                 PasswordUnconfirmed(state)
@@ -188,8 +217,12 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 // will really happen (the trigger's own predicate); an attempt leaves this page, so it shows no text then.
                 if (state.retriesAutomatically()) Text(stringResource(R.string.session_retry_automatic),
                     Modifier.testTag("session_retry_automatic"), color = io.github.thiesi.chitchat.core.theme.ChitChatTheme.colors.textMuted)
-                PrimaryButton(onClick = model::reconnect, enabled = !waiting) { Text(stringResource(R.string.reconnect)) }
-                TextButton(onClick = model::signOut) { Text(stringResource(R.string.clear_local_session)) }
+                // A sign-in the server ended is already forgotten here, so the one thing left is signing in again.
+                val ended = !state.storageWarning && state.error?.let { it.kind == FailureKind.EXPIRED || it.status == 401 } == true
+                PrimaryButton(onClick = model::reconnect, enabled = !waiting) {
+                    Text(stringResource(if (ended) R.string.back_to_sign_in else R.string.reconnect))
+                }
+                if (!ended) TextButton(onClick = model::signOut) { Text(stringResource(R.string.clear_local_session)) }
             }
             SessionPhase.SIGNED_OUT -> {
                 Text(stringResource(if (state.storageWarning) R.string.sign_out_needs_attention else R.string.signed_out), style = MaterialTheme.typography.titleLarge)
@@ -397,9 +430,17 @@ internal fun authErrorText(failure: ApiFailure, phase: SessionPhase, refreshRequ
     val refreshShown = phase == SessionPhase.AUTHENTICATED || (phase == SessionPhase.ANONYMOUS && refreshRequired)
     return when {
     failure.kind == FailureKind.STORAGE -> R.string.secure_storage_unavailable
+    failure.passkeyProblem() != null -> passkeyText(failure.passkeyProblem()!!)
+    failure.browserProblem() != null -> when (failure.browserProblem()!!) {
+        BrowserProblem.TOO_LATE -> R.string.browser_too_late
+        BrowserProblem.START_AGAIN -> R.string.browser_start_again
+        BrowserProblem.NOT_HERE -> R.string.browser_not_here
+        BrowserProblem.SOMEONE_ELSES -> R.string.browser_someone_elses
+    }
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error
     failure.kind == FailureKind.INCOMPATIBLE -> R.string.incompatible_server
+    failure.code == SESSION_REVOKED -> R.string.session_revoked
     failure.kind == FailureKind.EXPIRED -> R.string.session_expired
     // #426: a dropped sign-in, registration or reset still needs a refresh first (those rotate the session); a dropped
     // session read or anti-bot check doesn't.

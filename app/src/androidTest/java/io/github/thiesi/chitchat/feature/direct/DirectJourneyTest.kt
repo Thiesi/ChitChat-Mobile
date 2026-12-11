@@ -132,7 +132,8 @@ class DirectJourneyTest {
         val semantics = compose.onNodeWithTag("dm_composer").fetchSemanticsNode().config
         assertEquals(body, semantics[SemanticsProperties.EditableText].text)
         val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(io.github.thiesi.chitchat.R.string.dm_message)
-        assertTrue(semantics[SemanticsProperties.Text].any { it.text == label })
+        // The placeholder went away with the first character, so the name isn't read twice.
+        assertFalse(semantics.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == label })
         // #331b (TL, PL): a filled composer is named by exactly its label (never the draft); the draft stays its text.
         assertEquals(listOf(label), semantics[SemanticsProperties.ContentDescription])
         val action = keyboardSend()
@@ -162,8 +163,8 @@ class DirectJourneyTest {
         content()
         details()
         compose.onNodeWithText("Editing or deleting", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Canonical DM inspection is disabled", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("reading other people’s direct messages is turned off", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("sheet_close").performClick()
         send("Native multiline fixture\nSecond line")
         compose.waitUntil(5_000) { api.sends == 1 && !model.state.value.busy }
         compose.runOnIdle { assertEquals("", model.state.value.draft); assertEquals(99L, model.state.value.confirmedSendId) }
@@ -182,10 +183,10 @@ class DirectJourneyTest {
         compose.onNodeWithTag("dm_send").assertIsNotEnabled()
         compose.runOnIdle { model.invalidate() }
         compose.waitUntil(5_000) { !model.state.value.busy && !model.state.value.stale }
-        compose.onNodeWithText("Allow another send despite duplicate risk").assertDoesNotExist()
-        notice("Check latest history").performClick()
+        compose.onNodeWithText("Allow sending again").assertDoesNotExist()
+        notice("Check history").performClick()
         compose.waitUntil(5_000) { model.state.value.checkedUnknown }
-        notice("Allow another send despite duplicate risk").performClick()
+        notice("Allow sending again").performClick()
         compose.runOnIdle { assertEquals(1, api.sends); api.sendFailure = null }
         compose.onNodeWithTag("dm_send").assertIsEnabled().performClick()
         compose.waitUntil(5_000) { api.sends == 2 && !model.state.value.busy }
@@ -211,7 +212,7 @@ class DirectJourneyTest {
         compose.onNodeWithTag("dm_confirm_block").performClick()
         compose.waitUntil(5_000) { api.blocks == 2 && !model.state.value.busy }
         compose.runOnIdle { assertFalse(model.state.value.context!!.relationship.messagingAvailable) }
-        dialogNode(hasText("Messaging is unavailable", substring = true))
+        dialogNode(hasText("You can’t message this person right now.", substring = true))
     }
 
     @Test fun wholePeerReadRaceKeepsLocalAttentionWhenTheUserScrollsAway() {
@@ -254,11 +255,11 @@ class DirectJourneyTest {
     @Test fun modalConversationDetailsCannotAcknowledgeAnArrivalBehindTheDialog() {
         content()
         details()
-        compose.onNodeWithText("Canonical DM inspection is disabled", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("reading other people’s direct messages is turned off", substring = true).performScrollTo().assertIsDisplayed()
         compose.runOnIdle { api.rows += row(19, read = null); model.invalidate() }
         compose.waitUntil(5_000) { model.state.value.messages.lastOrNull()?.id == 19L && !model.state.value.busy }
         compose.runOnIdle { assertEquals(0, api.reads); assertTrue(model.attention.value[8]?.ids?.contains(19) == true) }
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("sheet_close").performClick()
         // At large fonts the arriving row can be below the preserved old anchor. Reveal it;
         // dismissing a modal is not permission to jump or acknowledge off-screen content.
         compose.onNodeWithTag("dm_timeline").performTouchInput { swipeUp() }
@@ -272,7 +273,7 @@ class DirectJourneyTest {
         compose.onNodeWithTag("dm_composer").assertTextContains("Retained recovery draft")
         compose.onNodeWithTag("dm_send").assertIsNotEnabled()
         details()
-        compose.onNodeWithText("The network request failed.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Couldn’t confirm with the server.", substring = true).performScrollTo().assertIsDisplayed()
         compose.runOnIdle { api.contextFailure = null; assertEquals(0, api.sends); assertEquals(0, api.reads) }
         compose.onNodeWithText("Refresh").performScrollTo().performClick()
         compose.waitUntil(5_000) { model.state.value.loaded && !model.state.value.busy }
@@ -287,9 +288,9 @@ class DirectJourneyTest {
         content(ready = false, height = 220)
         compose.waitUntil(5_000) { model.state.value.readError != null }
         details()
-        compose.onNodeWithText("Refresh and retry read confirmation").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Mark as read again").performScrollTo().assertIsEnabled()
         compose.runOnIdle { assertEquals(1, api.reads); api.readFailure = null }
-        compose.onNodeWithText("Refresh and retry read confirmation").performClick()
+        compose.onNodeWithText("Mark as read again").performClick()
         compose.waitUntil(5_000) { api.reads == 2 && !model.state.value.busy && model.state.value.readError == null }
         compose.runOnIdle { assertTrue(model.state.value.messages.all { it.readAt != null }) }
     }
@@ -332,8 +333,8 @@ class DirectJourneyTest {
         compose.openTab("direct").performClick()
         compose.waitUntil(5_000) { inbox.state.value.inbox != null && !inbox.state.value.busy }
         compose.runOnIdle { assertEquals("Unfocused inbox navigation must not enqueue a keyboard hide", beforeInbox, keyboardHides.get()) }
-        compose.onNodeWithTag("dm_inbox").performScrollToNode(hasText("3 unread"))
-        compose.onNodeWithText("3 unread").assertIsDisplayed()
+        compose.onNodeWithTag("dm_inbox").performScrollToNode(hasTestTag("dm_conversation:8"))
+        compose.onNodeWithTag("dm_conversation:8").assertIsDisplayed().assert(hasText("3")).assert(hasContentDescription("3 unread", substring = true))
         compose.onNodeWithTag("dm_inbox").performScrollToNode(hasTestTag("dm_search_input"))
         compose.onNodeWithTag("dm_search_input").performScrollTo()
         tapInput("dm_search_input").performTextInput("Pe")
@@ -366,13 +367,17 @@ class DirectJourneyTest {
         compose.waitUntil(5_000) { !thread.state.value.busy && !thread.state.value.stale }
         notice(InstrumentationRegistry.getInstrumentation().targetContext.getString(io.github.thiesi.chitchat.R.string.realtime_dismiss_notice)).performClick()
         compose.runOnIdle { assertTrue(connection.state.value.broadcasts.isEmpty()) }
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("sheet_close").performClick()
         closeSoftKeyboard()
         compose.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
         compose.onNodeWithTag("dm_inbox").assertIsDisplayed()
         compose.waitUntil(5_000) { !inbox.state.value.busy && inbox.state.value.inbox != null }
-        compose.onNodeWithText("3 unread").assertDoesNotExist()
+        // The draft stands in its own row, where it can be discarded, and in place of the conversation's last message.
+        compose.onNodeWithTag("dm_inbox").performScrollToNode(hasTestTag("dm_draft:8"))
+        compose.onNodeWithTag("dm_draft_discard:8").assertHasClickAction()
         compose.onNodeWithTag("dm_inbox").performScrollToNode(hasTestTag("dm_conversation:8"))
+        compose.onNodeWithTag("dm_conversation:8").assert(hasText("Draft: Scoped draft fixture"))
+            .assert(hasContentDescription("3 unread", substring = true).not())
         compose.onNodeWithTag("dm_conversation:8").performClick()
         compose.waitUntil(5_000) { thread.state.value.loaded && !thread.state.value.busy }
         compose.onNodeWithText("Scoped draft fixture").assertIsDisplayed()

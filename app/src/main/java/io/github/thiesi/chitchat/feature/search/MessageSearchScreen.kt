@@ -1,10 +1,14 @@
 package io.github.thiesi.chitchat.feature.search
 
+import io.github.thiesi.chitchat.core.ui.RoomLantern
+import io.github.thiesi.chitchat.core.ui.Pebble
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.MaterialTheme
-import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,17 +17,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -99,37 +99,34 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
                     IconButton(onClick = { if (isCurrentEntry()) model.cancel(pending) },
                         modifier = Modifier.size(48.dp).testTag("message_search_cancel").semantics {
                             contentDescription = cancelLabel
-                        }) { Text("×", style = MaterialTheme.typography.headlineSmall) }
+                        }) { Icon(painterResource(R.drawable.ic_close), contentDescription = null) }
                 } else key(value.query, value.scope) {
                     val searchLabel = stringResource(R.string.message_search_submit)
                     IconButton(onClick = submit, enabled = ready && privacyReady(value.scope, expected) &&
                         value.query.isNotBlank() && !value.inputTooLong,
                         modifier = Modifier.size(48.dp).testTag("message_search_submit").semantics { contentDescription = searchLabel }) {
-                        val ink = LocalContentColor.current
-                        Canvas(Modifier.size(24.dp)) {
-                            drawCircle(ink, 6.dp.toPx(), Offset(10.dp.toPx(), 10.dp.toPx()), style = Stroke(2.dp.toPx()))
-                            drawLine(ink, Offset(14.5.dp.toPx(), 14.5.dp.toPx()), Offset(21.dp.toPx(), 21.dp.toPx()), 2.dp.toPx())
-                        }
+                        Icon(painterResource(R.drawable.ic_search), contentDescription = null)
                     }
                 }
                 DirectPrivacyNotice(privacy, R.string.message_search_options, compact = true,
                     needsAttention = value.error != null || value.inputTooLong || !ready || !privacyReady(value.scope, expected),
                     expanded = details, onExpandedChange = { details = it }, actions = {
-                        Text(stringResource(R.string.message_search_scope))
-                        MessageSearchScope.entries.forEach { scope -> key(scope) {
-                            FilterChip(selected = value.scope == scope, onClick = {
-                                if (isCurrentEntry()) model.scope(entry, scope)
-                            }, label = { Text(scopeName(scope)) },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_search_scope_${scope.name}"))
-                        } }
                         if (privacy == null) Text(stringResource(R.string.message_search_privacy_missing))
                         TextButton(onClick = { if (isCurrentEntry() && entry.matches(model.session.value)) refreshSession() },
                             enabled = !expected.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_refresh")) {
                             Text(stringResource(R.string.refresh_session))
                         }
                         Text(stringResource(R.string.message_search_limit))
+                        Text(stringResource(R.string.message_search_moving))
                         Text(stringResource(if (onOpen == null) R.string.message_search_open_pending else R.string.message_search_open_notice))
                     })
+            }
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MessageSearchScope.entries.forEach { scope -> key(scope) {
+                    FilterChip(selected = value.scope == scope, onClick = {
+                        if (isCurrentEntry()) model.scope(entry, scope)
+                    }, label = { Text(scopeName(scope)) }, modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_scope_${scope.name}"))
+                } }
             }
             if (value.inputTooLong) Text(stringResource(R.string.message_search_input_limit), color = MaterialTheme.colorScheme.error)
             if (!privacyReady(value.scope, expected)) Text(stringResource(R.string.message_search_privacy_missing),
@@ -153,10 +150,8 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
             val visible = result?.takeIf { privacyReady(it.attempt.request.scope, expected) }
             key(result) {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("message_search_results"),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item {
-                        Text(stringResource(R.string.message_search_scope_current, scopeName(value.scope)))
+                    contentPadding = PaddingValues(bottom = 12.dp)) {
+                    item { Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         value.error?.let(::searchErrorRes)?.let { InlineError(stringResource(it)) }
                         val failed = value.failedAttempt
                         if (failed != null) key(failed) {
@@ -171,48 +166,50 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
                                 maxLines = 3, overflow = TextOverflow.Ellipsis)
                             if (visible.attempt.request.scope != MessageSearchScope.ROOMS && privacy != null)
                                 Text(stringResource(R.string.dm_privacy_short, privacy.direct.retention), style = MaterialTheme.typography.bodySmall)
-                            Text(stringResource(R.string.message_search_moving), style = MaterialTheme.typography.bodySmall)
-                            Text(stringResource(if (onOpen == null) R.string.message_search_open_pending else R.string.message_search_open_notice),
-                                style = MaterialTheme.typography.bodySmall)
+                            if (onOpen == null) Text(stringResource(R.string.message_search_open_pending), style = MaterialTheme.typography.bodySmall)
                             if (visible.page.results.isEmpty()) Text(stringResource(if (visible.accessFiltered)
                                 R.string.message_search_removed_page else R.string.message_search_empty))
                             if (visible.page.hasMore && !visible.page.canLoadMore) Text(stringResource(R.string.message_search_ceiling))
                         } else Text(stringResource(if (result != null) R.string.message_search_privacy_missing else R.string.message_search_hint))
-                    }
+                    } }
                     if (visible != null) items(visible.page.results, key = { row ->
                         (if (row is MessageSearchHit.Room) "room:" else "direct:") + row.messageId
                     }) { row ->
-                        Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, border = lanternSurfaceBorder()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SearchResultText(row, messageTime(row.createdAt, expected.chatPolicy?.display))
-                            if (onOpen != null) TextButton(onClick = {
+                        SearchResultRow(row, messageTime(row.createdAt, expected.chatPolicy?.display),
+                            enabled = ready && !value.busy && value.targetBinding == null, onOpen = if (onOpen == null) null else ({
                                 if (permitted(visible.attempt.request.scope)) onOpen(entry, visible, row)
-                            }, enabled = ready && !value.busy && value.targetBinding == null,
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_open:${if (row is MessageSearchHit.Room) "room" else "direct"}:${row.messageId}")) {
-                                Text(stringResource(R.string.message_search_open_original))
-                            }
-                        } }
+                            }))
                     }
                 }
-                if (visible != null) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                    val previousLabel = stringResource(R.string.message_search_previous)
-                    val nextLabel = stringResource(R.string.message_search_next)
-                    IconButton(onClick = { if (permitted(visible.attempt.request.scope)) model.previous(entry, visible) },
+                if (visible != null) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { if (permitted(visible.attempt.request.scope)) model.previous(entry, visible) },
                         enabled = ready && !value.busy && visible.attempt.request.offset > 0,
-                        modifier = Modifier.size(48.dp).testTag("message_search_previous").semantics { contentDescription = previousLabel }) {
-                        Text(if (rtl) "›" else "‹", style = MaterialTheme.typography.headlineSmall)
-                    }
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_previous")) { Text(stringResource(R.string.message_search_previous)) }
                     Text(stringResource(R.string.message_search_offset,
-                        visible.attempt.request.offset / MessageSearchViewModel.PAGE_SIZE + 1), Modifier.padding(top = 12.dp),
+                        visible.attempt.request.offset / MessageSearchViewModel.PAGE_SIZE + 1), Modifier.align(Alignment.CenterVertically),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    IconButton(onClick = { if (permitted(visible.attempt.request.scope)) model.next(entry, visible) },
+                    TextButton(onClick = { if (permitted(visible.attempt.request.scope)) model.next(entry, visible) },
                         enabled = ready && !value.busy && visible.page.canLoadMore,
-                        modifier = Modifier.size(48.dp).testTag("message_search_next").semantics { contentDescription = nextLabel }) {
-                        Text(if (rtl) "‹" else "›", style = MaterialTheme.typography.headlineSmall)
-                    }
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_next")) { Text(stringResource(R.string.message_search_next)) }
                 }
             }
         }
+    }
+}
+
+/** One found message: where it is, what it says, who wrote it and when. A tap opens it in its conversation. */
+@Composable
+private fun SearchResultRow(row: MessageSearchHit, time: String, enabled: Boolean, onOpen: (() -> Unit)?) {
+    val kind = if (row is MessageSearchHit.Room) "room" else "direct"
+    Row(Modifier.fillMaxWidth()
+        .then(if (onOpen == null) Modifier else Modifier.clickable(enabled = enabled, role = Role.Button,
+            onClickLabel = stringResource(R.string.message_search_open_original), onClick = onOpen).testTag("message_search_open:$kind:${row.messageId}"))
+        .heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (row) {
+            is MessageSearchHit.Room -> RoomLantern(row.room.name, row.room.id)
+            is MessageSearchHit.Direct -> Pebble(row.peer.username, row.peer.id, size = 48.dp)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { SearchResultText(row, time) }
     }
 }
 
@@ -225,7 +222,7 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
 /**
  * The inline line for a failed search, or null for none. #442 (h), PL: the app's refusal while a refresh is needed, or
  * while this phone's secure storage isn't saving the session, gives no line: `message_search_session` already shows for
- * the same cause with Search and Retry disabled, and its advice (refresh in search options) is the action. Still
+ * the same cause with Search and Retry disabled, and its advice (refresh in search details) is the action. Still
  * connecting gets the plain line; it stays until the next search.
  */
 internal fun searchErrorRes(failure: ApiFailure): Int? = when {

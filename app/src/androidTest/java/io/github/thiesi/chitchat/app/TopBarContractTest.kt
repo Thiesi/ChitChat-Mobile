@@ -1,5 +1,7 @@
 package io.github.thiesi.chitchat.app
 
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -245,6 +247,45 @@ class TopBarContractTest {
                 first.recycle()
             } finally {
                 compose.mainClock.autoAdvance = true
+            }
+        }
+    }
+
+    /**
+     * A conversation's own title: its name is the heading and is read whole however long it is, the line under it is
+     * shown, the bar grows to hold both, Back keeps its target, and a tap opens the details once.
+     */
+    @Test fun aConversationNamesItselfAndOpensItsDetails() {
+        val long = "A room whose owner gave it a really very long name that never fits into one line of a phone"
+        for (scale in listOf(1f, 2f)) {
+            var opened = 0
+            val bar = mutableStateOf(io.github.thiesi.chitchat.core.ui.ConversationBar("entry", "Lounge", "4 here", 42, room = true, lively = true) { opened++ })
+            FontScaleTestActivity.requestedFontScale = scale
+            ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
+                scenario.onActivity { it.showContent { ChitChatTheme(dark = false) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Column { Box(Modifier.testTag("bar")) {
+                        ShellTopBar("conversation/{roomId}", tabRoot = false, search = null, settings = null, conversation = bar.value) {}
+                    } } }
+                } } }
+                compose.waitForIdle()
+                capture("bar-conversation-${if (scale == 1f) "default" else "font200"}")
+                for (name in listOf("Lounge", long)) {
+                    bar.value = bar.value.copy(name = name); compose.waitForIdle()
+                    val what = "\"${name.take(8)}\" at $scale"
+                    val header = node("conversation_header")
+                    val frame = node("bar")
+                    val heading = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasAnyAncestor(hasTestTag("bar")),
+                        useUnmergedTree = true).fetchSemanticsNodes().single()
+                    assertEquals("$what: the name is read whole", name, heading.config[SemanticsProperties.Text].joinToString("") { it.text })
+                    compose.onNodeWithText("4 here", useUnmergedTree = true).assertExists()
+                    assertTrue("$what: the title lies inside the bar", header.positionInRoot.y >= frame.positionInRoot.y - 1 &&
+                        header.positionInRoot.y + header.size.height <= frame.positionInRoot.y + frame.size.height + 1)
+                    val back = node("nav_back").touchBoundsInRoot
+                    val target = 48 * context.resources.displayMetrics.density - 0.5f
+                    assertTrue("$what: Back's target ${back.width}×${back.height}", back.width >= target && back.height >= target)
+                }
+                compose.onNodeWithTag("conversation_header").performClick()
+                compose.runOnIdle { assertEquals(1, opened) }
             }
         }
     }

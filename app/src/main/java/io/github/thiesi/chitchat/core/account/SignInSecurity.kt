@@ -2,8 +2,10 @@ package io.github.thiesi.chitchat.core.account
 
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.network.SignInProvider
 import io.github.thiesi.chitchat.core.network.apiJson
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -26,7 +28,8 @@ sealed interface PasswordChange {
 }
 
 /** A changed password, for the Rooms screen's one-time notice; [pushStopped] when it also ended this phone's notifications. */
-data class PasswordChangedNotice(val pushStopped: Boolean)
+data class PasswordChangedNotice(val pushStopped: Boolean, /** Two-step sign-in was turned off instead. */ val twoStepOff: Boolean = false,
+    /** The account had no password before. */ val firstPassword: Boolean = false)
 
 /** One server-registered sign-in (signed-in-sessions.md): not proof that a device is online. Labels are untrusted text. */
 class SignInPlace(val id: String, val current: Boolean, val createdAt: OffsetDateTime, val lastActiveAt: OffsetDateTime,
@@ -39,6 +42,29 @@ class SignInPlace(val id: String, val current: Boolean, val createdAt: OffsetDat
 class SignInPlaces(val places: List<SignInPlace>, val maximum: Int) {
     val others: List<SignInPlace> get() = places.filterNot { it.current }
     override fun toString() = "SignInPlaces(${places.size})"
+}
+
+/** A service the account signs in with. [lastUsedAt] is null when it was only ever connected. */
+data class ConnectedService(val provider: SignInProvider, val connectedAt: OffsetDateTime, val lastUsedAt: OffsetDateTime?)
+
+/** The ways into one account (`account/identities/list.php`). */
+data class SignInMethods(val connected: List<ConnectedService>, val hasPassword: Boolean) {
+    /** Disconnecting [provider] would leave no way in; the server refuses it too. */
+    fun isLast(provider: String): Boolean = !hasPassword && connected.singleOrNull()?.provider?.id == provider
+}
+
+internal fun signInMethods(body: String): SignInMethods {
+    val root = try { apiJson.parseToJsonElement(body) as? JsonObject } catch (_: IllegalArgumentException) { null } ?: incompatible()
+    val hasPassword = (root["has_password"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: incompatible()
+    val rows = (root["identities"] as? JsonArray ?: incompatible()).map { row ->
+        val fields = row as? JsonObject ?: incompatible()
+        val id = fields.text("provider")?.takeIf { it.isNotBlank() && it.length <= 80 } ?: incompatible()
+        fun time(key: String) = fields.text(key)?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() } ?: incompatible()
+        ConnectedService(SignInProvider(id, placeLabel(fields.text("label"))?.take(80) ?: id), time("linked_at"),
+            if (fields["last_used_at"].let { it == null || it is JsonNull }) null else time("last_used_at"))
+    }
+    if (rows.distinctBy { it.provider.id }.size != rows.size) incompatible()
+    return SignInMethods(rows, hasPassword)
 }
 
 private val PLACE_ID = Regex("[A-Za-z0-9_-]{43}")
@@ -68,7 +94,15 @@ internal fun signInPlaces(body: String): SignInPlaces {
 }
 
 /** `capabilities.signed_in_sessions`: only an actual `true` offers the list. */
-internal fun signInPlacesOffered(body: String): Boolean = try {
-    (((apiJson.parseToJsonElement(body) as? JsonObject)?.get("capabilities") as? JsonObject)?.get("signed_in_sessions") as? JsonPrimitive)
+internal fun signInPlacesOffered(body: String): Boolean = capability(body, "signed_in_sessions")
+
+/** `capabilities.totp`: only an actual `true` offers setting up an authenticator app; one that's on always shows. */
+internal fun authenticatorOffered(body: String): Boolean = capability(body, "totp")
+
+/** `capabilities.native_passkey_origins`: the server takes passkeys from some Android app. Whether from this one, it says when asked. */
+internal fun appPasskeysOffered(body: String): Boolean = capability(body, "native_passkey_origins")
+
+private fun capability(body: String, name: String): Boolean = try {
+    (((apiJson.parseToJsonElement(body) as? JsonObject)?.get("capabilities") as? JsonObject)?.get(name) as? JsonPrimitive)
         ?.takeUnless { it.isString }?.booleanOrNull == true
 } catch (_: IllegalArgumentException) { false }

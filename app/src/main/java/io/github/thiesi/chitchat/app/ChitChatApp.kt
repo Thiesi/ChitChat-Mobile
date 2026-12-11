@@ -84,8 +84,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -97,6 +95,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.navigation
 import androidx.activity.compose.BackHandler
+import io.github.thiesi.chitchat.feature.moderation.offersModeration
 import io.github.thiesi.chitchat.feature.profile.ProfileViewModel
 import io.github.thiesi.chitchat.feature.completion.CompletionViewModel
 import io.github.thiesi.chitchat.feature.profile.ProfileDialog
@@ -158,6 +157,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     notifications: NotificationCenterViewModel? = null,
     search: MessageSearchViewModel? = null,
     profiles: ProfileViewModel? = null,
+    moderation: io.github.thiesi.chitchat.feature.moderation.ModerationViewModel? = null,
     completion: CompletionViewModel? = null,
     pushSettings: io.github.thiesi.chitchat.feature.push.NotificationSettingsViewModel? = null,
     pushPhone: io.github.thiesi.chitchat.feature.push.PushPhoneViewModel? = null,
@@ -167,6 +167,8 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     recoveryKeys: io.github.thiesi.chitchat.feature.account.RecoveryKeyViewModel? = null,
     passwords: io.github.thiesi.chitchat.feature.account.PasswordViewModel? = null,
     signInPlaces: io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel? = null,
+    signInMethods: io.github.thiesi.chitchat.feature.account.SignInMethodsViewModel? = null,
+    twoStep: io.github.thiesi.chitchat.feature.account.TwoStepViewModel? = null,
     usernames: io.github.thiesi.chitchat.feature.account.UsernameViewModel? = null,
     receivedImages: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel? = null,
     rulesUpdate: io.github.thiesi.chitchat.feature.policies.RulesUpdateViewModel? = null,
@@ -174,6 +176,18 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     serverLinks: io.github.thiesi.chitchat.core.server.PendingServerLink? = null,
     linkUi: ServerLinkViewModel? = null,
     referrer: io.github.thiesi.chitchat.core.server.ReferrerPrefill? = null,
+    browserReturns: io.github.thiesi.chitchat.core.session.PendingBrowserReturn? = null,
+    pictures: io.github.thiesi.chitchat.core.media.ProfilePictures? = null,
+    ownPicture: io.github.thiesi.chitchat.feature.picture.PictureViewModel<android.net.Uri>? = null,
+    manageRoom: io.github.thiesi.chitchat.feature.rooms.ManageRoomViewModel? = null,
+    directCommands: io.github.thiesi.chitchat.feature.direct.DirectCommandViewModel? = null,
+    dateFormat: io.github.thiesi.chitchat.feature.account.DateFormatViewModel? = null,
+    reportQueue: io.github.thiesi.chitchat.feature.moderation.ReportQueueViewModel? = null,
+    reportCase: io.github.thiesi.chitchat.feature.moderation.ReportCaseViewModel? = null,
+    people: io.github.thiesi.chitchat.feature.admin.PeopleViewModel? = null,
+    serverStatus: io.github.thiesi.chitchat.feature.admin.ServerStatusViewModel? = null,
+    lockdown: io.github.thiesi.chitchat.feature.admin.LockdownViewModel? = null,
+    passkeys: io.github.thiesi.chitchat.core.account.PasskeyPrompts? = null,
     onThemeChanged: (Boolean) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val session = auth.state.collectAsStateWithLifecycle().value
@@ -185,8 +199,14 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     val targetState = messageTargets?.state?.collectAsStateWithLifecycle()?.value
     val searchState = search?.state?.collectAsStateWithLifecycle()?.value
     val profileState = profiles?.state?.collectAsStateWithLifecycle()?.value
+    val moderationState = moderation?.state?.collectAsStateWithLifecycle()?.value
     val completionState = completion?.state?.collectAsStateWithLifecycle()?.value
-    val targetObscured = targetState?.request?.matches(session) == true || profileState?.selection?.matches(session) == true
+    // What a guest is asked before their visit ends by their own choice; over a conversation it counts as a modal.
+    var guestQuestion by rememberSaveable { mutableStateOf<GuestQuestion?>(null) }
+    LaunchedEffect(session.phase) { if (session.phase != SessionPhase.GUEST) guestQuestion = null }
+    val leavingVisit by auth.leavingVisit.collectAsStateWithLifecycle()
+    val targetObscured = targetState?.request?.matches(session) == true || profileState?.selection?.matches(session) == true ||
+        guestQuestion != null || moderationState?.open == true
     LaunchedEffect(searchState?.targetBinding, targetState?.request) {
         val binding = searchState?.targetBinding
         if (binding != null && messageTargets?.state?.value?.request !== binding.request) search.cancelTarget(binding)
@@ -206,8 +226,16 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     val dark = effectiveDark(state.settings.theme, deviceIsDark(), state.hasLoadedSettings, windowDark)
     LaunchedEffect(dark) { onThemeChanged(dark) }
     val screenStatus = remember { io.github.thiesi.chitchat.feature.status.ScreenStatusHolder() }
+    val conversationBar = remember { io.github.thiesi.chitchat.core.ui.ConversationBarHolder() }
     ChitChatTheme(dark = dark, pureBlack = state.settings.pureBlack) { androidx.compose.runtime.CompositionLocalProvider(
+        io.github.thiesi.chitchat.core.ui.LocalConversationBar provides conversationBar,
+        io.github.thiesi.chitchat.core.ui.LocalProfilePictures provides pictures,
+        io.github.thiesi.chitchat.core.ui.LocalDisplayPreferences provides session.chatPolicy?.display,
+        io.github.thiesi.chitchat.feature.auth.LocalBrowserConfirmation provides
+            session.browser?.takeIf { it.purpose == io.github.thiesi.chitchat.core.session.BrowserPurpose.CONFIRM },
         io.github.thiesi.chitchat.feature.status.LocalScreenStatus provides screenStatus) {
+        io.github.thiesi.chitchat.feature.auth.OpenBrowserPage(session.browser?.page)
+        passkeys?.let { io.github.thiesi.chitchat.feature.auth.PasskeyWindow(it) }
         val nav = rememberNavController()
         val activity = LocalActivity.current
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -250,10 +278,12 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             if (choice != null && entryStarted && entry.id != choice.sourceEntryId)
                 profiles.close(choice)
         }
+        // Moderating belongs to the screen the card was on, too. What was sent still finishes.
+        LaunchedEffect(entry, entryStarted, moderationState?.origin) { if (entry != null && entryStarted) moderation?.leave(entry.id) }
         fun profileOpener(source: NavBackStackEntry, roomId: Long? = null): ((Long) -> Boolean)? = profiles?.let { coordinator ->
             { userId ->
                 if (nav.currentBackStackEntry === source && source.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
-                    coordinator.state.value.selection == null && messageTargets?.state?.value?.request == null &&
+                    coordinator.state.value.selection == null && moderation?.state?.value?.open != true && messageTargets?.state?.value?.request == null &&
                     !conversations.state.value.draftsOpen)
                     coordinator.open(displayedSession, userId, roomId, source.id) != null
                 else false
@@ -274,6 +304,11 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 nav.navigate(route) { launchSingleTop = true }
             }
         }
+        // /dm (room-commands.md): the text waits in that person's own message field; what's already there is never replaced.
+        val startDirect: ((io.github.thiesi.chitchat.core.conversation.MessagePerson, String) -> Boolean)? =
+            directThread?.takeIf { displayedSession.user?.guest == false }?.let { thread -> { person, text ->
+                if (text.isEmpty() || thread.startDraft(displayedSession, person.id, person.username, text)) { openDirect(person.id); true } else false
+            } }
         val openRoom: (Long) -> Unit = { id ->
             val actual = auth.state.value
             if (displayedSession.roomDraftAccount() != null && actual.roomDraftAccount() == displayedSession.roomDraftAccount() && id > 0) {
@@ -303,6 +338,19 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
         var welcomed by rememberSaveable { mutableStateOf(false) }
         var savedInOnboarding by rememberSaveable { mutableStateOf(false) }
         var chosen by rememberSaveable { mutableStateOf(false) }
+        // "Look around as a guest" was chosen on Server found, until the visit starts.
+        var visiting by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(session.guestStart) { if (session.guestStart == io.github.thiesi.chitchat.core.session.GuestStart.NOT_OFFERED) visiting = false }
+        // A browser sign-in lives on the form's page, wherever it was started. What it brings back waits until this server's
+        // session has been read, since starting the app cancels what was running before.
+        LaunchedEffect(session.browser != null, session.pendingSignUp != null, session.browserInterrupted) {
+            if (session.browser?.purpose?.signedIn == false || session.pendingSignUp != null || session.browserInterrupted) { chosen = true; visiting = false }
+        }
+        val browserReturn = browserReturns?.state?.collectAsStateWithLifecycle()?.value
+        val sessionRead = session.phase != SessionPhase.NO_SERVER && session.phase != SessionPhase.CONNECTING
+        LaunchedEffect(browserReturn, sessionRead) {
+            if (browserReturn != null && sessionRead && browserReturns.take(browserReturn)) auth.browserReturned(browserReturn)
+        }
         // New-account steps (onboarding.md 5): the submitted flow is Create, so the account that arrives is new (the
         // session itself can't tell register from sign-in). The shell entry reads and clears this in one step; any phase
         // other than ANONYMOUS or AUTHENTICATED (sign-out, an ended session) clears it, so a returning user never sees it.
@@ -316,9 +364,9 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
         }
         // The onboarding attempt ends at sign-in (or restore) and when the server is forgotten: later failures and
         // sign-outs use the ordinary screens and Server found's chooser, never step 2 or a remembered form.
-        LaunchedEffect(session.phase == SessionPhase.AUTHENTICATED, state.hasLoadedSettings && state.settings.server == null) {
-            if (session.phase == SessionPhase.AUTHENTICATED || state.hasLoadedSettings && state.settings.server == null) {
-                savedInOnboarding = false; chosen = false
+        LaunchedEffect(session.signedIn, state.hasLoadedSettings && state.settings.server == null) {
+            if (session.signedIn || state.hasLoadedSettings && state.settings.server == null) {
+                savedInOnboarding = false; chosen = false; visiting = false
             }
         }
         // Server prefill P1 (PL rulings A to G, TL): a chitchat://connect link only prefills; it's taken once, here.
@@ -379,13 +427,13 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
         fun resetToRoot() {
             val current = liveTab()
             if (current == null) nav.popBackStack(HOME_ROUTE, false)
-            else if (auth.state.value.phase != SessionPhase.AUTHENTICATED) leaveShell()
+            else if (!auth.state.value.signedIn) leaveShell()
             else { clearTabs(); if (current == ShellTab.ROOMS) nav.popBackStack(ROOMS_ROUTE, false) else roomsRoot() }
         }
         fun selectTab(target: ShellTab, restore: Boolean = true) {
             val actual = auth.state.value
             val current = liveTab() ?: return
-            if (actual.phase != SessionPhase.AUTHENTICATED) return
+            if (!actual.signedIn) return
             focus.clearFocus()
             if (current == target) {
                 if (nav.currentBackStackEntry?.destination?.route == target.pattern && nav.previousBackStackEntry == null)
@@ -426,7 +474,8 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                     focus.clearFocus(); nav.navigate(route) { launchSingleTop = true }
                 }
                 NotificationDestination.ChooseUsername -> usernames?.open() ?: Unit
-                NotificationDestination.Registration -> Unit // Explicitly unavailable, never an auth mutation.
+                // A guest's welcome notice. It only asks; the visit ends once the person agrees.
+                NotificationDestination.Registration -> if (displayedSession.phase == SessionPhase.GUEST) guestQuestion = GuestQuestion.JOIN
             }
         }
         // A tapped push lands on Activity for the signed-in account it was posted for; that entry then
@@ -454,7 +503,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             session.user?.id, session.user?.sessionVersion) {
             if (nav.currentBackStackEntry !== entry) return@LaunchedEffect
             // Two graphs: signed in, the shell (Rooms root first); otherwise onboarding, with every cleanup below.
-            if (session.phase == SessionPhase.AUTHENTICATED && entry?.destination?.route == HOME_ROUTE) {
+            if (session.signedIn && entry?.destination?.route == HOME_ROUTE) {
                 currentTab = ShellTab.ROOMS.name
                 val step = if (newAccountPending) firstNewAccountStep() else null
                 newAccountPending = false
@@ -480,14 +529,23 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             } else if (entry?.destination?.route != null && !accountRoute) {
                 account.cancel(); typingPreferences?.cancel()
             }
-            if (entry?.destination?.route == "rooms" && session.phase != SessionPhase.AUTHENTICATED) {
+            if (entry?.destination?.route == "rooms" && !session.signedIn) {
                 resetToRoot()
                 rooms.cancel()
             } else if (entry?.destination?.route != null && entry?.destination?.route != "rooms") rooms.cancel()
+            // The room being managed stays in memory while any of its screens is on top, and no longer.
+            if (entry?.destination?.route.let { it != null && !it.startsWith("rooms/") }) manageRoom?.leave()
+            // The same for reports: the list stays while one of them is open, and evidence only while its own screen is.
+            if (entry?.destination?.route.let { it != null && it != REPORTS_ROUTE && it != REPORT_ROUTE }) reportQueue?.leave()
+            if (entry?.destination?.route.let { it != null && it != REPORT_ROUTE }) reportCase?.leave()
+            // The list of people also stays below the reports about one of them.
+            if (entry?.destination?.route.let { it != null && it != PEOPLE_ROUTE && it != PERSON_ROUTE && it != REPORTS_ROUTE && it != REPORT_ROUTE }) people?.leave()
+            if (entry?.destination?.route.let { it != null && it != SERVER_STATUS_ROUTE }) serverStatus?.leave()
+            if (entry?.destination?.route.let { it != null && it != LOCKDOWN_ROUTE }) lockdown?.leave()
             val conversation = entry?.destination?.route?.startsWith("conversation/") == true || entry?.destination?.route == NOTIFICATION_ROOM_ROUTE
-            if (entry?.destination?.route != null && (!conversation || session.phase != SessionPhase.AUTHENTICATED))
+            if (entry?.destination?.route != null && (!conversation || !session.signedIn))
                 ignores?.cancel()
-            if (conversation && session.phase != SessionPhase.AUTHENTICATED) {
+            if (conversation && !session.signedIn) {
                 resetToRoot()
                 conversations.cancel()
             } else if (entry?.destination?.route != null && !conversation) conversations.leavePane()
@@ -503,15 +561,19 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             } else if (entry?.destination?.route != null && !direct) {
                 directInbox?.background(); directThread?.leavePane()
             }
-            if (session.phase != SessionPhase.AUTHENTICATED && inShell()) leaveShell()
+            if (!session.signedIn && inShell()) leaveShell()
         }
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         // A key from Replace or Create (O4a2b) shows over the composed shell; meanwhile the shell is out of TalkBack's reach.
         val recoveryUi = recoveryKeys?.state?.collectAsStateWithLifecycle()?.value
         val keyOverlay = recoveryUi?.shown?.takeIf { session.phase == SessionPhase.AUTHENTICATED && !session.updateRequired &&
             session.registrationRecoveryKey == null }
+        // New sign-in recovery codes show the same way.
+        val twoStepUi = twoStep?.state?.collectAsStateWithLifecycle()?.value
+        val codesOverlay = twoStepUi?.codes?.takeIf { keyOverlay == null && session.phase == SessionPhase.AUTHENTICATED && !session.updateRequired &&
+            session.registrationRecoveryKey == null }
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()
-            .then(if (keyOverlay != null) Modifier.clearAndSetSemantics {} else Modifier)) {
+            .then(if (keyOverlay != null || codesOverlay != null) Modifier.clearAndSetSemantics {} else Modifier)) {
         // A toolbar can consume the entire keyboard-visible landscape viewport. Keep editing
         // controls usable; system Back dismisses the IME and restores the ordinary navigation bar.
         val conversationRoute = entry?.destination?.route?.let { it.startsWith("direct") || it.startsWith("conversation/") ||
@@ -523,7 +585,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
         val acceptedGuidelines = guidelines?.accepted?.collectAsStateWithLifecycle()?.value
         val signedInUser = session.user.takeIf { session.phase == SessionPhase.AUTHENTICATED }
         val guidelinesGate = guidelines != null && signedInUser != null && session.server != null && !session.updateRequired
-        if (session.phase == SessionPhase.AUTHENTICATED && session.updateRequired)
+        if (session.signedIn && session.updateRequired)
             ServerUpdateScreen(session, state.settings.server?.value, onCheckAgain = auth::refresh, onSignOut = auth::signOut)
         // The registration key is shown once, before the guidelines screen and the shell (recovery-key.md, O4a2a).
         // The order is: update screen, key display, guidelines, then the shell or Find your people.
@@ -562,11 +624,12 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                         closure !is io.github.thiesi.chitchat.core.account.ClosureState.Waiting) { {
                         nav.navigate("settings") { launchSingleTop = true }
                     } } else null,
+                    conversation = conversationBar.current?.takeIf { it.entryId == entry?.id },
                     onBack = { nav.popBackStack() })
             },
             bottomBar = {
                 // Only on a tab root, and out of layout and semantics while the IME shows (navigation-shell.md).
-                if (session.phase == SessionPhase.AUTHENTICATED && tab != null && tabRoot && !imeVisible) {
+                if (session.signedIn && tab != null && tabRoot && !imeVisible) {
                     val tabs = ShellTab.entries.filter { when (it) {
                         ShellTab.DIRECT -> directInbox != null && directThread != null && directRoute(displayedSession) != null
                         ShellTab.ACTIVITY -> notifications != null && displayedSession.noticeIdentity() != null
@@ -586,13 +649,13 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             ) {
                 // The slot reports its level so the rules strip yields to a level-2 notice (O3b3a J1).
                 var slotLevel by remember { mutableStateOf<io.github.thiesi.chitchat.core.status.StatusLevel?>(null) }
-                if (!compactConversation && session.phase == SessionPhase.AUTHENTICATED && realtime != null && connection?.generation == session.generation) {
+                if (!compactConversation && session.signedIn && realtime != null && connection?.generation == session.generation) {
                     io.github.thiesi.chitchat.feature.status.StatusSlot(session, connection, realtime::retry, auth::refresh, auth::refresh,
                         syncing = screenStatus.current.syncing || session.busy, stale = screenStatus.current.stale,
                         onShownLevel = { slotLevel = it })
                     io.github.thiesi.chitchat.feature.realtime.AnnouncementCard(connection, realtime::dismissBroadcast,
                         roomId = entry?.arguments?.getLong("roomId")?.takeIf { it > 0 })
-                } else if (!compactConversation && session.phase == SessionPhase.AUTHENTICATED) {
+                } else if (!compactConversation && session.signedIn) {
                     // No current connection snapshot: the session rows still show, so Refresh session stays reachable (PR223 review).
                     io.github.thiesi.chitchat.feature.status.StatusSlot(session, null, {}, auth::refresh, auth::refresh,
                         syncing = screenStatus.current.syncing || session.busy, stale = screenStatus.current.stale, connection = false,
@@ -627,6 +690,9 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                     if (required != null && required != usernameUi.dismissed)
                         ChooseUsernameDialog(session, state.settings.server?.value, usernames)
                 }
+                // A guest's welcome on Rooms, and the one line before the visit ends, wherever they are.
+                if (session.phase == SessionPhase.GUEST) GuestVisitStrip(session, welcome = entry?.destination?.route == ROOMS_ROUTE,
+                    visible = !compactConversation && !session.updateRequired)
                 // Server prefill P1, F (PL, TL): a link for another server while signed in. A dialog over whatever is on screen:
                 // no navigation, no request, no departure (its own window suppresses read and typing proof), never stacked.
                 linkUi?.signedInDialog?.collectAsStateWithLifecycle()?.value?.address?.let { linkAddress ->
@@ -692,8 +758,13 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                             androidx.activity.compose.BackHandler { welcomed = false }
                                             ServerEditor(state, model, onSaved = {}, onSubmitted = { savedInOnboarding = true; chosen = false }, linkUi = linkUi)
                                         }
-                                    } else if (session.phase == SessionPhase.AUTHENTICATED) {
+                                    } else if (session.signedIn) {
                                         // Entering the shell; the signed-in hub is the You tab.
+                                    } else if (leavingVisit) {
+                                        GuestLeaving()
+                                    } else if (session.phase == SessionPhase.INVALIDATED && session.endedVisit != null) {
+                                        GuestVisitEnded(session, session.endedVisit.name, onContinue = auth::reconnect,
+                                            onOtherServer = { nav.navigate(SERVER_NEW_ROUTE) })
                                     } else if (savedInOnboarding && session.user == null &&
                                         (connecting || session.phase == SessionPhase.INVALIDATED && session.error != null)) {
                                         // Step 2 in place: connecting, or a failed bootstrap with the address kept and one notice.
@@ -701,18 +772,36 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                         ServerEditor(state, model, onSaved = {}, onSubmitted = { savedInOnboarding = true; chosen = false },
                                             connecting = connecting, failure = session.error.takeIf { session.phase == SessionPhase.INVALIDATED },
                                             onRetry = auth::reconnect, linkUi = linkUi)
+                                    } else if (session.phase == SessionPhase.ANONYMOUS && visiting && guidelines != null) {
+                                        val origin = session.server?.value
+                                        var guestDocument by rememberSaveable { mutableStateOf<io.github.thiesi.chitchat.core.policies.PolicyDocumentName?>(null) }
+                                        GuestVisitStart(session, agreed = origin != null && acceptedGuidelines?.covers(origin,
+                                            io.github.thiesi.chitchat.core.settings.GUESTS_ACCOUNT) == true,
+                                            onAgree = { if (origin != null) guidelines.agreeAsGuest(origin, auth::startVisit) },
+                                            onStart = auth::startVisit, onCheck = auth::refresh, onBack = { visiting = false },
+                                            onPolicy = policies?.let { { name -> guestDocument = name } })
+                                        val open = guestDocument
+                                        if (open != null && policies != null)
+                                            PolicyDocumentDialog(policies, open, session, state.settings.server?.value) { guestDocument = null }
                                     } else if (session.phase == SessionPhase.ANONYMOUS && !chosen) {
                                         ServerFound(session, state.settings.server?.value, onChoose = { flow -> auth.selectForm(flow); chosen = true },
                                             onOtherServer = { nav.navigate(SERVER_NEW_ROUTE) },
+                                            onProvider = { provider -> auth.continueWith(provider); chosen = true },
+                                            onGuest = if (guidelines == null) null else { { visiting = true } },
                                             onPolicy = policies?.let { { name -> nav.navigate(policyRoute(name, shell = false)) { launchSingleTop = true } } })
                                     } else if (session.phase == SessionPhase.ANONYMOUS) {
                                         // Like the visible Back: no leaving the form while its POST is in flight (its outcome shows there).
-                                        androidx.activity.compose.BackHandler(enabled = !session.busy) { chosen = false }
+                                        // While the browser is waited for, Back stops waiting and returns to the form.
+                                        val leaveForm = {
+                                            if (session.browser != null) auth.cancelBrowser()
+                                            else { if (session.pendingSignUp != null) auth.cancelSignUp(); chosen = false }
+                                        }
+                                        androidx.activity.compose.BackHandler(enabled = !session.busy, onBack = leaveForm)
                                         // The consent line's documents open over the form, so it stays composed and keeps what
                                         // was typed (the password never enters saved state; PR #273 review).
                                         var formDocument by rememberSaveable { mutableStateOf<io.github.thiesi.chitchat.core.policies.PolicyDocumentName?>(null) }
                                         val offer = linkUi?.formOffer?.collectAsStateWithLifecycle()?.value
-                                        AuthScreen(session, auth, onBack = { chosen = false },
+                                        AuthScreen(session, auth, onBack = leaveForm,
                                             onPolicy = policies?.let { { name -> formDocument = name } },
                                             top = offer?.address?.let { address -> {
                                                 LinkOfferLine(address.displayHost(), onUse = {
@@ -746,7 +835,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                             }
                         }
                         for (name in io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries) composable(policyRoute(name, shell = false)) {
-                            if (session.phase != SessionPhase.AUTHENTICATED && policies != null) ScreenContent {
+                            if (!session.signedIn && policies != null) ScreenContent {
                                 PolicyRoute(policies, name, session, state.settings.server?.value)
                             }
                         }
@@ -765,20 +854,53 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                             }
                         }
                         composable("settings") {
-                            ScreenContent { SettingsScreen(state, model, session.canChangeServer) }
+                            ScreenContent { SettingsScreen(state, model, session.canChangeServer, dateFormat?.let { { io.github.thiesi.chitchat.feature.account.DateFormatSection(it, session) } }) }
                         }
                         navigation(route = SHELL_GRAPH, startDestination = ROOMS_ROUTE) {
                         composable(YOU_ROUTE) {
                             if (session.phase == SessionPhase.AUTHENTICATED) TabRoot(reselects[ShellTab.YOU.ordinal]) { ScreenContent {
+                                // Only someone who may have reports to look after asks for them; the server's answer decides.
+                                val known = rooms.state.collectAsStateWithLifecycle().value.rooms
+                                val reviews = reportQueue != null && !session.updateRequired &&
+                                    io.github.thiesi.chitchat.core.moderation.mayReviewReports(session.user, known)
+                                val started = it.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
+                                LaunchedEffect(reviews, started) { if (reviews && started) reportQueue.count() }
                                 YouScreen(session, auth, state.settings.server?.value, pushSettings != null,
+                                    openReports = reportQueue?.state?.collectAsStateWithLifecycle()?.value?.open?.takeIf { _ -> reviews },
+                                    steward = io.github.thiesi.chitchat.feature.admin.StewardRoutes(
+                                        reports = { nav.navigate(REPORTS_ROUTE) { launchSingleTop = true } },
+                                        people = { nav.navigate(PEOPLE_ROUTE) { launchSingleTop = true } },
+                                        status = { nav.navigate(SERVER_STATUS_ROUTE) { launchSingleTop = true } },
+                                        lockdown = { nav.navigate(LOCKDOWN_ROUTE) { launchSingleTop = true } }),
                                     onNotifications = { nav.navigate("notification_settings") { launchSingleTop = true } },
                                     onAppearance = { nav.navigate("settings") { launchSingleTop = true } },
                                     onAccount = { nav.navigate("account") { launchSingleTop = true } },
                                     onChangeServer = { nav.navigate("server") },
                                     onLicences = { nav.navigate(LICENCES_ROUTE) { launchSingleTop = true } },
                                     onPolicy = policies?.let { { name -> nav.navigate(policyRoute(name, shell = true)) { launchSingleTop = true } } },
-                                    onChooseUsername = usernames?.let { it::open })
+                                    onPicture = ownPicture?.let { { nav.navigate(PICTURE_ROUTE) { launchSingleTop = true } } },
+                                    onChooseUsername = usernames?.let { it::open },
+                                    onInvite = { nav.navigate(INVITE_ROUTE) { launchSingleTop = true } })
                             } }
+                            else if (session.phase == SessionPhase.GUEST) TabRoot(reselects[ShellTab.YOU.ordinal]) { ScreenContent {
+                                GuestYouScreen(session, state.settings.server?.value, onJoin = { guestQuestion = GuestQuestion.JOIN },
+                                    onLeave = { guestQuestion = GuestQuestion.LEAVE },
+                                    onAppearance = { nav.navigate("settings") { launchSingleTop = true } },
+                                    onLicences = { nav.navigate(LICENCES_ROUTE) { launchSingleTop = true } },
+                                    onPolicy = policies?.let { { name -> nav.navigate(policyRoute(name, shell = true)) { launchSingleTop = true } } })
+                            } }
+                        }
+                        composable(INVITE_ROUTE) {
+                            val server = state.settings.server
+                            if (session.phase == SessionPhase.AUTHENTICATED && server != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.invite.InviteScreen(session, server)
+                            }
+                        }
+                        composable(PICTURE_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && ownPicture != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.picture.PictureScreen(ownPicture, session,
+                                    installationLabel(session, state.settings.server?.value))
+                            }
                         }
                         composable(FIND_PEOPLE_ROUTE) {
                             if (session.phase == SessionPhase.AUTHENTICATED) {
@@ -796,7 +918,9 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 AccountScreen(account, session, auth::refresh, installation = installationLabel(session, state.settings.server?.value),
                                     onRecoveryKey = recoveryKeys?.let { { nav.navigate(RECOVERY_KEY_ROUTE) { launchSingleTop = true } } },
                                     onPassword = passwords?.let { { nav.navigate(PASSWORD_ROUTE) { launchSingleTop = true } } },
+                                    twoStep = twoStep, onTwoStep = { nav.navigate(TWO_STEP_ROUTE) { launchSingleTop = true } },
                                     onPlaces = signInPlaces?.let { { nav.navigate(SIGN_IN_PLACES_ROUTE) { launchSingleTop = true } } },
+                                    onMethods = signInMethods?.let { { nav.navigate(SIGN_IN_METHODS_ROUTE) { launchSingleTop = true } } },
                                     focusExport = focusExport, onExportFocused = { destination.savedStateHandle[FOCUS_EXPORT_KEY] = false })
                                 typingPreferences?.let { TypingPreferenceCard(it, session, auth::refresh) }
                                 // Last in Privacy and security (PL, D2); nothing new starts under the update state.
@@ -816,7 +940,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                             }
                         }
                         for (name in io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries) composable(policyRoute(name, shell = true)) {
-                            if (session.phase == SessionPhase.AUTHENTICATED && policies != null) ScreenContent {
+                            if (session.signedIn && policies != null) ScreenContent {
                                 PolicyRoute(policies, name, session, state.settings.server?.value)
                             }
                         }
@@ -830,9 +954,45 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty())
                             }
                         }
+                        composable(TWO_STEP_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && twoStep != null) ScreenContent {
+                                // Turning it off starts a new sign-in here, as a password change does.
+                                val directDrafts = directThread?.drafts?.collectAsStateWithLifecycle()?.value.orEmpty()
+                                io.github.thiesi.chitchat.feature.account.TwoStepScreen(twoStep, session,
+                                    installationLabel(session, state.settings.server?.value),
+                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
+                                        it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
+                                    unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty(),
+                                    onSetup = { nav.navigate(AUTHENTICATOR_ROUTE) { launchSingleTop = true } })
+                            }
+                        }
+                        composable(AUTHENTICATOR_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && twoStep != null) ScreenContent {
+                                val context = androidx.compose.ui.platform.LocalContext.current
+                                io.github.thiesi.chitchat.feature.account.AuthenticatorSetupScreen(twoStep, session,
+                                    installationLabel(session, state.settings.server?.value), copy = { copySecret(context, it) },
+                                    onDone = { nav.popBackStack(AUTHENTICATOR_ROUTE, true) })
+                            }
+                        }
                         composable(SIGN_IN_PLACES_ROUTE) {
                             if (session.phase == SessionPhase.AUTHENTICATED && signInPlaces != null) ScreenContent {
                                 io.github.thiesi.chitchat.feature.account.SignInPlacesScreen(signInPlaces, session)
+                            }
+                        }
+                        composable(SIGN_IN_METHODS_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && signInMethods != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.account.SignInMethodsScreen(signInMethods, session,
+                                    onPassword = { nav.navigate(PASSWORD_ROUTE) { launchSingleTop = true } },
+                                    onSetPassword = { nav.navigate(SET_PASSWORD_ROUTE) { launchSingleTop = true } })
+                            }
+                        }
+                        composable(SET_PASSWORD_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && passwords != null) ScreenContent {
+                                val directDrafts = directThread?.drafts?.collectAsStateWithLifecycle()?.value.orEmpty()
+                                io.github.thiesi.chitchat.feature.account.PasswordScreen(passwords, session, auth::refresh,
+                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
+                                        it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
+                                    unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty(), first = true)
                             }
                         }
                         composable(RECOVERY_KEY_ROUTE) {
@@ -863,14 +1023,67 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                             }
                         }
                         composable("rooms") { destination ->
-                            if (session.phase == SessionPhase.AUTHENTICATED) Column(Modifier.fillMaxSize()) {
+                            if (session.signedIn) Column(Modifier.fillMaxSize()) {
                                 if (roomDraftCount > 0) LanternTextButton(onClick = { conversations.showDrafts(displayedSession) },
                                     modifier = Modifier.fillMaxWidth().testTag("room_directory_drafts")) {
                                     Text(stringResource(R.string.room_drafts_count, roomDraftCount))
                                 }
                                 Box(Modifier.weight(1f)) { TabRoot(reselects[ShellTab.ROOMS.ordinal]) {
-                                    RoomsScreen(rooms, auth::refresh, openRoom) { nav.currentBackStackEntry === destination }
+                                    RoomsScreen(rooms, auth::refresh, openRoom, onManageRoom = manageRoom?.let { { id ->
+                                        nav.navigate("rooms/$id/manage") { launchSingleTop = true } } }) { nav.currentBackStackEntry === destination }
                                 } }
+                            }
+                        }
+                        composable(MANAGE_ROOM_ROUTE, arguments = roomArguments()) { destination ->
+                            val id = destination.arguments?.getLong("roomId") ?: 0
+                            if (session.phase == SessionPhase.AUTHENTICATED && manageRoom != null)
+                                io.github.thiesi.chitchat.feature.rooms.ManageRoomScreen(manageRoom, session, id,
+                                    onSettings = { nav.navigate("rooms/$id/settings") { launchSingleTop = true } },
+                                    onInvite = { nav.navigate("rooms/$id/invite") { launchSingleTop = true } })
+                        }
+                        composable(ROOM_SETTINGS_ROUTE, arguments = roomArguments()) { destination ->
+                            if (session.phase == SessionPhase.AUTHENTICATED && manageRoom != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.rooms.RoomSettingsScreen(manageRoom, session, destination.arguments?.getLong("roomId") ?: 0)
+                            }
+                        }
+                        composable(ROOM_INVITE_ROUTE, arguments = roomArguments()) { destination ->
+                            if (session.phase == SessionPhase.AUTHENTICATED && manageRoom != null)
+                                io.github.thiesi.chitchat.feature.rooms.InviteToRoomScreen(manageRoom, session, destination.arguments?.getLong("roomId") ?: 0)
+                        }
+                        composable(REPORTS_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && reportQueue != null)
+                                io.github.thiesi.chitchat.feature.moderation.ReportQueueScreen(reportQueue, session) { id -> nav.navigate("reports/$id") { launchSingleTop = true } }
+                        }
+                        composable(REPORT_ROUTE, arguments = listOf(navArgument("caseId") { type = NavType.LongType })) { destination ->
+                            if (session.phase == SessionPhase.AUTHENTICATED && reportCase != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.moderation.ReportCaseScreen(reportCase, session, destination.arguments?.getLong("caseId") ?: 0,
+                                    onModerate = { person -> nav.currentBackStackEntry === destination && moderation?.open(displayedSession, person, destination.id) == true },
+                                    onHistory = { person -> if (nav.currentBackStackEntry === destination) {
+                                        reportQueue?.about(person); nav.popBackStack(REPORTS_ROUTE, inclusive = false) } })
+                            }
+                        }
+                        composable(PEOPLE_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && people != null)
+                                io.github.thiesi.chitchat.feature.admin.PeopleScreen(people, session) { id -> nav.navigate("people/$id") { launchSingleTop = true } }
+                        }
+                        composable(PERSON_ROUTE, arguments = listOf(navArgument("userId") { type = NavType.LongType })) { destination ->
+                            if (session.phase == SessionPhase.AUTHENTICATED && people != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.admin.PersonScreen(people, session, destination.arguments?.getLong("userId") ?: 0,
+                                    sheetOpen = moderationState?.open == true && moderationState.origin == destination.id,
+                                    onModerate = { person -> if (nav.currentBackStackEntry === destination) moderation?.open(displayedSession, person, destination.id) },
+                                    onReports = reportQueue?.takeIf { _ -> io.github.thiesi.chitchat.core.moderation.looksAfterEveryRoom(session.user) }?.let { queue -> { id: Long, name: String ->
+                                        if (nav.currentBackStackEntry === destination) {
+                                            queue.about(io.github.thiesi.chitchat.core.moderation.CasePerson(id, name)); nav.navigate(REPORTS_ROUTE) { launchSingleTop = true } } } })
+                            }
+                        }
+                        composable(SERVER_STATUS_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && serverStatus != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.admin.ServerStatusScreen(serverStatus, session)
+                            }
+                        }
+                        composable(LOCKDOWN_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && lockdown != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.admin.LockdownScreen(lockdown, session)
                             }
                         }
                         composable(NOTIFICATIONS_ROUTE, arguments = notificationArguments()) { destination ->
@@ -928,10 +1141,14 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                         }
                         composable("conversation/{roomId}", arguments = listOf(navArgument("roomId") { type = NavType.LongType })) { destination ->
                             val id = destination.arguments?.getLong("roomId") ?: 0L
-                            if (session.phase == SessionPhase.AUTHENTICATED && id > 0)
+                            if (session.signedIn && id > 0)
                                 ConversationScreen(conversations, id, auth::refresh, ignores, messageTargets, targetObscured,
                                     onProfile = profileOpener(destination, id), completion = completion, completionEntryId = destination.id, images = receivedImages,
-                                    isEntryCurrent = { nav.currentBackStackEntry === destination },
+                                    isEntryCurrent = { nav.currentBackStackEntry === destination }, onJoin = { guestQuestion = GuestQuestion.JOIN },
+                                    onManage = manageRoom?.let { { nav.navigate("rooms/$id/manage") { launchSingleTop = true } } },
+                                    onTopic = manageRoom?.let { manage -> { text -> manage.suggestInfo(id, text)
+                                        nav.navigate("rooms/$id/settings") { launchSingleTop = true } } },
+                                    directCommands = directCommands, onDirect = startDirect,
                                     onStopped = { owner -> if (nav.currentBackStackEntry === destination) conversations.background()
                                         else conversations.leavePane(owner) }) {
                                     nav.currentBackStackEntry === destination && destination.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
@@ -944,7 +1161,11 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 args.getLong("viewer", -1), args.getInt("version", -1), args.getString("server")))
                                 ConversationScreen(conversations, id, auth::refresh, ignores, messageTargets, targetObscured,
                                     onProfile = profileOpener(destination, id), completion = completion, completionEntryId = destination.id, images = receivedImages,
-                                    isEntryCurrent = { nav.currentBackStackEntry === destination },
+                                    isEntryCurrent = { nav.currentBackStackEntry === destination }, onJoin = { guestQuestion = GuestQuestion.JOIN },
+                                    onManage = manageRoom?.let { { nav.navigate("rooms/$id/manage") { launchSingleTop = true } } },
+                                    onTopic = manageRoom?.let { manage -> { text -> manage.suggestInfo(id, text)
+                                        nav.navigate("rooms/$id/settings") { launchSingleTop = true } } },
+                                    directCommands = directCommands, onDirect = startDirect,
                                     onStopped = { owner -> if (nav.currentBackStackEntry === destination) conversations.background()
                                         else conversations.leavePane(owner) }) {
                                     nav.currentBackStackEntry === destination && destination.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
@@ -976,9 +1197,18 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
         }
         }
         // Back at a Direct, Activity or You root goes to the Rooms root; at the Rooms root the system leaves the app.
-        BackHandler(enabled = session.phase == SessionPhase.AUTHENTICATED && !session.updateRequired && tabRoot && tab != null &&
+        BackHandler(enabled = session.signedIn && !session.updateRequired && tabRoot && tab != null &&
             tab != ShellTab.ROOMS) { roomsRoot() }
         RoomDraftsDialog(conversations, session, openRoom)
+        val question = guestQuestion
+        if (question != null && session.phase == SessionPhase.GUEST && !session.updateRequired) GuestQuestionDialog(question, session,
+            onDismiss = { guestQuestion = null }, onConfirm = {
+                guestQuestion = null
+                // The form opens as soon as the visit is over, like a choice on Server found.
+                val next = if (question == GuestQuestion.JOIN) guestAccountFlow(session) else null
+                if (next != null) chosen = true
+                auth.leaveVisit(next)
+            })
         val profileChoice = profileState?.selection
         if (profiles != null && profileChoice != null && profileChoice.matches(displayedSession) &&
             !displayedSession.storageWarning && entryStarted && entry?.id == profileChoice.sourceEntryId) {
@@ -1008,13 +1238,25 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                         if (opened != io.github.thiesi.chitchat.feature.reports.ReportOpen.UNAVAILABLE) profiles.close(profileChoice)
                     }
                 } }
+            // Moderate {name}…: the sheet takes over from the card in the same frame, with the profile this card rendered.
+            val onModerate = rendered?.takeIf { moderation != null && !own && it.offersModeration() }?.let { snapshot -> {
+                if (current() && profiles.state.value.snapshot === snapshot && moderation?.open(displayedSession, snapshot, profileChoice.sourceEntryId) == true)
+                    profiles.close(profileChoice)
+            } }
+            // Message {name}: from a room only (in a direct conversation it would lead where one already is), never to a guest.
+            val onMessage = rendered?.takeIf { directThread != null && !own && !it.profile.guest && displayedSession.user?.guest == false &&
+                (route == "conversation/{roomId}" || route == NOTIFICATION_ROOM_ROUTE) }?.let { snapshot -> {
+                    if (current() && profiles.state.value.snapshot === snapshot) { profiles.close(profileChoice); openDirect(snapshot.profile.id) }
+                } }
             ProfileDialog(profileState, !displayedSession.busy && !displayedSession.refreshRequired &&
                 !displayedSession.storageWarning,
                 onRefresh = { if (current()) profiles.refresh(profileChoice) },
                 onClose = { if (current()) profiles.close(profileChoice) },
                 onReport = onReport,
-                reported = io.github.thiesi.chitchat.core.reports.showsReportedCaption(rendered?.report, own))
+                reported = io.github.thiesi.chitchat.core.reports.showsReportedCaption(rendered?.report, own), onModerate = onModerate, onMessage = onMessage)
         }
+        if (moderation != null && moderationState?.open == true && entryStarted && entry?.id == moderationState.origin)
+            io.github.thiesi.chitchat.feature.moderation.ModerationSheet(moderationState, displayedSession, moderation)
         if (messageTargets != null && targetState != null) {
             val route = entry?.destination?.route
             val args = entry?.arguments
@@ -1084,6 +1326,12 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 installation = installationLabel(session, server), host = server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty(),
                 username = session.user?.username.orEmpty(), onSaved = recoveryKeys::saved)
         }
+        if (codesOverlay != null && twoStep != null && twoStepUi != null) Box(Modifier.fillMaxSize()) {
+            val server = state.settings.server?.value
+            RecoveryCodesDisplay(codesOverlay, twoStepUi.codesReplaced, installationLabel(session, server),
+                host = server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty(),
+                username = session.user?.username.orEmpty(), onSaved = twoStep::codesSaved)
+        }
     } }
 }
 
@@ -1091,13 +1339,29 @@ private fun installationLabel(session: io.github.thiesi.chitchat.core.session.Se
     ?: breakableHost(server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty())
 
 private const val LICENCES_ROUTE = "licences"
+private const val PICTURE_ROUTE = "profile-picture"
+private const val INVITE_ROUTE = "invite"
 private const val RECOVERY_KEY_ROUTE = "recovery-key"
 private const val DELETE_ACCOUNT_ROUTE = "delete-account"
 private const val FOCUS_EXPORT_KEY = "focus_export"
 private const val SERVER_NEW_ROUTE = "server_new"
 private const val PASSWORD_ROUTE = "password"
+private const val TWO_STEP_ROUTE = "two_step"
+private const val AUTHENTICATOR_ROUTE = "two_step/authenticator"
 private const val SIGN_IN_PLACES_ROUTE = "sign_in_places"
+private const val SIGN_IN_METHODS_ROUTE = "sign_in_methods"
+private const val SET_PASSWORD_ROUTE = "sign_in_methods/password"
 private const val FIND_PEOPLE_ROUTE = "find_people"
+private const val MANAGE_ROOM_ROUTE = "rooms/{roomId}/manage"
+private const val ROOM_SETTINGS_ROUTE = "rooms/{roomId}/settings"
+private const val ROOM_INVITE_ROUTE = "rooms/{roomId}/invite"
+private const val REPORTS_ROUTE = "reports"
+private const val REPORT_ROUTE = "reports/{caseId}"
+private const val PEOPLE_ROUTE = "people"
+private const val PERSON_ROUTE = "people/{userId}"
+private const val SERVER_STATUS_ROUTE = "server_status"
+private const val LOCKDOWN_ROUTE = "lockdown"
+private fun roomArguments() = listOf(navArgument("roomId") { type = NavType.LongType })
 // Server documents (O3a2): signed out from Server found, signed in from You (inside the shell).
 private const val POLICY_RULES_ROUTE = "policy/rules"
 private const val POLICY_PRIVACY_ROUTE = "policy/privacy"
@@ -1126,9 +1390,15 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
     else -> when (route) {
         "settings" -> R.string.settings
         "account", NOTIFICATION_ACCOUNT_ROUTE -> R.string.you_privacy_security
+        PICTURE_ROUTE -> R.string.picture_title
+        INVITE_ROUTE -> R.string.invite_title
         RECOVERY_KEY_ROUTE -> R.string.recovery_key_row
         PASSWORD_ROUTE -> R.string.password_change
+        TWO_STEP_ROUTE -> R.string.two_step_title
+        AUTHENTICATOR_ROUTE -> R.string.authenticator_title
         SIGN_IN_PLACES_ROUTE -> R.string.places_title
+        SIGN_IN_METHODS_ROUTE -> R.string.methods_title
+        SET_PASSWORD_ROUTE -> R.string.password_set
         DELETE_ACCOUNT_ROUTE -> R.string.delete_account_row
         "notification_settings" -> R.string.notification_settings_title
         FIND_PEOPLE_ROUTE -> R.string.find_people_title
@@ -1137,6 +1407,15 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
         POLICY_PRIVACY_ROUTE, SHELL_POLICY_PRIVACY_ROUTE -> R.string.policy_privacy_bar
         POLICY_TERMS_ROUTE, SHELL_POLICY_TERMS_ROUTE -> R.string.policy_terms_bar
         ROOMS_ROUTE -> R.string.rooms_title
+        MANAGE_ROOM_ROUTE -> R.string.room_manage
+        ROOM_SETTINGS_ROUTE -> R.string.room_settings
+        ROOM_INVITE_ROUTE -> R.string.room_invite
+        REPORTS_ROUTE -> R.string.cases_title
+        REPORT_ROUTE -> R.string.case_title
+        PEOPLE_ROUTE -> R.string.people_title
+        PERSON_ROUTE -> R.string.person_title
+        SERVER_STATUS_ROUTE -> R.string.server_status_title
+        LOCKDOWN_ROUTE -> R.string.lockdown_title
         YOU_ROUTE -> R.string.nav_you
         else -> R.string.app_name
     }
@@ -1149,9 +1428,11 @@ internal fun barHasBack(route: String?, tabRoot: Boolean) =
 /** Every destination of the nav graph, in order; BarRoutesTest checks it against the graph's composable() calls. */
 internal val BAR_ROUTES: List<String> = listOf(HOME_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = false) } +
-    listOf("server", SERVER_NEW_ROUTE, "settings", YOU_ROUTE, FIND_PEOPLE_ROUTE, "account", DELETE_ACCOUNT_ROUTE) +
+    listOf("server", SERVER_NEW_ROUTE, "settings", YOU_ROUTE, INVITE_ROUTE, PICTURE_ROUTE, FIND_PEOPLE_ROUTE, "account", DELETE_ACCOUNT_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = true) } +
-    listOf(PASSWORD_ROUTE, SIGN_IN_PLACES_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
+    listOf(PASSWORD_ROUTE, TWO_STEP_ROUTE, AUTHENTICATOR_ROUTE, SIGN_IN_PLACES_ROUTE, SIGN_IN_METHODS_ROUTE, SET_PASSWORD_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
+        MANAGE_ROOM_ROUTE, ROOM_SETTINGS_ROUTE, ROOM_INVITE_ROUTE, REPORTS_ROUTE, REPORT_ROUTE,
+        PEOPLE_ROUTE, PERSON_ROUTE, SERVER_STATUS_ROUTE, LOCKDOWN_ROUTE,
         NOTIFICATIONS_ROUTE, SEARCH_ROUTE, "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE, DIRECT_INBOX_ROUTE, DIRECT_THREAD_ROUTE)
 
 /**
@@ -1381,7 +1662,7 @@ internal fun PrivacyCard() {
 }
 
 @Composable
-private fun SettingsScreen(state: SettingsUiState, model: SettingsViewModel, canChangeServer: Boolean) {
+private fun SettingsScreen(state: SettingsUiState, model: SettingsViewModel, canChangeServer: Boolean, dateFormat: (@Composable () -> Unit)? = null) {
     var confirmForget by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(canChangeServer) { if (!canChangeServer) confirmForget = false }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1413,6 +1694,7 @@ private fun SettingsScreen(state: SettingsUiState, model: SettingsViewModel, can
             }
             Switch(checked = state.settings.pureBlack, onCheckedChange = null, enabled = !state.saving)
         }
+        dateFormat?.invoke()
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.push_title), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.push_body))

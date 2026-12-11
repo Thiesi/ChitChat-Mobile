@@ -50,17 +50,19 @@ import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.noBreakDate
+import io.github.thiesi.chitchat.core.ui.shownLocale
 import io.github.thiesi.chitchat.feature.auth.StepUpDialog
 import io.github.thiesi.chitchat.feature.status.waitText
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.util.Locale
 
 /** The key's date in the medium style, from the server's ISO or SQL-style timestamp; null when it can't be read. */
-internal fun recoveryKeyDate(createdAt: String?): String? = createdAt?.let { raw ->
-    runCatching { noBreakDate(OffsetDateTime.parse(raw)) }.getOrNull()
-        ?: runCatching { noBreakDate(LocalDateTime.parse(raw.replace(' ', 'T'))) }.getOrNull()
-        ?: runCatching { noBreakDate(LocalDate.parse(raw.take(10))) }.getOrNull()
+internal fun recoveryKeyDate(createdAt: String?, locale: Locale = Locale.getDefault(Locale.Category.FORMAT)): String? = createdAt?.let { raw ->
+    runCatching { noBreakDate(OffsetDateTime.parse(raw), locale) }.getOrNull()
+        ?: runCatching { noBreakDate(LocalDateTime.parse(raw.replace(' ', 'T')), locale) }.getOrNull()
+        ?: runCatching { noBreakDate(LocalDate.parse(raw.take(10)), locale) }.getOrNull()
 }
 
 /** "**Not set up.** Without one, …" with the honey `warning` glyph (recovery-key.md, PL O4a2b). */
@@ -81,7 +83,7 @@ internal fun RecoveryKeyRow(session: SessionState, installation: String, onOpen:
     Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onOpen).padding(vertical = 8.dp).testTag("recovery_key_row"),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.recovery_key_row), style = MaterialTheme.typography.titleMedium)
-        if (status.exists) recoveryKeyDate(status.createdAt)?.let {
+        if (status.exists) recoveryKeyDate(status.createdAt, shownLocale())?.let {
             Text(stringResource(R.string.recovery_key_created, it), color = ChitChatTheme.colors.textMuted)
         } else NotSetUpLine(installation, "recovery_key_row_not_set_up")
     }
@@ -104,7 +106,7 @@ fun RecoveryKeyScreen(model: RecoveryKeyViewModel, session: SessionState, instal
     val idle = state.stage == RecoveryKeyStage.IDLE
     val enabled = idle && session.phase == SessionPhase.AUTHENTICATED && !session.busy && !session.refreshRequired && state.shown == null
     Column(Modifier.testTag("recovery_key_screen"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (status?.exists == true) recoveryKeyDate(status.createdAt)?.let {
+        if (status?.exists == true) recoveryKeyDate(status.createdAt, shownLocale())?.let {
             Text(stringResource(R.string.recovery_key_created, it), Modifier.testTag("recovery_key_created"), color = ChitChatTheme.colors.textMuted)
         }
         if (status?.exists == false) NotSetUpLine(installation, "recovery_key_not_set_up")

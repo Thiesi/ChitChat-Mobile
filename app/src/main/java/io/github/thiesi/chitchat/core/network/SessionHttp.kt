@@ -3,6 +3,7 @@ package io.github.thiesi.chitchat.core.network
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
 import io.github.thiesi.chitchat.core.policies.isUsernameChangeRefusal
 import io.github.thiesi.chitchat.core.server.ServerAddress
+import io.github.thiesi.chitchat.core.session.BrowserPurpose
 import io.github.thiesi.chitchat.core.session.OriginCookieJar
 import io.github.thiesi.chitchat.core.account.PersonalExport
 import io.github.thiesi.chitchat.core.account.VerificationMethods
@@ -10,6 +11,7 @@ import io.github.thiesi.chitchat.core.rooms.CreateRoom
 import io.github.thiesi.chitchat.core.rooms.RoomInfo
 import io.github.thiesi.chitchat.core.rooms.validateRoomCreation
 import io.github.thiesi.chitchat.core.conversation.*
+import io.github.thiesi.chitchat.core.mutations.AuthorMessageActions
 import io.github.thiesi.chitchat.core.direct.*
 import io.github.thiesi.chitchat.core.realtime.PresenceStatus
 import io.github.thiesi.chitchat.core.realtime.PresenceUser
@@ -97,7 +99,22 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             if (url.scheme != "https" || url.host != origin.host || url.port != origin.port ||
                 !url.encodedPath.startsWith("/api/v1/")) throw ApiFailure(FailureKind.REDIRECT)
             chain.proceed(chain.request().newBuilder().header("User-Agent", userAgent).build())
-        }.addInterceptor(StaleGetRetry).build()
+        }.addInterceptor(StaleGetRetry).addNetworkInterceptor { chain ->
+            // Cookies are attached here already and saved after this returns.
+            val request = chain.request()
+            val cookie = request.header("Cookie")
+            if (request.tag(ReplacesSession::class.java) == null) {
+                val response = chain.proceed(request)
+                if (jar.accepts(cookie)) response else response.newBuilder().removeHeader("Set-Cookie").build()
+            } else {
+                jar.replacing(cookie)
+                var replaced = false
+                try { chain.proceed(request).also { replaced = it.isSuccessful } } finally { if (!replaced) jar.kept() }
+            }
+        }.build()
+
+    /** Marks a request whose answer gives the signed-in account a new session ([confirmBrowser]). */
+    private object ReplacesSession
 
     /**
      * #434: transfers have their own dispatchers, so they never take the slots of the event stream and API calls, which
@@ -164,6 +181,12 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.recoveryKey = io.github.thiesi.chitchat.core.account.userRecoveryKeyStatus(raw.body)
         reply.signInPlacesOffered = io.github.thiesi.chitchat.core.account.signInPlacesOffered(raw.body)
         reply.requiredUsername = io.github.thiesi.chitchat.core.account.requiredUsername(raw.body)
+        reply.authenticatorOffered = io.github.thiesi.chitchat.core.account.authenticatorOffered(raw.body)
+        reply.guestVisitsOffered = io.github.thiesi.chitchat.core.session.guestVisitsOffered(raw.body)
+        reply.visitEnds = io.github.thiesi.chitchat.core.session.guestVisitEnd(raw.body)
+        reply.browserSignInOffered = io.github.thiesi.chitchat.core.session.browserSignInOffered(raw.body)
+        reply.appPasskeysOffered = io.github.thiesi.chitchat.core.account.appPasskeysOffered(raw.body)
+        reply.pendingSignUp = io.github.thiesi.chitchat.core.session.pendingSignUp(raw.body)
         requireValidCsrf(reply.csrfToken)
         reply.user?.let(::requireValidUser)
         reply.ignoredUserIds?.let { incompatibleUnless(it.all { id -> id > 0 } && it.distinct().size == it.size) }
@@ -203,10 +226,90 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         return count
     }
 
+    // Two-step sign-in (mfa.md, totp.md): one GET, and one POST each, never retried here.
+    suspend fun twoStepStatus(): io.github.thiesi.chitchat.core.account.TwoStepStatus =
+        io.github.thiesi.chitchat.core.account.twoStepStatus(request("account/mfa/status.php").require200().body)
+
+    suspend fun beginAuthenticator(csrf: String): io.github.thiesi.chitchat.core.account.AuthenticatorSetup =
+        io.github.thiesi.chitchat.core.account.authenticatorSetup(request("account/mfa/totp/begin.php", "{}", csrf).require200().body)
+
+    suspend fun confirmAuthenticator(id: String, code: String, csrf: String): io.github.thiesi.chitchat.core.account.RecoveryCodes =
+        io.github.thiesi.chitchat.core.account.recoveryCodes(request("account/mfa/totp/confirm.php",
+            apiJson.encodeToString(ConfirmAuthenticatorRequest(id, code)), csrf).require200().body)
+
+    suspend fun cancelAuthenticator(id: String, csrf: String) {
+        request("account/mfa/totp/cancel.php", apiJson.encodeToString(CancelAuthenticatorRequest(id)), csrf).require200()
+    }
+
+    suspend fun removeAuthenticator(csrf: String) { request("account/mfa/totp/remove.php", "{}", csrf).require200() }
+
+    // A passkey takes two POSTs with the phone's own window in between (mfa.md); neither is ever resent.
+    /** The server's one-use question for the phone. */
+    suspend fun passkeyOptions(step: io.github.thiesi.chitchat.core.account.PasskeyStep, csrf: String): String =
+        io.github.thiesi.chitchat.core.account.passkeyOptions(request(step.path, "{}", csrf).require200().body, step, origin.host)
+
+    private fun passkeyAnswer(credential: String, label: String? = null): String {
+        val answer = try { apiJson.parseToJsonElement(credential) as? JsonObject } catch (_: SerializationException) { null }
+            ?: throw io.github.thiesi.chitchat.core.account.passkeyRefusal(io.github.thiesi.chitchat.core.account.PASSKEY_FAILED)
+        return JsonObject(listOfNotNull(label?.let { "label" to JsonPrimitive(it) }, "credential" to answer).toMap()).toString()
+    }
+
+    /** The answer for the pending sign-in or restoration. */
+    suspend fun passkeySignIn(credential: String, csrf: String): AuthReply =
+        auth("mfa/login-finish.php", passkeyAnswer(credential), csrf, allowPending = false)
+
+    /** The answer for the pending reset. */
+    suspend fun resetMfaPasskey(credential: String, csrf: String): AuthReply =
+        completedReset(request("password-reset/mfa-finish.php", passkeyAnswer(credential), csrf).require200())
+
+    /** The answer that confirms it's the person; only an active step-up with method "passkey" counts. */
+    suspend fun verifyPasskey(credential: String, csrf: String) {
+        val reply = decode<TotpStepUpReply>(request("mfa/step-up-finish.php", passkeyAnswer(credential), csrf).require200())
+        requireActiveStepUp(reply.security.status, "passkey")
+    }
+
+    /** Adds the phone's new passkey. The account's first recovery codes come only with this answer. */
+    suspend fun addPasskey(label: String, credential: String, csrf: String): io.github.thiesi.chitchat.core.account.RecoveryCodes {
+        val raw = request("account/mfa/register-finish.php", passkeyAnswer(credential, label), csrf)
+        if (raw.status != 201) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        return io.github.thiesi.chitchat.core.account.recoveryCodes(raw.body)
+    }
+
+    suspend fun renamePasskey(id: Long, label: String, csrf: String) {
+        request("account/mfa/rename.php", apiJson.encodeToString(RenamePasskeyRequest(id, label)), csrf).require200()
+    }
+
+    suspend fun removePasskey(id: Long, csrf: String) {
+        request("account/mfa/remove.php", apiJson.encodeToString(RemovePasskeyRequest(id)), csrf).require200()
+    }
+
+    suspend fun replaceRecoveryCodes(csrf: String): io.github.thiesi.chitchat.core.account.RecoveryCodes =
+        io.github.thiesi.chitchat.core.account.recoveryCodes(request("account/mfa/recovery-regenerate.php", "{}", csrf).require200().body)
+            .also { incompatibleUnless(it.values.isNotEmpty()) }
+
+    /** Like [changePassword], the server ends every sign-in, this one included, and answers with a new one. */
+    suspend fun turnOffTwoStep(csrf: String): AuthReply = auth("account/mfa/disable.php", "{}", csrf, allowPending = false)
+
     suspend fun registrationChallenge(): RegistrationChallenge? {
         val raw = request("registration-challenge.php")
         if (raw.status != 200) throw ApiFailure(FailureKind.INCOMPATIBLE)
         return decode<RegistrationChallengeReply>(raw).challenge
+    }
+
+    /** `GET guest/challenge.php` (guest-access.md): like registration's, for one start. It changes nothing. */
+    suspend fun guestChallenge(): RegistrationChallenge? =
+        decode<RegistrationChallengeReply>(request("guest/challenge.php").require200()).challenge
+
+    /** One `guest/start.php` POST, never resent. Only a 201 with a guest user is a visit. */
+    suspend fun startVisit(nonce: String?, solution: String?, acceptedRulesVersion: Int?, csrf: String): AuthReply {
+        val raw = request("guest/start.php", apiJson.encodeToString(GuestStartRequest(nonce, solution, acceptedRulesVersion)), csrf)
+        val reply = decode<AuthReply>(raw)
+        requireValidCsrf(reply.csrfToken)
+        if (raw.status != 201 || reply.mfaRequired || reply.user?.guest != true) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        requireValidUser(reply.user)
+        reply.rules = io.github.thiesi.chitchat.core.policies.userRulesStatus(raw.body)
+        reply.visitEnds = io.github.thiesi.chitchat.core.session.guestVisitEnd(raw.body)
+        return reply
     }
 
     /**
@@ -283,6 +386,61 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         auth("register.php", apiJson.encodeToString(RegistrationRequest(username, password, birthDate, "", nonce, solution, acceptedRulesVersion)),
             csrf, successStatus = 201, allowPending = false)
 
+    // Signing in with another service (native-auth.md): one POST each, never resent.
+    /** Prepares the page to open in the browser. Returns the transaction and the page's address as the server sent it. */
+    suspend fun startBrowser(provider: String, purpose: BrowserPurpose, challenge: String, state: String, csrf: String): BrowserStartReply {
+        val reply = decode<BrowserStartReply>(request("native-auth/start.php", apiJson.encodeToString(BrowserStartRequest(
+            io.github.thiesi.chitchat.BuildConfig.APPLICATION_ID, purpose.wire, provider, "S256", challenge, state)), csrf).require200())
+        incompatibleUnless(reply.transaction.matches(Regex("[A-Za-z0-9_-]{16,256}")))
+        return reply
+    }
+
+    /** Trades the browser's one-use code for a sign-in. */
+    suspend fun finishBrowser(transaction: String, code: String, verifier: String, state: String, purpose: BrowserPurpose, csrf: String): BrowserReply {
+        val restore = purpose == BrowserPurpose.RESTORE
+        val raw = request("native-auth/exchange.php", apiJson.encodeToString(BrowserExchangeRequest(transaction, code, verifier, state)), csrf)
+        val head = decode<BrowserExchangeHead>(raw)
+        requireValidCsrf(head.csrfToken)
+        incompatibleUnless(head.purpose == purpose.wire)
+        if (raw.status == 202 && head.outcome == "pending_sign_up" && !restore) return BrowserReply.New(
+            io.github.thiesi.chitchat.core.session.pendingSignUp(raw.body) ?: throw ApiFailure(FailureKind.INCOMPATIBLE), head.csrfToken)
+        incompatibleUnless(head.outcome == if (raw.status == 202) "pending_mfa" else "completed")
+        val reply = signedIn(raw)
+        incompatibleUnless(!restore || if (reply.mfaRequired) reply.restorationPending && !reply.restored else reply.restored)
+        return BrowserReply.Signed(reply)
+    }
+
+    suspend fun cancelBrowser(transaction: String, csrf: String) {
+        request("native-auth/cancel.php", apiJson.encodeToString(BrowserCancelRequest(transaction)), csrf).require200()
+    }
+
+    suspend fun registerWithProvider(username: String, birthDate: String?, nonce: String?, solution: String?, csrf: String,
+        acceptedRulesVersion: Int?): AuthReply = auth("oidc/register.php", apiJson.encodeToString(ProviderRegistrationRequest(username, birthDate,
+            "", nonce, solution, acceptedRulesVersion)), csrf, successStatus = 201, allowPending = false)
+
+    suspend fun cancelSignUp(csrf: String) { request("oidc/cancel-sign-up.php", "{}", csrf).require200() }
+
+    /**
+     * Trades the code for a connected service or a confirmation. The account stays signed in under a new session ID and
+     * token, so an answer to any request sent with the old one no longer changes the jar.
+     */
+    suspend fun confirmBrowser(transaction: String, code: String, verifier: String, state: String, purpose: BrowserPurpose, csrf: String): AuthReply {
+        val raw = request("native-auth/exchange.php", apiJson.encodeToString(BrowserExchangeRequest(transaction, code, verifier, state)), csrf,
+            replacesSession = true).require200()
+        val head = decode<BrowserExchangeHead>(raw)
+        incompatibleUnless(head.purpose == purpose.wire && head.outcome == "completed")
+        return signedIn(raw)
+    }
+
+    /** `account/identities/list.php`: the services this account signs in with. A GET. */
+    suspend fun signInMethods(): io.github.thiesi.chitchat.core.account.SignInMethods =
+        io.github.thiesi.chitchat.core.account.signInMethods(request("account/identities/list.php").require200().body)
+
+    /** Disconnects a service; the server refuses the last way to sign in. */
+    suspend fun disconnect(provider: String, csrf: String) {
+        request("account/identities/unlink.php", apiJson.encodeToString(DisconnectRequest(provider)), csrf).require200()
+    }
+
     /**
      * One CSRF `policies/accept.php` POST (policies.md) for [version], the version shown. Returns the new account status.
      * Refusals stay typed (`409 rules_version_outdated` included) for the caller; never retried here.
@@ -309,6 +467,13 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     suspend fun setTypingPreference(shared: Boolean, csrf: String): Boolean =
         decode<TypingPreferenceReply>(request("account/typing.php",
             apiJson.encodeToString(TypingPreferenceRequest(shared)), csrf).require200()).shared
+
+    suspend fun setDisplayPreferences(value: io.github.thiesi.chitchat.core.conversation.DisplayPreferences, csrf: String): io.github.thiesi.chitchat.core.conversation.DisplayPreferences {
+        val saved = decode<DisplayPreferencesReply>(request("account/display-preferences.php",
+            apiJson.encodeToString(DisplayPreferencesRequest(value.dateLocale, value.hourCycle)), csrf).require200()).preferences
+        incompatibleUnless(saved.hourCycle in setOf(null, "h12", "h23"))
+        return saved
+    }
 
     suspend fun setIgnored(userId: Long, ignored: Boolean, csrf: String): Set<Long> {
         incompatibleUnless(userId > 0)
@@ -378,6 +543,142 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         return reportCaseId(raw.body)
     }
 
+    /**
+     * One account's picture (`avatars/show.php`, account.md): a small WebP of the server's own making, with no length or hash
+     * to check it against, so it's bounded and the decoder judges it. Runs with the other pictures ([images]).
+     */
+    internal suspend fun profilePicture(userId: Long, ifNoneMatch: String?): io.github.thiesi.chitchat.core.media.PictureReply {
+        validateProfileTarget(userId, null)
+        return picture("avatars/show.php?user_id=$userId", ifNoneMatch)
+    }
+
+    private suspend fun picture(path: String, ifNoneMatch: String?): io.github.thiesi.chitchat.core.media.PictureReply {
+        if (retiring) throw kotlinx.coroutines.CancellationException("Session retired")
+        val call = images.newCall(Request.Builder().url(origin.resolve("api/v1/$path")!!)
+            .header("Accept", "image/webp").apply { ifNoneMatch?.let { header("If-None-Match", it) } }.build())
+        val reply = suspendCancellableCoroutine<io.github.thiesi.chitchat.core.media.PictureReply> { continuation ->
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (continuation.isActive) continuation.resumeWithException(if (e is ApiFailure) e else ApiFailure(transportKind(e)))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching { response.use(::readPicture) }
+                    if (continuation.isActive) result.fold({ continuation.resume(it) }, {
+                        continuation.resumeWithException(it as? ApiFailure ?: ApiFailure((it as? IOException)?.let(::transportKind) ?: FailureKind.INCOMPATIBLE))
+                    })
+                }
+            })
+        }
+        if (jar.invalid) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        return reply
+    }
+
+    private fun readPicture(response: Response): io.github.thiesi.chitchat.core.media.PictureReply {
+        if (response.code == 304) return io.github.thiesi.chitchat.core.media.PictureReply.NotModified
+        if (response.code == 404) return io.github.thiesi.chitchat.core.media.PictureReply.None
+        if (response.code in 300..399) throw ApiFailure(FailureKind.REDIRECT, response.code)
+        val source = response.body.source()
+        val limit = io.github.thiesi.chitchat.core.media.ProfilePictures.MAX_BYTES
+        source.request(limit + 1)
+        if (source.buffer.size > limit) throw ApiFailure(FailureKind.INCOMPATIBLE, response.code)
+        if (!response.isSuccessful) {
+            val error = try { apiJson.decodeFromString<ErrorEnvelope>(source.buffer.readUtf8()).error } catch (_: SerializationException) { null }
+            throw httpFailure(response.code, error, response.header("Retry-After"))
+        }
+        if (response.code != 200 || response.body.contentType()?.type != "image") throw ApiFailure(FailureKind.INCOMPATIBLE, response.code)
+        return io.github.thiesi.chitchat.core.media.PictureReply.Found(source.buffer.readByteArray(), response.header("ETag"))
+    }
+
+    /** One `account/avatar/upload.php` POST of an already cropped and re-encoded [jpeg]; the picture's new version. Never resent. */
+    internal suspend fun uploadProfilePicture(jpeg: ByteArray, csrf: String): Long {
+        requireValidCsrf(csrf)
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("avatar", "picture.jpg", jpeg.toRequestBody("image/jpeg".toMediaType())).build()
+        val raw = execute(uploadTransport().newCall(Request.Builder().url(origin.resolve("api/v1/account/avatar/upload.php")!!)
+            .header("Accept", "application/json").header("X-CSRF-Token", csrf).post(body).build()))
+        if (jar.invalid) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        val saved = decode<ProfilePictureReply>(raw.require200()).avatar
+        incompatibleUnless(saved.hasAvatar && saved.avatarVersion != null)
+        return saved.avatarVersion!!
+    }
+
+    /** One `account/avatar/remove.php` POST for your own picture. Never resent. */
+    internal suspend fun removeProfilePicture(csrf: String, userId: Long? = null) {
+        val body = if (userId == null) "{}" else apiJson.encodeToString(UserRequest(userId))
+        incompatibleUnless(decode<PictureRemovedReply>(request("account/avatar/remove.php", body, csrf).require200()).status == "removed")
+    }
+
+    // Moderating in place (admin.md, guest-access.md, username-change.md): each is one CSRF POST, never resent, and every
+    // refusal stays typed. The server takes the moment something ends, so it's counted from its own clock: a phone whose
+    // clock is wrong must not mute someone for a year.
+    @Volatile private var serverAhead = 0L
+    private fun ends(span: io.github.thiesi.chitchat.core.moderation.ModerationSpan): String? = span.seconds?.let {
+        java.time.Instant.ofEpochMilli(System.currentTimeMillis() + serverAhead).plusSeconds(it).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString() }
+
+    suspend fun mute(userId: Long, roomId: Long?, span: io.github.thiesi.chitchat.core.moderation.ModerationSpan, reason: String, announce: Boolean, csrf: String) {
+        val reply = decode<MuteReply>(request("moderation/mute.php",
+            apiJson.encodeToString(MuteRequest(userId, roomId, ends(span), reason, announce)), csrf).require200())
+        incompatibleUnless(reply.mute.id > 0 && reply.mute.roomId == roomId)
+    }
+    suspend fun unmute(muteId: Long, csrf: String) = confirmed("moderation/unmute.php", apiJson.encodeToString(UnmuteRequest(muteId)), csrf, "unmuted")
+    suspend fun ban(userId: Long, roomId: Long?, span: io.github.thiesi.chitchat.core.moderation.ModerationSpan, reason: String, announce: Boolean, csrf: String) =
+        confirmed("admin/ban.php", apiJson.encodeToString(BanRequest(userId, ends(span), reason, roomId, announce && roomId != null)), csrf, "banned")
+    suspend fun unban(userId: Long, csrf: String) = confirmed("admin/unban.php", apiJson.encodeToString(TargetUserRequest(userId)), csrf, "unbanned")
+    suspend fun signOutPerson(userId: Long, csrf: String) = confirmed("admin/kick.php", apiJson.encodeToString(TargetUserRequest(userId)), csrf, "kicked")
+    suspend fun requireNewUsername(userId: Long, reason: String, csrf: String) {
+        incompatibleUnless(decode<NewNameReply>(request("moderation/require-username-change.php",
+            apiJson.encodeToString(NewNameRequest(userId, reason)), csrf).require200()).user.id == userId)
+    }
+    suspend fun endGuestVisit(userId: Long, csrf: String) = confirmed("moderation/guest-end.php", apiJson.encodeToString(UserRequest(userId)), csrf, "ended")
+    suspend fun blockGuestConnection(userId: Long, seconds: Long, reason: String, csrf: String) =
+        confirmed("moderation/guest-block.php", apiJson.encodeToString(GuestBlockRequest(userId, seconds, reason)), csrf, "blocked")
+    private suspend fun confirmed(path: String, body: String, csrf: String, expected: String) {
+        if (decode<RoomStatusReply>(request(path, body, csrf).require200()).status != expected) throw ApiFailure(FailureKind.INCOMPATIBLE)
+    }
+
+    // Reports (moderation-reports.md). One report can hold as many copies of a message as there were reporters.
+    suspend fun reportCases(filter: io.github.thiesi.chitchat.core.moderation.CaseFilter, before: Long?, limit: Int): io.github.thiesi.chitchat.core.moderation.CasePage {
+        val path = "moderation/cases.php?status=${filter.status?.wire ?: "all"}&limit=$limit" + (before?.let { "&before_id=$it" } ?: "") +
+            (filter.people?.let { "&subject_kind=" + if (it) "user" else "message" } ?: "") + (filter.personId?.let { "&subject_user_id=$it" } ?: "")
+        val page = decode<CasesReply>(request(path).require200()).domain(before)
+        // An older server ignores the person and answers with everyone's reports, which must never pass as theirs.
+        incompatibleUnless(filter.personId == null || page.counts != null && page.cases.all { it.person.id == filter.personId })
+        return page
+    }
+    suspend fun reportCase(id: Long): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail =
+        caseReply(id, request("moderation/case.php?case_id=$id", maxBytes = BULK_MESSAGE_MAX_BYTES))
+    suspend fun reportedPicture(id: Long): ByteArray? = when (val reply = picture("moderation/case-avatar.php?case_id=$id", null)) {
+        is io.github.thiesi.chitchat.core.media.PictureReply.Found -> reply.bytes
+        else -> null
+    }
+    suspend fun claimReport(id: Long, claim: Boolean, csrf: String): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail =
+        caseReply(id, request("moderation/claim.php", apiJson.encodeToString(ClaimRequest(id, claim)), csrf, maxBytes = BULK_MESSAGE_MAX_BYTES))
+    suspend fun closeReport(id: Long, outcome: io.github.thiesi.chitchat.core.moderation.CaseOutcome, note: String?, csrf: String): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail =
+        caseReply(id, request("moderation/resolve.php", apiJson.encodeToString(CloseCaseRequest(id, outcome.status.wire, outcome.wire, note)), csrf,
+            maxBytes = BULK_MESSAGE_MAX_BYTES))
+    private suspend fun caseReply(id: Long, raw: RawReply): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail {
+        raw.require200()
+        return caseDetail(decode<CaseSummaryReply>(raw).case, decode<CaseExtrasReply>(raw).case, id)
+    }
+
+    // Administration (admin.md). The search word goes only into this one address, never anywhere else.
+    suspend fun directory(query: io.github.thiesi.chitchat.core.admin.PeopleQuery, after: String?): io.github.thiesi.chitchat.core.admin.PeoplePage {
+        require(io.github.thiesi.chitchat.core.admin.isUsernamePart(query.search) && (after == null || CURSOR.matches(after)))
+        val path = "admin/users.php?limit=50&sort=${query.sort.wire}" + (if (query.search.isEmpty()) "" else "&search=${query.search}") +
+            (query.filter.wire?.let { "&filter=$it" } ?: "") + (after?.let { "&cursor=$it" } ?: "")
+        return decode<DirectoryReply>(request(path).require200()).domain()
+    }
+    suspend fun serverStatus(): io.github.thiesi.chitchat.core.admin.ServerStatus = decode<StatusReply>(request("admin/system-status.php").require200()).status.domain()
+    suspend fun lockdown(): io.github.thiesi.chitchat.core.admin.Lockdown =
+        decode<LockdownReply>(request("admin/settings/lockdown/get.php").require200()).lockdown.domain()
+    suspend fun setLockdown(on: Boolean, message: String?, signOutOthers: Boolean, csrf: String): io.github.thiesi.chitchat.core.admin.Lockdown {
+        val now = decode<LockdownReply>(request("admin/settings/lockdown/update.php",
+            apiJson.encodeToString(LockdownRequest(on, message, signOutOthers)), csrf).require200()).lockdown.domain()
+        incompatibleUnless(now.on == on)
+        return now
+    }
+
     suspend fun profile(userId: Long, roomId: Long?): ProfileSnapshot {
         validateProfileTarget(userId, roomId)
         val path = "users/profile.php?user_id=$userId" + (roomId?.let { "&room_id=$it" } ?: "")
@@ -416,8 +717,12 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         val mfa = decode<MfaStatusReply>(request("account/mfa/status.php").require200()).mfa
         if (mfa.remaining !in 0..100) throw ApiFailure(FailureKind.INCOMPATIBLE)
         // Do not guess that an external-identity account has a usable password.
-        val identities = decode<IdentityMethodsReply>(request("account/identities/list.php").require200())
-        return VerificationMethods(mfa.enabled, identities.hasPassword, mfa.remaining, totpUsable = mfa.enabled && mfa.totpUsable)
+        val raw = request("account/identities/list.php").require200()
+        val identities = decode<IdentityMethodsReply>(raw)
+        // A list this app can't read takes the browser away, never the password.
+        val connected = try { io.github.thiesi.chitchat.core.account.signInMethods(raw.body).connected } catch (_: ApiFailure) { emptyList() }
+        return VerificationMethods(mfa.enabled, identities.hasPassword, mfa.remaining, totpUsable = mfa.enabled && mfa.totpUsable,
+            providers = if (mfa.enabled) emptyList() else connected.map { it.provider }, passkeyUsable = mfa.enabled && mfa.passkeyUsable)
     }
 
     suspend fun verifyPassword(password: String, csrf: String) {
@@ -501,6 +806,44 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             .also { requireValidRoom(it, roomId) }
     }
 
+    /** What the people who look after a room see: one GET. It can name every member, so it may be large. */
+    suspend fun roomSnapshot(roomId: Long): io.github.thiesi.chitchat.core.rooms.RoomSnapshot {
+        require(roomId > 0)
+        return decode<SnapshotReply>(request("admin/rooms/snapshot.php?room_id=$roomId", maxBytes = BULK_MESSAGE_MAX_BYTES).require200()).snapshot(roomId)
+    }
+
+    /** The whole editable state in one CSRF POST, never replayed. */
+    suspend fun updateRoom(roomId: Long, settings: io.github.thiesi.chitchat.core.rooms.RoomSettings, csrf: String): RoomInfo {
+        require(roomId > 0)
+        settings.problem()?.let { throw ApiFailure(FailureKind.HTTP, 400, it) }
+        val value = settings.normalized()
+        return decode<RoomReply>(request("rooms/update.php", apiJson.encodeToString(UpdateRoomRequest(roomId, value.name, value.infoLine,
+            value.visibility, value.minimumAge, value.inactivityTimeoutSeconds, value.guestAccess)), csrf).require200()).room
+            .also { requireValidRoom(it, roomId) }
+    }
+
+    suspend fun setRoomRole(roomId: Long, userId: Long, role: String, csrf: String) =
+        roomChange("rooms/role.php", apiJson.encodeToString(RoomRoleRequest(roomId, userId, role)), csrf, "role_updated", roomId, userId)
+
+    suspend fun removeRoomMember(roomId: Long, userId: Long, announce: Boolean, csrf: String) =
+        roomChange("admin/rooms/remove-member.php", apiJson.encodeToString(RemoveMemberRequest(roomId, userId, announce)), csrf, "member_removed", roomId, userId)
+
+    suspend fun inviteToRoom(roomId: Long, userId: Long, csrf: String) =
+        roomChange("rooms/invite.php", apiJson.encodeToString(RoomPersonRequest(roomId, userId)), csrf, "invited", roomId, userId)
+
+    suspend fun withdrawRoomInvitation(roomId: Long, userId: Long, csrf: String) =
+        roomChange("admin/rooms/revoke-invitation.php", apiJson.encodeToString(RoomPersonRequest(roomId, userId)), csrf, "invitation_revoked", roomId, userId)
+
+    private suspend fun roomChange(path: String, body: String, csrf: String, expected: String, roomId: Long, userId: Long) {
+        require(roomId > 0 && userId > 0)
+        if (decode<RoomStatusReply>(request(path, body, csrf).require200()).status != expected) throw ApiFailure(FailureKind.INCOMPATIBLE)
+    }
+
+    suspend fun roomCandidates(roomId: Long, name: String): List<io.github.thiesi.chitchat.core.rooms.RoomCandidate> {
+        require(roomId > 0 && io.github.thiesi.chitchat.core.rooms.validRoomPersonSearch(name)) // Only characters that need no escaping.
+        return decode<CandidatesReply>(request("admin/rooms/search-users.php?room_id=$roomId&search=$name&limit=$ROOM_CANDIDATES").require200()).candidates()
+    }
+
     suspend fun leaveRoom(roomId: Long, csrf: String) {
         require(roomId > 0)
         val reply = decode<RoomLeftReply>(request("rooms/leave.php", apiJson.encodeToString(RoomIdRequest(roomId)), csrf).require200())
@@ -576,6 +919,32 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         val mutation = decode<RoomMutationReply>(request("rooms/delete-own-message.php",
             apiJson.encodeToString(DeleteMessageRequest(original.id)), csrf).require200()).message
         return ownRoomMutation(original, mutation, deleting = true)
+    }
+
+    /** Someone else's message, as a moderator (`rooms/delete-message.php`). What's left of it here is what the server keeps showing. */
+    suspend fun removeRoomMessage(original: RoomMessage, reason: String, csrf: String, viewer: Long): RoomMessage {
+        require(original.id > 0 && original.roomId > 0 && !original.deleted && original.senderId != viewer && original.type != "system")
+        removeRoomMessage(original.id, reason, csrf)
+        return RoomMessage(original.id, original.roomId, original.senderId, original.username, original.type, null, true, original.createdAt,
+            reactions = original.reactions, editedAt = original.editedAt, deletionKind = "moderator", authorActions = AuthorMessageActions(false, false))
+    }
+    suspend fun removeRoomMessage(messageId: Long, reason: String, csrf: String) {
+        require(messageId > 0)
+        if (io.github.thiesi.chitchat.core.moderation.moderationReasonTooLong(reason)) throw ApiFailure(FailureKind.HTTP, 400, "validation_error")
+        val reply = decode<RemoveMessageReply>(request("rooms/delete-message.php", apiJson.encodeToString(RemoveMessageRequest(messageId, reason.phpTrim())), csrf).require200())
+        incompatibleUnless(reply.status == "deleted")
+    }
+    /** What this account may still do to one reported message. A message the server no longer lists is gone. */
+    suspend fun reportedMessage(roomId: Long, messageId: Long): io.github.thiesi.chitchat.core.moderation.ReportedMessageState {
+        require(roomId > 0 && messageId > 0)
+        val found = decode<MutationsReply>(request("rooms/message-mutations.php?room_id=$roomId&message_ids=$messageId", maxBytes = BULK_MESSAGE_MAX_BYTES).require200()).messages
+        incompatibleUnless(found.size <= 1 && found.all { it.id == messageId })
+        val message = found.singleOrNull()
+        return when {
+            message == null || message.deleted -> io.github.thiesi.chitchat.core.moderation.ReportedMessageState.GONE
+            message.canModerate == true -> io.github.thiesi.chitchat.core.moderation.ReportedMessageState.REMOVABLE
+            else -> io.github.thiesi.chitchat.core.moderation.ReportedMessageState.THERE
+        }
     }
 
     private fun ownRoomMutation(original: RoomMessage, mutation: MessageMutation, deleting: Boolean): RoomMessage {
@@ -705,7 +1074,8 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             requireDirectMutation(metadata, raw.outgoing, if (raw.outgoing) value.user.id else viewer)
             DirectConversation(value.user, DirectPreview(raw.id, if (metadata.deleted) null else metadata.body,
                 raw.createdAt, raw.outgoing, metadata.deleted, metadata.editedAt,
-                if (metadata.deleted) null else files[raw.id]?.model()), value.unreadCount)
+                if (metadata.deleted) null else files[raw.id]?.model()), value.unreadCount,
+                value.peer.available, value.relationship)
         }
     }
 
@@ -824,8 +1194,10 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         }
     }
 
-    private suspend fun auth(path: String, body: String, csrf: String, successStatus: Int = 200, allowPending: Boolean = true): AuthReply {
-        val raw = request(path, body, csrf)
+    private suspend fun auth(path: String, body: String, csrf: String, successStatus: Int = 200, allowPending: Boolean = true): AuthReply =
+        signedIn(request(path, body, csrf), successStatus, allowPending)
+
+    private suspend fun signedIn(raw: RawReply, successStatus: Int = 200, allowPending: Boolean = true): AuthReply {
         val reply = decode<AuthReply>(raw)
         reply.rules = io.github.thiesi.chitchat.core.policies.userRulesStatus(raw.body)
         reply.recoveryKeyStatus = io.github.thiesi.chitchat.core.account.userRecoveryKeyStatus(raw.body)
@@ -995,11 +1367,14 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             }.build()
 
     private suspend fun request(path: String, body: String? = null, csrf: String? = null, export: Boolean = false,
-        maxBytes: Long = 1_048_576): RawReply {
+        maxBytes: Long = 1_048_576, replacesSession: Boolean = false): RawReply {
         // Shares this runtime's jar, dispatcher and pool, including cancellation on retirement.
         val transport = if (export) client.newBuilder().readTimeout(120, TimeUnit.SECONDS)
             .callTimeout(120, TimeUnit.SECONDS).build() else client
-        val raw = execute(transport.newCall(buildRequest(path, body, csrf)), if (export) EXPORT_MAX_BYTES else maxBytes)
+        val request = buildRequest(path, body, csrf).let {
+            if (replacesSession) it.newBuilder().tag(ReplacesSession::class.java, ReplacesSession).build() else it
+        }
+        val raw = execute(transport.newCall(request), if (export) EXPORT_MAX_BYTES else maxBytes)
         if (jar.invalid) throw ApiFailure(FailureKind.INCOMPATIBLE)
         return raw
     }
@@ -1037,6 +1412,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
                             throw httpFailure(it.code, error, it.header("Retry-After"))
                         }
                         if (it.body.contentType()?.subtype != "json") throw ApiFailure(FailureKind.INCOMPATIBLE)
+                        it.headers.getInstant("Date")?.let { at -> serverAhead = at.toEpochMilli() - System.currentTimeMillis() }
                         RawReply(it.code, body, it.header("Date"))
                     }
                     if (continuation.isActive) continuation.resume(reply)

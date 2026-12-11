@@ -92,8 +92,12 @@ class NotificationCenterJourneyTest {
     private fun click(tag: String) { at(tag).assertIsEnabled().performClick() }
     /** Leaves the Activity root: system Back, since tab roots have no Back button (P-76). */
     private fun back() { Espresso.pressBack() }
-    private fun readState(id: Long, read: Boolean) = at("notification:$id").assert(SemanticsMatcher.expectValue(
-        SemanticsProperties.StateDescription, text(if (read) R.string.notifications_read else R.string.notifications_unread)))
+    /** The dot people see and the word TalkBack reads first agree. */
+    private fun readState(id: Long, read: Boolean) {
+        at("notification:$id")
+        compose.onAllNodesWithTag("notification_unread:$id", useUnmergedTree = true).assertCountEquals(if (read) 0 else 1)
+        compose.onAllNodes(hasText(text(R.string.notifications_unread)) and hasAnyAncestor(hasTestTag("notification:$id"))).assertCountEquals(if (read) 0 else 1)
+    }
 
     @Test fun homeCountListPlainTextExplicitReadAndBackStayIndependentFromChat() {
         root()
@@ -105,6 +109,8 @@ class NotificationCenterJourneyTest {
         compose.onAllNodesWithText(text(R.string.notifications_link_pending)).onFirst().assertExists()
         compose.onNodeWithText("View message").assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, api.ones.get()); assertEquals(0, api.alls.get()) }
+        // Each entry's button names its entry, so TalkBack never offers the same "Mark as read" twice.
+        at("notification_read:55").assertContentDescriptionEquals("Mark as read: Notice 55")
         click("notification_read:55"); fresh(); readState(55, true)
         compose.runOnIdle { assertEquals(1, api.ones.get()); assertEquals(0, api.alls.get()); assertEquals(7, model.state.value.unreadCount) }
         capture("notification-read.png")
@@ -147,7 +153,7 @@ class NotificationCenterJourneyTest {
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); fresh()
         compose.runOnIdle { assertTrue(model.state.value.unknownRead); assertEquals(1, api.ones.get()); assertEquals(0, api.alls.get()) }
         at("notifications_all").assertIsNotEnabled()
-        compose.onNodeWithText(text(R.string.notifications_unknown_read)).assertExists()
+        compose.onNodeWithText(text(R.string.notifications_unknown_read), substring = true).assertExists()
         click("notifications_more"); fresh()
         compose.runOnIdle { assertTrue(model.state.value.unknownRead); assertEquals(1, api.ones.get()) }
         click("notifications_refresh"); fresh()

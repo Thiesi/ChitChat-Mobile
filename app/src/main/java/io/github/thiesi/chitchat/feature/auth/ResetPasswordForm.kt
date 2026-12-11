@@ -204,7 +204,8 @@ private fun ResetForm(state: SessionState, model: AuthViewModel, enabled: Boolea
 /**
  * One more step: the pending reset's MFA (recovery-key.md). The authenticator code first when the reset lists `totp` and it
  * hasn't answered unavailable (#436, PL b–f: "Authenticator code", "Reset password"), with a switch to the recovery code
- * and back; otherwise today's recovery code. A passkey-only reset can only be cancelled (B1). Cancel reset and Back ask
+ * and back; otherwise the recovery code. A passkey, where the app can use one, comes first without an authenticator and beside
+ * the code with one. A reset with none of these can only be cancelled. Cancel reset and Back ask
  * "Stop resetting your password?" first.
  */
 @Composable
@@ -218,11 +219,18 @@ private fun ResetMfaStep(state: SessionState, model: AuthViewModel, enabled: Boo
     val canTotp = "totp" in pending.methods && !pending.totpUnavailable
     var recoveryChosen by rememberSaveable { mutableStateOf(false) }
     val authenticator = canTotp && (!recoveryChosen || !canCode)
+    val passkeyFirst = pending.passkeyOffered && !canTotp && !(recoveryChosen && canCode)
     Column(Modifier.testTag("reset_mfa"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ScreenTitle(stringResource(R.string.reset_mfa_title), "reset_mfa_title")
         Text(stringResource(R.string.reset_mfa_lead))
         resetDeadline(pending.expiresAt)?.let { Text(stringResource(R.string.reset_mfa_deadline, it), Modifier.testTag("reset_mfa_deadline")) }
-        if (canCode || authenticator) {
+        if (passkeyFirst) {
+            io.github.thiesi.chitchat.core.ui.PinnedAction {
+                PrimaryButton(onClick = model::completeResetPasskey, enabled = enabled,
+                    modifier = Modifier.fillMaxWidth().testTag("reset_mfa_passkey")) { Text(stringResource(R.string.passkey_use)) }
+            }
+            if (canCode) MfaSwitch(toRecovery = true, enabled = !state.busy) { recoveryChosen = true }
+        } else if (canCode || authenticator) {
             // One field in both views, so a switch keeps focus where it is (#70); PL f: the not-your-key line and the
             // warning are the recovery code's only.
             OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth().testTag("reset_mfa_code")
@@ -245,6 +253,7 @@ private fun ResetMfaStep(state: SessionState, model: AuthViewModel, enabled: Boo
             // PL b: in flow after the pinned action's place; a switch clears the field, nothing else.
             if (authenticator && canCode) MfaSwitch(toRecovery = true, enabled = !state.busy) { code = ""; recoveryChosen = true }
             if (!authenticator && canTotp) MfaSwitch(toRecovery = false, enabled = !state.busy) { code = ""; recoveryChosen = false }
+            if (pending.passkeyOffered) PasskeyInstead(enabled = enabled) { code = ""; model.completeResetPasskey() }
         } else Text(stringResource(R.string.reset_mfa_passkey_only), Modifier.testTag("reset_mfa_passkey_only"))
         TextButton(onClick = { stopping = true }, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reset_cancel")) {
             Text(stringResource(R.string.reset_cancel))

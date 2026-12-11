@@ -27,6 +27,10 @@ class TestSessions : SessionController {
     @Volatile var totps = 0
     /** #436: shapes the next authenticator answer (a refusal); by default it signs in. */
     var nextTotp: ((SessionState) -> SessionState)? = null
+    /** The pending sign-in can use a passkey on this phone; how often one was asked for, and what it came to. */
+    var passkeyOffered = false
+    @Volatile var passkeys = 0
+    var nextPasskey: ((SessionState) -> SessionState)? = null
     @Volatile var logins = 0
     var nextLoginCompletion: CompletableDeferred<Unit>? = null
     var recoveries = 0
@@ -77,7 +81,7 @@ class TestSessions : SessionController {
             state.value = state.value.copy(error = ApiFailure(FailureKind.HTTP, 401, "invalid_credentials"))
         } else if (requireMfa) state.value = state.value.copy(phase = SessionPhase.PENDING_MFA, error = null,
             authFlow = if (restore) AuthFlow.RESTORE else AuthFlow.SIGN_IN,
-            pendingMfa = mfaMethods?.let { io.github.thiesi.chitchat.core.session.PendingMfa(it) })
+            pendingMfa = mfaMethods?.let { io.github.thiesi.chitchat.core.session.PendingMfa(it, passkeyOffered = passkeyOffered) })
         else { success(username); state.value = state.value.copy(accountRestored = restore) }
     }
     override suspend fun completeRecovery(code: String) {
@@ -93,6 +97,16 @@ class TestSessions : SessionController {
         val restored = state.value.authFlow == AuthFlow.RESTORE
         success("Alice")
         state.value = state.value.copy(accountRestored = restored, pendingMfa = null)
+    }
+    override suspend fun completePasskey() {
+        passkeys++
+        val shape = nextPasskey?.also { nextPasskey = null }
+        if (shape != null) { state.value = shape(state.value); return }
+        success("Alice"); state.value = state.value.copy(pendingMfa = null)
+    }
+    override suspend fun completeResetPasskey() {
+        passkeys++
+        state.value = (nextPasskey?.also { nextPasskey = null } ?: ::resetCompleted)(state.value)
     }
     override suspend fun completeResetTotp(code: String) {
         totps++
@@ -169,7 +183,8 @@ class TestSessions : SessionController {
             else state.value.copy(registration = RegistrationPreparation.FAILED, error = failure)
     }
     override suspend fun register(username: String, password: String, birthDate: String?) {
-        check(password == "fixture-password") { "The fixture must receive the captured registration password" }
+        // Someone another service confirmed has no password to send.
+        check(password == if (state.value.pendingSignUp == null) "fixture-password" else "") { "The fixture must receive the captured registration password" }
         registrations++
         // Like SessionRepository: the submission stays ANONYMOUS and busy until the reply (register never needs MFA).
         state.value = state.value.copy(busy = true, error = null, registrationAttempt = state.value.registrationAttempt + 1)
@@ -193,6 +208,32 @@ class TestSessions : SessionController {
     override suspend fun dropRegistrationRecoveryKey(expected: SessionState) {
         if (state.value.generation == expected.generation) state.value = state.value.copy(registrationRecoveryKey = null)
     }
+    /** Guest visits: the rules version each start carried, and what the next start does instead of beginning the visit. */
+    val visits = mutableListOf<Int?>()
+    var nextVisit: ((SessionState) -> SessionState)? = null
+    override suspend fun startVisit(acceptedRulesVersion: Int?) {
+        visits += acceptedRulesVersion
+        state.value = nextVisit?.also { nextVisit = null }?.invoke(state.value) ?: state.value.copy(phase = SessionPhase.GUEST, error = null,
+            guestStart = io.github.thiesi.chitchat.core.session.GuestStart.IDLE,
+            user = SessionUser(4821, "Guest 4821", listOf("guest"), 1, true), visitEnds = java.time.Instant.now().plusSeconds(20 * 3600))
+    }
+    /** A browser sign-in without a browser: it waits at once, and whatever comes back is someone new. */
+    @Volatile var browserReturns = 0
+    override suspend fun startBrowser(provider: String, restore: Boolean): io.github.thiesi.chitchat.core.session.BrowserPage? {
+        state.value = state.value.copy(error = null, browser = io.github.thiesi.chitchat.core.session.BrowserSignIn(
+            state.value.public!!.providers.first { it.id == provider },
+            if (restore) io.github.thiesi.chitchat.core.session.BrowserPurpose.RESTORE else io.github.thiesi.chitchat.core.session.BrowserPurpose.SIGN_IN,
+            io.github.thiesi.chitchat.core.session.BrowserPage("https://chat.example.test/native-auth.php?entry=fixture")
+                .also { it.openOnce() })) // Already opened, so no real browser starts.
+        return null
+    }
+    override suspend fun finishBrowser(back: io.github.thiesi.chitchat.core.session.BrowserReturn) {
+        browserReturns++
+        state.value = state.value.copy(pendingSignUp = state.value.browser?.provider, browser = null, authFlow = AuthFlow.REGISTER,
+            registration = RegistrationPreparation.IDLE)
+    }
+    override suspend fun cancelBrowser() { state.value = state.value.copy(browser = null) }
+    override suspend fun cancelSignUp() { state.value = state.value.copy(pendingSignUp = null, authFlow = AuthFlow.SIGN_IN) }
     override suspend fun signOut() {
         state.value = SessionState(state.value.server, state.value.generation + 1, SessionPhase.SIGNED_OUT)
     }

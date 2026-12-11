@@ -1,5 +1,7 @@
 package io.github.thiesi.chitchat.app
 
+import io.github.thiesi.chitchat.core.ui.ConversationBarTitle
+import io.github.thiesi.chitchat.core.ui.ConversationBar
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.offset
@@ -128,10 +130,18 @@ internal fun BarSettingsAction(modifier: Modifier, onClick: () -> Unit) {
 
 /**
  * The shell's top bar for [route] (#459): its title ([barTitleFor]), its icon Back ([barHasBack], P-76) and, when
- * given, the Search and Settings actions. TopBarContractTest renders this same composable for every route.
+ * given, the Search and Settings actions, or a loaded [conversation]'s own title. TopBarContractTest renders this same composable for every route.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ShellTopBar(route: String?, tabRoot: Boolean, search: (() -> Unit)?, settings: (() -> Unit)?, onBack: () -> Unit) {
+internal fun ShellTopBar(route: String?, tabRoot: Boolean, search: (() -> Unit)?, settings: (() -> Unit)?,
+    conversation: ConversationBar? = null, onBack: () -> Unit) {
+    // A loaded conversation names itself. The bar grows with it, and Back is centred beside the whole title.
+    if (conversation != null) {
+        TopAppBar(title = { ConversationBarTitle(conversation) },
+            navigationIcon = { if (barHasBack(route, tabRoot)) NavBackButton(Modifier, onBack) })
+        return
+    }
     // Find your people is the P-76 exception (O2b): its single exit is Start chatting; system Back does the same.
     TitledTopBar(barTitleFor(route, tabRoot), large = tabRoot,
         navigationIcon = { firstLine -> if (barHasBack(route, tabRoot)) NavBackButton(firstLine, onBack) },

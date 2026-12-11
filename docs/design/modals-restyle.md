@@ -5,6 +5,9 @@ author editing, confirmations, details panels, the profile card and the step-up 
 follows the theme foundation and can land with or after the transcript and lists slices.
 Mockup: `AdminRoom` (message actions sheet).
 
+**Delivered (2026-12-11):** the choice sheets, see [choice-sheets.md](../milestones/choice-sheets.md), which wins where it
+differs (a Close button instead of a Cancel row).
+
 Modals carry contracts that a visual change must not disturb:
 - they **suppress read and typing proof** while open;
 - old buttons must not act on successor requests (original-reference guards);
@@ -110,7 +113,10 @@ with its existing re-fencing.
 - Actions: **Refresh** (existing, same gating and new-reference semantics) and **Close**.
   With ChitChat#159, **Report {name}…** sits below Refresh when the profile allows it
   (reporting.md, "Report a person"). No other actions. Avatar availability hints authorize no
-  fetch (M5f1/M5f2). "Message" or "Ignore" entry points would need their own decision.
+  fetch (M5f1/M5f2).
+  **Message {name}** stands first, above Refresh, on a card opened in a room (decided 2026-12-11,
+  [room-commands.md](../milestones/room-commands.md)): it's what most people open a card for. An
+  "Ignore" entry point would need its own decision.
 - **Icons come with this restyle (PL, 2026-11-22).** Until the card becomes this sheet, it
   stays the current `AlertDialog` and every card row is text only: Report {name}… in
   `onSurface` and "You've reported {name}." in `textMuted` (R3). The rows' 24dp leading icons

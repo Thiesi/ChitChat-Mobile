@@ -12,6 +12,7 @@ import io.github.thiesi.chitchat.core.session.RegistrationPreparation
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
@@ -58,6 +59,12 @@ class AuthViewModel(
 
     fun selectServer(server: ServerAddress?) {
         if (initialized && selected == server) return
+        // A reopened Activity (Android may close it while the browser is in front) keeps the sign-in that is waiting.
+        if (!initialized && server != null && state.value.browser != null && state.value.server == server) {
+            initialized = true
+            selected = server
+            return
+        }
         initialized = true
         selected = server
         preparation?.cancel()
@@ -137,6 +144,12 @@ class AuthViewModel(
         operation = viewModelScope.launch { sessions.completeResetTotp(code) }
     }
 
+    /** The same for the pending reset. */
+    fun completeResetPasskey() {
+        if (operation?.isActive == true) return
+        operation = viewModelScope.launch { sessions.completeResetPasskey() }
+    }
+
     /** Stop on "Stop resetting your password?": `cancel.php` once. */
     fun cancelReset() {
         if (operation?.isActive == true) return
@@ -148,6 +161,43 @@ class AuthViewModel(
         operation = viewModelScope.launch { sessions.register(username, password, birthDate) }
     }
 
+    /** Signs in, signs up or restores an account with another service, in the browser. */
+    fun continueWith(provider: String, restore: Boolean = false) {
+        if (operation?.isActive == true) return
+        preparation?.cancel()
+        operation = viewModelScope.launch {
+            sessions.startBrowser(provider, restore)
+            prepareIdleRegistration()
+        }
+    }
+
+    /** The browser came back with [back]. It waits for what is running, so nothing it brought is lost. */
+    fun browserReturned(back: io.github.thiesi.chitchat.core.session.BrowserReturn) {
+        val before = operation
+        operation = viewModelScope.launch {
+            before?.join()
+            sessions.finishBrowser(back)
+            prepareIdleRegistration()
+        }
+    }
+
+    // Neither cancel holds [operation]: the screen moves on at once, and telling the server may take a moment.
+    fun cancelBrowser() {
+        if (operation?.isActive == true) return
+        viewModelScope.launch { sessions.cancelBrowser(); prepareIdleRegistration() }
+    }
+
+    fun cancelSignUp() {
+        if (operation?.isActive == true) return
+        preparation?.cancel()
+        viewModelScope.launch { sessions.cancelSignUp() }
+    }
+
+    private fun prepareIdleRegistration() {
+        if (state.value.let { it.phase == SessionPhase.ANONYMOUS && it.browser == null && it.authFlow == AuthFlow.REGISTER &&
+                it.registration == RegistrationPreparation.IDLE }) prepareRegistration()
+    }
+
     fun recovery(code: String) {
         if (operation?.isActive == true) return
         operation = viewModelScope.launch { sessions.completeRecovery(code) }
@@ -157,6 +207,12 @@ class AuthViewModel(
     fun totp(code: String) {
         if (operation?.isActive == true) return
         operation = viewModelScope.launch { sessions.completeTotp(code) }
+    }
+
+    /** The pending sign-in with a passkey: the phone's own window opens, and one answer goes to the server. */
+    fun passkey() {
+        if (operation?.isActive == true) return
+        operation = viewModelScope.launch { sessions.completePasskey() }
     }
 
     fun refresh() {
@@ -173,7 +229,7 @@ class AuthViewModel(
      */
     fun foreground() {
         val recreated = configurationReturn.consume()
-        if (state.value.phase in setOf(SessionPhase.AUTHENTICATED, SessionPhase.GUEST)) { if (!recreated) refresh() }
+        if (state.value.signedIn) { if (!recreated) refresh() }
         else if (state.value.retriesAutomatically()) { if (!recreated) retryAutomatically() } // #430
         else if (state.value.authFlow == AuthFlow.REGISTER && state.value.registration == RegistrationPreparation.IDLE) prepareRegistration()
         else if (state.value.authFlow == AuthFlow.RESET && state.value.reset.pending == null &&
@@ -183,6 +239,39 @@ class AuthViewModel(
     /** "I've saved it" on the key display: the key is discarded; nothing records whether it was saved. */
     fun recoveryKeySaved(expected: io.github.thiesi.chitchat.core.session.SessionState) {
         viewModelScope.launch { sessions.dropRegistrationRecoveryKey(expected) }
+    }
+
+    /** Starts a guest visit with the server's rules as they were shown, if it has any. One start, never resent. */
+    fun startVisit() {
+        if (operation?.isActive == true) return
+        val rules = state.value.public?.policies?.rules?.version
+        preparation?.cancel()
+        operation = viewModelScope.launch { sessions.startVisit(rules) }
+    }
+
+    private val leaving = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** A visit is being left on purpose, until the server's own page or a form shows. */
+    val leavingVisit: StateFlow<Boolean> = leaving
+
+    /**
+     * Ends the visit, then opens the server again and, for someone who wants an account, its form. If the server couldn't
+     * be told, this stops at the ordinary signed-out page, which says so.
+     */
+    fun leaveVisit(next: AuthFlow? = null) {
+        preparation?.cancel()
+        operation?.cancel()
+        leaving.value = true
+        operation = viewModelScope.launch {
+            try {
+                sessions.signOut()
+                if (state.value.logoutUnconfirmed || state.value.storageWarning) return@launch
+                sessions.connect(selected)
+                if (next != null && state.value.phase == SessionPhase.ANONYMOUS) {
+                    sessions.selectAuthFlow(next)
+                    if (state.value.authFlow == AuthFlow.REGISTER) prepareRegistration()
+                }
+            } finally { leaving.value = false }
+        }
     }
 
     fun signOut() {
