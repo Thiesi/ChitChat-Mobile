@@ -101,8 +101,6 @@ class RoomDraftJourneyTest {
     private fun open(id: Long) {
         compose.onNodeWithTag("rooms_directory").performScrollToNode(hasText("Room $id"))
         compose.onNodeWithText("Room $id").assertIsDisplayed().performClick()
-        compose.onNode(hasText(text(R.string.rooms_open_conversation)) and hasAnyAncestor(isDialog()))
-            .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         settled(id)
     }
     private fun settled(id: Long) { compose.waitUntil(5_000) {

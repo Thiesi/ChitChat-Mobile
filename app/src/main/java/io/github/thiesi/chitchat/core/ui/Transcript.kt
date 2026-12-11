@@ -103,7 +103,7 @@ internal fun NewMessagesLine() {
 internal fun Pebble(name: String, userId: Long?, modifier: Modifier = Modifier, size: Dp = 32.dp, muted: Boolean = false) {
     val colors = ChitChatTheme.colors
     val plain = muted || userId == null
-    Box(modifier.size(size).background(if (plain) colors.raised else identityHue(userId!!), Lantern.person)
+    Box(modifier.size(size).background(if (plain) colors.raised else identityHue(userId), Lantern.person)
         .clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         Text(io.github.thiesi.chitchat.feature.profile.profileInitial(name), style = MaterialTheme.typography.labelLarge,
             color = if (plain) colors.textMuted else Lantern.ink)

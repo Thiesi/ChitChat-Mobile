@@ -114,8 +114,6 @@ class RulesUpdateJourneyTest {
         compose.waitUntil(5_000) { directory.state.value.loaded && !directory.state.value.busy }
         compose.onNodeWithTag("rooms_directory").performScrollToNode(hasText("Room 42"))
         compose.onNodeWithText("Room 42").assertIsDisplayed().performClick()
-        compose.onNode(hasText(text(R.string.rooms_open_conversation)) and hasAnyAncestor(isDialog()))
-            .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(5_000) { model.state.value.roomId == 42L && model.state.value.loaded && !model.state.value.busy }
     }
 

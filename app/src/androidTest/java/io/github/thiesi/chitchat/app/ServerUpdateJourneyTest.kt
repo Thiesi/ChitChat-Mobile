@@ -81,7 +81,6 @@ class ServerUpdateJourneyTest {
         compose.waitUntil(5_000) { directory.state.value.loaded && !directory.state.value.busy }
         compose.onNodeWithTag("rooms_directory").performScrollToNode(hasText("Room 43"))
         compose.onNodeWithText("Room 43").performClick()
-        compose.onNode(hasText(text(R.string.rooms_open_conversation)) and hasAnyAncestor(isDialog())).performScrollTo().performClick()
         compose.waitUntil(5_000) { room.state.value.roomId == 43L && room.state.value.loaded && !room.state.value.busy }
         // An unknown delivery with its draft kept.
         compose.runOnIdle { api.rooms.sendFailure = ApiFailure(FailureKind.TIMEOUT); room.updateDraft("Kept through the update"); room.send() }
