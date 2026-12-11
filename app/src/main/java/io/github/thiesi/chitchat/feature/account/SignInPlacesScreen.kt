@@ -76,7 +76,7 @@ fun SignInPlacesScreen(model: SignInPlacesViewModel, session: SessionState) {
     val activity = LocalActivity.current
     val colors = ChitChatTheme.colors
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.load() }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) model.leave() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) model.background() }
     DisposableEffect(model) { onDispose { if (activity?.isChangingConfigurations != true) model.leave() } }
     var leavingId by rememberSaveable { mutableStateOf<String?>(null) }
     var leavingAll by rememberSaveable { mutableStateOf(false) }
