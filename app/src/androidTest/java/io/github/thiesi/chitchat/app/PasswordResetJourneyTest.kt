@@ -83,9 +83,18 @@ class PasswordResetJourneyTest {
         compose.onNodeWithTag("onboarding_sign_in").performScrollTo().performClick()
         compose.waitUntil(5_000) { exists("sign_in_password") }
     }
+    /**
+     * #298's cause: performTextReplacement focuses the field, which also asks for the keyboard. When it opened between
+     * scrolling to Forgot password? and tapping it, the pinned Sign in bar moved over the button and took the tap (run at
+     * 9a016863: the bar went from y=548 to 313, the button sat at 316, and it got no tap). What's typed isn't tested here,
+     * so the username is set without focus, and the keyboard stays out of it.
+     */
+    private fun enterUsername(name: String) {
+        compose.onNodeWithTag("sign_in_username").performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(name)) }
+    }
     private fun resetForm(username: String = "Alice") {
         signInForm()
-        compose.onNodeWithTag("sign_in_username").performTextReplacement(username)
+        enterUsername(username)
         forgotPassword()
         openResetForm()
     }
@@ -208,7 +217,7 @@ class PasswordResetJourneyTest {
         // Quiet (O4b2): no live region, so its late appearance is never announced.
         assertTrue(compose.onAllNodes(hasTestTag("forgot_password") and
             SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithTag("sign_in_username").performTextReplacement("Alice")
+        enterUsername("Alice")
         compose.waitForIdle()
         assertEquals("Typing never asks again", 1, sessions.discoveries)
         // The form opens only on a confirmed SUPPORTED, and the tap sends no discovery GET of its own.
@@ -241,9 +250,7 @@ class PasswordResetJourneyTest {
         compose.waitUntil(5_000) { exists("forgot_password") }
         assertFalse("Never the static line", exists("forgot_password_static"))
         assertFalse("Nothing was tapped yet", exists("forgot_password_check_failed"))
-        // Set without focus: performTextReplacement also asks for the keyboard, and on API 36 it finished opening between
-        // the scroll and the tap, which then missed the moved button (PR #490; the race #298 suspected).
-        compose.onNodeWithTag("sign_in_username").performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Alice")) }
+        enterUsername("Alice")
         compose.onNodeWithTag("forgot_password").performScrollTo().performClick()
         compose.waitUntil(5_000) { exists("forgot_password_check_failed") }
         assertEquals("The visit's own and the tap's", 2, sessions.discoveries); assertFalse(exists("reset_form"))
