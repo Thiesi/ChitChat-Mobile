@@ -42,7 +42,7 @@ The queue of reports opens the same sheet ([reports](report-queue.md)). Not here
 
 Tests: `MessageMutationProtocolTest`, `RoomAuthorChangeTest`, `ReportCaseProtocolTest`, `ReportCaseViewModelTest`.
 
-**Delivery.** The requests and the models come first, with nothing new on screen. The sheet, the question about a message
-and their ways in follow.
+**Delivery.** The question about a message and its ways in follow the sheet.
 
-Tests: `ModerationProtocolTest` (every request, the clock, unusable facts) and `ModerationViewModelTest`.
+Tests: `ModerationProtocolTest` (every request, the clock, unusable facts), `ModerationViewModelTest`,
+`ModerationPresentationTest` (captures `moderate-person-*` in `find-people-presentation`).

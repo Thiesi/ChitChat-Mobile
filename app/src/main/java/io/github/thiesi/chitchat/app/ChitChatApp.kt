@@ -95,6 +95,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.navigation
 import androidx.activity.compose.BackHandler
+import io.github.thiesi.chitchat.feature.moderation.offersModeration
 import io.github.thiesi.chitchat.feature.profile.ProfileViewModel
 import io.github.thiesi.chitchat.feature.completion.CompletionViewModel
 import io.github.thiesi.chitchat.feature.profile.ProfileDialog
@@ -156,6 +157,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     notifications: NotificationCenterViewModel? = null,
     search: MessageSearchViewModel? = null,
     profiles: ProfileViewModel? = null,
+    moderation: io.github.thiesi.chitchat.feature.moderation.ModerationViewModel? = null,
     completion: CompletionViewModel? = null,
     pushSettings: io.github.thiesi.chitchat.feature.push.NotificationSettingsViewModel? = null,
     pushPhone: io.github.thiesi.chitchat.feature.push.PushPhoneViewModel? = null,
@@ -190,6 +192,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     val targetState = messageTargets?.state?.collectAsStateWithLifecycle()?.value
     val searchState = search?.state?.collectAsStateWithLifecycle()?.value
     val profileState = profiles?.state?.collectAsStateWithLifecycle()?.value
+    val moderationState = moderation?.state?.collectAsStateWithLifecycle()?.value
     val completionState = completion?.state?.collectAsStateWithLifecycle()?.value
     // What a guest is asked before their visit ends by their own choice; over a conversation it counts as a modal.
     var guestQuestion by rememberSaveable { mutableStateOf<GuestQuestion?>(null) }
@@ -197,7 +200,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     val leavingVisit by auth.leavingVisit.collectAsStateWithLifecycle()
     val visitForm by auth.visitForm.collectAsStateWithLifecycle()
     val targetObscured = targetState?.request?.matches(session) == true || profileState?.selection?.matches(session) == true ||
-        guestQuestion != null
+        guestQuestion != null || moderationState?.open == true
     LaunchedEffect(searchState?.targetBinding, targetState?.request) {
         val binding = searchState?.targetBinding
         if (binding != null && messageTargets?.state?.value?.request !== binding.request) search.cancelTarget(binding)
@@ -268,10 +271,12 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             if (choice != null && entryStarted && entry.id != choice.sourceEntryId)
                 profiles.close(choice)
         }
+        // Moderating belongs to the screen the card was on, too. What was sent still finishes.
+        LaunchedEffect(entry, entryStarted, moderationState?.origin) { if (entry != null && entryStarted) moderation?.leave(entry.id) }
         fun profileOpener(source: NavBackStackEntry, roomId: Long? = null): ((Long) -> Boolean)? = profiles?.let { coordinator ->
             { userId ->
                 if (nav.currentBackStackEntry === source && source.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
-                    coordinator.state.value.selection == null && messageTargets?.state?.value?.request == null &&
+                    coordinator.state.value.selection == null && moderation?.state?.value?.open != true && messageTargets?.state?.value?.request == null &&
                     !conversations.state.value.draftsOpen)
                     coordinator.open(displayedSession, userId, roomId, source.id) != null
                 else false
@@ -1161,13 +1166,20 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                         if (opened != io.github.thiesi.chitchat.feature.reports.ReportOpen.UNAVAILABLE) profiles.close(profileChoice)
                     }
                 } }
+            // Moderate {name}…: the sheet takes over from the card in the same frame, with the profile this card rendered.
+            val onModerate = rendered?.takeIf { moderation != null && !own && it.offersModeration() }?.let { snapshot -> {
+                if (current() && profiles.state.value.snapshot === snapshot && moderation?.open(displayedSession, snapshot, profileChoice.sourceEntryId) == true)
+                    profiles.close(profileChoice)
+            } }
             ProfileDialog(profileState, !displayedSession.busy && !displayedSession.refreshRequired &&
                 !displayedSession.storageWarning,
                 onRefresh = { if (current()) profiles.refresh(profileChoice) },
                 onClose = { if (current()) profiles.close(profileChoice) },
                 onReport = onReport,
-                reported = io.github.thiesi.chitchat.core.reports.showsReportedCaption(rendered?.report, own))
+                reported = io.github.thiesi.chitchat.core.reports.showsReportedCaption(rendered?.report, own), onModerate = onModerate)
         }
+        if (moderation != null && moderationState?.open == true && entryStarted && entry?.id == moderationState.origin)
+            io.github.thiesi.chitchat.feature.moderation.ModerationSheet(moderationState, displayedSession, moderation)
         if (messageTargets != null && targetState != null) {
             val route = entry?.destination?.route
             val args = entry?.arguments
