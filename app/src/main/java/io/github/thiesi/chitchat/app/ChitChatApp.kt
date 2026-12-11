@@ -881,8 +881,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 // A new sign-in starts without this phone's unsent drafts, so the screen says so first.
                                 val directDrafts = directThread?.drafts?.collectAsStateWithLifecycle()?.value.orEmpty()
                                 io.github.thiesi.chitchat.feature.account.PasswordScreen(passwords, session, auth::refresh,
-                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
-                                        it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
+                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value?.comesBack == true,
                                     unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty())
                             }
                         }
@@ -892,8 +891,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 val directDrafts = directThread?.drafts?.collectAsStateWithLifecycle()?.value.orEmpty()
                                 io.github.thiesi.chitchat.feature.account.TwoStepScreen(twoStep, session,
                                     installationLabel(session, state.settings.server?.value),
-                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
-                                        it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
+                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value?.comesBack == true,
                                     unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty(),
                                     onSetup = { nav.navigate(AUTHENTICATOR_ROUTE) { launchSingleTop = true } })
                             }
