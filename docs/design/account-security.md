@@ -269,6 +269,16 @@ alternatives below.
 - `503 totp_unavailable`: "Authenticator codes aren't working on {installation} right now.
   Use your passkey or a recovery code." The authenticator choice is hidden for the rest of
   that dialog.
+  - **Until B1 ships** (no native passkey), the line names only what can still be entered here
+    (PL ruling (g), #436 T2, PR #480): "Authenticator codes aren't working on {installation}
+    right now. Use a recovery code." while a recovery code is offered, and "… right now. Try
+    again later." when none is (no recovery codes left, or the pending sign-in or reset doesn't
+    list `recovery_code`). The passkey wording above returns with B1.
+- **As shipped in #480** (PL rulings (b)–(f)): the field is labelled "Authenticator code" (digits,
+  unmasked, the `2faAppOTPCode` autofill hint only, never an SMS hint). One 48dp text button
+  switches between "Use a recovery code instead" and "Use your authenticator app instead"; a
+  switch clears the field and never requests focus or the keyboard. The sign-in's primary is
+  "Continue", step-up's "Verify and continue", the reset's authenticator view "Reset password".
 - The 429 and lockdown copy stay as they are. Codes are never saved, and a submitted code is
   never resent, including after an Unknown result.
 
