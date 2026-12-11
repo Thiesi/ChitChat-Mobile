@@ -148,6 +148,7 @@ class ModerationViewModel(private val operations: ModerationOperations, private 
         val value = mutable.value
         if (!value.open || value.loading || value.working != null) return
         val here = visit
+        mutable.value = value.copy(loading = true, loadError = null)
         reading = viewModelScope.launch { read(here) }
     }
 
