@@ -115,7 +115,8 @@ class ConversationJourneyTest {
         val semantics = compose.onNodeWithTag("conversation_composer").fetchSemanticsNode().config
         assertEquals(body, semantics[SemanticsProperties.EditableText].text)
         val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(io.github.thiesi.chitchat.R.string.conversation_message)
-        assertTrue(semantics[SemanticsProperties.Text].any { it.text == label })
+        // The placeholder went away with the first character, so the name isn't read twice.
+        assertFalse(semantics.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == label })
         // #331b (TL, PL): a filled composer is named by exactly its label (never the draft); the draft stays its text.
         assertEquals(listOf(label), semantics[SemanticsProperties.ContentDescription])
         if (InstrumentationRegistry.getArguments().getString("expectSoftKeyboard") == "true")

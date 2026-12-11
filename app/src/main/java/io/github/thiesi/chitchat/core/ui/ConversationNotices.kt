@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,10 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
@@ -38,6 +42,25 @@ internal fun UnsureNotice(lead: String, body: String, plain: Boolean, actions: @
         actions()
     } else WarningNotice(lead, body, Modifier.padding(vertical = 4.dp).clip(MaterialTheme.shapes.medium), actions = actions)
 }
+
+/** Whether the end of the message with [key] is in view, give or take the spacing below it. */
+@Composable
+internal fun rememberEndInView(timeline: LazyListState, key: Any): Boolean {
+    val spare = with(LocalDensity.current) { 8.dp.roundToPx() }
+    val inView by remember(timeline, key, spare) { derivedStateOf {
+        val layout = timeline.layoutInfo
+        layout.visibleItemsInfo.lastOrNull { it.key == key }?.let { it.offset + it.size <= layout.viewportEndOffset + spare } == true
+    } }
+    return inView
+}
+
+/**
+ * The room a list keeps after its last message while that isn't the newest one: the pill stays there at the very end too,
+ * and without this it would cover the message and take its taps.
+ */
+@Composable
+internal fun jumpPillSpace(): Dp = with(LocalDensity.current) { MaterialTheme.typography.labelLarge.lineHeight.toDp() + 16.dp }
+    .coerceAtLeast(40.dp) + 16.dp
 
 /** How long the newest message must be out of view before the pill shows, so following a new message never flashes it. */
 private const val JUMP_PILL_DELAY_MS = 300L

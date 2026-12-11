@@ -920,7 +920,7 @@ class PresentationGateTests(unittest.TestCase):
         files = [Path("rate-room-send-light-default.png"), Path("rate-dm-send-dark-font200.png"),
             Path("rate-room-send-light-font200-landscape-ime.png"), Path("rate-room-ping-light-default.png"),
             Path("rate-room-send-unknown-light-default.png"), Path("rate-room-conversation-light-default.png"),
-            Path("rate-room-send-light-font200-details.png"), Path("rate-room-send-light-font200-landscape-after-tap.png"),
+            Path("rate-room-send-twoline-light-font200-details.png"), Path("rate-room-send-light-font200-landscape-after-tap.png"),
             Path("rate-broadcast-dark-font200.png"), Path("rate-broadcast-unknown-light-default.png"), Path("rate-fit-log.txt"),
             Path("rate-search-messages-light-default.png"), Path("rate-search-people-light-default.png")]
         self.rate_files(files)
