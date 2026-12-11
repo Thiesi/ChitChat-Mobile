@@ -1,5 +1,7 @@
 package io.github.thiesi.chitchat.core.network
 
+import io.github.thiesi.chitchat.core.policies.isRulesRefusal
+import io.github.thiesi.chitchat.core.policies.isUsernameChangeRefusal
 import io.github.thiesi.chitchat.core.server.ServerAddress
 import io.github.thiesi.chitchat.core.session.OriginCookieJar
 import io.github.thiesi.chitchat.core.account.PersonalExport
@@ -78,6 +80,12 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
      */
     @Volatile internal var requestScope: () -> Any? = { null }
     @Volatile internal var onRulesRefused: ((Any?) -> Unit)? = null
+    /** The same for `403 username_change_required`. */
+    @Volatile internal var onUsernameRefused: ((Any?) -> Unit)? = null
+    private fun tellRefusal(failure: ApiFailure, started: Any?) {
+        if (failure.isRulesRefusal()) onRulesRefused?.invoke(started)
+        if (failure.isUsernameChangeRefusal()) onUsernameRefused?.invoke(started)
+    }
     private val jar = OriginCookieJar(origin)
     private val client = base.newBuilder()
         .dispatcher(Dispatcher()).connectionPool(sessionConnectionPool()).eventListener(StaleSocketEvents)
@@ -155,6 +163,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.rules = io.github.thiesi.chitchat.core.policies.userRulesStatus(raw.body)
         reply.recoveryKey = io.github.thiesi.chitchat.core.account.userRecoveryKeyStatus(raw.body)
         reply.signInPlacesOffered = io.github.thiesi.chitchat.core.account.signInPlacesOffered(raw.body)
+        reply.requiredUsername = io.github.thiesi.chitchat.core.account.requiredUsername(raw.body)
         requireValidCsrf(reply.csrfToken)
         reply.user?.let(::requireValidUser)
         reply.ignoredUserIds?.let { incompatibleUnless(it.all { id -> id > 0 } && it.distinct().size == it.size) }
@@ -262,6 +271,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.rules = io.github.thiesi.chitchat.core.policies.userRulesStatus(raw.body)
         reply.recoveryKeyStatus = io.github.thiesi.chitchat.core.account.userRecoveryKeyStatus(raw.body)
         reply.registrationRecoveryKey = io.github.thiesi.chitchat.core.account.registrationRecoveryKey(raw.body)
+        reply.requiredUsername = io.github.thiesi.chitchat.core.account.requiredUsername(raw.body)
         requireValidCsrf(reply.csrfToken)
         if (raw.status != 200 || reply.mfaRequired || reply.user == null || reply.user.guest) throw ApiFailure(FailureKind.INCOMPATIBLE)
         requireValidUser(reply.user)
@@ -283,6 +293,11 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         val root = try { apiJson.parseToJsonElement(raw.body) as? kotlinx.serialization.json.JsonObject } catch (_: SerializationException) { null }
         return io.github.thiesi.chitchat.core.policies.rulesStatus(root?.get("rules")) ?: throw ApiFailure(FailureKind.INCOMPATIBLE)
     }
+
+    /** One `account/username.php` POST (username-change.md); returns the name the account has now. Never retried here. */
+    suspend fun chooseUsername(name: String, csrf: String): SessionUser =
+        decode<UsernameReply>(request("account/username.php", apiJson.encodeToString(UsernameRequest(name)), csrf).require200())
+            .user.also(::requireValidUser)
 
     suspend fun recovery(code: String, csrf: String): AuthReply =
         auth("mfa/login-recovery.php", apiJson.encodeToString(RecoveryRequest(code)), csrf, allowPending = false)
@@ -816,6 +831,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.rules = io.github.thiesi.chitchat.core.policies.userRulesStatus(raw.body)
         reply.recoveryKeyStatus = io.github.thiesi.chitchat.core.account.userRecoveryKeyStatus(raw.body)
         reply.registrationRecoveryKey = io.github.thiesi.chitchat.core.account.registrationRecoveryKey(raw.body)
+        reply.requiredUsername = io.github.thiesi.chitchat.core.account.requiredUsername(raw.body)
         requireValidCsrf(reply.csrfToken)
         if (raw.status == 202) {
             // #436: at least one method this app can complete; b2791a0 always lists recovery_code (MfaService.php:72).
@@ -927,7 +943,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
                 })
             }
         } catch (failure: ApiFailure) {
-            if (failure.status == 403 && failure.code == RULES_ACCEPTANCE_REQUIRED) onRulesRefused?.invoke(started)
+            tellRefusal(failure, started)
             throw failure
         } finally {
             withContext(kotlinx.coroutines.NonCancellable) { producerEnded.await() }
@@ -994,7 +1010,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         if (retiring) throw kotlinx.coroutines.CancellationException("Session retired")
         val started = requestScope()
         return try { transmit(call, maxBytes, upload) } catch (failure: ApiFailure) {
-            if (failure.status == 403 && failure.code == RULES_ACCEPTANCE_REQUIRED) onRulesRefused?.invoke(started)
+            tellRefusal(failure, started)
             throw failure
         }
     }
@@ -1067,7 +1083,6 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
          * waits for the answer.
          */
         internal const val RETIRED_CALL_SECONDS = 15L
-        internal const val RULES_ACCEPTANCE_REQUIRED = "rules_acceptance_required"
         /** A download whose length isn't the file the metadata describes (F1): never shown, saved or shared. */
         internal const val LENGTH_MISMATCH = "length_mismatch"
         // PHP escapes Unicode: 100 x 4000 supplementary characters plus full quoted bodies

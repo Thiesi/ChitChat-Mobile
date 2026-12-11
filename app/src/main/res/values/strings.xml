@@ -94,8 +94,8 @@
     <string name="session_refresh_needed">That didn\'t go through because your session needs a refresh. Tap Refresh session, then try again.</string>
     <!-- #426: where Refresh session isn't on screen (a dialog over the status slot). -->
     <string name="session_refresh_needed_short">That didn\'t go through because your session needs a refresh.</string>
-    <!-- #438: 403 username_change_required; the server offers the change on its website (choose-username.php). -->
-    <string name="username_change_refused">Choose a new username before you write again. You can do that on your server’s website. You can still read everything.</string>
+    <!-- 403 username_change_required: the chooser opens by itself; this line stays at the refused write. -->
+    <string name="username_change_refused">Choose a new username to write. You can still read everything.</string>
     <string name="session_not_ready">Nothing was sent: still connecting to the server. Try again in a moment.</string>
     <!-- #442 (PL): a read refused while the session is still connecting. -->
     <string name="session_not_ready_plain">Still connecting to the server. Try again in a moment.</string>
@@ -852,6 +852,27 @@
     <string name="places_load_failed">Couldn’t load where you’re signed in.</string>
     <string name="places_try_again">Try again</string>
     <string name="places_limit">%1$s remembers a limited number of sign-ins (%2$d). A new one can sign out the one you’ve used least recently.</string>
+
+    <!-- Choose a new username (play-readiness.md "Required username change"). -->
+    <string name="username_choose_title">Choose a new username</string>
+    <string name="username_choose_from">From %1$s’s moderators</string>
+    <string name="username_choose_no_reason">%1$s’s moderators asked you to choose a different username.</string>
+    <string name="username_choose_body">For now, your username is %1$s. Choose a new one to keep writing. You can still read everything.</string>
+    <string name="username_choose_previous">Until you choose, you can still sign in with your previous username.</string>
+    <string name="username_choose_field">New username</string>
+    <string name="username_choose_policy">3–32 characters: letters (a–z), numbers, dots, underscores or hyphens. Start with a letter or number.</string>
+    <string name="username_choose_invalid">Use 3–32 letters (a–z), numbers, dots, underscores or hyphens, starting with a letter or number.</string>
+    <string name="username_choose_taken">That username isn’t available. Try a different one.</string>
+    <string name="username_choose_unknown">Not sure your new username was saved.</string>
+    <string name="username_choose_not_changed">Your username wasn’t changed. Try again.</string>
+    <string name="username_choose_save">Save</string>
+    <string name="username_rate_wait">You’ve tried a lot of usernames recently. Try again in %1$s.</string>
+    <string name="username_rate_wait_unknown">You’ve tried a lot of usernames recently. Try again later.</string>
+    <string name="username_banner">Choose a new username to send messages.</string>
+    <string name="username_banner_choose">Choose</string>
+    <string name="username_saved">Your username is now %1$s.</string>
+    <string name="username_not_needed">You don’t need to choose a new username any more.</string>
+    <string name="username_already_chosen">You’ve already chosen a new username.</string>
 
     <!-- Password reset with the recovery key (recovery-key.md "Forgot your password?", O4b2). -->
     <string name="forgot_password">Forgot password?</string>

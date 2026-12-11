@@ -61,6 +61,9 @@ internal class SessionReply(
     /** `capabilities.signed_in_sessions` (signed-in-sessions.md), attached from the raw body. */
     @kotlinx.serialization.Transient
     var signInPlacesOffered: Boolean = false
+    /** `user.username_change` (username-change.md), attached from the raw body. */
+    @kotlinx.serialization.Transient
+    var requiredUsername: io.github.thiesi.chitchat.core.account.RequiredUsername? = null
 }
 
 /** `POST password.php` (authentication.md). */
@@ -131,7 +134,16 @@ internal class AuthReply(
     /** The top-level key `register.php` returns once, for a password account. Never printed. */
     @kotlinx.serialization.Transient
     var registrationRecoveryKey: io.github.thiesi.chitchat.core.account.RecoveryKey? = null
+    /** `user.username_change`, as on [SessionReply]. */
+    @kotlinx.serialization.Transient
+    var requiredUsername: io.github.thiesi.chitchat.core.account.RequiredUsername? = null
 }
+
+@Serializable
+internal class UsernameRequest(val username: String)
+
+@Serializable
+internal class UsernameReply(val user: SessionUser)
 
 @Serializable
 internal class RegistrationChallengeReply(val challenge: RegistrationChallenge?)
