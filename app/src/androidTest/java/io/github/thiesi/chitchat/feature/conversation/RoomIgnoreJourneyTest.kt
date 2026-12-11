@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
@@ -62,8 +63,8 @@ class RoomIgnoreJourneyTest {
         compose.waitUntil(5_000) { model.state.value.loaded && !model.state.value.busy }
     }
     private fun author() {
-        compose.onNodeWithTag("conversation_timeline").performScrollToNode(hasTestTag("room_author:3"))
-        compose.onNodeWithTag("room_author:3").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("conversation_timeline").performScrollToNode(hasTestTag("room_author:2"))
+        compose.onNodeWithTag("room_author:2").assertIsDisplayed().performClick()
         compose.onNodeWithTag("room_person_dialog").assertIsDisplayed()
     }
     private fun change() = compose.onNodeWithTag("room_ignore_change").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
@@ -81,6 +82,29 @@ class RoomIgnoreJourneyTest {
         compose.onNodeWithTag("conversation_timeline").performScrollToNode(hasText("Latest fixture"))
         compose.onNodeWithText("Latest fixture").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, api.sends); assertTrue(api.session.value.chatPolicy!!.ignoredUserIds.isEmpty()) }
+    }
+    /** P-82: only a run's first message carries the name, so every other one reaches the same choice another way. */
+    @Test fun aMessageInsideARunReachesTheIgnoreChoiceFromItsActionsAndItsAccessibilityActions() {
+        content()
+        compose.onNodeWithTag("room_author:2").assertExists(); compose.onNodeWithTag("room_author:3").assertDoesNotExist()
+        compose.onNodeWithText("Latest fixture").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("message_about").assertTextContains("Peer", substring = true)
+        compose.onNodeWithTag("message_author_action").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithTag("message_actions").assertDoesNotExist()
+        compose.onNodeWithTag("room_person_dialog").assertIsDisplayed(); close()
+        val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.ignore_author_actions, "Peer")
+        val bubble = compose.onNodeWithText("Latest fixture").fetchSemanticsNode().config
+        // A-06: the sender, then the text, then the time; a content description would silence all three.
+        assertEquals(listOf("Peer", "Latest fixture"), bubble[SemanticsProperties.Text].map { it.text }.take(2))
+        assertFalse(bubble.contains(SemanticsProperties.ContentDescription))
+        val shortcut = bubble[SemanticsActions.CustomActions]
+            .single { it.label == label }
+        compose.runOnIdle { assertTrue(shortcut.action()) }
+        compose.onNodeWithTag("room_person_dialog").assertIsDisplayed()
+        assertEquals(0, changes.calls.get())
+        // Ignored, neither belongs to a run any more: each collapsed row keeps its own name (M4c3b).
+        change(); settled(1); close()
+        compose.onNodeWithTag("room_author:2").assertExists(); compose.onNodeWithTag("room_author:3").assertExists()
     }
     @Test fun unknownListIsNotAnEmptyListAndRefreshDoesNotPost() {
         content(); compose.runOnIdle { api.session.value = api.session.value.copy(chatPolicy = null) }

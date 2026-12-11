@@ -139,6 +139,17 @@ class RecoveryKeyViewModelTest {
         assertNull(model.state.value.outcome)
     }
 
+    @Test fun aWaitingProofSurvivesASwitchToAnotherApp() = runTest(dispatcher) {
+        fake.stepUp = true; advanceUntilIdle()
+        model.request(); advanceUntilIdle()
+        model.background(); advanceUntilIdle(); model.foreground(); advanceUntilIdle()
+        assertEquals(RecoveryKeyStage.VERIFYING, model.state.value.stage)
+        assertEquals(0, fake.rereads)
+        model.verify("fixture password", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
+        assertEquals("The 403, then the one request", 2, fake.posts)
+        assertNotNull(model.state.value.shown)
+    }
+
     @Test fun stepUpRetriesOnce() = runTest(dispatcher) {
         fake.stepUp = true; advanceUntilIdle()
         model.request(); advanceUntilIdle()

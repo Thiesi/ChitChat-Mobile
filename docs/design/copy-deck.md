@@ -92,12 +92,12 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 
 | Resource | Current | Proposed | Tests asserting the exact text |
 |---|---|---|---|
-| `conversation_ignored` | Ignored message · Reveal temporarily | Message from someone you ignore · Show | ConversationJourneyTest |
-| `conversation_unread` | Unread when you opened this room | New | — |
-| `dm_new_divider` | Unread when first loaded | New | — |
+| `conversation_ignored` (shipped) | Ignored message · Reveal temporarily | Message from someone you ignore · Show | ConversationJourneyTest |
+| `conversation_unread` (shipped) | Unread when you opened this room | New | — |
+| `dm_new_divider` (shipped as `conversation_unread`) | Unread when first loaded | New | — |
 | `conversation_jump_new` | New messages available — jump to latest | New messages ↓ | — |
-| `conversation_empty` | No messages in this room yet. | It's quiet in here. | — |
-| `dm_empty` | No retained messages with this person. | Say hello to {name}. | — |
+| `conversation_empty` (shipped) | No messages in this room yet. | It's quiet in here. Say something! | — |
+| `dm_empty` (shipped) | No retained messages with this person. | Say hello to {name}. | — |
 | `conversation_message` / `dm_message` | Message | Message {room} / Message {name} (placeholder) | CompletionJourneyTest, ConversationJourneyTest, DirectJourneyTest, NativeInputDialogJourneyTest (short literal: verify each) |
 | `conversation_cancelled` | Request cancelled. Your unsent draft is preserved. | Cancelled. Your text is still in the box. | — |
 | `conversation_muted` | Posting muted: %1$s. Until: %2$s. Refresh to check changes. | You can't post here right now: %1$s. Until %2$s. | — |
@@ -214,7 +214,7 @@ technical-lead sign-off, and the affected tests are listed.
 | `room_draft_unknown` | Delivery was not confirmed. Check the room history explicitly before choosing another send. | Not sure this draft's last send arrived. Check the room history before sending again. | Unknown-send contract | — |
 | `conversation_network` / `dm_network` | The request could not be confirmed… No send is retried automatically. | Couldn't confirm with the server. Nothing was resent. Check your connection, then refresh. | No-replay statement | — |
 | `conversation_stale` | …it does not replay an interrupted send. | This may be out of date. Refresh to update it; refreshing never resends anything. | No-replay statement | — |
-| `conversation_edited` | Edited · previous versions may be retained by the server | Bubble caption "edited"; the retention sentence moves into message details next to `author_retention` | Retention disclosure placement | ConversationJourneyTest |
+| `conversation_edited` (shipped) | Edited · previous versions may be retained by the server | Bubble caption "edited"; the retention sentence moves into message details next to `author_retention` | Retention disclosure placement | ConversationJourneyTest |
 | `author_unconfirmed` / `reaction_unconfirmed` / `rooms_unconfirmed` / `notifications_unknown_read` / `typing_unconfirmed` / `ignore_unconfirmed` | (various "may have succeeded… will not be retried") | Pattern: "We're not sure your {change} went through. Check before choosing again; nothing is retried by itself." | Unknown-write contracts | TypingPreferenceJourneyTest (`typing_unconfirmed`) |
 | `typing_preference_unknown` | …unknown does not mean enabled. | We couldn't confirm this setting. Until we can, typing isn't treated as on. Refresh, or choose on or off. | Unknown is not consent | — |
 | `notifications_read_scope` / `notifications_all_body` | Reading a notification is separate from reading a chat… | Reading an item here doesn't mark the chat as read. / This also marks activity that isn't loaded yet or arrives meanwhile. It doesn't mark chats as read. | Read-scope disclosures | — |

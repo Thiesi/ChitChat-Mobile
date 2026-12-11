@@ -185,6 +185,8 @@ class RulesUpdateJourneyTest {
         compose.runOnIdle { assertFalse("No read acknowledgment of the newer message while the dialog is up", 3L in api.reads) }
         compose.onNodeWithTag("rules_updated_not_now").performScrollTo().performClick()
         compose.waitUntil(5_000) { !dialogShown() }
+        // Closing a dialog is no permission to jump: the newer bubble can be below the kept place, so it's revealed first.
+        compose.onNodeWithTag("conversation_timeline").performTouchInput { swipeUp() }
         compose.waitUntil(5_000) { 3L in api.reads }
     }
 }

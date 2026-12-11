@@ -34,7 +34,8 @@ import io.github.thiesi.chitchat.core.formatting.FormattedMessage
  */
 @Composable
 internal fun MessageBody(text: String, modifier: Modifier = Modifier, emotePrefix: String? = null,
-    mentions: MessageMentions = MessageMentions.None) {
+    mentions: MessageMentions = MessageMentions.None, /** On your own bubble's color, where the link color would be too weak. */
+    own: Boolean = false) {
     val parsed = remember(text, emotePrefix) {
         if (emotePrefix != null) {
             val inline = MessageFormatting.parseInline(text)
@@ -43,17 +44,18 @@ internal fun MessageBody(text: String, modifier: Modifier = Modifier, emotePrefi
     }
     val highlights = remember(parsed, mentions) { mentions.resolve(parsed) }
     val palette = MaterialTheme.colorScheme
+    val link = if (own) palette.onPrimaryContainer else palette.secondary
     val personal = SpanStyle(color = palette.onTertiaryContainer, background = palette.tertiaryContainer)
     val broadcast = SpanStyle(color = palette.onPrimaryContainer, background = palette.primaryContainer, fontWeight = FontWeight.Bold)
-    fun inline(nodes: List<MessageInline>, prefix: String = "") = messageInlineText(nodes, palette.primary,
-        palette.onSecondaryContainer, palette.secondaryContainer, prefix, highlights, personal, broadcast)
+    fun inline(nodes: List<MessageInline>, prefix: String = "") = messageInlineText(nodes, link,
+        palette.onSurface, palette.surfaceContainer, prefix, highlights, personal, broadcast)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         parsed.blocks.forEach { block ->
             when (block) {
                 is MessageBlock.Paragraph -> Text(inline(block.children, emotePrefix.orEmpty()))
                 is MessageBlock.Quote -> {
                     val label = stringResource(R.string.message_formatted_quote)
-                    Surface(shape = MaterialTheme.shapes.small, color = palette.surfaceContainer,
+                    Surface(shape = MaterialTheme.shapes.small, color = palette.surfaceContainer, contentColor = palette.onSurface,
                         border = BorderStroke(1.dp, palette.outlineVariant),
                         modifier = Modifier.semantics { stateDescription = label }) {
                         Text(inline(block.children), Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
@@ -61,8 +63,8 @@ internal fun MessageBody(text: String, modifier: Modifier = Modifier, emotePrefi
                 }
                 is MessageBlock.CodeBlock -> {
                     val label = stringResource(R.string.message_formatted_code)
-                    Surface(shape = MaterialTheme.shapes.small, color = palette.secondaryContainer,
-                        contentColor = palette.onSecondaryContainer,
+                    Surface(shape = MaterialTheme.shapes.small, color = palette.surfaceContainer,
+                        contentColor = palette.onSurface,
                         modifier = Modifier.semantics { stateDescription = label }) {
                         Text(block.text, Modifier.padding(8.dp), fontFamily = FontFamily.Monospace)
                     }

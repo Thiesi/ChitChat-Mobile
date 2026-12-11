@@ -62,4 +62,8 @@ fun noBreakDate(at: TemporalAccessor, locale: Locale = Locale.getDefault(Locale.
  */
 fun messageTimeText(at: ZonedDateTime, locale: Locale, twentyFour: Boolean): String =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale).format(at).noBreak() + " " +
-        DateTimeFormatter.ofPattern(if (twentyFour) "HH:mm" else "h:mm a", locale).format(at).noBreak()
+        messageClockText(at, locale, twentyFour)
+
+/** The clock time of [messageTimeText] on its own. */
+internal fun messageClockText(at: ZonedDateTime, locale: Locale, twentyFour: Boolean): String =
+    DateTimeFormatter.ofPattern(if (twentyFour) "HH:mm" else "h:mm a", locale).format(at).noBreak()
