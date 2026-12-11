@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -173,7 +172,7 @@ internal fun ManageNotices(state: ManageRoomUi, session: SessionState, onCheck: 
     val outcome = state.outcome ?: return
     if (outcome.result == ChangeResult.UNSURE) WarningNotice(stringResource(R.string.room_change_unsure_lead), stringResource(R.string.room_change_unsure_body),
         Modifier.testTag("manage_unsure")) {
-        TextButton(onClick = onCheck, enabled = !state.loading && !session.busy, modifier = Modifier.testTag("manage_check")) {
+        LanternTextButton(onClick = onCheck, enabled = !state.loading && !session.busy, modifier = Modifier.testTag("manage_check")) {
             Text(stringResource(R.string.rooms_transfer_check))
         }
     } else if (shows(outcome.change)) when (outcome.result) {
@@ -263,8 +262,8 @@ private fun RemoveMemberDialog(member: RoomMember, room: RoomInfo, enabled: Bool
                 }
             }
         } },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
-        confirmButton = { TextButton(onClick = { onRemove(announce) }, enabled = enabled, modifier = Modifier.testTag("remove_confirm")) {
+        dismissButton = { LanternTextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { LanternTextButton(onClick = { onRemove(announce) }, enabled = enabled, modifier = Modifier.testTag("remove_confirm")) {
             Text(stringResource(R.string.room_member_remove_confirm), color = if (enabled) MaterialTheme.colorScheme.error else ChitChatTheme.colors.textMuted)
         } })
 }
@@ -314,8 +313,8 @@ fun InviteToRoomScreen(model: ManageRoomViewModel, session: SessionState, roomId
         AlertDialog(onDismissRequest = { inviting = null }, modifier = Modifier.lanternDialogEdge().testTag("invite_confirm"),
             title = { Text(stringResource(R.string.room_invite_title, row.username, room?.name.orEmpty())) },
             text = { DialogScrollBody { Text(stringResource(R.string.room_invite_body)) } },
-            dismissButton = { TextButton(onClick = { inviting = null }) { Text(stringResource(R.string.cancel)) } },
-            confirmButton = { TextButton(onClick = { inviting = null; model.invite(row) }, enabled = state.canChange, modifier = Modifier.testTag("invite_send")) {
+            dismissButton = { LanternTextButton(onClick = { inviting = null }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = { LanternTextButton(onClick = { inviting = null; model.invite(row) }, enabled = state.canChange, modifier = Modifier.testTag("invite_send")) {
                 Text(stringResource(R.string.room_invite_send))
             } })
     }
