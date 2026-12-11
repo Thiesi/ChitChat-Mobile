@@ -204,6 +204,12 @@ class AccountDeletionViewModel(private val operations: AccountOperations) : View
         if (operations.session.value.closure is ClosureState.NotClosed) viewModelScope.launch { operations.dismissClosure() }
     }
 
+    /** The app stopped: a proof still waiting for its code stays (it may be in an authenticator app); the rest is [leave]. */
+    fun background() {
+        if (mutable.value.stage == DeletionStage.VERIFYING && !mutable.value.verificationBusy) return
+        leave()
+    }
+
     private fun retire() {
         sequence++
         operation?.cancel(); verification?.cancel(); gate?.cancel()

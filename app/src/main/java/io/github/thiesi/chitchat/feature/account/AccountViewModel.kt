@@ -169,7 +169,16 @@ class AccountViewModel(private val operations: AccountOperations) : ViewModel() 
         }
     }
 
-    fun background() { if (mutable.value.stage != ExportStage.CHOOSING) cancel() }
+    /**
+     * The app stopped. A proof that still waits for its code stays: people switch to their authenticator app to read it, and
+     * nothing is on the wire. The outstanding system picker stays too. Everything else is cancelled, and leaving the screen
+     * cancels all of it ([cancel], from the app root).
+     */
+    fun background() {
+        val value = mutable.value
+        if (value.stage == ExportStage.CHOOSING || value.stage == ExportStage.VERIFYING && !value.verificationBusy) return
+        cancel()
+    }
 
     fun cancel() {
         val active = mutable.value.stage in setOf(ExportStage.CHOOSING, ExportStage.RUNNING, ExportStage.VERIFYING)

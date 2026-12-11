@@ -97,7 +97,7 @@ fun RecoveryKeyScreen(model: RecoveryKeyViewModel, session: SessionState, instal
     val state by model.state.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.foreground() }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) model.leave() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) model.background() }
     DisposableEffect(model) { onDispose { if (activity?.isChangingConfigurations != true) model.leave() } }
     var confirmingReplace by rememberSaveable { mutableStateOf(false) }
     val status = session.recoveryKey as? RecoveryKeyStatus.Known
