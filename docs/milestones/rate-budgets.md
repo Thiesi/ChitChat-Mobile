@@ -278,6 +278,8 @@ row 7 and the session-wide wait:
   by design.
 - The anonymous auth flows (`register.php`, password reset, MFA login, TOTP, account restore, native auth): outside the
   session, already typed on their own forms (AuthScreen's `rate_limited`, ResetPasswordForm's wait line), never row 7.
+- `mfa/step-up-totp.php` (#436): `totp_verification_ip`, `totp_verification` and `mfa_assertion`, three policies
+  (`TotpService.php:218–219`, `:178` at b2791a0), so its 429 keeps the session-wide path.
 - `guest_room_send`: guests are M7.
 - No client exists for `sessions_management`, MFA and TOTP management, moderation and admin, `application_icon_update`,
   `username_change` or `policy_preview`.

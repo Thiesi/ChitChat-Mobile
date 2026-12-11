@@ -53,9 +53,9 @@ class AccountViewModelTest {
     @Test fun passwordVerificationRetriesOnceAndWipesTransientExportBytes() = runTest(dispatcher) {
         start(); advanceUntilIdle()
         assertEquals(ExportStage.VERIFYING, model.state.value.stage)
-        model.verify("", false); advanceUntilIdle()
+        model.verify("", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals(0, fake.passwords)
-        model.verify("  exact fixture password  ", false); advanceUntilIdle()
+        model.verify("  exact fixture password  ", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals("  exact fixture password  ", fake.lastPassword)
         assertEquals(2, fake.exports)
         assertEquals(1, writes)
@@ -66,12 +66,12 @@ class AccountViewModelTest {
     @Test fun wrongPasswordAllowsCorrectionWithoutResubmittingProtectedAction() = runTest(dispatcher) {
         fake.passwordFailure = ApiFailure(FailureKind.HTTP, 403, "step_up_invalid_credentials")
         start(); advanceUntilIdle()
-        model.verify("wrong fixture", false); advanceUntilIdle()
+        model.verify("wrong fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals(ExportStage.VERIFYING, model.state.value.stage)
         assertFalse(model.state.value.verificationBusy)
         assertEquals(1, fake.exports)
         fake.passwordFailure = null
-        model.verify("correct fixture", false); advanceUntilIdle()
+        model.verify("correct fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals(2, fake.passwords)
         assertEquals(2, fake.exports)
         assertEquals(1, writes)
@@ -80,7 +80,7 @@ class AccountViewModelTest {
     @Test fun secondStepUpRejectionDoesNotLoopOrWriteAFile() = runTest(dispatcher) {
         fake.rejectEvenAfterVerification = true
         start(); advanceUntilIdle()
-        model.verify("fixture", false); advanceUntilIdle()
+        model.verify("fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals(ExportStage.FAILED, model.state.value.stage)
         assertEquals(2, fake.exports)
         assertEquals(1, fake.passwords)
@@ -90,13 +90,13 @@ class AccountViewModelTest {
     @Test fun metadataNeverOffersPasswordForMfaOrPasswordlessAccounts() = runTest(dispatcher) {
         fake.methods = VerificationMethods(false, false, 0)
         start(); advanceUntilIdle()
-        model.verify("fixture", false); advanceUntilIdle()
+        model.verify("fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals(0, fake.passwords)
         assertEquals(ExportStage.VERIFYING, model.state.value.stage)
         model.cancel()
         fake.methods = VerificationMethods(true, true, 8)
         start(); advanceUntilIdle()
-        model.verify("fixture", false); advanceUntilIdle()
+        model.verify("fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals(0, fake.passwords)
     }
 
@@ -104,10 +104,10 @@ class AccountViewModelTest {
         start(); advanceUntilIdle()
         fake.methods = VerificationMethods(true, true, 8)
         fake.passwordFailure = ApiFailure(FailureKind.HTTP, 403, "passkey_step_up_required")
-        model.verify("fixture", false); advanceUntilIdle()
+        model.verify("fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertTrue(model.state.value.methods!!.mfaEnabled)
         assertEquals(1, fake.exports)
-        model.verify("UNUSED-FIXTURE-CODE", true); advanceUntilIdle()
+        model.verify("UNUSED-FIXTURE-CODE", io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE); advanceUntilIdle()
         assertEquals(ExportStage.SAVED, model.state.value.stage)
         assertEquals(7, model.state.value.remainingCodes)
         assertEquals(1, fake.recoveries)
@@ -118,7 +118,7 @@ class AccountViewModelTest {
         fake.methods = VerificationMethods(true, true, 8)
         fake.recoveryFailure = ApiFailure(FailureKind.TIMEOUT)
         start(); advanceUntilIdle()
-        model.verify("UNUSED-FIXTURE-CODE", true); advanceUntilIdle()
+        model.verify("UNUSED-FIXTURE-CODE", io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE); advanceUntilIdle()
         assertEquals(ExportStage.FAILED, model.state.value.stage)
         assertTrue(model.state.value.recoveryMayBeSpent)
         assertEquals(1, fake.exports)
@@ -126,10 +126,82 @@ class AccountViewModelTest {
         assertEquals(0, writes)
     }
 
+    // --- #436 T1: the authenticator as a step-up proof ---
+    private val totp = io.github.thiesi.chitchat.core.account.StepUpProof.TOTP
+    private val withAuthenticator = VerificationMethods(true, true, 0, totpUsable = true)
+
+    @Test fun issue436AnAuthenticatorCodeVerifiesOnceAndTheActionRunsOnce() = runTest(dispatcher) {
+        fake.methods = withAuthenticator
+        start(); advanceUntilIdle()
+        model.verify("012345", totp); advanceUntilIdle()
+        assertEquals("012345", fake.lastTotp)
+        assertEquals(1, fake.totps); assertEquals(0, fake.recoveries); assertEquals(0, fake.passwords)
+        assertEquals(2, fake.exports); assertEquals(1, writes)
+        assertEquals(ExportStage.SAVED, model.state.value.stage)
+        assertNull("No recovery count from an authenticator", model.state.value.remainingCodes)
+    }
+
+    @Test fun issue436TheAuthenticatorIsOnlySentWhenUsable() = runTest(dispatcher) {
+        fake.methods = VerificationMethods(true, true, 8)
+        start(); advanceUntilIdle()
+        model.verify("012345", totp); advanceUntilIdle()
+        assertEquals(0, fake.totps)
+        assertEquals(ExportStage.VERIFYING, model.state.value.stage)
+    }
+
+    @Test fun issue436AWrongCodeKeepsTheDialogAndNothingIsResent() = runTest(dispatcher) {
+        fake.methods = withAuthenticator
+        fake.totpFailure = ApiFailure(FailureKind.HTTP, 403, "invalid_totp")
+        start(); advanceUntilIdle()
+        model.verify("111111", totp); advanceUntilIdle()
+        assertEquals(ExportStage.VERIFYING, model.state.value.stage)
+        assertEquals("invalid_totp", model.state.value.error?.code)
+        assertFalse(model.state.value.verificationBusy)
+        assertEquals(1, fake.totps); assertEquals(1, fake.exports)
+    }
+
+    @Test fun issue436AnUnavailableAuthenticatorIsHiddenForTheRestOfTheDialogAndNotAmbiguous() = runTest(dispatcher) {
+        fake.methods = VerificationMethods(true, true, 8, totpUsable = true)
+        fake.totpFailure = ApiFailure(FailureKind.HTTP, 503, "totp_unavailable")
+        start(); advanceUntilIdle()
+        model.verify("012345", totp); advanceUntilIdle()
+        val state = model.state.value
+        assertEquals(ExportStage.VERIFYING, state.stage)
+        assertFalse(state.methods!!.totpUsable)
+        assertEquals("The recovery choice remains", 8, state.methods!!.recoveryCodesRemaining)
+        assertFalse(state.recoveryMayBeSpent)
+        model.verify("012345", totp); advanceUntilIdle()
+        assertEquals("Not offered again", 1, fake.totps)
+        model.verify("UNUSED-FIXTURE-CODE", io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE); advanceUntilIdle()
+        assertEquals(ExportStage.SAVED, model.state.value.stage)
+    }
+
+    @Test fun issue436AnyOther503EndsTheActionAsToday() = runTest(dispatcher) {
+        for (failure in listOf(ApiFailure(FailureKind.HTTP, 503, null), ApiFailure(FailureKind.HTTP, 503, "maintenance_lockdown"))) {
+            fake.methods = withAuthenticator
+            fake.totpFailure = failure
+            start(); advanceUntilIdle()
+            model.verify("012345", totp); advanceUntilIdle()
+            assertEquals("${failure.code}", ExportStage.FAILED, model.state.value.stage)
+            assertFalse(model.state.value.recoveryMayBeSpent)
+            model.cancel(); model = AccountViewModel(fake)
+        }
+    }
+
+    @Test fun issue436AnAmbiguousCodeEndsTheActionWithoutTheSpentNoticeAndIsNeverResent() = runTest(dispatcher) {
+        fake.methods = withAuthenticator
+        fake.totpFailure = ApiFailure(FailureKind.TIMEOUT)
+        start(); advanceUntilIdle()
+        model.verify("012345", totp); advanceUntilIdle()
+        assertEquals(ExportStage.FAILED, model.state.value.stage)
+        assertFalse("Authenticator codes aren't finite (TL 4)", model.state.value.recoveryMayBeSpent)
+        assertEquals(1, fake.totps); assertEquals(1, fake.exports); assertEquals(0, writes)
+    }
+
     @Test fun backgroundCancelsWaitingVerificationAndNeverRetriesIt() = runTest(dispatcher) {
         start(); advanceUntilIdle()
         model.background(); advanceUntilIdle()
-        model.verify("fixture", false); advanceUntilIdle()
+        model.verify("fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals(ExportStage.CANCELLED, model.state.value.stage)
         assertNull(model.state.value.methods)
         assertEquals(0, fake.passwords)
@@ -151,7 +223,7 @@ class AccountViewModelTest {
         fake.methods = VerificationMethods(true, true, 8)
         fake.waitForRecovery = true
         start(); advanceUntilIdle()
-        model.verify("UNUSED-FIXTURE-CODE", true); runCurrent()
+        model.verify("UNUSED-FIXTURE-CODE", io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE); runCurrent()
         model.background(); advanceUntilIdle()
         assertEquals(ExportStage.CANCELLED, model.state.value.stage)
         assertTrue(model.state.value.recoveryMayBeSpent)
@@ -183,7 +255,7 @@ class AccountViewModelTest {
         fake.methods = VerificationMethods(true, true, 8)
         fake.recoveryFailure = ApiFailure(FailureKind.HTTP, 429, "rate_limited", 30, localGate = true)
         start(); advanceUntilIdle()
-        model.verify("UNUSED-FIXTURE-CODE", true); advanceUntilIdle()
+        model.verify("UNUSED-FIXTURE-CODE", io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE); advanceUntilIdle()
         assertEquals(ExportStage.FAILED, model.state.value.stage)
         assertFalse(model.state.value.recoveryMayBeSpent)
     }
@@ -192,7 +264,7 @@ class AccountViewModelTest {
         fake.methods = VerificationMethods(true, true, 8)
         fake.recoveryFailure = ApiFailure(FailureKind.HTTP, 429, "rate_limited")
         start(); advanceUntilIdle()
-        model.verify("UNUSED-FIXTURE-CODE", true); advanceUntilIdle()
+        model.verify("UNUSED-FIXTURE-CODE", io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE); advanceUntilIdle()
         assertEquals(ExportStage.FAILED, model.state.value.stage)
         assertFalse(model.state.value.recoveryMayBeSpent)
         assertEquals(1, fake.recoveries)
@@ -220,7 +292,9 @@ class AccountViewModelTest {
     private class Accounts : AccountOperations {
         override val session = MutableStateFlow(SessionState(generation = 1, phase = SessionPhase.AUTHENTICATED,
             user = SessionUser(7, "Alice", listOf("member"), 1, false)))
-        var opens = 0; var exports = 0; var passwords = 0; var recoveries = 0
+        var opens = 0; var exports = 0; var passwords = 0; var recoveries = 0; var totps = 0
+        var totpFailure: ApiFailure? = null
+        var lastTotp: String? = null
         var verified = false
         var rejectEvenAfterVerification = false
         var methods = VerificationMethods(false, true, 8)
@@ -249,6 +323,10 @@ class AccountViewModelTest {
                     verified = true
                 }
                 override suspend fun createRecoveryKey(): io.github.thiesi.chitchat.core.account.CreatedRecoveryKey = error("No recovery key in this fixture")
+                override suspend fun verifyTotp(code: String) {
+                    totps++; lastTotp = code
+                    totpFailure?.let { throw it }; verified = true
+                }
                 override suspend fun verifyRecovery(code: String): Int {
                     recoveries++
                     if (waitForRecovery) awaitCancellation()

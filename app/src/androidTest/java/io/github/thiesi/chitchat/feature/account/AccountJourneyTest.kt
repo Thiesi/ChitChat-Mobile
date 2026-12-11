@@ -173,7 +173,7 @@ class AccountJourneyTest {
         compose.onNodeWithText("Current password").performTextInput("unsent-fixture-password")
         compose.runOnIdle { session.value = SessionState(generation = 2, phase = SessionPhase.SIGNED_OUT) }
         compose.onNodeWithText("Confirm it's you to export your personal data").assertDoesNotExist()
-        compose.runOnIdle { model.verify("late-fixture", false); assertEquals(0, fake.passwordChecks); assertEquals(0, writes) }
+        compose.runOnIdle { model.verify("late-fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); assertEquals(0, fake.passwordChecks); assertEquals(0, writes) }
     }
 
     @Test fun systemPickerUsesCreateDocumentAndCancellationNeverDownloads() {

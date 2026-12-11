@@ -61,10 +61,45 @@ class AccountDeletionViewModelTest {
     @Test fun verifyingRetriesOnce() = runTest(dispatcher) {
         fake.stepUp = true; advanceUntilIdle()
         model.delete(); advanceUntilIdle()
-        model.verify("fixture-password", recovery = false); advanceUntilIdle()
+        model.verify("fixture-password", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertTrue(fake.verified)
         assertEquals("The 403 and one retry", 2, fake.posts)
         assertNull(model.state.value.refusal)
+    }
+
+    // --- #436 T1: the authenticator as this dialog's step-up proof ---
+    private val totp = io.github.thiesi.chitchat.core.account.StepUpProof.TOTP
+
+    @Test fun issue436AnAuthenticatorCodeVerifiesAndTheDeletionRetriesOnce() = runTest(dispatcher) {
+        fake.stepUp = true; fake.methods = VerificationMethods(true, false, 0, totpUsable = true); advanceUntilIdle()
+        model.delete(); advanceUntilIdle()
+        model.verify("012345", totp); advanceUntilIdle()
+        assertEquals(1, fake.totps)
+        assertEquals("The 403 and one retry", 2, fake.posts)
+    }
+
+    @Test fun issue436AWrongOrUnavailableAuthenticatorKeepsTheDialogAndAnyOther503EndsIt() = runTest(dispatcher) {
+        fake.stepUp = true; fake.methods = VerificationMethods(true, false, 3, totpUsable = true); advanceUntilIdle()
+        model.delete(); advanceUntilIdle()
+        fake.totpFailure = ApiFailure(FailureKind.HTTP, 403, "invalid_totp")
+        model.verify("111111", totp); advanceUntilIdle()
+        assertEquals(DeletionStage.VERIFYING, model.state.value.stage)
+        assertEquals("invalid_totp", model.state.value.error?.code)
+        fake.totpFailure = ApiFailure(FailureKind.HTTP, 503, "totp_unavailable")
+        model.verify("222222", totp); advanceUntilIdle()
+        assertEquals(DeletionStage.VERIFYING, model.state.value.stage)
+        assertFalse("Hidden for the rest of the dialog", model.state.value.methods!!.totpUsable)
+        model.verify("333333", totp); advanceUntilIdle()
+        assertEquals("Not offered again", 2, fake.totps)
+        assertEquals("No resend of the deletion", 1, fake.posts)
+        model.cancelVerification(); advanceUntilIdle()
+        // Guard (TL condition 1): another 503 keeps today's handling and ends the verification.
+        fake.methods = VerificationMethods(true, false, 3, totpUsable = true)
+        fake.totpFailure = ApiFailure(FailureKind.HTTP, 503, null)
+        model.delete(); advanceUntilIdle()
+        model.verify("444444", totp); advanceUntilIdle()
+        assertNotEquals(DeletionStage.VERIFYING, model.state.value.stage)
+        assertEquals(3, fake.totps)
     }
 
     @Test fun definiteRefusalsShowOnTheScreenAndUnknownDoesNot() = runTest(dispatcher) {
@@ -209,6 +244,9 @@ class AccountDeletionViewModelTest {
         var cancelled = false
         var stepUp = false
         var verified = false
+        var methods = VerificationMethods(false, true, 8)
+        var totps = 0
+        var totpFailure: ApiFailure? = null
         var result: ClosureResult = ClosureResult.Closed("2026-12-02T10:00:00+00:00")
         override suspend fun checkClosure() {
             checks++
@@ -219,7 +257,8 @@ class AccountDeletionViewModelTest {
         override suspend fun open(): AccountAccess = object : AccountAccess {
             override fun ensureCurrent() = Unit
             override suspend fun export() = error("No export here")
-            override suspend fun verificationMethods() = VerificationMethods(false, true, 8)
+            override suspend fun verificationMethods() = methods
+            override suspend fun verifyTotp(code: String) { totps++; totpFailure?.let { throw it }; verified = true }
             override suspend fun verifyPassword(password: String) { verified = true }
             override suspend fun verifyRecovery(code: String) = error("No recovery code here")
             override suspend fun createRecoveryKey() = error("No recovery key here")

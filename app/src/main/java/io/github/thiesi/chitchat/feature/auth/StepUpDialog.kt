@@ -38,7 +38,7 @@ import io.github.thiesi.chitchat.core.ui.InlineError
 /** Reusable sensitive-action prompt; credentials stay inside its non-saveable input/request. */
 @Composable
 internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boolean, errorMessage: String?,
-    onVerify: (String, Boolean) -> Unit, onCancel: () -> Unit) {
+    onVerify: (String, io.github.thiesi.chitchat.core.account.StepUpProof) -> Unit, onCancel: () -> Unit) {
     var recoveryChosen by remember { mutableStateOf(false) }
     var secret by remember(methods.mfaEnabled, methods.hasPassword) { mutableStateOf("") }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { secret = "" }
@@ -51,7 +51,7 @@ internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boo
         if (canEnter && !busy && filled) {
             val entered = secret
             secret = ""; focus.clearFocus(); keyboard?.hide()
-            onVerify(entered, recovery)
+            onVerify(entered, if (recovery) io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE else io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD)
         }
     }
     // A form dialog (P-220 amendment): its own window above the keyboard, so Verify and Cancel never sit under it, and one

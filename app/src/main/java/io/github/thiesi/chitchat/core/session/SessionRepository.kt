@@ -8,6 +8,7 @@ import io.github.thiesi.chitchat.core.network.SessionHttp
 import io.github.thiesi.chitchat.core.network.SessionReply
 import io.github.thiesi.chitchat.core.network.SessionUser
 import io.github.thiesi.chitchat.core.network.SignInProvider
+import io.github.thiesi.chitchat.core.network.isTotpUnavailable
 import io.github.thiesi.chitchat.core.server.ServerAddress
 import io.github.thiesi.chitchat.core.conversation.ChatPolicy
 import io.github.thiesi.chitchat.core.conversation.DisplayPreferences
@@ -58,8 +59,21 @@ enum class ResetOutcome {
 /** A reset challenge or proof is used within four minutes; the server expires it after five (password-recovery.md). */
 private const val RESET_CHALLENGE_REUSE_MS = 4 * 60 * 1000L
 
-/** A pending reset waiting for MFA: not signed in (password-recovery.md). [methods] as the server listed them. */
-data class PendingReset(val methods: List<String>, val expiresAt: String?)
+/**
+ * A pending reset waiting for MFA: not signed in (password-recovery.md). [methods] as the server listed them.
+ * [totpUnavailable] (#436): this pending reset's authenticator answered `503 totp_unavailable`, so it isn't offered again.
+ */
+data class PendingReset(val methods: List<String>, val expiresAt: String?, val totpUnavailable: Boolean = false)
+
+/**
+ * #436: a pending sign-in's or restoration's MFA methods that this app can complete (method names only, from the 202's
+ * `methods`, which b2791a0 builds with the same `pendingMethods()` as the bootstrap's `mfa_pending`). Memory only, in this
+ * generation's state: cleared when signed in, and gone with the state on sign-out, invalidation or a runtime change.
+ * [totpUnavailable]: the authenticator answered `503 totp_unavailable` in this pending sign-in.
+ */
+data class PendingMfa(val methods: Set<String>, val totpUnavailable: Boolean = false) {
+    val totpOffered get() = "totp" in methods && !totpUnavailable
+}
 
 /** The reset flow's state inside the ANONYMOUS phase (TL: no new phase; a pending reset is not signed in). */
 data class ResetState(
@@ -92,6 +106,8 @@ data class SessionState(
     val storageWarning: Boolean = false,
     val logoutUnconfirmed: Boolean = false,
     val recoveryCodesRemaining: Int? = null,
+    /** #436: set only in PENDING_MFA (see [PendingMfa]). */
+    val pendingMfa: PendingMfa? = null,
     val authFlow: AuthFlow = AuthFlow.SIGN_IN,
     val registration: RegistrationPreparation = RegistrationPreparation.IDLE,
     val accountRestored: Boolean = false,
@@ -173,6 +189,8 @@ interface SessionController {
     suspend fun connect(server: ServerAddress?)
     suspend fun signIn(username: String, password: String, restore: Boolean = false)
     suspend fun completeRecovery(code: String)
+    /** #436: the pending sign-in's or restoration's authenticator code; one POST, never resent. */
+    suspend fun completeTotp(code: String) {}
     suspend fun refresh()
     suspend fun signOut()
     suspend fun selectAuthFlow(flow: AuthFlow)
@@ -188,6 +206,8 @@ interface SessionController {
     suspend fun resetPassword(username: String, recoveryKey: String, newPassword: String) {}
     /** The pending reset's sign-in recovery code (O4b). */
     suspend fun completeResetRecovery(code: String) {}
+    /** #436: the pending reset's authenticator code; one POST, never resent. */
+    suspend fun completeResetTotp(code: String) {}
     /** Cancel reset: `cancel.php`; only an acknowledged cancel means nothing changed (O4b). */
     suspend fun cancelReset() {}
     /** Check after an Unknown deletion: one session read, never a resend (D1, TL C2). */
@@ -385,6 +405,26 @@ class SessionRepository internal constructor(
         catch (failure: ApiFailure) { failed(active, failure) }
     }
 
+    /**
+     * #436 (TL): `mfa/login-totp.php` for the pending sign-in or restoration, only while its methods list totp and the
+     * authenticator hasn't answered unavailable. The code is sent as given (the field allows digits only). Restoration
+     * requires `restored`, as the recovery code does. `503 totp_unavailable` is definite: no wait, no refresh flag, and the
+     * authenticator isn't offered again in this pending sign-in. Every other outcome takes [completeRecovery]'s path.
+     */
+    override suspend fun completeTotp(code: String) {
+        val active = begin(SessionPhase.PENDING_MFA) { it.pendingMfa?.totpOffered == true } ?: return
+        try {
+            val reply = active.api.totp(code, active.csrf!!)
+            if (mutable.value.authFlow == AuthFlow.RESTORE && !reply.restored) throw ApiFailure(FailureKind.INCOMPATIBLE)
+            authenticated(active, reply)
+        } catch (failure: ApiFailure) {
+            failed(active, failure)
+            if (failure.isTotpUnavailable()) lock.withLock {
+                if (runtime === active) mutable.value = mutable.value.let { it.copy(pendingMfa = it.pendingMfa?.copy(totpUnavailable = true)) }
+            }
+        }
+    }
+
     override suspend fun selectAuthFlow(flow: AuthFlow) = lock.withLock {
         val current = mutable.value
         val active = runtime ?: return@withLock
@@ -580,6 +620,42 @@ class SessionRepository internal constructor(
         }
     }
 
+    /**
+     * #436: the pending reset's `mfa-totp.php`, gated like [completeResetRecovery] on its methods listing totp (and not
+     * answered unavailable). `503 totp_unavailable` is definite: the pending reset is kept, nothing is uncertain, and the
+     * authenticator isn't offered again for it. Never resent.
+     */
+    override suspend fun completeResetTotp(code: String) {
+        val pending = lock.withLock {
+            val active = runtime ?: return@withLock null
+            val current = mutable.value
+            val reset = current.reset.pending
+            if (current.phase != SessionPhase.ANONYMOUS || current.busy || reset == null || "totp" !in reset.methods ||
+                reset.totpUnavailable || active.csrf == null || current.refreshRequired ||
+                clock.millis() < current.retryAtMillis) return@withLock null
+            mutable.value = current.copy(busy = true, error = null)
+            active to active.pendingReset
+        } ?: return
+        val (active, attempt) = pending
+        try { authenticated(active, active.api.resetMfaTotp(code, active.csrf!!), reset = true) }
+        catch (failure: ApiFailure) {
+            if (failure.status == 409 && failure.code == "reset_not_pending") lock.withLock {
+                if (runtime === active) {
+                    active.pendingReset = null
+                    mutable.value = mutable.value.copy(busy = false, error = null,
+                        reset = mutable.value.reset.copy(pending = null, outcome = ResetOutcome.EXPIRED))
+                }
+            } else {
+                resetFailed(active, failure, attempt, keepPending = true)
+                if (failure.isTotpUnavailable()) lock.withLock {
+                    if (runtime === active) mutable.value = mutable.value.let {
+                        it.copy(reset = it.reset.copy(pending = it.reset.pending?.copy(totpUnavailable = true)))
+                    }
+                }
+            }
+        }
+    }
+
     override suspend fun cancelReset() {
         val pending = lock.withLock {
             val active = runtime ?: return@withLock null
@@ -615,8 +691,9 @@ class SessionRepository internal constructor(
     private suspend fun resetFailed(active: Runtime, failure: ApiFailure, attempt: UncertainReset?, keepPending: Boolean) = lock.withLock {
         if (runtime !== active) return@withLock
         val lockdown = failure.status == 503 && failure.code == "maintenance_lockdown"
+        // #436: the authenticator's own 503 is rolled back with the verification, so nothing can have committed.
         val uncertain = failure.kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT, FailureKind.INCOMPATIBLE,
-            FailureKind.REDIRECT) || ((failure.status ?: 0) >= 500 && !lockdown)
+            FailureKind.REDIRECT) || ((failure.status ?: 0) >= 500 && !lockdown && !failure.isTotpUnavailable())
         if (uncertain) attempt?.let { active.uncertainReset = it }
         failLocked(active, failure)
         if (runtime !== active) return@withLock
@@ -724,11 +801,11 @@ class SessionRepository internal constructor(
         }
     }
 
-    private suspend fun begin(phase: SessionPhase): Runtime? = lock.withLock {
+    private suspend fun begin(phase: SessionPhase, allowed: (SessionState) -> Boolean = { true }): Runtime? = lock.withLock {
         val active = runtime ?: return@withLock null
         val current = mutable.value
         if (current.phase != phase || current.busy || active.csrf == null || current.refreshRequired ||
-            clock.millis() < current.retryAtMillis) return@withLock null
+            clock.millis() < current.retryAtMillis || !allowed(current)) return@withLock null
         mutable.value = current.copy(busy = true, error = null)
         active
     }
@@ -802,13 +879,14 @@ class SessionRepository internal constructor(
         active.csrf = reply.csrfToken
         if (reply.mfaRequired) {
             mutable.value = mutable.value.copy(phase = SessionPhase.PENDING_MFA, user = null, busy = true,
+                pendingMfa = PendingMfa(reply.methods.filter { it in io.github.thiesi.chitchat.core.network.SUPPORTED_MFA_METHODS }.toSet()),
                 error = null, recoveryCodesRemaining = null, chatPolicy = null, privacy = null, shareTyping = null,
                 attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown)
             persist(active, null)
         } else {
             active.signedInAt = clock.millis()
             active.expectedUserId = reply.user!!.id
-            mutable.value = mutable.value.copy(phase = SessionPhase.AUTHENTICATED, user = reply.user,
+            mutable.value = mutable.value.copy(phase = SessionPhase.AUTHENTICATED, user = reply.user, pendingMfa = null,
                 busy = true, error = null, recoveryCodesRemaining = reply.recoveryCodesRemaining,
                 chatPolicy = null, privacy = null, shareTyping = null, attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown,
                 accountRestored = reply.restored, registrationMayHaveSucceeded = false, rules = reply.rules,
@@ -1185,12 +1263,15 @@ class SessionRepository internal constructor(
         val transient = failure.kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT)
         val needsRefresh = failure.code == "csrf_failed" ||
             (transient && !(keepToken && current.phase != SessionPhase.CONNECTING && active.csrf != null)) ||
-            ((current.authFlow == AuthFlow.REGISTER || current.authFlow == AuthFlow.RESET) && current.busy && (failure.status ?: 0) >= 500)
+            ((current.authFlow == AuthFlow.REGISTER || current.authFlow == AuthFlow.RESET) && current.busy && (failure.status ?: 0) >= 500 &&
+                !failure.isTotpUnavailable()) // #436: definite, the reset stays usable
+
         if (needsRefresh) active.csrf = null
         mutable.value = current.copy(
             phase = if (current.phase == SessionPhase.CONNECTING) SessionPhase.INVALIDATED else current.phase,
             busy = false, error = failure, refreshRequired = needsRefresh,
-            retryAtMillis = if (failure.status == 429 || failure.status == 503)
+            // #436: `503 totp_unavailable` sets no wait, so the recovery code stays usable at once.
+            retryAtMillis = if (failure.status == 429 || (failure.status == 503 && !failure.isTotpUnavailable()))
                 clock.millis() + (failure.retryAfterSeconds ?: 30) * 1000 else current.retryAtMillis,
         )
     }

@@ -75,7 +75,7 @@ class RoomsViewModel(private val operations: RoomOperations, private val realtim
     fun chooseTransferTarget(member: io.github.thiesi.chitchat.core.rooms.RoomTransferMember) { transferFlow?.choose(member) }
     fun cancelTransferConfirm() { transferFlow?.cancelConfirm() }
     fun confirmTransfer() { if (canMutate()) transferFlow?.confirm() }
-    fun verifyTransfer(secret: String, recovery: Boolean) { transferFlow?.verify(secret, recovery) }
+    fun verifyTransfer(secret: String, proof: io.github.thiesi.chitchat.core.account.StepUpProof) { transferFlow?.verify(secret, proof) }
     fun cancelTransferVerification() { transferFlow?.cancelVerification() }
     fun checkTransferRoom() { transferFlow?.checkRoom() }
     private fun openTransfer(room: RoomInfo?) {
