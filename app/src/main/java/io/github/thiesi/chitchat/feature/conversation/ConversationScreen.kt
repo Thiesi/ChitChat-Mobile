@@ -150,6 +150,7 @@ import io.github.thiesi.chitchat.feature.targets.MessageTargetViewModel
 import io.github.thiesi.chitchat.feature.targets.ReplyPreview
 import io.github.thiesi.chitchat.feature.targets.RequestedMessageMarker
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import io.github.thiesi.chitchat.feature.completion.*
@@ -225,6 +226,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     var quickReaction by remember { mutableStateOf<RoomReactionRequest?>(null) }
     var helpOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val composerDialog = reportModal || helpOpen || actions != null || replyOptions != null || state.authorDialog != null || state.reactionDialog != null ||
+    // Only for that change: what follows in the picker (checking the history, a fresh choice) is the picker's own.
+    LaunchedEffect(quickReaction) { if (quickReaction != null) { model.state.first { !it.busy }; quickReaction = null } }
         attach.modalOpen || state.attachmentReview != null || viewerOpen ||
         io.github.thiesi.chitchat.core.ui.LocalFileTransfers.current?.dialogOpen == true
     fun paneInteractive() = isCurrentEntry() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !obscured &&
