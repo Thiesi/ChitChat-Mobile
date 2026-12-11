@@ -2,7 +2,8 @@ package io.github.thiesi.chitchat.feature.direct
 
 import io.github.thiesi.chitchat.core.ui.JumpToLatestPill
 import io.github.thiesi.chitchat.core.ui.jumpPillSpace
-import io.github.thiesi.chitchat.core.ui.rememberEndInView
+import io.github.thiesi.chitchat.core.ui.StayAtEnd
+import io.github.thiesi.chitchat.core.ui.rememberInView
 import io.github.thiesi.chitchat.core.ui.UnsureNotice
 import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
@@ -612,7 +613,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                     }
                     // The newest message isn't the last one here, so the way back to it stays even at the end of the list.
                     val elsewhere = state.newerAvailable || !state.latestWindow
-                    val newestInView = rememberEndInView(timeline, "direct:${state.messages.lastOrNull()?.id}")
+                    val newestInView = rememberInView(timeline, "direct:${state.messages.lastOrNull()?.id}")
+                    StayAtEnd(timeline)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(Modifier.fillMaxSize().rateFitTimeline(rateFit, rateWindow).testTag("dm_timeline"), timeline,
                         contentPadding = PaddingValues(horizontal = 16.dp)) {
