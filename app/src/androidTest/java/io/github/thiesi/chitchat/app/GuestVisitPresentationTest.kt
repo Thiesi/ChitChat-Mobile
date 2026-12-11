@@ -114,7 +114,7 @@ class GuestVisitPresentationTest {
         for ((outcome, text) in listOf(
             GuestStart.BLOCKED to "Guest visits from your connection are paused for a while. You can still sign in with an account.",
             GuestStart.FULL to "There are already several guests from your connection. Try again later.",
-            GuestStart.RULES_CHANGED to "The Common Room updated its rules just now. Please look again.",
+            GuestStart.RULES_CHANGED to "The Common Room updated its rules just now. Look again.",
             GuestStart.NOT_STARTED to "Your visit didn’t start. You can try again.")) {
             shown.value = idle.copy(guestStart = outcome)
             compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
