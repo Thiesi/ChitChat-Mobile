@@ -51,6 +51,12 @@ enum class RateBudget {
      */
     ROOM_MENTIONABLE_USER_SEARCH,
 
+    /** `room_invite`: `public/api/v1/rooms/invite.php:23–26`, before RoomService. */
+    ROOM_INVITE,
+
+    /** `room_invitable_user_search`: `public/api/v1/admin/rooms/search-users.php:21–24`, before the lookup. */
+    ROOM_INVITABLE_USER_SEARCH,
+
     /** `direct_message_send`: `public/api/v1/direct-messages/send.php:23–24`, before DirectMessageService. */
     DIRECT_MESSAGE_SEND,
 
