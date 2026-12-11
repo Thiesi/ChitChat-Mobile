@@ -136,7 +136,7 @@ class ModerationProtocolTest {
         server.enqueue(json(changedProfile("moderation", Json.parseToJsonElement(facts))))
         val powers = SessionProfileRepository(sessions).load(session, ProfileRequest(8, 43)).moderation!!; take()
         assertEquals("Lounge", powers.room!!.roomName); assertNull(powers.guest)
-        assertEquals(Instant.parse("2026-12-12T09:30:00Z"), powers.room!!.mute!!.until)
+        assertEquals(Instant.parse("2026-12-12T09:30:00Z"), powers.room.mute!!.until)
         assertEquals(listOf(ModerationKind.UNMUTE_IN_ROOM, ModerationKind.REMOVE_FROM_ROOM), powers.roomKinds())
         assertEquals(listOf(ModerationKind.MUTE_EVERYWHERE, ModerationKind.REQUIRE_NAME, ModerationKind.SIGN_OUT), powers.serverKinds())
     }

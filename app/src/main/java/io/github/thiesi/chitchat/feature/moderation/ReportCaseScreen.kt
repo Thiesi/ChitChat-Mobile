@@ -221,7 +221,7 @@ private fun MessageThen(message: ReportedMessage, name: String, display: Display
         if (text != null) Text(text, Modifier.testTag("case_message_text")) else if (message.file == null) Muted(stringResource(R.string.case_message_empty))
         message.file?.let { file ->
             val locale = LocalConfiguration.current.locales[0]
-            Text(stringResource(R.string.case_file, "⁨${FileNames.withoutBidiControls(file.name)}⁩", file.mimeType,
+            Text(stringResource(R.string.case_file, "\u2068${FileNames.withoutBidiControls(file.name)}\u2069", file.mimeType,
                 sizeText(attachmentSizeText(file.bytes.coerceAtLeast(0), locale))), style = MaterialTheme.typography.bodyMedium)
         }
         message.sentAt?.let { at -> Muted(time(at, display).let { if (message.edited) stringResource(R.string.case_message_edited, it) else it }) }

@@ -76,7 +76,7 @@
     <string name="case_reports">What people said</string>
     <string name="case_category_other">Another reason</string>
     <string name="case_history">All reports about %1$s</string>
-    <string name="case_history_counts">%1$d open, %2$d claimed, %3$d resolved, %4$d dismissed</string>
+    <string name="case_history_counts">Open: %1$d · Claimed: %2$d · Resolved: %3$d · Dismissed: %4$d</string>
 
     <!-- Closing it. -->
     <string name="case_close_title">Close this report?</string>

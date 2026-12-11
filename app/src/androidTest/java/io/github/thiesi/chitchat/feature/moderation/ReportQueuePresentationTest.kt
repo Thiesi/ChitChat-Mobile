@@ -75,8 +75,9 @@ class ReportQueuePresentationTest {
 
     private fun queue(prefix: String, scale: Float, dark: Boolean, server: Server) {
         val model = ReportQueueViewModel(server)
+        val session = server.session.value
         var opened = 0L
-        show(scale, dark) { ReportQueueScreen(model, server.session.value) { opened = it } }
+        show(scale, dark) { ReportQueueScreen(model, session) { opened = it } }
         compose.waitUntil(5_000) { model.state.value.cases != null }
         compose.waitForIdle()
         node("queue_status:OPEN").assertIsSelected().assertHeightIsAtLeast(48.dp)
@@ -137,8 +138,8 @@ class ReportQueuePresentationTest {
     }
 
     private fun case(id: Long, scale: Float, dark: Boolean, server: Server): ReportCaseViewModel {
-        val model = ReportCaseViewModel(server, server)
-        show(scale, dark) { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { ReportCaseScreen(model, server.session.value, id, onModerate = { false }, onHistory = {}) } }
+        val model = ReportCaseViewModel(server, server); val session = server.session.value
+        show(scale, dark) { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { ReportCaseScreen(model, session, id, onModerate = { false }, onHistory = {}) } }
         compose.waitUntil(5_000) { model.state.value.detail != null && model.state.value.history != null &&
             (id != 9L || model.state.value.message != null) }
         compose.waitForIdle()
