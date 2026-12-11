@@ -25,6 +25,18 @@ internal class MfaStatus(
 }
 
 @Serializable
+internal class ConfirmAuthenticatorRequest(@SerialName("enrollment_id") val id: String, val code: String)
+
+@Serializable
+internal class CancelAuthenticatorRequest(@SerialName("enrollment_id") val id: String)
+
+@Serializable
+internal class RenamePasskeyRequest(@SerialName("credential_id") val id: Long, val label: String)
+
+@Serializable
+internal class RemovePasskeyRequest(@SerialName("credential_id") val id: Long)
+
+@Serializable
 internal class IdentityMethodsReply(@SerialName("has_password") val hasPassword: Boolean)
 
 @Serializable
