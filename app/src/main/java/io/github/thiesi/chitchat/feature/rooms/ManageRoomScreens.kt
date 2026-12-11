@@ -119,7 +119,7 @@ fun ManageRoomScreen(model: ManageRoomViewModel, session: SessionState, roomId: 
         val shown = snapshot.members.filter { filter.isBlank() || it.username.contains(filter.trim(), ignoreCase = true) }
         items(shown, key = { "member:${it.id}" }) { row ->
             val line = memberLine(row, session.user?.id == row.id)
-            ListRow(row.username, AnnotatedString(line), "${row.username}, $line", "manage_member:${row.id}", onClick = { person = row.id }) {
+            ListRow(row.username, AnnotatedString(line), "${row.username}, $line", "manage_member:${row.id}", wholeLine = true, onClick = { person = row.id }) {
                 Pebble(row.username, row.id, size = 48.dp)
             }
         }

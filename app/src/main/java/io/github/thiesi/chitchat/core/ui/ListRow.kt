@@ -59,10 +59,11 @@ internal fun ListSection(label: String, modifier: Modifier = Modifier) {
 /**
  * [description] is what TalkBack reads for the whole row, because the visible order (name, line, time, badge) isn't the
  * order it makes sense in. At large text the two lines may each take a second line, since less of them fits.
+ * [wholeLine] gives the line one more, where its end matters (until when someone is muted, since when they've been here).
  */
 @Composable
 internal fun ListRow(name: String, secondary: AnnotatedString?, description: String, tag: String, modifier: Modifier = Modifier,
-    time: String? = null, enabled: Boolean = true, onLongClickLabel: String? = null, onLongClick: (() -> Unit)? = null,
+    time: String? = null, wholeLine: Boolean = false, enabled: Boolean = true, onLongClickLabel: String? = null, onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit, badges: (@Composable () -> Unit)? = null, identity: @Composable () -> Unit) {
     val colors = ChitChatTheme.colors
     val lines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1
@@ -76,7 +77,7 @@ internal fun ListRow(name: String, secondary: AnnotatedString?, description: Str
             Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = lines,
                 overflow = TextOverflow.Ellipsis)
             if (!secondary.isNullOrEmpty()) Text(secondary, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted,
-                maxLines = lines, overflow = TextOverflow.Ellipsis)
+                maxLines = if (wholeLine) lines + 1 else lines, overflow = TextOverflow.Ellipsis)
         }
         if (time != null || badges != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (time != null) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.textMuted, maxLines = 1)
