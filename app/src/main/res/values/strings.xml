@@ -368,7 +368,7 @@
     <string name="notifications_refresh">Refresh</string>
     <string name="notifications_latest">Latest</string>
     <string name="notifications_mark_all">Mark all as read</string>
-    <string name="notifications_mark_read">Mark as read</string>
+    <string name="notifications_mark_read">Mark as read: %1$s</string>
     <string name="notifications_unread">Unread</string>
     <string name="notifications_empty">Nothing here yet. Mentions and pings will show up here.</string>
     <string name="notifications_empty_range">Nothing left in this older part. Latest brings you back to the newest.</string>
