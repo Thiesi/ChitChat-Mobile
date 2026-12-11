@@ -57,6 +57,9 @@ sealed interface PushPhoneStatus {
     /** The subscribe request may or may not have reached the server. */
     data object Unconfirmed : PushPhoneStatus
     data class DistributorFailed(val reason: DistributorFailure) : PushPhoneStatus
+
+    /** Set up, or being set up: the same account's next sign-in sets it up again by itself (#437). */
+    val comesBack: Boolean get() = this == On || this == Waiting || this == Finishing
 }
 
 enum class DistributorFailure { NETWORK, ACTION_REQUIRED, OTHER }
