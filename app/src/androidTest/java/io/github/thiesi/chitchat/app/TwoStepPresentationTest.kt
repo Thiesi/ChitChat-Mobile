@@ -114,7 +114,6 @@ class TwoStepPresentationTest {
         compose.runOnIdle { assertEquals("Opened once", 1, opened); assertTrue(model.state.value.setup!!.opened) }
 
         val copied = mutableListOf<String>()
-        val session = accounts.session.value
         show(scale, dark) { AuthenticatorSetupScreen(model, session, "The Common Room", copy = { copied += it; true }, onDone = {}) }
         scenario!!.onActivity { assertTrue("Out of screenshots", it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) }
         compose.onNodeWithTag("authenticator_qr").performScrollTo().assertIsDisplayed().assertWidthIsAtLeast(200.dp).assertHeightIsAtLeast(200.dp)

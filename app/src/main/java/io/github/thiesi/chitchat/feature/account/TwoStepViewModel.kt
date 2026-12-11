@@ -121,7 +121,7 @@ class TwoStepViewModel(private val operations: AccountOperations) : ViewModel() 
     fun startAgain() {
         val shown = mutable.value.setup ?: return
         if (shown.busy || shown.problem != SetupProblem.Expired && shown.problem != SetupProblem.NotTurnedOn || !ready()) return
-        setup(shown) { access -> shown.copy(setup = withStepUp({ access.beginAuthenticator() }, { gate.await(access) })) }
+        setup(shown) { access -> shown.copy(setup = withStepUp({ access.beginAuthenticator() }, { gate.await(access) }), problem = null) }
     }
 
     fun confirm(typed: String) {
