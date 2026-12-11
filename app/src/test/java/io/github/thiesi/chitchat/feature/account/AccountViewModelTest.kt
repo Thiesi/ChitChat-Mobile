@@ -198,9 +198,19 @@ class AccountViewModelTest {
         assertEquals(1, fake.totps); assertEquals(1, fake.exports); assertEquals(0, writes)
     }
 
-    @Test fun backgroundCancelsWaitingVerificationAndNeverRetriesIt() = runTest(dispatcher) {
+    @Test fun aWaitingProofSurvivesASwitchToAnotherApp() = runTest(dispatcher) {
         start(); advanceUntilIdle()
         model.background(); advanceUntilIdle()
+        assertEquals(ExportStage.VERIFYING, model.state.value.stage)
+        assertEquals("Nothing is sent meanwhile", 0, fake.passwords)
+        model.verify("fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
+        assertEquals(ExportStage.SAVED, model.state.value.stage)
+        assertEquals(1, fake.passwords); assertEquals(2, fake.exports); assertEquals(1, writes)
+    }
+
+    @Test fun leavingCancelsWaitingVerificationAndNeverRetriesIt() = runTest(dispatcher) {
+        start(); advanceUntilIdle()
+        model.leave(); advanceUntilIdle()
         model.verify("fixture", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals(ExportStage.CANCELLED, model.state.value.stage)
         assertNull(model.state.value.methods)
