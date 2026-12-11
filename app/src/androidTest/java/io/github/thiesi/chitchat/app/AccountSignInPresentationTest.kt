@@ -88,7 +88,8 @@ class AccountSignInPresentationTest {
         val accounts = Accounts()
         val model = PasswordViewModel(accounts)
         var checks = 0
-        show(scale, dark) { PasswordScreen(model, accounts.session.value, { checks++ }, pushOn = true, unsentDrafts = true) }
+        val session = accounts.session.value
+        show(scale, dark) { PasswordScreen(model, session, { checks++ }, pushOn = true, unsentDrafts = true) }
         compose.onNodeWithTag("password_change_also").assertTextContains(text(R.string.password_change_push), substring = true)
             .assertTextContains(text(R.string.password_change_drafts), substring = true)
         compose.onNodeWithTag("password_submit").performScrollTo().assertIsNotEnabled()
