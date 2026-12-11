@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /*
  * Signing in with another service, such as Google (ChitChat native-auth.md, docs/milestones/browser-sign-in.md). The
@@ -78,15 +79,15 @@ internal class BrowserAttempt(val provider: SignInProvider, val restore: Boolean
 
 /**
  * The page the server wants opened: only its own sign-in page, on the server the person chose. A server that names
- * another address for it can't be followed, since nothing would say who runs that address.
+ * another address for it can't be followed, since nothing would say who runs that address. The browser gets the address
+ * as it was read here, so the two can't understand it differently.
  */
 internal fun browserPage(server: ServerAddress, url: String): BrowserPage? {
     if (url.length > 2_048 || url.any { it.isWhitespace() || it.isISOControl() }) return null
-    val page = runCatching { URI(url) }.getOrNull() ?: return null
-    val home = URI(server.value)
-    fun port(uri: URI) = if (uri.port == -1) 443 else uri.port
-    return BrowserPage(url).takeIf { page.scheme == "https" && page.rawUserInfo == null && page.rawFragment == null &&
-        page.host.equals(home.host, ignoreCase = true) && port(page) == port(home) && page.rawPath == "/native-auth.php" }
+    val page = url.toHttpUrlOrNull() ?: return null
+    val home = server.value.toHttpUrlOrNull() ?: return null
+    return BrowserPage(page.toString()).takeIf { page.isHttps && page.username.isEmpty() && page.password.isEmpty() &&
+        page.fragment == null && page.host == home.host && page.port == home.port && page.encodedPath == "/native-auth.php" }
 }
 
 /** `pending_sign_up`: the service confirmed someone new, who still needs a username. */
