@@ -90,6 +90,8 @@ class MainActivity : ComponentActivity() {
                 factory = io.github.thiesi.chitchat.feature.account.AccountDeletionViewModel.factory((application as ChitChatApplication).accounts))
             val typing: TypingPreferenceViewModel = viewModel(factory = TypingPreferenceViewModel.factory(
                 (application as ChitChatApplication).typingPreferences))
+            val dateFormat: io.github.thiesi.chitchat.feature.account.DateFormatViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.account.DateFormatViewModel.factory((application as ChitChatApplication).displayPreferences))
             val ignores: IgnorePersonViewModel = viewModel(factory = IgnorePersonViewModel.factory(
                 (application as ChitChatApplication).ignores))
             val rooms: RoomsViewModel = viewModel(factory = RoomsViewModel.factory((application as ChitChatApplication).rooms,
@@ -154,7 +156,7 @@ class MainActivity : ComponentActivity() {
             io.github.thiesi.chitchat.core.ui.FileTransfersHost(transfersUi) {
             io.github.thiesi.chitchat.feature.reports.ReportsHost(reports) {
             ChitChatApp(model, auth, account, rooms, conversations, directInbox = directInbox, directThread = directThread, messageTargets = targets,
-                realtime = (application as ChitChatApplication).realtime, typingPreferences = typing, ignores = ignores,
+                realtime = (application as ChitChatApplication).realtime, typingPreferences = typing, dateFormat = dateFormat, ignores = ignores,
                 notifications = notifications, search = search, profiles = profiles, moderation = moderation, completion = completion, pushSettings = pushSettings, pushPhone = pushPhone,
                 pushTaps = pushTaps.taps, policies = policies, guidelines = guidelines, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, signInMethods = signInMethods, twoStep = twoStep, usernames = usernames, receivedImages = receivedImages, rulesUpdate = rulesUpdate,
                 accountDeletion = accountDeletion, manageRoom = manageRoom, directCommands = directCommands, reportQueue = reportQueue, reportCase = reportCase,

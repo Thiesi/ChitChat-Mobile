@@ -129,7 +129,7 @@ fun SignInPlacesScreen(model: SignInPlacesViewModel, session: SessionState) {
 private fun PlaceRow(place: SignInPlace, working: String?, enabled: Boolean, onSignOut: () -> Unit) {
     val colors = ChitChatTheme.colors
     val zone = ZoneId.systemDefault()
-    val signedIn = noBreakDate(place.createdAt.atZoneSameInstant(zone))
+    val signedIn = noBreakDate(place.createdAt.atZoneSameInstant(zone), io.github.thiesi.chitchat.core.ui.shownLocale())
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(if (place.current) "place_this_phone" else "place:${place.id}"),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
@@ -142,7 +142,7 @@ private fun PlaceRow(place: SignInPlace, working: String?, enabled: Boolean, onS
                     PlaceActivity.LastHour -> stringResource(R.string.places_active_hour, signedIn)
                     PlaceActivity.Today -> stringResource(R.string.places_active_today, signedIn)
                     PlaceActivity.Yesterday -> stringResource(R.string.places_active_yesterday, signedIn)
-                    is PlaceActivity.On -> stringResource(R.string.places_active_on, noBreakDate(activity.at), signedIn)
+                    is PlaceActivity.On -> stringResource(R.string.places_active_on, noBreakDate(activity.at, io.github.thiesi.chitchat.core.ui.shownLocale()), signedIn)
                 }, color = colors.textMuted)
         }
         if (!place.current) {

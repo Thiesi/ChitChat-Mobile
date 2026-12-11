@@ -230,12 +230,12 @@ class PresentationGateTests(unittest.TestCase):
         files = [Path("you-light-default-header.png"), Path("you-dark-font200-pushedbar.png"),
             Path("you-dark-default-about-termsprivacy.png"), Path("you-light-font200-about-all.png"),
             Path("picture-dark-font200-crop.png"), Path("sheet-light-default-actions.png"),
-            Path("sheet-dark-font200-help.png"), Path("sheet-light-default-commands.png"),
+            Path("sheet-dark-font200-help.png"), Path("sheet-light-default-commands.png"), Path("dateformat-dark-font200-formats.png"),
             Path("loading-light-font200.png")]
         self.you_files(files)
         self.assertEqual(7, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.YOU_DESTINATION / path.name)
-        self.assertEqual(10, self.copy.call_count)
+        self.assertEqual(11, self.copy.call_count)
 
     def bar_files(self, files):
         self.glob.side_effect = lambda pattern: (iter(files) if pattern == "ccm-bar-presentation/*"

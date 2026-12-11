@@ -144,6 +144,8 @@ internal fun installationName(session: SessionState, server: String?): String = 
     ?: breakableHost(server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty())
 
 @Composable
-private fun updatedOn(updatedAt: String?): String? = updatedAt
-    ?.let { runCatching { noBreakDate(OffsetDateTime.parse(it)) }.getOrNull() }
-    ?.let { stringResource(R.string.policy_updated, it) }
+private fun updatedOn(updatedAt: String?): String? {
+    val locale = io.github.thiesi.chitchat.core.ui.shownLocale()
+    return updatedAt?.let { runCatching { noBreakDate(OffsetDateTime.parse(it), locale) }.getOrNull() }
+        ?.let { stringResource(R.string.policy_updated, it) }
+}

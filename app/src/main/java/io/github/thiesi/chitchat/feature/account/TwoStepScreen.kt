@@ -204,8 +204,8 @@ private fun Section(title: String, tag: String, actions: (@Composable () -> Unit
     }
 
 @Composable
-private fun dates(created: String?, used: String?): String? = recoveryKeyDate(created)?.let { added ->
-    recoveryKeyDate(used)?.let { stringResource(R.string.two_step_added_used, added, it) } ?: stringResource(R.string.two_step_added_never, added)
+private fun dates(created: String?, used: String?): String? = recoveryKeyDate(created, io.github.thiesi.chitchat.core.ui.shownLocale())?.let { added ->
+    recoveryKeyDate(used, io.github.thiesi.chitchat.core.ui.shownLocale())?.let { stringResource(R.string.two_step_added_used, added, it) } ?: stringResource(R.string.two_step_added_never, added)
 }
 
 @Composable

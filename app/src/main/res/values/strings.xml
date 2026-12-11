@@ -13,6 +13,15 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="date_format_title">Date and time</string>
+    <string name="date_format_format">Date format</string>
+    <string name="date_format_clock">Clock</string>
+    <string name="date_format_automatic">Automatic, like this phone</string>
+    <string name="date_format_24">24-hour</string>
+    <string name="date_format_12">12-hour</string>
+    <string name="date_format_example">Right now: %1$s</string>
+    <string name="date_format_scope">Saved with your account, so it’s the same on the website and your other devices. Times are always in this phone’s time zone.</string>
+    <string name="date_format_unconfirmed">We couldn’t tell whether that was saved. Choose it again to be sure.</string>
     <string name="saved_server">Your server</string>
     <string name="preview_limit">This is a development build. Not in the app yet: guest invite links.</string>
     <string name="change_server">Change server</string>

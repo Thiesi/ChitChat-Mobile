@@ -149,7 +149,7 @@ internal fun browserStepText(problem: BrowserProblem): Int = when (problem) {
 @Composable
 private fun ServiceRow(service: ConnectedService, enabled: Boolean, onDisconnect: () -> Unit) {
     val zone = ZoneId.systemDefault()
-    @Composable fun date(at: OffsetDateTime) = noBreakDate(at.atZoneSameInstant(zone))
+    @Composable fun date(at: OffsetDateTime) = noBreakDate(at.atZoneSameInstant(zone), io.github.thiesi.chitchat.core.ui.shownLocale())
     val used = service.lastUsedAt
     val label = stringResource(R.string.methods_disconnect_named, service.provider.label)
     Method(service.provider.label, "method:${service.provider.id}",

@@ -181,6 +181,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     ownPicture: io.github.thiesi.chitchat.feature.picture.PictureViewModel<android.net.Uri>? = null,
     manageRoom: io.github.thiesi.chitchat.feature.rooms.ManageRoomViewModel? = null,
     directCommands: io.github.thiesi.chitchat.feature.direct.DirectCommandViewModel? = null,
+    dateFormat: io.github.thiesi.chitchat.feature.account.DateFormatViewModel? = null,
     reportQueue: io.github.thiesi.chitchat.feature.moderation.ReportQueueViewModel? = null,
     reportCase: io.github.thiesi.chitchat.feature.moderation.ReportCaseViewModel? = null,
     people: io.github.thiesi.chitchat.feature.admin.PeopleViewModel? = null,
@@ -229,6 +230,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     ChitChatTheme(dark = dark, pureBlack = state.settings.pureBlack) { androidx.compose.runtime.CompositionLocalProvider(
         io.github.thiesi.chitchat.core.ui.LocalConversationBar provides conversationBar,
         io.github.thiesi.chitchat.core.ui.LocalProfilePictures provides pictures,
+        io.github.thiesi.chitchat.core.ui.LocalDisplayPreferences provides session.chatPolicy?.display,
         io.github.thiesi.chitchat.feature.auth.LocalBrowserConfirmation provides
             session.browser?.takeIf { it.purpose == io.github.thiesi.chitchat.core.session.BrowserPurpose.CONFIRM },
         io.github.thiesi.chitchat.feature.status.LocalScreenStatus provides screenStatus) {
@@ -852,7 +854,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                             }
                         }
                         composable("settings") {
-                            ScreenContent { SettingsScreen(state, model, session.canChangeServer) }
+                            ScreenContent { SettingsScreen(state, model, session.canChangeServer, dateFormat?.let { { io.github.thiesi.chitchat.feature.account.DateFormatSection(it, session) } }) }
                         }
                         navigation(route = SHELL_GRAPH, startDestination = ROOMS_ROUTE) {
                         composable(YOU_ROUTE) {
@@ -1651,7 +1653,7 @@ internal fun PrivacyCard() {
 }
 
 @Composable
-private fun SettingsScreen(state: SettingsUiState, model: SettingsViewModel, canChangeServer: Boolean) {
+private fun SettingsScreen(state: SettingsUiState, model: SettingsViewModel, canChangeServer: Boolean, dateFormat: (@Composable () -> Unit)? = null) {
     var confirmForget by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(canChangeServer) { if (!canChangeServer) confirmForget = false }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1683,6 +1685,7 @@ private fun SettingsScreen(state: SettingsUiState, model: SettingsViewModel, can
             }
             Switch(checked = state.settings.pureBlack, onCheckedChange = null, enabled = !state.saving)
         }
+        dateFormat?.invoke()
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.push_title), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.push_body))
