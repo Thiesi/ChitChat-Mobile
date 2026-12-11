@@ -300,6 +300,11 @@ internal class RoomTransferFlow(
                 else if (proof == io.github.thiesi.chitchat.core.account.StepUpProof.TOTP && failure.isTotpUnavailable())
                     mutable.value = mutable.value?.copy(methods = methods.copy(totpUsable = false), error = failure,
                         verificationBusy = false)
+                // Two-step sign-in was turned on meanwhile: the same prompt asks for that instead, as everywhere else.
+                else if (failure.code == "passkey_step_up_required") try {
+                    val fresh = current.verificationMethods().copy(mfaEnabled = true)
+                    if (current(attempt, expected)) mutable.value = mutable.value?.copy(methods = fresh, error = null, verificationBusy = false)
+                } catch (next: ApiFailure) { waiting.completeExceptionally(next) }
                 else waiting.completeExceptionally(failure)
             }
         }
