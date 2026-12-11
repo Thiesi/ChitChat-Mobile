@@ -42,6 +42,7 @@ import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink
 import io.github.thiesi.chitchat.core.ui.ChoiceSheet
 import io.github.thiesi.chitchat.core.ui.InlineError
+import io.github.thiesi.chitchat.core.ui.OpenRow
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.SheetEdge
 
@@ -102,25 +103,21 @@ private var SemanticsPropertyReceiver.emphasis by OnboardingEmphasis
 /**
  * The server's privacy policy, rules and terms rows, in that order (PL, #429), each only when `policies` discovery
  * publishes it (missing or None shows nothing). They open the document screen. Each wraps with the 24dp corner cap
- * (P-78, the wrapping-button rule), so a label on three lines keeps its glyphs.
+ * (P-78, the wrapping-button rule), so a label on three lines keeps its glyphs. [rows] is the You tab's list form.
  */
 @Composable
 internal fun PolicyRows(session: SessionState, server: String?,
-    onPolicy: (io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit, tagPrefix: String) {
+    onPolicy: (io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit, tagPrefix: String, rows: Boolean = false) {
     val installation = session.installationName ?: breakableHost(server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty())
     val policies = session.public?.policies ?: return
-    if (policies.privacy != null) LanternTextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.PRIVACY) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_privacy_policy")) {
-        Text(stringResource(R.string.policy_privacy_title, installation))
+    @Composable fun Document(title: Int, tag: String, name: io.github.thiesi.chitchat.core.policies.PolicyDocumentName) {
+        val label = stringResource(title, installation)
+        if (rows) OpenRow(label, "${tagPrefix}_$tag") { onPolicy(name) }
+        else LanternTextButton(onClick = { onPolicy(name) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_$tag")) { Text(label) }
     }
-    if (policies.rules != null) LanternTextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.RULES) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_rules")) {
-        Text(stringResource(R.string.policy_rules_title, installation))
-    }
-    if (policies.terms != null) LanternTextButton(onClick = { onPolicy(io.github.thiesi.chitchat.core.policies.PolicyDocumentName.TERMS) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tagPrefix}_terms")) {
-        Text(stringResource(R.string.policy_terms_title, installation))
-    }
+    if (policies.privacy != null) Document(R.string.policy_privacy_title, "privacy_policy", io.github.thiesi.chitchat.core.policies.PolicyDocumentName.PRIVACY)
+    if (policies.rules != null) Document(R.string.policy_rules_title, "rules", io.github.thiesi.chitchat.core.policies.PolicyDocumentName.RULES)
+    if (policies.terms != null) Document(R.string.policy_terms_title, "terms", io.github.thiesi.chitchat.core.policies.PolicyDocumentName.TERMS)
 }
 
 /** Step 2's notice for a failed bootstrap of a server saved during this onboarding (onboarding-restyle.md copy table). */

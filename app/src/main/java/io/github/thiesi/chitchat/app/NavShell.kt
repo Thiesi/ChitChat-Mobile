@@ -51,8 +51,9 @@ import io.github.thiesi.chitchat.BuildConfig
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
-import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.CountBadge
+import io.github.thiesi.chitchat.core.ui.OpenRow
+import io.github.thiesi.chitchat.feature.admin.RolePill
 import io.github.thiesi.chitchat.feature.auth.AuthScreen
 import io.github.thiesi.chitchat.feature.auth.AuthViewModel
 
@@ -162,7 +163,7 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
     openReports: io.github.thiesi.chitchat.feature.moderation.OpenReports? = null,
     steward: io.github.thiesi.chitchat.feature.admin.StewardRoutes? = null) {
     @Composable fun Row(text: Int, tag: String, onClick: () -> Unit) =
-        LanternTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) { Text(stringResource(text)) }
+        OpenRow(stringResource(text), tag, onOpen = onClick)
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         session.user?.let { user -> ProfileHeader(user.username, user.id, user.roles) }
         if (onChooseUsername != null && session.requiredUsername != null && !session.updateRequired)
@@ -192,21 +193,19 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
 @Composable
 internal fun AboutSection(session: SessionState, server: String?, onLicences: () -> Unit,
     onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)?) {
-    Column(Modifier.testTag("you_about"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.testTag("you_about")) {
         Text(stringResource(R.string.you_about), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.you_app_version, BuildConfig.VERSION_NAME))
-        LanternTextButton(onClick = onLicences, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("licences_open")) {
-            Text(stringResource(R.string.oss_licences_open))
-        }
+        Text(stringResource(R.string.you_app_version, BuildConfig.VERSION_NAME), Modifier.padding(top = 8.dp, bottom = 4.dp), color = ChitChatTheme.colors.textMuted)
+        OpenRow(stringResource(R.string.oss_licences_open), "licences_open", onOpen = onLicences)
         // The app's own privacy policy and legal notice (PL): always, after the app's items and before the server's
         // documents. No separate Datenschutz row: the privacy policy is it (owner, PL 2026-11-28).
         AppPrivacyRow()
         AppImpressumRow()
         // The server's documents, each only when published (play-readiness.md §1); the legal notice is a link only.
         // Nothing new starts while the update state shows (server-update.md), as on Server found.
-        if (onPolicy != null && !session.updateRequired) PolicyRows(session, server, onPolicy, "you")
+        if (onPolicy != null && !session.updateRequired) PolicyRows(session, server, onPolicy, "you", rows = true)
         LegalNoticeRow(session, server)
-        io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink(session.public?.accessibilityFeedback, Modifier.fillMaxWidth())
+        io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink(session.public?.accessibilityFeedback, row = true)
     }
 }
 
@@ -217,12 +216,7 @@ private fun LegalNoticeRow(session: SessionState, server: String?) {
     val installation = session.installationName ?: breakableHost(server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty())
     var choosing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val title = stringResource(R.string.policy_legal_notice, installation)
-    LanternTextButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("you_legal_notice")) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f, fill = false))
-            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_open_external), contentDescription = null)
-        }
-    }
+    OpenRow(title, "you_legal_notice", external = true) { choosing = true }
     if (choosing) io.github.thiesi.chitchat.core.ui.ExternalLinkChoice(url, title, "you_legal_notice") { choosing = false }
 }
 
@@ -235,7 +229,7 @@ private fun ProfileHeader(username: String, userId: Long, roles: List<String>) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(username, style = MaterialTheme.typography.titleLarge)
             io.github.thiesi.chitchat.feature.admin.highestRole(roles)?.let { label ->
-                Text(stringResource(label), Modifier.testTag("you_role").background(colors.steward, CircleShape)
+                Text(stringResource(label), Modifier.testTag("you_role").background(colors.steward, RolePill)
                     .padding(horizontal = 10.dp, vertical = 2.dp), color = colors.onSteward, style = MaterialTheme.typography.labelMedium)
             }
         }

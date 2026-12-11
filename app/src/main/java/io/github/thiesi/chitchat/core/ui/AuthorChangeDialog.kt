@@ -213,6 +213,7 @@ private fun AuthorConfirm(dialog: AuthorDialogPresentation, enabled: Boolean, on
                     Text(stringResource(sizing), Modifier.alpha(0f).clearAndSetSemantics { })
                 Text(label)
             }
-        } else Text(label)
+        } else if (pending == null && !dialog.checked && dialog.kind == AuthorChangeKind.DELETE) DestructiveLabel(label, enabled)
+        else Text(label)
     }
 }

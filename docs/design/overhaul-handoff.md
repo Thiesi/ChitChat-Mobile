@@ -169,8 +169,9 @@ against current main before acting.
    actions ("Transfer ownership…", "Try again", "Leave room") about 12dp past the text
    column. This is accepted today. The overhaul should decide one rule for in-body actions
    (aligned link-style rows versus inset buttons) and apply it everywhere. The You hub's rows
-   (Appearance, Privacy and security, Open-source licences) are full-width TextButtons, so at
-   default their labels sit centred under left-aligned text (N2a, PR #256 `you-*-about`).
+   (Appearance, Privacy and security, Open-source licences) were full-width TextButtons, so at
+   default their labels sat centred under left-aligned text (N2a, PR #256 `you-*-about`). **Fixed:** every row that opens
+   something on You is now the one left-aligned `OpenRow`, as on the account page.
    Long pushed-bar titles at 200% ellipsize ("Open-source li…") under gap-audit F1's
    one-line rule, with the full text in semantics. Whether a pushed screen repeats a long title
    as a wrapped in-content heading at large scales is open.
@@ -178,7 +179,8 @@ against current main before acting.
    in timestamps and meta lines generally deserves one rule.
 7. **Dialog details not yet in Lantern.** Destructive confirms (Leave room, Block, Forget
    server, Discard draft) still use `primary`, not `error` as modals-restyle P-113 specifies,
-   because the modals restyle was deferred to the overhaul. The discard-draft body is still
+   because the modals restyle was deferred to the overhaul. **Fixed** for all of them and for "Delete message" with
+   `DestructiveLabel`, with the plain draft text and one push guide label. The discard-draft body is still
    development copy ("in-memory draft and its local resend warning"); the copy deck has the
    replacement. The push guide link appears both as the in-body "How to choose a delivery app"
    (Use Google) and as the button-row "How to choose one" (No delivery app found): pick one
@@ -239,7 +241,7 @@ against current main before acting.
     - **The one-column edge divider barely reads.** When a form dialog scrolls as one column, the
       scaffold's 1dp `outline` divider falls on the surface's own rounded edge. The line cut off
       mid-way is the effective scroll cue today. Evidence: PR #328 `stepup-light-font200-landscape-top`.
-    - **Radio rows touch.** In the report form at 200%, one category's helper text runs straight
+    - **Radio rows touch (fixed: 4dp above and below each row's text).** In the report form at 200%, one category's helper text runs straight
       into the next category's label. The label and helper styles still tell them apart. Evidence:
       PR #327 `report-presentation` font200 form captures.
     - **The details field has no name of its own (accessibility debt).** The report form's question

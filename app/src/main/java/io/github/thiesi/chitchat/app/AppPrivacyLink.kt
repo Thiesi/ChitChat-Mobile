@@ -1,12 +1,8 @@
 package io.github.thiesi.chitchat.app
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,15 +13,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
-import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.ExternalLinkChoice
+import io.github.thiesi.chitchat.core.ui.OpenRow
 
 /**
  * The app's own privacy policy (P-174, O3b2's "left out" note; TL, PL 2026-11-24): a fixed page, never a server value.
@@ -54,15 +49,7 @@ internal fun AppImpressumRow(modifier: Modifier = Modifier) =
 @Composable
 private fun AppDocumentRow(url: String, title: String, tag: String, choiceTag: String, modifier: Modifier) {
     var choosing by rememberSaveable { mutableStateOf(false) }
-    // PL J 2026-11-29, #397: LanternTextButton's capped corner, not the full pill. At one line and 48dp it's the same pill;
-    // a label wrapped at 200% keeps its glyphs inside the corners (the pill's height/2 radius cut the "T" and "(").
-    LanternTextButton(onClick = { choosing = true },
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f, fill = false))
-            Icon(painterResource(R.drawable.ic_open_external), contentDescription = null)
-        }
-    }
+    OpenRow(title, tag, modifier, external = true) { choosing = true }
     if (choosing) ExternalLinkChoice(url, title, choiceTag) { choosing = false }
 }
 

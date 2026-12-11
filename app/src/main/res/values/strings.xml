@@ -520,16 +520,18 @@
     <string name="author_current_message">Current message: %1$s</string>
     <string name="author_current_unavailable">This message is no longer editable in this view. Your proposed text is kept here until you close.</string>
     <string name="room_reactions">Reactions</string>
-    <string name="reaction_choice_explanation">Choose Add or Remove for your own reaction. Counts include everyone who reacted.</string>
     <string name="reaction_thumbs_up">Thumbs up</string>
     <string name="reaction_heart">Love</string>
     <string name="reaction_laugh">Laugh</string>
     <string name="reaction_surprised">Surprised</string>
     <string name="reaction_sad">Sad</string>
     <string name="reaction_celebrate">Celebrate</string>
-    <string name="reaction_add">Add %1$s %2$s · %3$d</string>
-    <string name="reaction_remove">Remove %1$s %2$s · %3$d</string>
-    <string name="reaction_count">%1$s · Reactions: %2$d</string>
+    <string name="reaction_add">Add %1$s %2$s</string>
+    <string name="reaction_remove">Remove %1$s %2$s</string>
+    <plurals name="reaction_people_count">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
     <plurals name="reaction_chip_description">
         <item quantity="one">%1$s: %2$d reaction. Open reaction choices.</item>
         <item quantity="other">%1$s: %2$d reactions. Open reaction choices.</item>
@@ -739,7 +741,7 @@
     <string name="push_choose_title">Choose a delivery app</string>
     <string name="push_none_title">No delivery app found</string>
     <string name="push_none_body">ChitChat needs a UnifiedPush delivery app to receive notifications. Install one, then come back and turn on notifications.</string>
-    <string name="push_none_link">How to choose one</string>
+    <string name="push_none_link">How to choose a delivery app</string>
     <!-- P4: Google delivery, offered only when no delivery app is installed (privacy policy). Copy: presentation lead. -->
     <string name="push_distributor_google">Google</string>
     <string name="push_google_body">ChitChat can use Google’s Firebase Cloud Messaging instead. Your notifications stay encrypted: Google can’t read them, but it sees when this phone gets one.</string>
