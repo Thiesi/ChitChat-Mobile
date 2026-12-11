@@ -119,6 +119,9 @@ internal fun NotificationCenterScreen(model: NotificationCenterViewModel, expect
                         if (value.latestWindow) R.string.notifications_empty else R.string.notifications_empty_range), Modifier.padding(horizontal = 16.dp))
                 }
             }
+            if (value.busy && !value.loaded && value.notifications.isEmpty()) item(key = "loading") {
+                io.github.thiesi.chitchat.core.ui.LoadingRows(io.github.thiesi.chitchat.core.theme.Lantern.person, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            }
             items(value.notifications, key = { "notification:${it.id}" }) { item ->
                 val destination = expected.server?.let { notificationDestination(it, item.link) }
                 val supported = destination != null && destination != NotificationDestination.Registration &&

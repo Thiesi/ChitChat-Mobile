@@ -161,7 +161,8 @@ YOU_DESTINATION = ROOT / "app/build/reports/androidTests/you-presentation"
 BAR_DESTINATION = ROOT / "app/build/reports/androidTests/bar-presentation"
 BAR_NAME = re.compile(r"bar-((privacy-security|notification-settings|licences|search|rooms-root|direct-root|activity-root|conversation)-"
     r"(default|font200)|privacy-security-font200-(firstframe|settledcontent))[.]png")
-YOU_NAME = re.compile(r"you-(light|dark)-(default|font200)-(session|about|header|rootbar|pushedbar|about-termsprivacy|about-all)[.]png")
+YOU_NAME = re.compile(r"you-(light|dark)-(default|font200)-(session|about|header|rootbar|pushedbar|about-termsprivacy|about-all)[.]png"
+    r"|loading-(?:light-default|light-font200|dark-default)[.]png")
 NAV_NAME = re.compile(r"nav-((light|dark)-(default|font200)|black-default)\.png")
 DIALOG_DESTINATION = ROOT / "app/build/reports/androidTests/dialog-presentation"
 DIALOG_NAME = re.compile(r"dialog-(light|dark)-(default|font200)-"
@@ -254,15 +255,15 @@ def collect_search():
 
 def collect_you():
     # The You hub: both top bars, the header, the session group and About and privacy, default and 2.0, light and dark.
-    # #429: About with terms and privacy (4) and with all three documents at light 2.0 (1).
-    files = list(islice(SOURCE.rglob("ccm-you-presentation/*"), 26))
-    if (not files or len(files) > 25 or len({p.name for p in files}) != len(files)
+    # #429: About with terms and privacy (4) and with all three documents at light 2.0 (1). First loads (3).
+    files = list(islice(SOURCE.rglob("ccm-you-presentation/*"), 29))
+    if (not files or len(files) > 28 or len({p.name for p in files}) != len(files)
         or any(YOU_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous You presentation output")
     YOU_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, YOU_DESTINATION / path.name)
-    print(f"You presentation captures collected: {len(files)} of 25.")
+    print(f"You presentation captures collected: {len(files)} of 28.")
 
 
 def collect_bar():

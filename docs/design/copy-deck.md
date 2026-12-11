@@ -258,6 +258,8 @@ technical-lead sign-off, and the affected tests are listed.
     the viewer lines regain their Save-or-share sentences, and offline reads "You can load, save or share the full image
     when you're back online." A Save cancelled before any byte says "Nothing was saved. If you saved to a new file, it
     may be empty. Delete it if you don't need it." (`transfer_nothing_saved_plain`), as a level-1 line (PL, F5b J).
+  - **First loads** (2026-12-11): "Loading…" (`loading`, spoken for the still shapes) and, after two seconds, "Still
+    loading…" (`still_loading`, visible and spoken).
   - **Received files F6** (PL, 2026-11-20): two spoken-only labels on the viewer's image, with no visible copy, hint or
     first-use note. "Show controls" (`viewer_show_controls`) is its click action while the chrome is hidden. "Hide
     controls" (`viewer_hide_controls`) is a custom action while the chrome is shown and can hide.
