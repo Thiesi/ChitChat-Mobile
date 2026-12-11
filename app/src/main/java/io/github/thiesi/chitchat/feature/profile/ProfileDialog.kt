@@ -38,7 +38,7 @@ fun ProfileDialog(state: ProfileState, canRefresh: Boolean, onRefresh: () -> Uni
                 state.snapshot?.profile?.let { person ->
                     val pictures = io.github.thiesi.chitchat.core.ui.LocalProfilePictures.current
                     androidx.compose.runtime.LaunchedEffect(pictures, state.snapshot) { pictures?.known(person.id, person.avatarVersion) }
-                    io.github.thiesi.chitchat.core.ui.Pebble(person.username, person.id, Modifier.testTag("profile_initial"), size = 96.dp)
+                    io.github.thiesi.chitchat.core.ui.Pebble(person.username, person.id, Modifier.testTag("profile_initial"), size = 96.dp, guest = person.guest)
                     Text(person.username, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("profile_username"))
                     person.badge?.takeIf { it.isNotBlank() }?.let { Text(it, Modifier.testTag("profile_badge")) }
                     val date = serverInstant(person.memberSince)?.atZone(ZoneId.systemDefault())?.let {

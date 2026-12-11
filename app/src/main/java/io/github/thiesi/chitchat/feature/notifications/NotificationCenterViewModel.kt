@@ -9,7 +9,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.notifications.*
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -254,6 +253,6 @@ class NotificationCenterViewModel(private val operations: NotificationOperations
 internal data class NoticeIdentity(val server: String, val generation: Long, val user: Long, val version: Int)
 internal fun SessionState.noticeIdentity(): NoticeIdentity? {
     val address = server?.value ?: return null
-    return user?.takeIf { phase == SessionPhase.AUTHENTICATED && !it.guest }
+    return user?.takeIf { signedIn }
         ?.let { NoticeIdentity(address, generation, it.id, it.sessionVersion) } // Guest UI/lifecycle remains M7.
 }
