@@ -76,8 +76,6 @@ import java.time.ZoneId
 /** The server-wide roles, highest first; anything else (member, unknown) has no name here. */
 private val GLOBAL_ROLES = listOf("super_admin" to R.string.role_super_admin, "admin" to R.string.role_admin,
     "chat_admin" to R.string.role_chat_admin, "global_moderator" to R.string.role_global_moderator)
-/** A pill on one line; a name that wraps at large text keeps its letters inside the corners (P-78). */
-internal val RolePill = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
 @StringRes internal fun highestRole(roles: List<String>): Int? = GLOBAL_ROLES.firstOrNull { it.first in roles }?.second
 
 /** A row that leads to the server's own administration pages, after the explicit choice that every link out of the app has. */
@@ -227,7 +225,7 @@ fun PersonScreen(model: PeopleViewModel, session: SessionState, id: Long, sheetO
             Pebble(name, id, size = 64.dp)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(name, style = MaterialTheme.typography.titleLarge)
-                person?.roles?.let(::highestRole)?.let { Text(stringResource(it), Modifier.testTag("person_role").background(colors.steward, RolePill)
+                person?.roles?.let(::highestRole)?.let { Text(stringResource(it), Modifier.testTag("person_role").background(colors.steward, Lantern.wrappingButton)
                     .padding(horizontal = 10.dp, vertical = 2.dp), color = colors.onSteward, style = MaterialTheme.typography.labelMedium) }
             }
         }

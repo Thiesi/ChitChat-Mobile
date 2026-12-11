@@ -53,7 +53,6 @@ import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 import io.github.thiesi.chitchat.core.ui.CountBadge
 import io.github.thiesi.chitchat.core.ui.OpenRow
-import io.github.thiesi.chitchat.feature.admin.RolePill
 import io.github.thiesi.chitchat.feature.auth.AuthScreen
 import io.github.thiesi.chitchat.feature.auth.AuthViewModel
 
@@ -229,7 +228,7 @@ private fun ProfileHeader(username: String, userId: Long, roles: List<String>) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(username, style = MaterialTheme.typography.titleLarge)
             io.github.thiesi.chitchat.feature.admin.highestRole(roles)?.let { label ->
-                Text(stringResource(label), Modifier.testTag("you_role").background(colors.steward, RolePill)
+                Text(stringResource(label), Modifier.testTag("you_role").background(colors.steward, Lantern.wrappingButton)
                     .padding(horizontal = 10.dp, vertical = 2.dp), color = colors.onSteward, style = MaterialTheme.typography.labelMedium)
             }
         }
