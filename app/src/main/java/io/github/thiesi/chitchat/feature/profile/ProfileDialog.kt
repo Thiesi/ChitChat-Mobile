@@ -29,12 +29,14 @@ import java.time.ZoneId
 /**
  * The read-only profile card (modals-restyle.md "Profile card"). R3 (P-165): [onReport] is Report {name}…, passed only
  * when the server allows a report and the card has a conversation to report from; [reported] shows "You've reported
- * {name}." instead. [onModerate] is Moderate {name}…, passed only when this account may do something to the person. All come
+ * {name}." instead. [onMessage] is Message {name}, the way from a room into a direct conversation; it opens and sends nothing.
+ * [onModerate] is Moderate {name}…, passed only when this account may do something to the person. All come
  * from the rendered profile's own facts. None shows while loading or after an error.
  */
 @Composable
 fun ProfileDialog(state: ProfileState, canRefresh: Boolean, onRefresh: () -> Unit, onClose: () -> Unit,
-    onReport: (() -> Unit)? = null, reported: Boolean = false, onModerate: (() -> Unit)? = null) {
+    onReport: (() -> Unit)? = null, reported: Boolean = false, onModerate: (() -> Unit)? = null,
+    onMessage: (() -> Unit)? = null) {
     val locale = LocalConfiguration.current.locales[0]
     val colors = ChitChatTheme.colors
     val shown = state.snapshot?.profile
@@ -62,6 +64,8 @@ fun ProfileDialog(state: ProfileState, canRefresh: Boolean, onRefresh: () -> Uni
             }
         }
         state.error?.let { SheetNote(profileError(it), error = true) }
+        if (shown != null && onMessage != null) SheetRow(R.drawable.ic_nav_direct, stringResource(R.string.profile_message, shown.username),
+            onMessage, "profile_message", enabled = !state.loading && state.error == null)
         SheetRow(R.drawable.ic_refresh, stringResource(R.string.profile_refresh), onRefresh, "profile_refresh", enabled = canRefresh && !state.loading)
         // Reporting is a safety action, never destructive: not error-coloured (reporting.md).
         if (shown != null && !state.loading && state.error == null) {

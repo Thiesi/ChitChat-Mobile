@@ -122,5 +122,33 @@
     <string name="conversation_ping_target">That active user is not a member of this room. Check the username and refresh before trying again.</string>
     <string name="conversation_ping_self">You can’t ping yourself.</string>
     <string name="conversation_guest_ping">Guests can’t send pings. Create an account to use them.</string>
-    <string name="conversation_commands">Only /me and /ping work in the app so far.</string>
+    <string name="conversation_commands">That’s not a command you can use here. Type /help to see them all.</string>
+    <string name="command_topic_empty">Write the new info line after /topic.</string>
+    <string name="command_direct_empty">Write a name after /dm, and a message if you like.</string>
+    <string name="command_direct_looking">Looking for %1$s…</string>
+    <string name="command_direct_nobody">There’s nobody called %1$s you can write to.</string>
+    <string name="command_direct_unsent">Your conversation with %1$s already holds something unsent. Send or delete that first.</string>
+    <!-- What someone types: the word after the slash is the command and stays as it is. -->
+    <string name="command_me">/me action</string>
+    <string name="command_ping">/ping name message</string>
+    <string name="command_dm">/dm name message</string>
+    <string name="command_topic">/topic text</string>
+    <string name="command_shrug">/shrug message</string>
+    <string name="command_help">/help</string>
+    <string name="command_me_meaning">Say what you’re doing, like “Ann waves”</string>
+    <string name="command_ping_meaning">Get someone’s attention. Only the two of you see it</string>
+    <string name="command_dm_meaning">Write to someone directly. Their conversation opens with your message ready to send</string>
+    <string name="command_topic_meaning">Change this room’s info line. You can look it over before saving</string>
+    <string name="command_shrug_meaning">Add ¯\\_(ツ)_/¯ to your message</string>
+    <string name="command_help_meaning">Show commands and formatting</string>
+    <string name="command_spoken">%1$s. %2$s</string>
+    <string name="command_help_title">Commands and formatting</string>
+    <string name="command_help_formatting">Formatting</string>
+    <string name="format_bold">bold</string>
+    <string name="format_italic">italic</string>
+    <string name="format_code">code</string>
+    <string name="format_block">A block of code, with this on a line of its own before and after</string>
+    <string name="format_quote">quote</string>
+    <string name="format_quote_meaning">A quote, at the start of a line</string>
+    <string name="format_links">Links that start with http:// or https:// can be opened from the message’s options.</string>
 </resources>

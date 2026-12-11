@@ -32,6 +32,9 @@ import io.github.thiesi.chitchat.core.conversation.RoomMessage
 import io.github.thiesi.chitchat.core.conversation.RoomPing
 import io.github.thiesi.chitchat.core.conversation.SendResult
 import io.github.thiesi.chitchat.core.conversation.validateMessageBody
+import io.github.thiesi.chitchat.core.conversation.ComposerIntent
+import io.github.thiesi.chitchat.core.conversation.composerIntent
+import io.github.thiesi.chitchat.core.conversation.roomCommands
 import io.github.thiesi.chitchat.core.conversation.phpTrim
 import io.github.thiesi.chitchat.core.conversation.serverInstant
 import java.time.Instant
@@ -1285,9 +1288,19 @@ class ConversationViewModel internal constructor(private val operations: Convers
         if (canWaitToSend()) { startWaiting(); return }
         val value = mutable.value
         if (!canSend() || value.busy) return
-        val invalid = validateMessageBody(value.draft)
-        if (invalid != null) { mutable.value = value.copy(validation = invalid); return }
-        performSend(value.draft, value.composerReply?.messageId)
+        val body = outgoing(value.draft)
+        val invalid = if (body == null) "unknown_command" else validateMessageBody(body)
+        if (body == null || invalid != null) { mutable.value = value.copy(validation = invalid); return }
+        performSend(body, value.composerReply?.messageId)
+    }
+
+    /** The text Send would post for [draft] (room-commands.md); null for a command that is never a message. */
+    private fun outgoing(draft: String): String? = (composerIntent(draft,
+        roomCommands(session.value.user?.guest == true, topic = true, direct = true)) as? ComposerIntent.Message)?.body
+
+    /** A command that can't run as typed: says why and keeps the text. */
+    fun refuseCommand(expected: SessionState, roomId: Long, code: String) {
+        if (belongsTo(expected) && mutable.value.roomId == roomId) mutable.value = mutable.value.copy(validation = code)
     }
 
     private fun performSend(body: String, replyId: Long?) {
@@ -1332,7 +1345,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
             value.attachmentReview == null && value.pingSelection == null && value.authorDialog == null && !value.authorWriting &&
             value.reactionDialog == null && !value.reactionWriting && canEditDraft() && !value.uncertainSend &&
             context.room.isMember && mayWrite(current.user, context) && context.mute == null &&
-            value.draft.phpTrim().isNotEmpty() && validateMessageBody(value.draft) == null
+            value.draft.phpTrim().isNotEmpty() && outgoing(value.draft)?.let { validateMessageBody(it) == null } == true
     }
 
     /** Cancel returns the text to an editable draft; it never touches delivery state or consent. */
@@ -1342,7 +1355,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val value = mutable.value
         val roomId = value.roomId ?: return
         val expected = identity ?: return
-        val entry = WaitingSend(roomId, value.draft, value.composerReply?.messageId)
+        val entry = WaitingSend(roomId, outgoing(value.draft) ?: return, value.composerReply?.messageId)
         waiting = entry
         mutable.value = value.copy(waitingToSend = true, validation = null)
         waitJob = viewModelScope.launch { awaitThenSendOnce(entry, expected) }

@@ -134,6 +134,8 @@ class MainActivity : ComponentActivity() {
                     (application as ChitChatApplication).moderation, (application as ChitChatApplication).profiles))
             val completion: CompletionViewModel = viewModel(factory = CompletionViewModel.factory(
                 (application as ChitChatApplication).roomMentions))
+            val directCommands: io.github.thiesi.chitchat.feature.direct.DirectCommandViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.direct.DirectCommandViewModel.factory((application as ChitChatApplication).directMessages))
             val pushSettings: io.github.thiesi.chitchat.feature.push.NotificationSettingsViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.feature.push.NotificationSettingsViewModel.factory((application as ChitChatApplication).push))
             val pushPhone: io.github.thiesi.chitchat.feature.push.PushPhoneViewModel = viewModel(
@@ -155,7 +157,7 @@ class MainActivity : ComponentActivity() {
                 realtime = (application as ChitChatApplication).realtime, typingPreferences = typing, ignores = ignores,
                 notifications = notifications, search = search, profiles = profiles, moderation = moderation, completion = completion, pushSettings = pushSettings, pushPhone = pushPhone,
                 pushTaps = pushTaps.taps, policies = policies, guidelines = guidelines, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, signInMethods = signInMethods, twoStep = twoStep, usernames = usernames, receivedImages = receivedImages, rulesUpdate = rulesUpdate,
-                accountDeletion = accountDeletion, manageRoom = manageRoom, reportQueue = reportQueue, reportCase = reportCase,
+                accountDeletion = accountDeletion, manageRoom = manageRoom, directCommands = directCommands, reportQueue = reportQueue, reportCase = reportCase,
                 people = people, serverStatus = serverStatus, lockdown = lockdown,
                 // Server prefill P1: the process's pending link (from LinkEntryActivity) and its UI state.
                 serverLinks = (application as ChitChatApplication).serverLinks,
