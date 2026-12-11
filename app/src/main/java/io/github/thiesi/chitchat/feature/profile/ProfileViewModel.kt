@@ -8,7 +8,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.profile.*
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -32,7 +31,7 @@ private data class ProfileOwner(val server: String, val account: Long, val gener
 private fun SessionState.profileOwner(): ProfileOwner? {
     val person = user ?: return null
     val origin = server ?: return null
-    return if (phase == SessionPhase.AUTHENTICATED && !person.guest)
+    return if (signedIn)
         ProfileOwner(origin.value, person.id, generation, person.sessionVersion) else null
 }
 

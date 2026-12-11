@@ -155,12 +155,14 @@ fun ConversationScreen(model: ConversationViewModel, roomId: Long, onRefreshSess
     completion: CompletionViewModel? = null, completionEntryId: String = "",
     images: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel? = null,
     /** Identity only: this nav entry is still the current one (a departure closes its viewer, F4). */
-    isEntryCurrent: () -> Boolean = { true }, isCurrentEntry: () -> Boolean = { true }) {
+    isEntryCurrent: () -> Boolean = { true },
+    /** A guest's way to an account, offered where guests can only read. */
+    onJoin: (() -> Unit)? = null, isCurrentEntry: () -> Boolean = { true }) {
     val session by model.session.collectAsStateWithLifecycle()
     val displayedSession = session
     key(roomId, session.server, session.generation, session.user?.id, session.user?.sessionVersion) {
         LaunchedEffect(roomId) { model.open(roomId, expected = displayedSession) }
-        ConversationContent(model, roomId, onRefreshSession, ignores, targets, obscured, onStopped, onProfile, completion, completionEntryId, isCurrentEntry, images, isEntryCurrent)
+        ConversationContent(model, roomId, onRefreshSession, ignores, targets, obscured, onStopped, onProfile, completion, completionEntryId, isCurrentEntry, images, isEntryCurrent, onJoin)
     }
 }
 
@@ -168,7 +170,8 @@ fun ConversationScreen(model: ConversationViewModel, roomId: Long, onRefreshSess
 private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRefreshSession: () -> Unit,
     ignores: IgnorePersonViewModel?, targets: MessageTargetViewModel?, obscured: Boolean,
     onStopped: ((owner: Any) -> Unit)?, onProfile: ((Long) -> Boolean)?, completion: CompletionViewModel?, completionEntryId: String,
-    isCurrentEntry: () -> Boolean, images: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel?, isEntryCurrent: () -> Boolean) {
+    isCurrentEntry: () -> Boolean, images: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel?, isEntryCurrent: () -> Boolean,
+    onJoin: (() -> Unit)?) {
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val displayedSession = session // Freeze callback origin; delegated Flow values can change before recomposition.
@@ -232,7 +235,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             current.messages.any { it === message } && onProfile(sender)) focus.clearFocus()
     }
     fun canIgnore(message: RoomMessage) = ignores != null && message.senderId != null &&
-        message.senderId != displayedSession.user?.id && displayedSession.user?.guest == false
+        message.senderId != displayedSession.user?.id
     fun openIgnore(message: RoomMessage) {
         val sender = message.senderId ?: return
         if (canIgnore(message) && !model.state.value.busy && !session.busy && interactive() && actions == null && replyOptions == null) ignores?.open(displayedSession, roomId, sender, message.username)
@@ -551,7 +554,6 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     context.mute != null -> Text(stringResource(R.string.conversation_muted, context.mute!!.reason,
                         context.mute!!.expiresAt?.let { displayTime(it, context) } ?: stringResource(R.string.conversation_indefinite)))
                     !context.room.isMember -> Text(stringResource(R.string.conversation_membership))
-                    session.user?.guest == true && context.room.guestAccess != "write" -> Text(stringResource(R.string.conversation_guest_readonly))
                 }
                 if (model.realtime != null && model.presenceEligible(context) && !activePresence &&
                     (inDetails || state.loaded && presenceHere?.presencePhase != PresencePhase.CONNECTING)) {
@@ -718,6 +720,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         if (state.waitingToSend) io.github.thiesi.chitchat.core.ui.WaitingToSendNotice(stringResource(R.string.room_waiting_to_send)) {
             if (interactive()) model.cancelWaiting()
         }
+        // A guest in a room that guests may only read: one calm line in the composer's place (guests.md).
+        val guestReads = session.user?.guest == true && state.context?.let { it.room.isMember && it.room.guestAccess != "write" } == true
         // One pinned block: a single row, or the field alone above Details/Attach/Send when narrow (P-216).
         ComposerLayout(Modifier.fillMaxWidth().heightIn(max = composerLimit).padding(horizontal = if (compact) 4.dp else 16.dp, vertical = 4.dp),
             leading = {
@@ -744,13 +748,18 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             }
             if (replyInline) replyControl(true)
             }, field = {
-            MessageInput(completionComposer.value, completionComposer::input,
+            if (guestReads) Text(stringResource(R.string.guest_reads_only), Modifier.padding(vertical = 12.dp).testTag("guest_reads_only"),
+                color = io.github.thiesi.chitchat.core.theme.ChitChatTheme.colors.textMuted)
+            else MessageInput(completionComposer.value, completionComposer::input,
                 !state.sending && model.canEditDraft() && !composerDialog && !obscured,
                 stringResource(if (attachment != null) R.string.attach_caption else R.string.conversation_message), compact,
                 Modifier.onPreInterceptKeyBeforeSoftKeyboard(completionComposer::key).onPreviewKeyEvent(completionComposer::navigationKey).focusRequester(composerFocus).onFocusChanged { rateComposerFocused = it.hasFocus }.testTag("conversation_composer"),
                 // Waiting text is read-only (selectable, normal ink), not a disabled field.
                 readOnly = state.waitingToSend)
             }, trailing = {
+            if (guestReads) { if (onJoin != null) io.github.thiesi.chitchat.core.theme.LanternTextButton(onClick = { if (interactive()) onJoin() },
+                Modifier.heightIn(min = 48.dp).testTag("guest_reads_join")) { Text(stringResource(io.github.thiesi.chitchat.app.guestJoinLabel(session))) } }
+            else {
             if (attachVisible) AttachButton(attachAvailable, enabled = !obscured && !composerDialog && !state.sending &&
                 (attachAvailable != AttachAvailability.AVAILABLE || (ready && model.canBeginAttachment() &&
                     attachment?.removable() != false)), onClick = ::onAttach, modifier = Modifier.testTag("conversation_attach"))
@@ -770,6 +779,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     // #323b (PL, TL): Send reads the wait on focus (no live region); see rateWaitState.
                     Modifier.rateWaitState(io.github.thiesi.chitchat.core.ui.rateWaitSpoken(session, state.sendLimit, rateKnown, rateUnknown))),
                 progress = attachment == null && !state.waitingToSend)
+            }
             })
     }
     actions?.let { request ->
@@ -852,7 +862,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             val name = if (person != null) reported.name else message?.username
             val ignoring = session.chatPolicy?.ignoredUserIds
             if (ignores == null || sender == null || (person == null && message == null) || ignoring == null || sender in ignoring ||
-                sender == session.user?.id || session.user?.guest != false) null
+                sender == session.user?.id) null
             else io.github.thiesi.chitchat.feature.reports.ReportFollowUp(name ?: reportUnknownUser, direct = false) {
                 ignores.open(displayedSession, roomId, sender, name)
             }
