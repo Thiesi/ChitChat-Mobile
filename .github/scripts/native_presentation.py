@@ -130,7 +130,8 @@ AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-ke
     r"(default|font200)-create-refused-username|(default|font200)-register-429-(known|unknown))[.]png|"
     r"auth-light-(default|font200)-(create-refused-block|register-429-ended)[.]png|"
     r"auth-(light|dark)-(default|font200)-mfa-totp[.]png|auth-light-(default|font200)-mfa-totp-(switched|invalid|unavailable)[.]png|"
-    r"auth-invalidated-network-((light|dark)-(default|font200)|(light|dark)-font200-actions|endedrefusal-light-default)[.]png")
+    r"auth-invalidated-network-((light|dark)-(default|font200)|(light|dark)-font200-actions|endedrefusal-light-default)[.]png|"
+    r"auth-invalidated-revoked-light-(default|font200)[.]png")
 RULES_DESTINATION = ROOT / "app/build/reports/androidTests/rules-presentation"
 RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png"
     r"|username-(light|dark)-(default|font200)-(chooser|taken|banner)[.]png")
@@ -539,14 +540,15 @@ def collect_auth():
     # wait ended with the fresh check preparing (light, default and 2.0).
     # #436 T2: the authenticator step (light and dark, default and 2.0), switched to a recovery code, a wrong code and the
     # authenticator unavailable (light, default and 2.0).
-    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 55))
-    if (not files or len(files) > 54 or len({p.name for p in files}) != len(files)
+    # Signed out from another device (light, default and 2.0).
+    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 57))
+    if (not files or len(files) > 56 or len({p.name for p in files}) != len(files)
         or any(AUTH_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous auth presentation output")
     AUTH_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, AUTH_DESTINATION / path.name)
-    print(f"Auth presentation captures collected: {len(files)} of 54.")
+    print(f"Auth presentation captures collected: {len(files)} of 56.")
 
 
 def collect_recovery():

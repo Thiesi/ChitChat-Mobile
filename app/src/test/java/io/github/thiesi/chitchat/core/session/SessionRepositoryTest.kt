@@ -233,6 +233,7 @@ class SessionRepositoryTest {
         try { SessionRealtimeRepository(sessions).stream(0) {}; error("Expected cancellation") }
         catch (_: CancellationException) { }
         assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase); assertNull(vault.saved)
+        assertEquals("It says who did it, as a 401 would", "session_revoked", sessions.state.value.error?.code)
     }
     /** #431 (a): a persistent logout with a malformed version is skipped, not a sign-out. A real revocation still ends the
      * session through the next stream connection's 401 (realtimeHttp401UsesTheExistingGlobalInvalidationPath). */

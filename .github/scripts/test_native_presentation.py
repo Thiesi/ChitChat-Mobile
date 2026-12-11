@@ -979,16 +979,17 @@ class PresentationGateTests(unittest.TestCase):
         + [f"auth-light-{s}-register-429-ended.png" for s in ("default", "font200")]
         # #436 T2: the authenticator step and its three light states.
         + [f"auth-{t}-{s}-mfa-totp.png" for t in ("light", "dark") for s in ("default", "font200")]
-        + [f"auth-light-{s}-mfa-totp-{k}.png" for s in ("default", "font200") for k in ("switched", "invalid", "unavailable")])
+        + [f"auth-light-{s}-mfa-totp-{k}.png" for s in ("default", "font200") for k in ("switched", "invalid", "unavailable")]
+        + [f"auth-invalidated-revoked-light-{s}.png" for s in ("default", "font200")])
 
-    def test_all_fifty_four_auth_captures_are_accepted(self):
+    def test_all_fifty_six_auth_captures_are_accepted(self):
         self.results(5)
         files = [Path(name) for name in self.ALL_AUTH]
-        self.assertEqual(54, len(files)); self.assertEqual(54, len(set(self.ALL_AUTH)))
+        self.assertEqual(56, len(files)); self.assertEqual(56, len(set(self.ALL_AUTH)))
         self.auth_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.AUTH_DESTINATION / path.name)
-        self.assertEqual(55, self.copy.call_count)
+        self.assertEqual(57, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_auth_output_is_rejected_before_copy(self):
         self.results(0)

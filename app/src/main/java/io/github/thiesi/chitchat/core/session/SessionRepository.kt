@@ -12,6 +12,7 @@ import io.github.thiesi.chitchat.core.network.SessionHttp
 import io.github.thiesi.chitchat.core.network.SessionReply
 import io.github.thiesi.chitchat.core.network.SessionUser
 import io.github.thiesi.chitchat.core.network.SignInProvider
+import io.github.thiesi.chitchat.core.network.SESSION_REVOKED
 import io.github.thiesi.chitchat.core.network.isTotpUnavailable
 import io.github.thiesi.chitchat.core.server.ServerAddress
 import io.github.thiesi.chitchat.core.conversation.ChatPolicy
@@ -1659,10 +1660,10 @@ class SessionRepository internal constructor(
     }
 
     /** False while a password change is in flight: the server ends the old sign-in as part of it, and its answer decides. */
-    internal suspend fun invalidateFromRealtime(access: SessionAccess): Boolean = lock.withLock {
+    internal suspend fun invalidateFromRealtime(access: SessionAccess, elsewhere: Boolean = false): Boolean = lock.withLock {
         ensureCurrent(access)
         if (passwordMarker != null) return@withLock false
-        runtime?.let { invalidate(it, ApiFailure(FailureKind.EXPIRED)) }
+        runtime?.let { invalidate(it, ApiFailure(FailureKind.EXPIRED, code = SESSION_REVOKED.takeIf { elsewhere })) }
         true
     }
 
