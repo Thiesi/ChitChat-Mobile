@@ -1,6 +1,8 @@
 package io.github.thiesi.chitchat.feature.conversation
 
 import io.github.thiesi.chitchat.core.ui.JumpToLatestPill
+import io.github.thiesi.chitchat.core.ui.jumpPillSpace
+import io.github.thiesi.chitchat.core.ui.rememberEndInView
 import io.github.thiesi.chitchat.core.ui.UnsureNotice
 import androidx.compose.foundation.layout.Box
 import io.github.thiesi.chitchat.core.session.LocalRefusal
@@ -609,6 +611,9 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 alone = it.deleted || it.type == "emote" || it.type == "system" || it.senderId in ignoredIds ||
                     it.id == state.highlightedMessageId, startsSection = it.id == state.unreadDividerId) }, java.time.ZoneId.systemDefault()))
         }
+        // The newest message isn't the last one here, so the way back to it stays even at the end of the list.
+        val elsewhere = state.newerAvailable || !state.latestWindow
+        val newestInView = rememberEndInView(timeline, "message:${state.messages.lastOrNull()?.id}")
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize().rateFitTimeline(rateFit, rateWindow).testTag("conversation_timeline"), state = timeline) {
             item(key = "history_header") {
@@ -668,12 +673,12 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 // Offline at the live edge: say plainly that newer messages wait for the connection (S3).
                 io.github.thiesi.chitchat.feature.status.OfflineLiveEdgeCaption(
                     connection?.phase == io.github.thiesi.chitchat.core.realtime.RealtimePhase.OFFLINE && state.loaded && state.latestWindow)
-                Spacer(Modifier.height(1.dp))
+                Spacer(Modifier.height(if (elsewhere && !compact) jumpPillSpace() else 1.dp))
             }
         }
         // In a compact window the messages need the room, and Details has the same action.
         if (!compact) JumpToLatestPill(away = state.loaded && state.messages.isNotEmpty() &&
-                (state.newerAvailable || !state.latestWindow || timeline.canScrollForward),
+                (elsewhere || !newestInView),
             newMessages = state.newerAvailable, enabled = ready && !state.busy,
             modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp, vertical = 8.dp),
             onClick = { if (interactive()) model.latest() })
