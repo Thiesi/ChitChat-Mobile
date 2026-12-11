@@ -20,6 +20,8 @@ upload in an hour, for example) then blocked reading, sending and everything els
   - while that deadline runs, refuses the same budget locally: a typed `ApiFailure(429, "rate_limited")` with the
     remaining wait and `localGate = true`, and no request. It's read only at press time, with no timer.
   - An unknown wait (no positive `retry_after_seconds`) sets no gate; the next press goes to the server.
+- **Pictures beside names** ([profile-pictures.md](profile-pictures.md)) are decoration: any 429 or 503 for one pauses only
+  the pictures (`authorized(decoration = true)`).
 - **Unchanged, session-wide:** a 429 without `rate_limited` JSON (a proxy's), any 429 on a call site without a budget,
   503, 401, `csrf_failed`, network failures and timeouts.
 - **Fencing:** budgets live in the session runtime, stamped with generation and account. Sign-out, server forget and

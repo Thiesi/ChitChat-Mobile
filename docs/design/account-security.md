@@ -2,7 +2,8 @@
 
 Built so far: **Change password** and **Where you're signed in**
 ([account sign-in](../milestones/account-sign-in.md), which also records where the wording became shorter or more exact
-than below). Set a password, two-step sign-in, sign-in methods and profile pictures are still to come.
+than below), and **Two-step sign-in** ([two-step](../milestones/two-step-sign-in.md)) except adding a passkey. Set a
+password, sign-in methods and profile pictures are still to come.
 
 Status: presentation spec for the M6 account and security screens, written ahead of the
 engineering slices (technical lead, 2026-11-09). It's grounded in the ChitChat API docs at main

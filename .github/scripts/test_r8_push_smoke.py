@@ -78,6 +78,20 @@ class PushSmoke(unittest.TestCase):
         self.assertEqual(["org.unifiedpush.D"],
             push.extra_classes(release, release + "org.unifiedpush.D$$ExternalSyntheticLambda0 -> a.c:\n"))
 
+    def test_a_class_merged_into_another_was_kept(self):
+        # As in #498: the same wrappers in both builds, with another one of them as the merged class.
+        wrapper = "com.google.crypto.tink.subtle.EngineWrapper"
+        release = (f"com.google.crypto.tink.subtle.EngineFactory -> o5.a:\n    {wrapper} jceFactory -> b\n{wrapper}$TCipher -> o5.c:\n"
+                   f"    1:3:javax.crypto.Mac {wrapper}$TMac.getInstance(java.lang.String):58:58 -> j\n")
+        smoke = (f"com.google.crypto.tink.subtle.EngineFactory -> o5.a:\n{wrapper} -> o5.d:\n"
+                 f"    java.lang.Object getInstance(java.lang.String) -> b\n{wrapper}$TMac -> o5.c:\n"
+                 f"    1:3:javax.crypto.Mac getInstance(java.lang.String):58:58 -> b\n")
+        self.assertEqual([], push.extra_classes(release, smoke))
+        # Named only as a type, its code is gone; and an interface that release never names is gone too.
+        dropped = release.replace(f"{wrapper}$TMac.getInstance(", f"getInstance({wrapper}$TMac,")
+        self.assertEqual([f"{wrapper}$TMac"], push.extra_classes(dropped, smoke))
+        self.assertEqual([wrapper], push.extra_classes(release.replace(f"    {wrapper} jceFactory -> b\n", ""), smoke))
+
 
 if __name__ == "__main__":
     unittest.main()

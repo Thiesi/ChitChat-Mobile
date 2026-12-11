@@ -104,6 +104,8 @@ data class PublicSession(
     val accessibilityFeedback: String? = null,
     /** Installation policies (policies.md, P-176): null when the server sent none (unknown); entries null when None. */
     val policies: io.github.thiesi.chitchat.core.policies.PolicyDiscovery? = null,
+    /** `guest_access`: the server offers visits without an account right now. */
+    val guestVisits: Boolean = false,
 )
 
 data class SessionState(
@@ -209,7 +211,15 @@ data class SessionState(
     val passwordUnconfirmed: Boolean = false,
     /** The password was just changed; this is the fresh sign-in it gave. Memory only, until dismissed. */
     val passwordChanged: io.github.thiesi.chitchat.core.account.PasswordChangedNotice? = null,
+    /** How the last "Start visit" went while signed out (guests.md). */
+    val guestStart: GuestStart = GuestStart.IDLE,
+    /** The latest end of this visit; set only in GUEST, and null when the server's time can't be read. */
+    val visitEnds: java.time.Instant? = null,
+    /** A visit that ended by itself, until the next connection. Never why: the app can't know. */
+    val endedVisit: EndedVisit? = null,
 ) {
+    /** A member or a guest. Anything a guest may not do checks `user.guest` or AUTHENTICATED itself. */
+    val signedIn get() = phase == SessionPhase.AUTHENTICATED || phase == SessionPhase.GUEST
     val canChangeServer get() = phase !in setOf(SessionPhase.AUTHENTICATED, SessionPhase.PENDING_MFA, SessionPhase.GUEST) && !storageWarning && !busy
 }
 
@@ -225,6 +235,8 @@ interface SessionController {
     suspend fun selectAuthFlow(flow: AuthFlow)
     suspend fun prepareRegistration()
     suspend fun register(username: String, password: String, birthDate: String?)
+    /** Starts a guest visit: a fresh check, then one POST with the rules version that was agreed to. Never resent. */
+    suspend fun startVisit(acceptedRulesVersion: Int?) {}
     /** The key display confirmed "I've saved it": the registration key leaves memory (recovery-key.md, P-184). */
     suspend fun dropRegistrationRecoveryKey(expected: SessionState) {}
     /** Step 4a opened: one challenge GET, the documented discovery of self-service reset (O4b). Never on recomposition. */
@@ -813,12 +825,87 @@ class SessionRepository internal constructor(
     }
 
     /**
+     * A guest visit (guest-access.md): a fresh challenge per tap, then one POST, never resent. A lost answer is UNKNOWN and
+     * only a session read settles it. The server's own refusals are typed and set no session-wide wait: three visits from
+     * one connection say nothing about signing in.
+     */
+    override suspend fun startVisit(acceptedRulesVersion: Int?) {
+        val active = begin(SessionPhase.ANONYMOUS) { it.public?.guestVisits == true && it.reset.pending == null } ?: return
+        var sent = false
+        var settled = false
+        try {
+            lock.withLock { if (runtime === active) mutable.value = mutable.value.copy(guestStart = GuestStart.STARTING) }
+            val proof = solveRegistration(active.api.guestChallenge())
+            val csrf = lock.withLock { active.csrf.takeIf { runtime === active } } ?: return
+            sent = true
+            val reply = active.api.startVisit(proof.nonce, proof.solution, acceptedRulesVersion, csrf)
+            withContext(NonCancellable) { visitStarted(active, reply) }
+            settled = true
+        } catch (failure: ApiFailure) {
+            settled = true
+            val next = withContext(NonCancellable) { visitRefused(active, failure, sent) }
+            // The rules or the sign-in changed: read the session again, so the next choice is about what's true now.
+            if (next) refresh()
+        } finally {
+            if (!settled) withContext(NonCancellable) { lock.withLock {
+                if (runtime === active) {
+                    if (sent) active.csrf = null
+                    mutable.value = mutable.value.copy(busy = false, refreshRequired = mutable.value.refreshRequired || sent,
+                        guestStart = if (sent) GuestStart.UNKNOWN else GuestStart.IDLE)
+                }
+            } }
+        }
+    }
+
+    private suspend fun visitStarted(active: Runtime, reply: AuthReply) = lock.withLock {
+        if (runtime !== active) return@withLock
+        active.csrf = reply.csrfToken
+        active.signedInAt = clock.millis()
+        active.expectedUserId = reply.user!!.id
+        mutable.value = mutable.value.copy(phase = SessionPhase.GUEST, user = reply.user, busy = true, error = null,
+            pendingMfa = null, recoveryCodesRemaining = null, chatPolicy = null, privacy = null, shareTyping = null,
+            attachmentPolicy = AttachmentPolicy.Unavailable, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unavailable,
+            rules = reply.rules, rulesRefused = false, recoveryKey = io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.NotApplicable,
+            reset = ResetState(), registrationMayHaveSucceeded = false, passwordUnconfirmed = false,
+            guestStart = GuestStart.IDLE, visitEnds = reply.visitEnds, endedVisit = null)
+        persist(active, reply.user)
+    }
+
+    /** True when the session must be read again. */
+    private suspend fun visitRefused(active: Runtime, failure: ApiFailure, sent: Boolean): Boolean = lock.withLock {
+        if (runtime !== active) return@withLock false
+        val current = mutable.value
+        val refusal = when (failure.status to failure.code) {
+            403 to "guest_access_disabled" -> GuestStart.NOT_OFFERED
+            403 to "guest_access_paused" -> GuestStart.PAUSED
+            403 to "guest_access_blocked" -> GuestStart.BLOCKED
+            429 to "guest_limit_reached" -> GuestStart.FULL
+            409 to "rules_version_outdated" -> GuestStart.RULES_CHANGED
+            else -> null
+        }
+        when {
+            refusal != null -> mutable.value = current.copy(busy = false, error = null, guestStart = refusal,
+                public = if (refusal == GuestStart.NOT_OFFERED) current.public?.copy(guestVisits = false) else current.public)
+            sent && (failure.status == null || failure.status >= 500 || failure.status in 200..399) -> {
+                // The visit may have started, and its sign-in cookie and token with it.
+                active.csrf = null
+                mutable.value = current.copy(busy = false, error = null, refreshRequired = true, guestStart = GuestStart.UNKNOWN)
+            }
+            else -> {
+                failLocked(active, failure, keepToken = !sent) // The challenge GET rotates nothing.
+                if (runtime === active) mutable.value = mutable.value.copy(guestStart = GuestStart.IDLE)
+            }
+        }
+        refusal == GuestStart.RULES_CHANGED || refusal == GuestStart.PAUSED || failure.status == 409 && refusal == null
+    }
+
+    /**
      * One `policies/accept.php` POST for the rules [version] that was shown (policies.md, P-171), for the rendered
      * [expected] session. The confirmed status is published only into that same session. Never resent: an ambiguous
      * result is Unknown (settle with a session GET), and 409 is Outdated (re-read, then a new choice).
      */
     override suspend fun acceptRules(version: Int, expected: SessionState): io.github.thiesi.chitchat.core.policies.RulesAcceptResult {
-        val access = try { openAccess(expected) } catch (failure: ApiFailure) {
+        val access = try { openAccess(expected, guests = true) } catch (failure: ApiFailure) {
             return io.github.thiesi.chitchat.core.policies.RulesAcceptResult.Failed(failure)
         }
         return try {
@@ -916,6 +1003,12 @@ class SessionRepository internal constructor(
                     signInPlacesOffered = reply.signInPlacesOffered && reply.user != null && !reply.user.guest,
                     authenticatorOffered = reply.authenticatorOffered && reply.user != null && !reply.user.guest,
                     requiredUsername = reply.requiredUsername.takeIf { reply.user != null && !reply.user.guest },
+                    guestStart = when {
+                        reply.user != null -> GuestStart.IDLE
+                        mutable.value.guestStart == GuestStart.UNKNOWN -> GuestStart.NOT_STARTED
+                        else -> mutable.value.guestStart
+                    },
+                    visitEnds = reply.visitEnds.takeIf { reply.user?.guest == true },
                     // The same sign-in still works, so a change whose answer was lost never happened.
                     passwordUnconfirmed = mutable.value.passwordUnconfirmed && reply.user == null,
                 )
@@ -997,7 +1090,13 @@ class SessionRepository internal constructor(
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { /* Push state never decides the session. */ }
         try {
-            if (user == null || user.guest) { active.stored = null; vault.clear() } else {
+            if (user?.guest == true) {
+                // A visit is never stored. This runs after every success, so the vault is cleared once per runtime.
+                active.lastValidatedAt = clock.millis()
+                if (active.signedInAt == null) active.signedInAt = active.lastValidatedAt
+                active.expectedUserId = user.id
+                if (!active.visitCleared) { active.stored = null; vault.clear(); active.visitCleared = true }
+            } else if (user == null) { active.stored = null; vault.clear() } else {
                 val now = clock.millis()
                 if (active.signedInAt == null) active.signedInAt = now
                 active.lastValidatedAt = now
@@ -1025,8 +1124,11 @@ class SessionRepository internal constructor(
         }
     }
 
-    /** A capability for one reauthorized runtime, not a second cookie/session manager. */
-    internal suspend fun openAccess(expected: SessionState = mutable.value): SessionAccess = lock.withLock {
+    /**
+     * A capability for one reauthorized runtime, not a second cookie/session manager. Closed to a guest unless the caller
+     * opts in with [guests], as each endpoint does on the server (`requireUserOrGuest`).
+     */
+    internal suspend fun openAccess(expected: SessionState = mutable.value, guests: Boolean = false): SessionAccess = lock.withLock {
         val current = mutable.value
         // The default is captured before waiting for the vault/state lock. Never upgrade an
         // operation queued for one identity into a replacement account/session capability.
@@ -1035,7 +1137,8 @@ class SessionRepository internal constructor(
             current.user?.sessionVersion != expected.user?.sessionVersion)
             throw CancellationException("Session changed before access")
         val active = runtime ?: throw ApiFailure(FailureKind.EXPIRED)
-        if (current.phase != SessionPhase.AUTHENTICATED || current.user == null) throw ApiFailure(FailureKind.EXPIRED)
+        if (current.user == null || !(current.phase == SessionPhase.AUTHENTICATED || guests && current.phase == SessionPhase.GUEST))
+            throw ApiFailure(FailureKind.EXPIRED)
         // #449: bootstrapActive and policyChanging are only ever true while state.busy is, so this refusal always ends in a
         // busy=false state; a background sync waits for it instead of showing a false error.
         // #442: still connecting (session_not_ready), never "expired": nothing was sent and nothing has expired.
@@ -1060,12 +1163,12 @@ class SessionRepository internal constructor(
     }
 
     /** Fresh policy/CSRF through ordinary bootstrap, still bound to the caller's original identity. */
-    internal suspend fun refreshedAccess(expected: SessionState = mutable.value): SessionAccess {
+    internal suspend fun refreshedAccess(expected: SessionState = mutable.value, guests: Boolean = false): SessionAccess {
         val before = mutable.value.bootstrapSequence
         // #426: a bootstrap already running is joined (openAccess refuses while it runs), so concurrent callers share one
         // session read; otherwise this caller starts one. Either way it's the runtime's, and cancelling only ends this wait.
         val running = lock.withLock { runtime?.bootstrapJob?.takeIf { it.isActive } }
-        val ran = if (running != null) { join(running); true } else refreshFor(openAccess(expected))
+        val ran = if (running != null) { join(running); true } else refreshFor(openAccess(expected, guests))
         withTimeoutOrNull(30_000) { state.first {
             !it.busy || it.generation != expected.generation || it.user?.id != expected.user?.id ||
                 it.user?.sessionVersion != expected.user?.sessionVersion
@@ -1073,7 +1176,7 @@ class SessionRepository internal constructor(
         // #428: a changed identity still cancels (openAccess below); a flag on the same session is the typed refusal.
         mutable.value.let { if ((it.refreshRequired || it.storageWarning) && it.generation == expected.generation &&
             it.user?.id == expected.user?.id && it.user?.sessionVersion == expected.user?.sessionVersion) throw it.flagRefusal() }
-        val access = openAccess(expected)
+        val access = openAccess(expected, guests)
         // A session read that failed in transit keeps the session usable (#426), but this caller asked for fresh policy.
         mutable.value.let { if (ran && it.bootstrapSequence == before) throw it.error ?: ApiFailure(FailureKind.TIMEOUT) }
         return access
@@ -1089,7 +1192,7 @@ class SessionRepository internal constructor(
      * Fresh policy comes from entry, explicit reads, the foreground return (ON_START) and the coordinator's one refresh
      * per failed reconnect.
      */
-    internal suspend fun joinedAccess(expected: SessionState = mutable.value): SessionAccess {
+    internal suspend fun joinedAccess(expected: SessionState = mutable.value, guests: Boolean = false): SessionAccess {
         val running = lock.withLock { runtime?.bootstrapJob?.takeIf { it.isActive } }
         if (running != null) {
             join(running)
@@ -1100,7 +1203,7 @@ class SessionRepository internal constructor(
         }
         mutable.value.let { if ((it.refreshRequired || it.storageWarning) && it.generation == expected.generation &&
             it.user?.id == expected.user?.id && it.user?.sessionVersion == expected.user?.sessionVersion) throw it.flagRefusal() }
-        return openAccess(expected)
+        return openAccess(expected, guests)
     }
 
     internal fun ensureCurrent(access: SessionAccess) {
@@ -1115,7 +1218,7 @@ class SessionRepository internal constructor(
      */
     private fun ensureSameSession(access: SessionAccess) {
         val current = mutable.value
-        if (current.generation != access.generation || current.phase != SessionPhase.AUTHENTICATED ||
+        if (current.generation != access.generation || !current.signedIn ||
             current.user?.id != access.userId || current.user.sessionVersion != access.sessionVersion)
             throw CancellationException("Session is no longer current")
     }
@@ -1155,7 +1258,7 @@ class SessionRepository internal constructor(
 
     /** Apply the returned complete list, not a local toggle; never race bootstrap or replay a POST. */
     internal suspend fun setIgnored(userId: Long, ignored: Boolean, expected: SessionState): Set<Long> {
-        val access = openAccess(expected)
+        val access = openAccess(expected, guests = true)
         if (userId <= 0 || userId == access.userId) throw ApiFailure(FailureKind.HTTP, 400, "validation_error")
         val active = lock.withLock {
             ensureCurrent(access)
@@ -1382,9 +1485,13 @@ class SessionRepository internal constructor(
      * policy: no session-wide wait, and while the server's wait runs the same policy is refused locally (a typed 429
      * with [ApiFailure.localGate], no request). An unknown wait sets no gate. Every other failure, a proxy's 429 included,
      * takes the unchanged session-wide path; so does everything from a call site without a budget.
+     *
+     * [decoration] is for a picture beside a name only: a 429 or 503 for it, whoever sent it, sets no session-wide wait and
+     * no error, because a missing picture mustn't hold up a message. The caller must pause by itself. A 401, a redirect and
+     * everything else are handled as for any other call.
      */
     internal suspend fun <T> authorized(access: SessionAccess, budget: RateBudget? = null,
-        alsoGatedBy: RateBudget? = null, operation: suspend SessionHttp.() -> T): T {
+        alsoGatedBy: RateBudget? = null, decoration: Boolean = false, operation: suspend SessionHttp.() -> T): T {
         lock.withLock {
             // #428: a changed identity cancels (account scoping); a flag set on the same session since openAccess is the
             // typed local refusal, so the caller's line names why and its write is definitely not sent.
@@ -1450,7 +1557,8 @@ class SessionRepository internal constructor(
                     // own paths), so the token stays valid: no refresh needed, nothing cleared, nothing resent.
                     // A password change in flight retires the old sign-in itself, so an old request's 401 isn't news.
                     val replacing = failure.status == 401 && passwordMarker != null
-                    if (active != null && !budgeted && !replacing && (failure.status == 401 || failure.status == 429 || failure.status == 503 ||
+                    val skipped = decoration && (failure.status == 429 || failure.status == 503)
+                    if (active != null && !budgeted && !replacing && !skipped && (failure.status == 401 || failure.status == 429 || failure.status == 503 ||
                             failure.code == "csrf_failed" || failure.kind == FailureKind.REDIRECT)) failLocked(active, failure)
                 }
             }
@@ -1519,7 +1627,8 @@ class SessionRepository internal constructor(
         retirePush(active.server.value, userId) // Local only: the session is gone.
         mutable.value = SessionState(active.server, generation, SessionPhase.INVALIDATED,
             error = failure, storageWarning = storageWarning, closure = carried,
-            passwordUnconfirmed = mutable.value.passwordUnconfirmed)
+            passwordUnconfirmed = mutable.value.passwordUnconfirmed,
+            endedVisit = mutable.value.user?.takeIf { it.guest }?.let { EndedVisit(it.username) })
     }
 
     /** A deletion outcome to set during teardown, replacing whatever would otherwise be carried. */
@@ -1710,7 +1819,7 @@ class SessionRepository internal constructor(
     private fun SessionReply.publicSession() = PublicSession(registrationEnabled, providers,
         lockdown.copy(message = lockdown.message?.take(500)),
         io.github.thiesi.chitchat.core.network.accessibilityFeedbackUrl(accessibilityFeedback),
-        io.github.thiesi.chitchat.core.policies.policyDiscovery(policies))
+        io.github.thiesi.chitchat.core.policies.policyDiscovery(policies), guestVisitsOffered)
 
     /** The account scope a request starts in; a refusal counts only if that exact scope is still the current one. */
     private data class RefusalScope(val generation: Long, val userId: Long)
@@ -1720,13 +1829,13 @@ class SessionRepository internal constructor(
 
     private fun watchRulesRefusals(owner: Runtime) {
         owner.api.requestScope = {
-            mutable.value.let { state -> state.user?.takeIf { state.phase == SessionPhase.AUTHENTICATED }?.let { RefusalScope(state.generation, it.id) } }
+            mutable.value.let { state -> state.user?.takeIf { state.signedIn }?.let { RefusalScope(state.generation, it.id) } }
         }
         fun refused(started: Any?, apply: (SessionState) -> SessionState) {
             if (started is RefusalScope) signals.launch {
                 lock.withLock {
                     val state = mutable.value
-                    if (runtime === owner && state.phase == SessionPhase.AUTHENTICATED && state.generation == started.generation &&
+                    if (runtime === owner && state.signedIn && state.generation == started.generation &&
                         state.user?.id == started.userId) mutable.value = apply(state)
                 }
             }
@@ -1776,6 +1885,8 @@ class SessionRepository internal constructor(
         /** What the vault holds for this runtime, or null when nothing usable is stored (#438: save only a change). */
         var stored: SavedSession? = null
         var expectedUserId: Long? = null
+        /** A guest visit cleared the vault in this runtime already. */
+        var visitCleared = false
         var bootstrapActive = false
         /** The one shared bootstrap (#426), on [scope], which only this runtime's retirement cancels. */
         var bootstrapJob: Deferred<Unit>? = null

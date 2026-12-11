@@ -188,6 +188,7 @@ change with them.
 | `rooms_public_help` (shipped) | Public rooms are discoverable. Joining is required to post and receive room realtime events. | Open to everyone on this server. Join to post. | — |
 | `rooms_unlisted_help` (shipped) | Unlisted rooms are hidden from ordinary discovery until joined or invited… | Hidden from the room list. Anyone with the link can see it and join. | — |
 | `rooms_private_help` (shipped) | Private rooms require membership or privileged moderation access to read history… | Private, by invitation. Invited people can see its details and join. | — |
+| `profile_read_only` | Basic profile details. Profile pictures and account actions are not available here yet. | (removed: profile pictures ship) | — |
 
 ## Contract strings: flagged for the technical lead (no change without sign-off)
 
@@ -257,6 +258,8 @@ technical-lead sign-off, and the affected tests are listed.
     the viewer lines regain their Save-or-share sentences, and offline reads "You can load, save or share the full image
     when you're back online." A Save cancelled before any byte says "Nothing was saved. If you saved to a new file, it
     may be empty. Delete it if you don't need it." (`transfer_nothing_saved_plain`), as a level-1 line (PL, F5b J).
+  - **Profile pictures, shown** (2026-12-11): both disclosures now read "Not in the app yet: changing your profile picture,
+    and guest invite links." (`preview_limit` keeps its prefix), and `profile_read_only` is gone.
   - **Profile pictures** (2026-12-11): both disclosures now read "Not in the app yet: guest invite links."
     (`preview_limit` keeps its prefix), and `profile_read_only` is gone. The picture page's copy is `picture_*`.
   - **Received files F6** (PL, 2026-11-20): two spoken-only labels on the viewer's image, with no visible copy, hint or

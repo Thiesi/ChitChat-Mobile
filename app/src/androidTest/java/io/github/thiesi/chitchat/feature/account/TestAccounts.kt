@@ -79,7 +79,7 @@ internal fun TestChitChatApp(settings: SettingsViewModel, auth: AuthViewModel, a
     policies: io.github.thiesi.chitchat.feature.policies.PolicyDocumentViewModel? = null,
     guidelines: io.github.thiesi.chitchat.feature.policies.GuidelinesViewModel? = null,
     rulesUpdate: io.github.thiesi.chitchat.feature.policies.RulesUpdateViewModel? = null,
-    recoveryKeys: RecoveryKeyViewModel? = null, passwords: PasswordViewModel? = null, signInPlaces: SignInPlacesViewModel? = null,
+    recoveryKeys: RecoveryKeyViewModel? = null, passwords: PasswordViewModel? = null, signInPlaces: SignInPlacesViewModel? = null, twoStep: TwoStepViewModel? = null,
     usernames: UsernameViewModel? = null,
     accountDeletion: AccountDeletionViewModel? = null,
     serverLinks: io.github.thiesi.chitchat.core.server.PendingServerLink? = null,
@@ -98,12 +98,12 @@ internal fun TestChitChatApp(settings: SettingsViewModel, auth: AuthViewModel, a
     if (traceInput) io.github.thiesi.chitchat.testing.ObserveNativeTextInput {
         ChitChatApp(settings, auth, accountModel, rooms, conversations, realtime = realtime, directInbox = directInbox,
             directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion,
-            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, usernames = usernames, accountDeletion = accountDeletion,
+            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, twoStep = twoStep, usernames = usernames, accountDeletion = accountDeletion,
             serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, pictures = pictures, ownPicture = ownPicture)
     } else {
         ChitChatApp(settings, auth, accountModel, rooms, conversations, realtime = realtime, directInbox = directInbox,
             directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion,
-            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, usernames = usernames, accountDeletion = accountDeletion,
+            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, twoStep = twoStep, usernames = usernames, accountDeletion = accountDeletion,
             serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, pictures = pictures, ownPicture = ownPicture)
     }
 }

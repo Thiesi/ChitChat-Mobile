@@ -77,7 +77,7 @@ attempt, no retries. Whether it becomes gating is decided once it has run clean.
 **R8 push check (2026-12-11, #438 a):** the same job then checks push in a shrunk build, since neither Tink nor the
 UnifiedPush libraries ship shrinker rules. The build type `r8smoke` exists only with `-Pccm.r8Smoke`. It's release with the
 debug key plus one activity (`app/src/r8smoke`), and it's never shipped. `.github/scripts/r8_push_smoke.py` compares its R8
-mapping with release's (it may keep no push class that release drops), installs it and starts the activity once, still
+mapping with release's (it may keep no push class that release drops; a class that R8 merged into another one was kept), installs it and starts the activity once, still
 offline. The app's own vault and key manager must decrypt the public RFC 8291 example. The embedded Google distributor must
 reach Google's services, read their offline refusal and report `INTERNAL_ERROR`. Every later failure has that same reason,
 so the library's own log lines prove the call; they're tied to embedded-fcm-distributor 3.1.0. The check uses its own vault
@@ -98,6 +98,11 @@ observation was "incomplete, 0 tests" and its failures could only be recorded fr
 over letting the classifier read results after a cancel: Gradle writes the results only when the suite task ends, so
 there is nothing to read when the job is cancelled at that point, and a step-level limit below the job's would cut the
 suite itself. Only the two limits changed, as in 2026-11-20.
+
+**Raised to 90 minutes (2026-12-11):** the suite has 845 cases, and the features in preparation bring it to about 900. Whole
+jobs now take 45.6–49.3 minutes for the journey and 45.6–55.8 for API36 (five PR runs of 2026-12-11; the longest was the 898-case
+preview, #492). Run 48795428464's API36 job (#497) was cancelled at 60 minutes with no results, while three other PRs' runs were
+going. Only the two limits changed, as before.
 
 **An unreadable status is named, not counted (#362, 2026-11-25):** run 45426410650's report posted "incomplete, 0 tests"
 although its status artifact was complete; the privileged reporter's fetch had failed and its fallback said nothing about

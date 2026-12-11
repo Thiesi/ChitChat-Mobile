@@ -72,6 +72,18 @@ class ProfilePicturesTest {
         assertEquals(2, source.calls.size)
     }
 
+    @Test fun aBusyServerPausesEveryPictureForAsLongAsItSays() = runTest {
+        source.hold = CompletableDeferred(); source.failure = ApiFailure(FailureKind.HTTP, 503, retryAfterSeconds = 90)
+        val store = store()
+        store.shown(8); store.shown(9); testScheduler.runCurrent()
+        assertEquals(listOf(8L, 9L), source.calls.map { it.first })
+        source.hold!!.complete(Unit); testScheduler.runCurrent()
+        clock = 89_999; store.shown(10); store.shown(9); testScheduler.runCurrent()
+        assertEquals("Nothing is asked for before the wait is over", 2, source.calls.size)
+        clock = 90_000; source.failure = null; store.shown(9); testScheduler.runCurrent()
+        assertEquals(listOf(8L, 9L, 9L), source.calls.map { it.first })
+    }
+
     @Test fun nothingStartsOfflineOrWhileTheSessionRefreshesAndItCatchesUpAfterwards() = runTest {
         network.value = NetworkState(online = false, metered = false)
         val store = store()
@@ -163,6 +175,12 @@ class ProfilePicturesTest {
             server.enqueue(json("""{"error":{"code":"rate_limited","message":"x","retry_after_seconds":30}}""", 429))
             assertEquals(429, failure { own.upload(state, byteArrayOf(1)) }.status); take()
             assertEquals("The rest of the app isn't held up", 0L, sessions.state.value.retryAtMillis)
+            // A busy proxy in front of the server: the pictures wait, the rest of the app doesn't.
+            for (busy in listOf(429, 503)) {
+                server.enqueue(MockResponse.Builder().code(busy).addHeader("Content-Type", "text/html").addHeader("Retry-After", "30").body("busy").build())
+                failure { pictures.load(8, state, null) }.let { assertEquals(busy, it.status); assertEquals(30L, it.retryAfterSeconds) }; take()
+                sessions.state.value.let { assertEquals(0L, it.retryAtMillis); assertNull(it.error); assertFalse(it.refreshRequired) }
+            }
 
             // Last, because a redirect ends the session, as it does everywhere in the app.
             server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "https://elsewhere.example/").build())

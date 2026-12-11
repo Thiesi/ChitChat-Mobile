@@ -163,7 +163,11 @@ internal fun PasswordChangedStrip(notice: PasswordChangedNotice, onNotifications
         .semantics { liveRegion = LiveRegionMode.Polite }, color = ChitChatTheme.colors.raised, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Box(Modifier.padding(end = 8.dp)) {
-                Text(stringResource(if (notice.pushStopped) R.string.password_changed_push else R.string.password_changed))
+                Text(stringResource(when {
+                    notice.twoStepOff -> if (notice.pushStopped) R.string.two_step_turned_off_push else R.string.two_step_turned_off
+                    notice.pushStopped -> R.string.password_changed_push
+                    else -> R.string.password_changed
+                }))
             }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 LanternTextButton(onClick = onDone, Modifier.heightIn(min = 48.dp).testTag("password_changed_ok")) {

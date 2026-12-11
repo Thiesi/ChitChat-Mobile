@@ -17,7 +17,7 @@ internal class SessionMessageTargetRepository(private val sessions: SessionRepos
         val viewer = checkNotNull(request.original.user).id
         if (!request.target.valid(viewer)) throw ApiFailure(FailureKind.HTTP, 400,
             if (request.target is MessageTarget.DirectMessage && request.target.peerId == viewer) "direct_message_self_forbidden" else "validation_error")
-        val access = sessions.refreshedAccess(request.original)
+        val access = sessions.refreshedAccess(request.original, guests = request.target !is MessageTarget.DirectMessage)
         policy() // Unknown is not an empty ignore/mute policy; fail before fetching conversation content.
         val snapshot = sessions.authorized(access) {
             when (val target = request.target) {

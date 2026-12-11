@@ -35,11 +35,11 @@ internal fun interface ProfilePictureSource {
     suspend fun load(userId: Long, expected: SessionState, ifNoneMatch: String?): PictureReply
 }
 
-/** One GET through the session it was asked for; the server names no limiter for it. */
+/** One GET through the session it was asked for. The server names no limiter for it; a proxy's refusal stays with the pictures. */
 internal class SessionProfilePictures(private val sessions: SessionRepository) : ProfilePictureSource {
     override suspend fun load(userId: Long, expected: SessionState, ifNoneMatch: String?): PictureReply {
         val access = sessions.openAccess(expected)
-        return sessions.authorized(access) { profilePicture(userId, ifNoneMatch) }
+        return sessions.authorized(access, decoration = true) { profilePicture(userId, ifNoneMatch) }
     }
 }
 
@@ -49,8 +49,9 @@ internal class SessionProfilePictures(private val sessions: SessionRepository) :
  * on screen are kept, and everything goes with the session, account or server.
  *
  * A picture or a "none" is asked about again after [FRESH_MILLIS], with its ETag, the next time its place shows; a failure
- * after [RETRY_MILLIS]. Nothing is timed or polled, and nothing starts offline, during a rate wait, or while the session
- * refreshes or needs attention. Main thread only.
+ * after [RETRY_MILLIS]. A 429 or 503 pauses every picture for as long as it says, and nothing else in the app. Nothing is
+ * timed or polled, and nothing starts offline, during a rate wait, or while the session refreshes or needs attention. Main
+ * thread only.
  */
 class ProfilePictures internal constructor(private val scope: CoroutineScope, private val session: StateFlow<SessionState>,
     private val network: StateFlow<NetworkState>, private val source: ProfilePictureSource,
@@ -71,12 +72,14 @@ class ProfilePictures internal constructor(private val scope: CoroutineScope, pr
     private var current: Scope? = scopeOf(session.value)
     /** Least recently shown first. */
     private val entries = LinkedHashMap<Long, Entry>()
+    /** No picture is asked for before this: the server, or something in front of it, is busy. */
+    private var pausedUntil = 0L
 
     init {
         scope.launch { session.collect { next ->
             val to = scopeOf(next)
             if (to != current) {
-                current = to
+                current = to; pausedUntil = 0L
                 entries.values.forEach { it.job?.cancel(); it.job = null; it.image.value = null; it.etag = null; it.version = null; it.staleAt = null }
                 entries.values.removeAll { it.shown == 0 }
             }
@@ -123,7 +126,7 @@ class ProfilePictures internal constructor(private val scope: CoroutineScope, pr
 
     private fun load(userId: Long, entry: Entry) {
         val expected = session.value
-        if (userId <= 0 || entry.job?.isActive == true || entry.staleAt?.let { now() < it } == true) return
+        if (userId <= 0 || entry.job?.isActive == true || entry.staleAt?.let { now() < it } == true || now() < pausedUntil) return
         if (current == null || current != scopeOf(expected) || !network.value.online || expected.busy || expected.updateRequired || expected.refreshRequired ||
             expected.storageWarning || expected.retryAtMillis > wallClock()) return
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -143,12 +146,21 @@ class ProfilePictures internal constructor(private val scope: CoroutineScope, pr
             // Decoration: a failure keeps what shows, says nothing, and waits before its place may ask again.
             // Refused because the session had just started refreshing: its end asks again.
             catch (failure: ApiFailure) {
-                if (entry.job === mine && failure.code != LocalRefusal.SESSION_NOT_READY) entry.staleAt = now() + RETRY_MILLIS
+                if (entry.job === mine && failure.code != LocalRefusal.SESSION_NOT_READY) {
+                    entry.staleAt = now() + RETRY_MILLIS
+                    if (failure.status == 429 || failure.status == 503) pause(failure.retryAfterSeconds)
+                }
             }
             trim()
         }
         entry.job = job
         job.start()
+    }
+
+    /** The others on their way would only hear the same. They're asked for again when their place next shows. */
+    private fun pause(seconds: Long?) {
+        pausedUntil = now() + maxOf(RETRY_MILLIS, (seconds ?: 0) * 1000)
+        entries.values.forEach { it.job?.cancel(); it.job = null }
     }
 
     private fun trim() {
@@ -163,8 +175,8 @@ class ProfilePictures internal constructor(private val scope: CoroutineScope, pr
         const val REMEMBERED = 500
         const val FRESH_MILLIS = 10 * 60_000L
         const val RETRY_MILLIS = 60_000L
-        /** The server stores 256 x 256; anything far beyond isn't one of its pictures. */
-        const val MAX_SIDE = 1024
+        /** The server stores 256 x 256; anything far beyond isn't one of its pictures. Also bounds what [HELD] can add up to. */
+        const val MAX_SIDE = 512
         const val MAX_BYTES = 1_048_576L
 
         fun decodePicture(bytes: ByteArray): ImageBitmap? {
