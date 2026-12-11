@@ -1001,8 +1001,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                             if (session.phase == SessionPhase.AUTHENTICATED && passwords != null) ScreenContent {
                                 val directDrafts = directThread?.drafts?.collectAsStateWithLifecycle()?.value.orEmpty()
                                 io.github.thiesi.chitchat.feature.account.PasswordScreen(passwords, session, auth::refresh,
-                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
-                                        it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
+                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value?.comesBack == true,
                                     unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty(), first = true)
                             }
                         }
