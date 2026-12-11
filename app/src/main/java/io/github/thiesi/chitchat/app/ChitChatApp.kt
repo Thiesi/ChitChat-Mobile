@@ -440,6 +440,16 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 if (!inNotifications && entryStarted && nav.currentBackStackEntry === entry) selectTab(ShellTab.ACTIVITY, restore = false)
             } else if (pushTapSettled(session, state.hasLoadedSettings, state.settings.server != null)) pushTaps.take(tap)
         }
+        // A password change gave this phone a fresh sign-in: every open screen belonged to the old one, so it starts on
+        // Rooms, where the notice is. Once per sign-in (saved), never again on rotation or after the person moved on.
+        var freshSignInLanded by rememberSaveable { mutableStateOf(-1L) }
+        LaunchedEffect(session.passwordChanged, session.generation, entry) {
+            // Generations start over with the process, so an answered notice also forgets where the last one landed.
+            if (session.passwordChanged == null) { freshSignInLanded = -1L; return@LaunchedEffect }
+            if (session.phase != SessionPhase.AUTHENTICATED || freshSignInLanded == session.generation || !inShell()) return@LaunchedEffect
+            freshSignInLanded = session.generation
+            resetToRoot()
+        }
         val atHome = entry?.destination?.route.let { it == null || it == HOME_ROUTE }
         LaunchedEffect(entry, session.phase, session.server, session.generation,
             session.user?.id, session.user?.sessionVersion) {

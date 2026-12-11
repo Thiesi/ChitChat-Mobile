@@ -28,6 +28,12 @@ android {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // CI's push check in the shrunk build (#438 a): release plus app/src/r8smoke, signed with the debug key. It exists
+        // only with -Pccm.r8Smoke and is never shipped. Release itself doesn't change.
+        if (providers.gradleProperty("ccm.r8Smoke").isPresent) create("r8smoke") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
