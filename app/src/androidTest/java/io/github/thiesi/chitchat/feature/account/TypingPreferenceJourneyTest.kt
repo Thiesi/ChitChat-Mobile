@@ -72,7 +72,8 @@ class TypingPreferenceJourneyTest {
         compose.onNodeWithText("Turn off typing sharing").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Refresh session").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(1, fake.calls); assertEquals(1, refreshes) }
-        compose.onNodeWithText("The change was not confirmed and will not be retried automatically. Refresh before trying again.")
+        compose.onNodeWithText(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+            .getString(io.github.thiesi.chitchat.R.string.typing_unconfirmed))
             .performScrollTo().assertIsDisplayed()
     }
     private class Preferences : TypingPreferenceOperations {

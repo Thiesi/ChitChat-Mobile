@@ -15,11 +15,12 @@ internal class SessionRealtimeRepository(private val sessions: SessionRepository
         sessions.authorized(access) {
             events(afterId).collect { signal ->
                 sessions.ensureCurrent(access)
-                if (signal == RealtimeSignal.SessionInvalidated ||
+                val elsewhere = signal == RealtimeSignal.SignedOutElsewhere
+                if (elsewhere || signal == RealtimeSignal.SessionInvalidated ||
                     signal is RealtimeSignal.Event && signal.value.invalidatesSession(access.sessionVersion)) {
                     // A password change in flight ends every old sign-in, this stream's included: its own answer decides,
                     // and the stream just reconnects.
-                    if (!sessions.invalidateFromRealtime(access)) throw ApiFailure(FailureKind.NETWORK)
+                    if (!sessions.invalidateFromRealtime(access, elsewhere)) throw ApiFailure(FailureKind.NETWORK)
                     throw CancellationException("Session invalidated")
                 }
                 receive(signal)
