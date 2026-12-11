@@ -1,5 +1,7 @@
 package io.github.thiesi.chitchat.core.session
 
+import io.github.thiesi.chitchat.core.account.PasswordChange
+import io.github.thiesi.chitchat.core.account.PasswordChangedNotice
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.AuthReply
 import io.github.thiesi.chitchat.core.network.FailureKind
