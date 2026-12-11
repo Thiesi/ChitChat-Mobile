@@ -403,6 +403,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             !row.deleted && row.body != null && value.messages.any { it === row } && when (request.kind) {
                 AuthorChangeKind.EDIT -> row.canEdit && context.relationship.messagingAvailable && mute == null
                 AuthorChangeKind.DELETE -> row.canDelete // Blocking/mute does not revoke author deletion.
+                AuthorChangeKind.REMOVE -> false // Nobody moderates a direct message.
             }
     }
 
@@ -492,6 +493,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             val result = checked { when (request.kind) {
                 AuthorChangeKind.EDIT -> checkNotNull(mutations).editDirect(request.expected, request.original, body)
                 AuthorChangeKind.DELETE -> checkNotNull(mutations).deleteDirect(request.expected, request.original)
+                AuthorChangeKind.REMOVE -> error("Rooms only")
             } }
             if (result.id != request.original.id || result.sender.id != request.original.sender.id ||
                 result.recipient.id != request.original.recipient.id || !result.outgoing ||

@@ -43,7 +43,8 @@ upload in an hour, for example) then blocked reading, sending and everything els
 | `SESSIONS_MANAGEMENT` | `sessions_management` | `account/sessions/revoke.php:24`, `revoke-others.php:24` | Where you're signed in: both sign-outs ([account sign-in](account-sign-in.md)) |
 | `USERNAME_CHANGE` | `username_change` | `account/username.php:25`, before UsernameChangeService | Choose a new username ([required username](required-username.md)) |
 | `MFA_MANAGEMENT` | `mfa_management` | `MfaService.php:474`, `:499`, `:519`; `TotpService.php` `managementAttempt` | Two-step sign-in: new codes, rename, remove, begin, cancel ([two-step](two-step-sign-in.md)) |
-| `MODERATION_ACTION` | `moderation_action` | `moderation/guest-end.php:24`, `guest-block.php:25`, `require-username-change.php:26` (also `claim.php:23`, `resolve.php:23`, no client yet) | Moderating in place: ending a visit, blocking a connection, requiring a new username ([moderation](moderation-in-place.md)) |
+| `MODERATION_ACTION` | `moderation_action` | `moderation/guest-end.php:24`, `guest-block.php:25`, `require-username-change.php:26`, `claim.php:23`, `resolve.php:23` | Moderating in place: ending a visit, blocking a connection, requiring a new username ([moderation](moderation-in-place.md)); claiming, releasing and closing a report ([reports](report-queue.md)) |
+| `MODERATION_QUEUE` | `moderation_queue` | `moderation/cases.php:21`, `case.php:21`, `case-avatar.php:20` | The list of reports, one report and its picture ([reports](report-queue.md)) |
 
 **Left unmapped on purpose (session-wide as before):**
 - `push/subscribe.php`: it can refuse under `push_subscription_refresh` (`subscribe.php:23–24`) or

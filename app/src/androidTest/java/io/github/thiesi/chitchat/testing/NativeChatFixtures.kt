@@ -156,6 +156,7 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
             return changed
         }
         override suspend fun editRoom(expected: SessionState, original: RoomMessage, body: String) = change(original, body, false)
+        override suspend fun removeRoom(expected: SessionState, original: RoomMessage, reason: String): RoomMessage = change(original, null, true)
         override suspend fun deleteRoom(expected: SessionState, original: RoomMessage) = change(original, null, true)
         private suspend fun changeDirect(original: DirectMessage, body: String?, deleting: Boolean): DirectMessage {
             directWrites += original.id to deleting

@@ -773,12 +773,13 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val hints = message.authorActions ?: return false
         return mutations != null && foreground && belongsTo(request.expected) && ready(session.value) &&
             session.value.phase == SessionPhase.AUTHENTICATED && !user.guest && value.loaded && !value.stale &&
-            value.roomId == message.roomId && value.attachmentReview == null && value.pingSelection == null && context.room.isMember &&
-            message.id > 0 && message.senderId == user.id && !message.deleted && message.body != null &&
+            value.roomId == message.roomId && value.attachmentReview == null && value.pingSelection == null && (context.room.isMember || request.kind == AuthorChangeKind.REMOVE) &&
+            message.id > 0 && (message.senderId == user.id) == (request.kind != AuthorChangeKind.REMOVE) && !message.deleted && message.body != null &&
             message.type in setOf("text", "emote", "attachment") && value.messages.any { it === message } &&
             when (request.kind) {
                 AuthorChangeKind.EDIT -> hints.canEdit && currentPolicy(context).mute == null
                 AuthorChangeKind.DELETE -> hints.canDelete
+                AuthorChangeKind.REMOVE -> hints.canModerate
             }
     }
 
@@ -846,7 +847,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
     }
 
     fun updateAuthorBody(request: RoomAuthorRequest, body: String) {
-        if (authorAvailable(request) && !mutable.value.busy && request.kind == AuthorChangeKind.EDIT)
+        if (authorAvailable(request) && !mutable.value.busy && request.kind != AuthorChangeKind.DELETE)
             mutable.value = mutable.value.copy(authorDialog = RoomAuthorDialog(request, body,
                 recovery = mutable.value.authorDialog?.takeIf { it.request === request }?.recovery == true))
     }
@@ -868,6 +869,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
                     recovery = value.authorDialog?.takeIf { it.request === request }?.recovery == true)); return
             }
         }
+        if (request.kind == AuthorChangeKind.REMOVE && io.github.thiesi.chitchat.core.moderation.moderationReasonTooLong(body)) return
         mutationRequest(request.original.roomId) { current ->
             // Check the same canonical instance again after waiting for session readiness.
             if (!authorAvailable(request)) throw CancellationException("Author selection changed")
@@ -876,17 +878,22 @@ class ConversationViewModel internal constructor(private val operations: Convers
             val result = when (request.kind) {
                 AuthorChangeKind.EDIT -> checkNotNull(mutations).editRoom(request.expected, request.original, body)
                 AuthorChangeKind.DELETE -> checkNotNull(mutations).deleteRoom(request.expected, request.original)
+                AuthorChangeKind.REMOVE -> checkNotNull(mutations).removeRoom(request.expected, request.original, body)
             }
             current()
             if (result.id != request.original.id || result.roomId != request.original.roomId ||
                 result.senderId != request.original.senderId || result.type != request.original.type ||
-                (request.kind == AuthorChangeKind.DELETE && !result.deleted)) throw ApiFailure(FailureKind.INCOMPATIBLE)
+                (request.kind != AuthorChangeKind.EDIT && !result.deleted)) throw ApiFailure(FailureKind.INCOMPATIBLE)
             // Acknowledgment precedes every fallible GET. A later failure is NOT write uncertainty.
             authorPosting = null
             val stale = mutable.value.stale
             mutable.value = mutable.value.copy(messages = applyRoomAuthorResult(mutable.value.messages, result),
                 authorDialog = null, authorWriting = false, stale = true,
-                notice = if (request.kind == AuthorChangeKind.EDIT) "author_edited" else "author_deleted")
+                notice = when (request.kind) {
+                    AuthorChangeKind.EDIT -> "author_edited"
+                    AuthorChangeKind.DELETE -> "author_deleted"
+                    AuthorChangeKind.REMOVE -> "author_removed"
+                })
             val revision = requestedSync
             if (!reloadAfterWrite(stale) { synchronizeWindow(mutable.value, sequence, fresh = false, current = current) }) return@mutationRequest
             appliedSync = maxOf(appliedSync, revision); attemptedSync = maxOf(attemptedSync, revision)
