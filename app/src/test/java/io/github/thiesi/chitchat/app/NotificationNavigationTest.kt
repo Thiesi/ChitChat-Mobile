@@ -24,7 +24,8 @@ class NotificationNavigationTest {
         assertEquals("notifications?generation=2&viewer=7&version=3&server=https%3A%2F%2Fchat.example.test%3A8443%2F", notificationRoute(session))
         assertNull(notificationRoute(session.copy(phase = SessionPhase.ANONYMOUS)))
         assertNull(notificationRoute(session.copy(server = null)))
-        assertNull(notificationRoute(session.copy(user = session.user!!.let { SessionUser(it.id, it.username, it.roles, it.sessionVersion, true) })))
+        val guest = session.copy(phase = SessionPhase.GUEST, user = session.user!!.let { SessionUser(it.id, it.username, it.roles, it.sessionVersion, true) })
+        assertEquals("A guest reads their own notices", notificationRoute(session), notificationRoute(guest))
     }
     @Test fun roomAndAccountDestinationsCarryTheOriginalEncodedOwnerWithoutNoticeContents() {
         val owner = "generation=2&viewer=7&version=3&server=https%3A%2F%2Fchat.example.test%3A8443%2F"
