@@ -98,9 +98,8 @@ settings row (title, supporting text, chevron when it opens a screen).
 4. **Your data** (existing): **Export my data**.
 5. **Delete account** (play-readiness.md §2), an `error`-colored text row at the bottom.
 
-The **profile picture** is edited from the You header: tapping the pebble opens its sheet. The
-same sheet is reachable from a "Profile picture" row at the top of Privacy and security, for
-people who don't expect the header to be tappable.
+The **profile picture** has its own "Profile picture" row on You, opening a pushed screen (built as in
+[profile-pictures.md](../milestones/profile-pictures.md), which wins where the sheet below differs).
 
 ## Profile picture
 

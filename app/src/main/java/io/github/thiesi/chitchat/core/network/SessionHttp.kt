@@ -338,6 +338,67 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         return reportCaseId(raw.body)
     }
 
+    /**
+     * One account's picture (`avatars/show.php`, account.md): a small WebP of the server's own making, with no length or hash
+     * to check it against, so it's bounded and the decoder judges it. Runs with the other pictures ([images]).
+     */
+    internal suspend fun profilePicture(userId: Long, ifNoneMatch: String?): io.github.thiesi.chitchat.core.media.PictureReply {
+        validateProfileTarget(userId, null)
+        if (retiring) throw kotlinx.coroutines.CancellationException("Session retired")
+        val call = images.newCall(Request.Builder().url(origin.resolve("api/v1/avatars/show.php?user_id=$userId")!!)
+            .header("Accept", "image/webp").apply { ifNoneMatch?.let { header("If-None-Match", it) } }.build())
+        val reply = suspendCancellableCoroutine<io.github.thiesi.chitchat.core.media.PictureReply> { continuation ->
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (continuation.isActive) continuation.resumeWithException(if (e is ApiFailure) e else ApiFailure(transportKind(e)))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching { response.use(::readPicture) }
+                    if (continuation.isActive) result.fold({ continuation.resume(it) }, {
+                        continuation.resumeWithException(it as? ApiFailure ?: ApiFailure((it as? IOException)?.let(::transportKind) ?: FailureKind.INCOMPATIBLE))
+                    })
+                }
+            })
+        }
+        if (jar.invalid) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        return reply
+    }
+
+    private fun readPicture(response: Response): io.github.thiesi.chitchat.core.media.PictureReply {
+        if (response.code == 304) return io.github.thiesi.chitchat.core.media.PictureReply.NotModified
+        if (response.code == 404) return io.github.thiesi.chitchat.core.media.PictureReply.None
+        if (response.code in 300..399) throw ApiFailure(FailureKind.REDIRECT, response.code)
+        val source = response.body.source()
+        val limit = io.github.thiesi.chitchat.core.media.ProfilePictures.MAX_BYTES
+        source.request(limit + 1)
+        if (source.buffer.size > limit) throw ApiFailure(FailureKind.INCOMPATIBLE, response.code)
+        if (!response.isSuccessful) {
+            val error = try { apiJson.decodeFromString<ErrorEnvelope>(source.buffer.readUtf8()).error } catch (_: SerializationException) { null }
+            throw httpFailure(response.code, error, response.header("Retry-After"))
+        }
+        if (response.code != 200 || response.body.contentType()?.type != "image") throw ApiFailure(FailureKind.INCOMPATIBLE, response.code)
+        return io.github.thiesi.chitchat.core.media.PictureReply.Found(source.buffer.readByteArray(), response.header("ETag"))
+    }
+
+    /** One `account/avatar/upload.php` POST of an already cropped and re-encoded [jpeg]; the picture's new version. Never resent. */
+    internal suspend fun uploadProfilePicture(jpeg: ByteArray, csrf: String): Long {
+        requireValidCsrf(csrf)
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("avatar", "picture.jpg", jpeg.toRequestBody("image/jpeg".toMediaType())).build()
+        val raw = execute(uploadTransport().newCall(Request.Builder().url(origin.resolve("api/v1/account/avatar/upload.php")!!)
+            .header("Accept", "application/json").header("X-CSRF-Token", csrf).post(body).build()))
+        if (jar.invalid) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        val saved = decode<ProfilePictureReply>(raw.require200()).avatar
+        incompatibleUnless(saved.hasAvatar && saved.avatarVersion != null)
+        return saved.avatarVersion!!
+    }
+
+    /** One `account/avatar/remove.php` POST for your own picture. Never resent. */
+    internal suspend fun removeProfilePicture(csrf: String) {
+        incompatibleUnless(decode<PictureRemovedReply>(request("account/avatar/remove.php", "{}", csrf).require200()).status == "removed")
+    }
+
     suspend fun profile(userId: Long, roomId: Long?): ProfileSnapshot {
         validateProfileTarget(userId, roomId)
         val path = "users/profile.php?user_id=$userId" + (roomId?.let { "&room_id=$it" } ?: "")

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -98,15 +99,18 @@ internal fun NewMessagesLine() {
     }
 }
 
-/** The person's first letter on their identity color. [muted] is for someone ignored: no identity color. */
+/** The person's picture, or their first letter on their identity color. [muted] is for someone ignored: neither. */
 @Composable
 internal fun Pebble(name: String, userId: Long?, modifier: Modifier = Modifier, size: Dp = 32.dp, muted: Boolean = false) {
     val colors = ChitChatTheme.colors
     val plain = muted || userId == null
-    Box(modifier.size(size).background(if (plain) colors.raised else identityHue(userId), Lantern.person)
+    val picture = if (plain) null else profilePicture(userId)
+    Box(modifier.size(size).clip(Lantern.person).background(if (plain) colors.raised else identityHue(userId))
         .clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        Text(io.github.thiesi.chitchat.feature.profile.profileInitial(name), style = MaterialTheme.typography.labelLarge,
-            color = if (plain) colors.textMuted else Lantern.ink)
+        if (picture != null) androidx.compose.foundation.Image(picture, contentDescription = null, Modifier.fillMaxSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        else Text(io.github.thiesi.chitchat.feature.profile.profileInitial(name), color = if (plain) colors.textMuted else Lantern.ink,
+            style = if (size >= 72.dp) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.labelLarge)
     }
 }
 
