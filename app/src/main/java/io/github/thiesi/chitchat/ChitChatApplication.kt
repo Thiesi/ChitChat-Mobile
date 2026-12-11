@@ -71,8 +71,18 @@ class ChitChatApplication : Application() {
         io.github.thiesi.chitchat.core.media.ShareCopies(io.github.thiesi.chitchat.core.media.ShareProvider.root(this),
             revoke = { io.github.thiesi.chitchat.core.media.ShareProvider.revoke(this, it) })
     }
+    /**
+     * Passkeys through Android's own Credential Manager, from Android 14. On older versions the library would need Google
+     * Play services, which this app doesn't ship; a code works there as before.
+     */
+    internal val passkeys by lazy {
+        io.github.thiesi.chitchat.core.account.PasskeyPrompts(supported =
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CREDENTIALS))
+    }
     private val sessionRepository by lazy {
         SessionRepository(KeystoreSessionVault(this), push = io.github.thiesi.chitchat.core.media.ShareCopyTeardown(pushLocal, shareCopies),
+            passkeys = passkeys,
             elapsed = android.os.SystemClock::elapsedRealtime) // #323: counts deep sleep, so a rate gate never outlasts the server's.
     }
     internal val pushRegistrar by lazy {
