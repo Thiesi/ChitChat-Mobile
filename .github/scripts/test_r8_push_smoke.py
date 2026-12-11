@@ -72,6 +72,12 @@ class PushSmoke(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             push.extra_classes("app.C -> a.c:\n", smoke)
 
+    def test_a_generated_class_counts_as_the_class_it_stands_in(self):
+        release = "org.unifiedpush.B$$ExternalSyntheticLambda6 -> a.b:\n"
+        self.assertEqual([], push.extra_classes(release, release + "org.unifiedpush.B$$ExternalSyntheticLambda7 -> a.c:\n"))
+        self.assertEqual(["org.unifiedpush.D"],
+            push.extra_classes(release, release + "org.unifiedpush.D$$ExternalSyntheticLambda0 -> a.c:\n"))
+
 
 if __name__ == "__main__":
     unittest.main()
