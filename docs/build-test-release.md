@@ -99,6 +99,11 @@ over letting the classifier read results after a cancel: Gradle writes the resul
 there is nothing to read when the job is cancelled at that point, and a step-level limit below the job's would cut the
 suite itself. Only the two limits changed, as in 2026-11-20.
 
+**Raised to 90 minutes (2026-12-11):** the suite has 845 cases, and the features in preparation bring it to about 900. Whole
+jobs now take 45.6–49.3 minutes for the journey and 45.6–55.8 for API36 (five PR runs of 2026-12-11; the longest was the 898-case
+preview, #492). Run 48795428464's API36 job (#497) was cancelled at 60 minutes with no results, while three other PRs' runs were
+going. Only the two limits changed, as before.
+
 **An unreadable status is named, not counted (#362, 2026-11-25):** run 45426410650's report posted "incomplete, 0 tests"
 although its status artifact was complete; the privileged reporter's fetch had failed and its fallback said nothing about
 why. `report_api36_observation.py` now reads the status artifact once more after a failure (never the tests), logs only
