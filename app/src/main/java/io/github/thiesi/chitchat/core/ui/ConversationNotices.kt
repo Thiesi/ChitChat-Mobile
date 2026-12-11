@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,15 +44,26 @@ internal fun UnsureNotice(lead: String, body: String, plain: Boolean, actions: @
     } else WarningNotice(lead, body, Modifier.padding(vertical = 4.dp).clip(MaterialTheme.shapes.medium), actions = actions)
 }
 
-/** Whether the end of the message with [key] is in view, give or take the spacing below it. */
+/** Whether any of the message with [key] is in view. Someone reading the newest message needs no way to it, however long it is. */
 @Composable
-internal fun rememberEndInView(timeline: LazyListState, key: Any): Boolean {
-    val spare = with(LocalDensity.current) { 8.dp.roundToPx() }
-    val inView by remember(timeline, key, spare) { derivedStateOf {
-        val layout = timeline.layoutInfo
-        layout.visibleItemsInfo.lastOrNull { it.key == key }?.let { it.offset + it.size <= layout.viewportEndOffset + spare } == true
-    } }
+internal fun rememberInView(timeline: LazyListState, key: Any): Boolean {
+    val inView by remember(timeline, key) { derivedStateOf { timeline.layoutInfo.visibleItemsInfo.any { it.key == key } } }
     return inView
+}
+
+/**
+ * The keyboard, a reply or a notice takes its space from the messages' lower end. A list that was at its very end stays
+ * there; anywhere else, what's being read keeps its place. Never against a scroll that's under way.
+ */
+@Composable
+internal fun StayAtEnd(timeline: LazyListState) = LaunchedEffect(timeline) {
+    var height = 0
+    var atEnd = false
+    snapshotFlow { timeline.layoutInfo.viewportSize.height to timeline.canScrollForward }.collect { (now, more) ->
+        if (atEnd && more && now < height && !timeline.isScrollInProgress) timeline.dispatchRawDelta((height - now).toFloat())
+        height = now
+        atEnd = !timeline.canScrollForward
+    }
 }
 
 /**
