@@ -81,8 +81,9 @@ class AdministrationPresentationTest {
     private fun entries(prefix: String, scale: Float, dark: Boolean, server: Server) {
         var opened = ""
         val to = StewardRoutes({ opened += "r" }, { opened += "p" }, { opened += "s" }, { opened += "l" })
-        fun shown(role: String, open: OpenReports?) = scrolling(scale, dark) {
-            LookingAfter(open, server.session.value.let { it.copy(user = it.user!!.copy(roles = listOf(role))) }, to)
+        fun shown(role: String, open: OpenReports?) {
+            val session = server.session.value.let { it.copy(user = it.user!!.copy(roles = listOf(role))) }
+            scrolling(scale, dark) { LookingAfter(open, session, to) }
         }
         shown("member", null); compose.onNodeWithTag("you_looking_after").assertDoesNotExist()
         shown("global_moderator", OpenReports(2, false))
@@ -97,9 +98,9 @@ class AdministrationPresentationTest {
     }
 
     private fun people(prefix: String, scale: Float, dark: Boolean, server: Server) {
-        val model = PeopleViewModel(server, server)
+        val model = PeopleViewModel(server, server); val session = server.session.value
         var opened = 0L
-        show(scale, dark) { PeopleScreen(model, server.session.value) { opened = it } }
+        show(scale, dark) { PeopleScreen(model, session) { opened = it } }
         compose.waitUntil(5_000) { model.state.value.people != null }
         compose.waitForIdle()
         compose.onNodeWithTag("people_filter:EVERYONE").assertIsSelected().assertHeightIsAtLeast(48.dp)
@@ -114,9 +115,9 @@ class AdministrationPresentationTest {
     }
 
     private fun person(prefix: String, scale: Float, dark: Boolean, server: Server) {
-        val model = PeopleViewModel(server, server)
+        val model = PeopleViewModel(server, server); val session = server.session.value
         var moderated = 0L; var reports = 0L
-        scrolling(scale, dark) { PersonScreen(model, server.session.value, 12, false, { moderated = it.profile.id }) { id, _ -> reports = id } }
+        scrolling(scale, dark) { PersonScreen(model, session, 12, false, { moderated = it.profile.id }) { id, _ -> reports = id } }
         compose.waitUntil(5_000) { model.state.value.open?.loading == false }
         compose.waitForIdle()
         captureScreen("$prefix-person")
@@ -127,8 +128,8 @@ class AdministrationPresentationTest {
     }
 
     private fun status(prefix: String, scale: Float, dark: Boolean, server: Server) {
-        val model = ServerStatusViewModel(server)
-        scrolling(scale, dark) { ServerStatusScreen(model, server.session.value) }
+        val model = ServerStatusViewModel(server); val session = server.session.value
+        scrolling(scale, dark) { ServerStatusScreen(model, session) }
         compose.waitUntil(5_000) { model.state.value.status != null && !model.state.value.loading }
         compose.waitForIdle()
         captureScreen("$prefix-status")
@@ -137,8 +138,8 @@ class AdministrationPresentationTest {
     }
 
     private fun lockdown(prefix: String, scale: Float, dark: Boolean, server: Server) {
-        val model = LockdownViewModel(server, server.accounts)
-        scrolling(scale, dark) { LockdownScreen(model, server.session.value) }
+        val model = LockdownViewModel(server, server.accounts); val session = server.session.value
+        scrolling(scale, dark) { LockdownScreen(model, session) }
         compose.waitUntil(5_000) { model.state.value.lockdown != null && !model.state.value.loading }
         node("lockdown_state").assertTextEquals(text(R.string.lockdown_off))
         node("lockdown_turn_on").assertHeightIsAtLeast(48.dp).performClick()

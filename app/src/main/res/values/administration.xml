@@ -100,8 +100,6 @@
     <string name="lockdown_change_title">Change the lockdown?</string>
     <string name="lockdown_message">Message (optional)</string>
     <string name="lockdown_message_help">Leave it empty for the server’s own words.</string>
-    <string name="lockdown_message_counter">%1$d of %2$d</string>
-    <string name="lockdown_message_too_long">Too long: %1$d of %2$d</string>
     <string name="lockdown_sign_out">Also sign everyone out now</string>
     <string name="lockdown_sign_out_help">Everyone except Super-Administrators is signed out at once and sees your message.</string>
     <string name="lockdown_on_confirm">Turn on</string>

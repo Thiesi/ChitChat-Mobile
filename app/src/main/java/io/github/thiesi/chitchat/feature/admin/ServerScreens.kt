@@ -268,7 +268,7 @@ private fun MessageField(form: LockdownForm, enabled: Boolean, model: LockdownVi
     var field by remember { mutableStateOf(TextFieldValue(form.message, TextRange(form.message.length))) }
     DialogTextArea(field, { changed -> field = changed; model.edit { it.copy(message = changed.text) } }, enabled = enabled, tag = "lockdown_message")
     val count = ReportDetails.length(form.message)
-    DialogTextCounter(stringResource(R.string.lockdown_message_counter, count, LOCKDOWN_MESSAGE_MAX),
-        stringResource(R.string.lockdown_message_too_long, count, LOCKDOWN_MESSAGE_MAX), form.tooLong, "lockdown_counter")
+    DialogTextCounter(stringResource(R.string.moderation_reason_counter, count, LOCKDOWN_MESSAGE_MAX),
+        stringResource(R.string.moderation_reason_too_long, count, LOCKDOWN_MESSAGE_MAX), form.tooLong, "lockdown_counter")
     Text(stringResource(R.string.lockdown_message_help), style = MaterialTheme.typography.bodyMedium, color = ChitChatTheme.colors.textMuted)
 }
