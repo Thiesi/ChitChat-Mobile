@@ -181,6 +181,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     ownPicture: io.github.thiesi.chitchat.feature.picture.PictureViewModel<android.net.Uri>? = null,
     passkeys: io.github.thiesi.chitchat.core.account.PasskeyPrompts? = null,
     manageRoom: io.github.thiesi.chitchat.feature.rooms.ManageRoomViewModel? = null,
+    directCommands: io.github.thiesi.chitchat.feature.direct.DirectCommandViewModel? = null,
     reportQueue: io.github.thiesi.chitchat.feature.moderation.ReportQueueViewModel? = null,
     reportCase: io.github.thiesi.chitchat.feature.moderation.ReportCaseViewModel? = null,
     people: io.github.thiesi.chitchat.feature.admin.PeopleViewModel? = null,
@@ -302,6 +303,11 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 nav.navigate(route) { launchSingleTop = true }
             }
         }
+        // /dm (room-commands.md): the text waits in that person's own message field; what's already there is never replaced.
+        val startDirect: ((io.github.thiesi.chitchat.core.conversation.MessagePerson, String) -> Boolean)? =
+            directThread?.takeIf { displayedSession.user?.guest == false }?.let { thread -> { person, text ->
+                if (text.isEmpty() || thread.startDraft(displayedSession, person.id, person.username, text)) { openDirect(person.id); true } else false
+            } }
         val openRoom: (Long) -> Unit = { id ->
             val actual = auth.state.value
             if (displayedSession.roomDraftAccount() != null && actual.roomDraftAccount() == displayedSession.roomDraftAccount() && id > 0) {
@@ -1141,6 +1147,9 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     onProfile = profileOpener(destination, id), completion = completion, completionEntryId = destination.id, images = receivedImages,
                                     isEntryCurrent = { nav.currentBackStackEntry === destination }, onJoin = { guestQuestion = GuestQuestion.JOIN },
                                     onManage = manageRoom?.let { { nav.navigate("rooms/$id/manage") { launchSingleTop = true } } },
+                                    onTopic = manageRoom?.let { manage -> { text -> manage.suggestInfo(id, text)
+                                        nav.navigate("rooms/$id/settings") { launchSingleTop = true } } },
+                                    directCommands = directCommands, onDirect = startDirect,
                                     onStopped = { owner -> if (nav.currentBackStackEntry === destination) conversations.background()
                                         else conversations.leavePane(owner) }) {
                                     nav.currentBackStackEntry === destination && destination.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
@@ -1155,6 +1164,9 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     onProfile = profileOpener(destination, id), completion = completion, completionEntryId = destination.id, images = receivedImages,
                                     isEntryCurrent = { nav.currentBackStackEntry === destination }, onJoin = { guestQuestion = GuestQuestion.JOIN },
                                     onManage = manageRoom?.let { { nav.navigate("rooms/$id/manage") { launchSingleTop = true } } },
+                                    onTopic = manageRoom?.let { manage -> { text -> manage.suggestInfo(id, text)
+                                        nav.navigate("rooms/$id/settings") { launchSingleTop = true } } },
+                                    directCommands = directCommands, onDirect = startDirect,
                                     onStopped = { owner -> if (nav.currentBackStackEntry === destination) conversations.background()
                                         else conversations.leavePane(owner) }) {
                                     nav.currentBackStackEntry === destination && destination.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
@@ -1231,12 +1243,17 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 if (current() && profiles.state.value.snapshot === snapshot && moderation?.open(displayedSession, snapshot, profileChoice.sourceEntryId) == true)
                     profiles.close(profileChoice)
             } }
+            // Message {name}: from a room only (in a direct conversation it would lead where one already is), never to a guest.
+            val onMessage = rendered?.takeIf { directThread != null && !own && !it.profile.guest && displayedSession.user?.guest == false &&
+                (route == "conversation/{roomId}" || route == NOTIFICATION_ROOM_ROUTE) }?.let { snapshot -> {
+                    if (current() && profiles.state.value.snapshot === snapshot) { profiles.close(profileChoice); openDirect(snapshot.profile.id) }
+                } }
             ProfileDialog(profileState, !displayedSession.busy && !displayedSession.refreshRequired &&
                 !displayedSession.storageWarning,
                 onRefresh = { if (current()) profiles.refresh(profileChoice) },
                 onClose = { if (current()) profiles.close(profileChoice) },
                 onReport = onReport,
-                reported = io.github.thiesi.chitchat.core.reports.showsReportedCaption(rendered?.report, own), onModerate = onModerate)
+                reported = io.github.thiesi.chitchat.core.reports.showsReportedCaption(rendered?.report, own), onModerate = onModerate, onMessage = onMessage)
         }
         if (moderation != null && moderationState?.open == true && entryStarted && entry?.id == moderationState.origin)
             io.github.thiesi.chitchat.feature.moderation.ModerationSheet(moderationState, displayedSession, moderation)

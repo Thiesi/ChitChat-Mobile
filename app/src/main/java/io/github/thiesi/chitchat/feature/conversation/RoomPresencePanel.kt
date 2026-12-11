@@ -2,6 +2,7 @@ package io.github.thiesi.chitchat.feature.conversation
 
 import io.github.thiesi.chitchat.core.realtime.RealtimePhase
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,9 +12,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -31,7 +34,9 @@ import io.github.thiesi.chitchat.core.ui.SheetRow
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnter: Boolean, people: Boolean = true, enter: () -> Unit) {
+internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnter: Boolean, people: Boolean = true,
+    /** Opens someone's card from the list; null where there are no cards (guests). */
+    onPerson: ((Long) -> Unit)? = null, enter: () -> Unit) {
     val phase = state?.presencePhase ?: PresencePhase.NONE
     val status = state?.presence
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -66,7 +71,10 @@ internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnte
         LazyColumn(Modifier.fillMaxWidth()) {
             if (state.users.isEmpty()) item { SheetNote(stringResource(R.string.presence_nobody)) }
             items(state.users, key = { it.id }) { user ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = SheetEdge, vertical = 6.dp),
+                val open = stringResource(R.string.profile_open)
+                Row(Modifier.fillMaxWidth().testTag("presence_person:${user.id}")
+                    .then(if (onPerson == null) Modifier else Modifier.clickable(onClickLabel = open, role = Role.Button) { usersOpen = false; onPerson(user.id) })
+                    .heightIn(min = 52.dp).padding(horizontal = SheetEdge, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pebble(user.username, user.id, size = 40.dp)
                     Text(if (user.guest) stringResource(R.string.presence_guest, user.username) else user.username,

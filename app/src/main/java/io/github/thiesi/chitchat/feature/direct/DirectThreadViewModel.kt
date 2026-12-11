@@ -890,6 +890,22 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
             sendLimit = mutable.value.sendLimit?.takeIf { it.knownWait })
         rememberDraft(); return true
     }
+    /**
+     * `/dm` (room-commands.md): [peer]'s empty message field starts with [text]. False, changing nothing, when anything
+     * unsent is there already or every draft slot is taken. It sends nothing.
+     */
+    fun startDraft(expected: SessionState, peer: Long, name: String?, text: String): Boolean {
+        val owner = expected.directIdentity() ?: return false
+        if (!currentIdentity() || owner != identity || peer <= 0 || peer == owner.user || text.isEmpty() ||
+            peer in savedDrafts.value || savedDrafts.value.size >= 100) return false
+        val value = mutable.value
+        if (value.peerId == peer) {
+            if (value.draft.isNotEmpty() || !updateDraft(expected, peer, text)) return false
+            return true
+        }
+        savedDrafts.value = savedDrafts.value + (peer to DirectDraft(owner, peer, name, text, false, false))
+        return true
+    }
     fun canUseMessage(expected: SessionState, peer: Long?, message: DirectMessage): Boolean {
         val value = mutable.value
         return active && selected(expected, peer) && ready() && value.context != null && value.authorDialog == null && value.reactionDialog == null && value.attachmentReview == null &&

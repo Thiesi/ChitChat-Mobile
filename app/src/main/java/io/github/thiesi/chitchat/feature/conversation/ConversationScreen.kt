@@ -102,6 +102,14 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.conversation.ConversationContext
 import io.github.thiesi.chitchat.core.conversation.ComposerReply
 import io.github.thiesi.chitchat.core.conversation.isPrivatePingCommand
+import io.github.thiesi.chitchat.core.conversation.ComposerIntent
+import io.github.thiesi.chitchat.core.conversation.MessagePerson
+import io.github.thiesi.chitchat.core.conversation.RoomCommand
+import io.github.thiesi.chitchat.core.conversation.composerIntent
+import io.github.thiesi.chitchat.core.conversation.matchingCommands
+import io.github.thiesi.chitchat.core.conversation.roomCommands
+import io.github.thiesi.chitchat.feature.direct.DirectCommandStep
+import io.github.thiesi.chitchat.feature.direct.DirectCommandViewModel
 import io.github.thiesi.chitchat.core.conversation.phpTrim
 import io.github.thiesi.chitchat.core.conversation.RoomMessage
 import io.github.thiesi.chitchat.core.network.ApiFailure
@@ -157,12 +165,18 @@ fun ConversationScreen(model: ConversationViewModel, roomId: Long, onRefreshSess
     /** A guest's way to an account, offered where guests can only read. */
     onJoin: (() -> Unit)? = null,
     /** Manage room, offered in Details to whoever may. */
-    onManage: (() -> Unit)? = null, isCurrentEntry: () -> Boolean = { true }) {
+    onManage: (() -> Unit)? = null,
+    /** `/topic` (room-commands.md): the room's settings with this info line filled in. */
+    onTopic: ((String) -> Unit)? = null,
+    /** `/dm`: finds the person; [onDirect] then opens their conversation, or refuses because something unsent is there. */
+    directCommands: DirectCommandViewModel? = null, onDirect: ((MessagePerson, String) -> Boolean)? = null,
+    isCurrentEntry: () -> Boolean = { true }) {
     val session by model.session.collectAsStateWithLifecycle()
     val displayedSession = session
     key(roomId, session.server, session.generation, session.user?.id, session.user?.sessionVersion) {
         LaunchedEffect(roomId) { model.open(roomId, expected = displayedSession) }
-        ConversationContent(model, roomId, onRefreshSession, ignores, targets, obscured, onStopped, onProfile, completion, completionEntryId, isCurrentEntry, images, isEntryCurrent, onJoin, onManage)
+        ConversationContent(model, roomId, onRefreshSession, ignores, targets, obscured, onStopped, onProfile, completion, completionEntryId, isCurrentEntry, images, isEntryCurrent, onJoin, onManage,
+            onTopic, directCommands, onDirect)
     }
 }
 
@@ -171,7 +185,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     ignores: IgnorePersonViewModel?, targets: MessageTargetViewModel?, obscured: Boolean,
     onStopped: ((owner: Any) -> Unit)?, onProfile: ((Long) -> Boolean)?, completion: CompletionViewModel?, completionEntryId: String,
     isCurrentEntry: () -> Boolean, images: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel?, isEntryCurrent: () -> Boolean,
-    onJoin: (() -> Unit)?, onManage: (() -> Unit)?) {
+    onJoin: (() -> Unit)?, onManage: (() -> Unit)?, onTopic: ((String) -> Unit)?, directCommands: DirectCommandViewModel?,
+    onDirect: ((MessagePerson, String) -> Boolean)?) {
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val displayedSession = session // Freeze callback origin; delegated Flow values can change before recomposition.
@@ -208,7 +223,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     val reports = io.github.thiesi.chitchat.feature.reports.LocalReports.current
     // The request behind a tap in the actions' reaction row: its picker stays away while that one change is on its way.
     var quickReaction by remember { mutableStateOf<RoomReactionRequest?>(null) }
-    val composerDialog = reportModal || actions != null || replyOptions != null || state.authorDialog != null || state.reactionDialog != null ||
+    var helpOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val composerDialog = reportModal || helpOpen || actions != null || replyOptions != null || state.authorDialog != null || state.reactionDialog != null ||
         attach.modalOpen || state.attachmentReview != null || viewerOpen ||
         io.github.thiesi.chitchat.core.ui.LocalFileTransfers.current?.dialogOpen == true
     fun paneInteractive() = isCurrentEntry() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !obscured &&
@@ -231,6 +247,11 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         if (onProfile != null && interactive() && actions == null && replyOptions == null && model.belongsTo(displayedSession) &&
             current.roomId == roomId && !current.busy && !current.reading && !current.stale &&
             current.messages.any { it === message } && onProfile(sender)) focus.clearFocus()
+    }
+    /** Someone from the list of who's here; the list and the sheet under it are already closing. */
+    fun openPerson(id: Long) {
+        if (onProfile != null && interactive() && !helpOpen && actions == null && replyOptions == null &&
+            model.belongsTo(displayedSession) && onProfile(id)) focus.clearFocus()
     }
     fun canIgnore(message: RoomMessage) = ignores != null && message.senderId != null &&
         message.senderId != displayedSession.user?.id
@@ -282,6 +303,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.foreground(paneOwner) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) {
         if (onStopped == null) model.background() else onStopped(paneOwner)
+        directCommands?.clear()
         ignores?.leaveRoom(session, roomId)
     } }
     LaunchedEffect(session.retryAtMillis, lifecycle) {
@@ -477,6 +499,30 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         localNames={ model.state.value.messages.asReversed().filter { it.senderId!=displayedSession.user?.id }.mapNotNull { it.username } +
             model.realtime?.state?.value?.takeIf { it.generation==displayedSession.generation && it.selectedRoomId==roomId }
                 ?.users.orEmpty().filter { it.id!=displayedSession.user?.id }.map { it.username } },inlineChoices=inlineCompletion && !detailsOpen)
+    // Room commands (room-commands.md). Only /me, /ping and /shrug are messages; the others never reach the room.
+    val commands = roomCommands(guest = session.user?.guest == true,
+        topic = onTopic != null && state.context?.room?.let { io.github.thiesi.chitchat.core.rooms.canManageRoom(session.user, it) } == true,
+        direct = directCommands != null && onDirect != null)
+    val directCommand = directCommands?.state?.collectAsStateWithLifecycle()?.value?.takeIf { it.roomId == roomId && it.draft == state.draft }
+    fun openHelp() { if (interactive()) { focus.clearFocus(); helpOpen = true } }
+    fun submit() {
+        val draft = model.state.value.draft
+        // While offline the draft can wait to be sent; what isn't a message never waits.
+        when (val intent = composerIntent(draft, commands)) {
+            is ComposerIntent.Message -> model.send(displayedSession, roomId)
+            ComposerIntent.Help -> if (model.updateDraft(displayedSession, roomId, "")) openHelp()
+            is ComposerIntent.Topic -> if (model.updateDraft(displayedSession, roomId, "")) { focus.clearFocus(); onTopic?.invoke(intent.text) }
+            is ComposerIntent.Direct -> directCommands?.run(displayedSession, roomId, draft, intent.name, intent.message)
+            is ComposerIntent.Refused -> model.refuseCommand(displayedSession, roomId, intent.code)
+        }
+    }
+    LaunchedEffect(directCommand) {
+        val found = directCommand?.takeIf { it.step == DirectCommandStep.FOUND } ?: return@LaunchedEffect
+        val person = found.person ?: return@LaunchedEffect
+        if (!interactive() || composerDialog) directCommands?.clear()
+        else if (onDirect?.invoke(person, found.message) == true) { directCommands?.clear(); model.updateDraft(displayedSession, roomId, "") }
+        else directCommands?.unsent(found)
+    }
     val header: @Composable (Boolean,() -> Unit) -> Unit = { inDetails,close ->
             if (inDetails && compact) { attachNotices(androidx.compose.ui.unit.Dp.Infinity); attachmentCard(androidx.compose.ui.unit.Dp.Infinity) }
             if (inDetails && completionComposer.choice!=null) {
@@ -518,6 +564,13 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 TextButton(onClick = { close(); model.retryRead() }, enabled = ready && !state.busy && state.latestWindow) { Text(stringResource(R.string.conversation_retry_read)) }
             }
             state.validation?.let { InlineError(validationMessage(it)) }
+            directCommand?.let { command -> when (command.step) {
+                DirectCommandStep.LOOKING -> Text(stringResource(R.string.command_direct_looking, command.name), Modifier.testTag("command_direct_looking"))
+                DirectCommandStep.NOBODY -> InlineError(stringResource(R.string.command_direct_nobody, command.name))
+                DirectCommandStep.UNSENT -> InlineError(stringResource(R.string.command_direct_unsent, command.person?.username ?: command.name))
+                DirectCommandStep.FAILED -> command.failure?.let { InlineError(conversationError(it)) }
+                DirectCommandStep.FOUND -> Unit
+            } }
             state.notice?.let { notice -> Text(stringResource(when (notice) {
                 "ping_sent" -> R.string.conversation_ping_sent; "sent" -> R.string.conversation_sent
                 "window" -> R.string.conversation_window; "duplicate_risk" -> R.string.conversation_duplicate_choice
@@ -700,6 +753,13 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         if (!replyInline) replyControl(false)
         if (!compact) { attachNotices(headerLimit * 0.5f); attachmentCard(headerLimit * 0.5f) }
         if (inlineCompletion && !detailsOpen) CompletionSuggestions(completionComposer)
+        val offered = matchingCommands(completionComposer.value.text, commands)
+        if (inlineCompletion && !detailsOpen && offered.isNotEmpty() && attachment == null && !composerDialog && completionAllowed() &&
+            completionComposer.value.selection == androidx.compose.ui.text.TextRange(completionComposer.value.text.length))
+            CommandSuggestions(offered) { command ->
+                if (command == RoomCommand.HELP) { if (interactive() && model.updateDraft(displayedSession, roomId, "")) openHelp() }
+                else completionComposer.command(command.word)
+            }
         // Send when back online (S4a): the draft waits only while this room stays on screen.
         if (state.waitingToSend) io.github.thiesi.chitchat.core.ui.WaitingToSendNotice(stringResource(R.string.room_waiting_to_send)) {
             if (interactive()) model.cancelWaiting()
@@ -713,14 +773,15 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 val label = stringResource(if (completionComposer.choice!=null) R.string.completion_details else R.string.conversation_details)
                 val blocked = !ready || state.busy || !(model.canSend() || attachmentSendable)
                 val markerUncertain = state.uncertainSend || state.authorUnknown != null || state.reactionUnknown != null
-                val markerFailed = state.error != null || state.syncError != null || state.readError != null || state.validation != null ||
+                val commandFailed = directCommand != null && directCommand.step !in setOf(DirectCommandStep.LOOKING, DirectCommandStep.FOUND)
+                val markerFailed = state.error != null || state.syncError != null || state.readError != null || state.validation != null || commandFailed ||
                     (compact && attachmentFacts?.needsAttention == true)
                 val status = detailsStateDescription(attentionKind(markerUncertain, markerFailed), R.string.conversation_details_attention,
                     R.string.conversation_send_unavailable_details.takeIf { blocked })
                 val attention = (compact && (attachmentFacts != null || attach.notice != null || attach.picked != null)) ||
                     completionComposer.choice!=null || state.busy || state.syncing || state.stale || state.newerAvailable || state.uncertainSend || state.authorUnknown != null || state.authorLimit ||
                     state.error != null || state.syncError != null || state.readError != null || state.validation != null ||
-                    state.notice != null || blocked || rateFit.hidden || connection?.takeIf { it.generation == session.generation }?.let {
+                    commandFailed || state.notice != null || blocked || rateFit.hidden || connection?.takeIf { it.generation == session.generation }?.let {
                         it.phase != RealtimePhase.LIVE || it.broadcasts.any { it.roomId == null || it.roomId == roomId }
                     } == true
                 BadgedBox(badge = { if (attention) AttentionBadge(uncertain = markerUncertain, failed = markerFailed) }) {
@@ -751,11 +812,11 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 state.sending -> R.string.conversation_sending; else -> R.string.conversation_send }),
                 onClick = { if (interactive() && actions == null && replyOptions == null) {
                     val file = model.visibleAttachment(displayedSession, roomId, isCurrentEntry)
-                    if (file == null) model.send(displayedSession, roomId)
+                    if (file == null) submit()
                     else if (file === attachment && file.phase == RoomAttachmentPhase.READY)
                         model.sendAttachment(displayedSession, roomId, completionEntryId, file, isCurrentEntry)
                 } },
-                enabled = !composerDialog && !obscured && (attachmentSendable ||
+                enabled = !composerDialog && !obscured && directCommand?.step != DirectCommandStep.LOOKING && (attachmentSendable ||
                     (ready && !state.busy && model.canSend() && state.draft.phpTrim().isNotEmpty()) ||
                     (attachment == null && model.canWaitToSend())),
                 // Waiting shows the clock glyph, not progress: nothing has been attempted yet.
@@ -958,7 +1019,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 header(true, close)
             }
             if (model.realtime != null && state.loaded) RoomPresencePanel(presenceHere, state.context?.let(model::presenceEligible) == true,
-                canEnter = ready && !state.busy && !state.stale, enter = { close(); model.enterRoom() })
+                canEnter = ready && !state.busy && !state.stale,
+                onPerson = onProfile?.let { { id -> close(); openPerson(id) } }, enter = { close(); model.enterRoom() })
             if (!state.atLatest || !state.latestWindow || state.newerAvailable) SheetRow(R.drawable.ic_arrow_down,
                 stringResource(if (state.latestWindow && state.newerAvailable) R.string.conversation_jump_new else R.string.conversation_latest),
                 { close(); model.latest() }, "conversation_details_latest", enabled = ready && !state.busy)
@@ -970,10 +1032,12 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 SheetRow(R.drawable.ic_people, stringResource(R.string.room_manage), { close(); onManage() }, "conversation_details_manage")
             if (draftCount > 0) SheetRow(R.drawable.ic_edit, stringResource(R.string.room_drafts_count, draftCount),
                 { close(); model.showDrafts(displayedSession) }, "conversation_details_drafts")
+            SheetRow(R.drawable.ic_help, stringResource(R.string.command_help_title), { close(); openHelp() }, "conversation_details_help")
             if (state.busy || state.syncing) SheetRow(R.drawable.ic_close, stringResource(R.string.cancel), { close(); model.cancelRequest() },
                 "conversation_details_cancel")
         }
     }
+    if (helpOpen) RoomHelpSheet(commands) { helpOpen = false }
     }
     if (pingsVisible) {
         val choice = state.pingSelection // Freeze the close callback's original selection, not a delegated live value.
@@ -1095,5 +1159,7 @@ internal fun validationMessage(code: String) = stringResource(when (code) {
     "message_too_long" -> R.string.conversation_too_long
     "ping_too_long" -> R.string.conversation_ping_long
     "invalid_ping_command" -> R.string.conversation_ping_help
+    "topic_empty" -> R.string.command_topic_empty
+    "direct_empty" -> R.string.command_direct_empty
     else -> R.string.conversation_commands
 })
