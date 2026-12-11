@@ -90,6 +90,39 @@ class AuthMfaPresentationTest {
         }
     }
 
+    /** Passkeys (docs/milestones/passkeys.md): first without an authenticator, beside the code with one. */
+    @Test fun passkeyLight() = passkey(dark = false)
+    @Test fun passkeyDark() = passkey(dark = true)
+
+    private fun passkey(dark: Boolean) {
+        val label = if (dark) "dark" else "light"
+        for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f)) scene(dark, fontScale, setOf("recovery_code"), "mfa_passkey") {
+            compose.onNodeWithText(context.getString(R.string.mfa_passkey_explanation)).assertExists()
+            compose.onNodeWithTag("mfa_code").assertDoesNotExist()
+            compose.onNodeWithTag("mfa_passkey").performScrollTo().assertIsDisplayed()
+            capture("auth-$label-$name-mfa-passkey")
+            sessions.nextPasskey = { it.copy(error = ApiFailure(FailureKind.HTTP, code = "passkey_cancelled")) }
+            compose.onNodeWithTag("mfa_passkey").performClick()
+            compose.waitUntil(5_000) { sessions.passkeys == 1 && sessions.state.value.error != null }
+            compose.onNodeWithText(context.getString(R.string.passkey_cancelled)).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("mfa_switch_recovery").performScrollTo().performClick()
+            compose.waitUntil(5_000) { exists("mfa_code") }
+            compose.onNodeWithText(context.getString(R.string.mfa_recovery_only_explanation)).assertExists()
+            // The account has none after all: it isn't offered again, and the codes stay.
+            sessions.nextPasskey = { it.copy(error = ApiFailure(FailureKind.HTTP, 409, "passkey_not_configured"),
+                pendingMfa = it.pendingMfa?.copy(passkeyOffered = false)) }
+            compose.onNodeWithTag("passkey_instead").performScrollTo().performClick()
+            compose.waitUntil(5_000) { !exists("passkey_instead") }
+            compose.onNodeWithTag("mfa_code").assertExists()
+            assertEquals(2, sessions.passkeys)
+        }
+        scene(dark, 1f, passkeys = true) {
+            compose.onNodeWithTag("mfa_switch_recovery").assertExists()
+            compose.onNodeWithTag("passkey_instead").performScrollTo().performClick()
+            compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.AUTHENTICATED }
+        }
+    }
+
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     private fun fieldText(): String = compose.onNodeWithTag("mfa_code").fetchSemanticsNode().config
         .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.EditableText)?.text.orEmpty()
@@ -103,11 +136,12 @@ class AuthMfaPresentationTest {
         compose.waitForIdle()
     }
 
-    private fun scene(dark: Boolean, fontScale: Float, drive: () -> Unit) {
+    private fun scene(dark: Boolean, fontScale: Float, methods: Set<String> = setOf("recovery_code", "totp"), ready: String = "mfa_code",
+        passkeys: Boolean = ready == "mfa_passkey", drive: () -> Unit) {
         FontScaleTestActivity.requestedFontScale = fontScale
         sessions = TestSessions().apply {
             requireMfa = true
-            mfaMethods = setOf("recovery_code", "totp")
+            mfaMethods = methods; passkeyOffered = passkeys
             nextConnect = { it.copy(installationName = "The Common Room") }
         }
         val auth = AuthViewModel(sessions)
@@ -133,7 +167,7 @@ class AuthMfaPresentationTest {
             compose.onNodeWithTag("sign_in_password").performScrollTo().performTextReplacement("fixture-password")
             Espresso.closeSoftKeyboard()
             compose.onNodeWithTag("sign_in_submit").performClick()
-            compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.PENDING_MFA && exists("mfa_code") }
+            compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.PENDING_MFA && exists(ready) }
             compose.waitForIdle()
             drive()
         }
