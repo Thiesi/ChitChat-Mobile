@@ -38,12 +38,13 @@ upload in an hour, for example) then blocked reading, sending and everything els
 | `PRIVILEGED_STEP_UP` | `privileged_step_up` | `PrivilegedStepUpService.php:37` (via `step-up.php:24`) | the password step-up |
 | `MFA_RECOVERY` | `mfa_recovery` | `MfaService.php:263`, before :269 (via `mfa/step-up-recovery.php:22`) | the recovery-code step-up |
 | `RECOVERY_KEY_MANAGEMENT` | `recovery_key_management` | `RecoveryKeyService.php:27`, before :28 (via `account/recovery-key.php:22`) | Create or Replace key |
+| `SESSIONS_MANAGEMENT` | `sessions_management` | `account/sessions/revoke.php:24`, `revoke-others.php:24` | Where you're signed in: both sign-outs (the screen follows) |
 
 **Left unmapped on purpose (session-wide as before):**
 - `push/subscribe.php`: it can refuse under `push_subscription_refresh` (`subscribe.php:23–24`) or
   `push_subscription_management` (`PushSubscriptionService.php:48/79`, the latter after a classification commit). It
   doesn't match exactly one policy.
-- The app has no client for `sessions_management` or MFA management.
+- The app has no client for MFA management.
 
 **Visible change:** none in the typed-429 UIs themselves (uploads, recovery key, step-up, export, push, reports). What
 goes away is the session-wide reaction to these refusals: row 7, the P-25 gate, AccountScreen's session line
@@ -281,5 +282,5 @@ row 7 and the session-wide wait:
 - `mfa/step-up-totp.php` (#436): `totp_verification_ip`, `totp_verification` and `mfa_assertion`, three policies
   (`TotpService.php:218–219`, `:178` at b2791a0), so its 429 keeps the session-wide path.
 - `guest_room_send`: guests are M7.
-- No client exists for `sessions_management`, MFA and TOTP management, moderation and admin, `application_icon_update`,
+- No client exists for MFA and TOTP management, moderation and admin, `application_icon_update`,
   `username_change` or `policy_preview`.

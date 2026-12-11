@@ -165,6 +165,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     policies: io.github.thiesi.chitchat.feature.policies.PolicyDocumentViewModel? = null,
     guidelines: io.github.thiesi.chitchat.feature.policies.GuidelinesViewModel? = null,
     recoveryKeys: io.github.thiesi.chitchat.feature.account.RecoveryKeyViewModel? = null,
+    passwords: io.github.thiesi.chitchat.feature.account.PasswordViewModel? = null,
     receivedImages: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel? = null,
     rulesUpdate: io.github.thiesi.chitchat.feature.policies.RulesUpdateViewModel? = null,
     accountDeletion: io.github.thiesi.chitchat.feature.account.AccountDeletionViewModel? = null,
@@ -435,6 +436,16 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 if (!inNotifications && entryStarted && nav.currentBackStackEntry === entry) selectTab(ShellTab.ACTIVITY, restore = false)
             } else if (pushTapSettled(session, state.hasLoadedSettings, state.settings.server != null)) pushTaps.take(tap)
         }
+        // A password change gave this phone a fresh sign-in: every open screen belonged to the old one, so it starts on
+        // Rooms, where the notice is. Once per sign-in (saved), never again on rotation or after the person moved on.
+        var freshSignInLanded by rememberSaveable { mutableStateOf(-1L) }
+        LaunchedEffect(session.passwordChanged, session.generation, entry) {
+            // Generations start over with the process, so an answered notice also forgets where the last one landed.
+            if (session.passwordChanged == null) { freshSignInLanded = -1L; return@LaunchedEffect }
+            if (session.phase != SessionPhase.AUTHENTICATED || freshSignInLanded == session.generation || !inShell()) return@LaunchedEffect
+            freshSignInLanded = session.generation
+            resetToRoot()
+        }
         val atHome = entry?.destination?.route.let { it == null || it == HOME_ROUTE }
         LaunchedEffect(entry, session.phase, session.server, session.generation,
             session.user?.id, session.user?.sessionVersion) {
@@ -614,6 +625,16 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                     io.github.thiesi.chitchat.feature.account.RecoveryKeyNotice(session.recoveryKeyUndelivered,
                         onGoThere = { recoveryKeys.dismissNotice(session); nav.navigate(RECOVERY_KEY_ROUTE) { launchSingleTop = true } },
                         onNotNow = { recoveryKeys.dismissNotice(session) })
+                // The fresh sign-in a password change gave lands here: say what it did, until OK or the person leaves for
+                // the notification settings.
+                val changedPassword = session.passwordChanged
+                if (passwords != null && changedPassword != null && entry?.destination?.route == ROOMS_ROUTE &&
+                    session.phase == SessionPhase.AUTHENTICATED && !compactConversation)
+                    io.github.thiesi.chitchat.feature.account.PasswordChangedStrip(changedPassword,
+                        onNotifications = if (pushSettings == null) null else { {
+                            passwords.dismissChanged(session); nav.navigate("notification_settings") { launchSingleTop = true }
+                        } },
+                        onDone = { passwords.dismissChanged(session) })
                 if (state.loading) {
                     CircularProgressIndicator()
                     Text(stringResource(R.string.loading_settings), Modifier.padding(top = 16.dp))
@@ -756,6 +777,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                             if (session.phase == SessionPhase.AUTHENTICATED) ScreenContent {
                                 AccountScreen(account, session, auth::refresh, installation = installationLabel(session, state.settings.server?.value),
                                     onRecoveryKey = recoveryKeys?.let { { nav.navigate(RECOVERY_KEY_ROUTE) { launchSingleTop = true } } },
+                                    onPassword = passwords?.let { { nav.navigate(PASSWORD_ROUTE) { launchSingleTop = true } } },
                                     focusExport = focusExport, onExportFocused = { destination.savedStateHandle[FOCUS_EXPORT_KEY] = false })
                                 typingPreferences?.let { TypingPreferenceCard(it, session, auth::refresh) }
                                 // Last in Privacy and security (PL, D2); nothing new starts under the update state.
@@ -777,6 +799,16 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                         for (name in io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries) composable(policyRoute(name, shell = true)) {
                             if (session.phase == SessionPhase.AUTHENTICATED && policies != null) ScreenContent {
                                 PolicyRoute(policies, name, session, state.settings.server?.value)
+                            }
+                        }
+                        composable(PASSWORD_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && passwords != null) ScreenContent {
+                                // A new sign-in starts without this phone's unsent drafts, so the screen says so first.
+                                val directDrafts = directThread?.drafts?.collectAsStateWithLifecycle()?.value.orEmpty()
+                                io.github.thiesi.chitchat.feature.account.PasswordScreen(passwords, session, auth::refresh,
+                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
+                                        it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
+                                    unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty())
                             }
                         }
                         composable(RECOVERY_KEY_ROUTE) {
@@ -1039,6 +1071,7 @@ private const val RECOVERY_KEY_ROUTE = "recovery-key"
 private const val DELETE_ACCOUNT_ROUTE = "delete-account"
 private const val FOCUS_EXPORT_KEY = "focus_export"
 private const val SERVER_NEW_ROUTE = "server_new"
+private const val PASSWORD_ROUTE = "password"
 private const val FIND_PEOPLE_ROUTE = "find_people"
 // Server documents (O3a2): signed out from Server found, signed in from You (inside the shell).
 private const val POLICY_RULES_ROUTE = "policy/rules"
@@ -1069,6 +1102,7 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
         "settings" -> R.string.settings
         "account", NOTIFICATION_ACCOUNT_ROUTE -> R.string.you_privacy_security
         RECOVERY_KEY_ROUTE -> R.string.recovery_key_row
+        PASSWORD_ROUTE -> R.string.password_change
         DELETE_ACCOUNT_ROUTE -> R.string.delete_account_row
         "notification_settings" -> R.string.notification_settings_title
         FIND_PEOPLE_ROUTE -> R.string.find_people_title
@@ -1091,7 +1125,7 @@ internal val BAR_ROUTES: List<String> = listOf(HOME_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = false) } +
     listOf("server", SERVER_NEW_ROUTE, "settings", YOU_ROUTE, FIND_PEOPLE_ROUTE, "account", DELETE_ACCOUNT_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = true) } +
-    listOf(RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
+    listOf(PASSWORD_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
         NOTIFICATIONS_ROUTE, SEARCH_ROUTE, "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE, DIRECT_INBOX_ROUTE, DIRECT_THREAD_ROUTE)
 
 /**
