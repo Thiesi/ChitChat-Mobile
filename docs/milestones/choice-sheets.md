@@ -6,7 +6,7 @@ plain name per choice. It follows [modals-restyle.md](../design/modals-restyle.m
 ## What changed
 
 - **Sheets:** message actions, reactions and who reacted, the profile card, attach, reply options, who's here, private
-  pings.
+  pings, and "What works in this preview" before signing in (at 200% it used to open at half height).
 - **Next, as a change of its own:** a room's details, saved drafts, an announcement, and the two Details panels of a
   conversation, which carry the keyboard and completion behaviour.
 - **Still dialogs:** decisions (leave, delete, block, replace a file…), forms, and the ignore choice.
