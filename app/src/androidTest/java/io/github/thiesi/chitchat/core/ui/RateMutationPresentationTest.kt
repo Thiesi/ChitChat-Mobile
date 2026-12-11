@@ -249,7 +249,7 @@ class RateMutationPresentationTest {
         for (dark in listOf(false, true)) for ((name, scale) in scales) {
             val label = if (dark) "dark" else "light"
             block = { capture("rate-mutation-reactions-$label-$name"); assertLine("reaction_rate_line")
-                io.github.thiesi.chitchat.testing.assertLineBeforeEveryAction(full, "reaction picker ($label, $name)") }
+                io.github.thiesi.chitchat.testing.assertLineBeforeEveryAction(full, "reaction picker ($label, $name)", sheet = true) }
             show(scale, dark) {
                 MessageReactionPicker(Any(), 101, emptyList(), deleted = false, viewer = 7, busy = false, checked = false,
                     changed = false, unknownMessageId = null, dialogTag = "reactions_dialog", choicesTag = "reaction_choices",

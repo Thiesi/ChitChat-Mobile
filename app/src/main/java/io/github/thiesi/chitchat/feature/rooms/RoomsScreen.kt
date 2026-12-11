@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -20,7 +21,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import io.github.thiesi.chitchat.core.ui.ChoiceSheet
 import io.github.thiesi.chitchat.core.ui.CountBadge
+import io.github.thiesi.chitchat.core.ui.SheetEdge
+import io.github.thiesi.chitchat.core.ui.SheetRow
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.unreadText
 import io.github.thiesi.chitchat.core.ui.listTime
@@ -73,7 +77,6 @@ import io.github.thiesi.chitchat.core.rooms.canCreateRooms
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.ui.InlineError
-import io.github.thiesi.chitchat.core.ui.DialogScrollBody
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -237,59 +240,63 @@ private fun RoomSessionFeedback(session: SessionState, now: Long, onRefresh: () 
 private fun RoomDetailDialog(state: RoomsUiState, model: RoomsViewModel, canMutate: Boolean,
     canReadPrivate: Boolean, onOpenRoom: (Long) -> Unit, sessionFeedback: @Composable () -> Unit) {
     val room = state.selected
-    AlertDialog(onDismissRequest = model::closeDetail,
-        title = { Text(room?.name ?: stringResource(R.string.rooms_details)) },
-        text = { DialogScrollBody(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ChoiceSheet(room?.name ?: stringResource(R.string.rooms_details), "room_details_sheet", model::closeDetail, busy = state.busy,
+        leading = if (room != null) ({ RoomLantern(room.name, room.id, locked = room.visibility == "private") }) else null) {
+        Column(Modifier.fillMaxWidth().padding(start = SheetEdge, end = SheetEdge, top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             sessionFeedback()
             RoomFeedback(state)
-            if (state.busy) {
-                CircularProgressIndicator()
+            if (state.busy) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
                 TextButton(onClick = model::cancelRequest) { Text(stringResource(R.string.cancel)) }
             }
             if (room != null) {
-                RoomMetadata(room)
-                PrimaryButton(onClick = { model.closeDetail(); onOpenRoom(room.id) }, enabled = !state.busy &&
+                if (room.infoLine.isNotBlank()) Text(room.infoLine)
+                if (room.visibility == "private" && !room.isMember) Text(stringResource(R.string.rooms_private_invitation))
+                PrimaryButton(onClick = { model.closeDetail(); onOpenRoom(room.id) }, Modifier.fillMaxWidth(), enabled = !state.busy &&
                     (room.visibility != "private" || room.isMember || canReadPrivate)) {
                     Text(stringResource(R.string.rooms_open_conversation))
                 }
-                Text(stringResource(R.string.rooms_presence_disclosure))
-                if (room.visibility == "private" && !room.isMember) Text(stringResource(R.string.rooms_private_invitation))
-                val transfer by model.transfer.collectAsStateWithLifecycle()
                 val owner = room.memberRole == "owner"
+                if (!owner && !room.isMember) LanternOutlinedButton(onClick = model::join, Modifier.fillMaxWidth(), enabled = canMutate) {
+                    Text(stringResource(R.string.rooms_join))
+                }
+                RoomMetadata(room)
+                Text(stringResource(R.string.rooms_presence_disclosure), style = MaterialTheme.typography.bodyMedium, color = ChitChatTheme.colors.textMuted)
+                val transfer by model.transfer.collectAsStateWithLifecycle()
                 if (owner || transfer != null) RoomTransferSection(transfer?.takeIf { it.roomId == room.id }, owner,
                     enabled = canMutate, onOpen = model::openTransferPicker, onRetry = model::retryTransferCheck,
                     onCheckRoom = model::checkTransferRoom)
-                if (!owner) {
-                    if (room.isMember) LanternOutlinedButton(onClick = { model.confirmLeave(true) }, enabled = canMutate) {
-                        Text(stringResource(R.string.rooms_leave))
-                    }
-                    else LanternOutlinedButton(onClick = model::join, enabled = canMutate) { Text(stringResource(R.string.rooms_join)) }
-                }
             }
             if (state.stale) Text(stringResource(R.string.rooms_stale))
             if (state.stale || state.mutationUncertain) TextButton(onClick = model::refresh, enabled = !state.busy) {
                 Text(stringResource(R.string.rooms_reconcile))
             }
-        } },
-        confirmButton = { TextButton(onClick = model::closeDetail, enabled = !state.busy) { Text(stringResource(R.string.rooms_close)) } }, modifier = Modifier.lanternDialogEdge())
+        }
+        if (room != null && room.isMember && room.memberRole != "owner") SheetRow(R.drawable.ic_sign_out, stringResource(R.string.rooms_leave),
+            { model.confirmLeave(true) }, "room_leave", enabled = canMutate, destructive = true)
+    }
 }
 
+/** What the room is like: who can find it and write in it, and your own role. The number and key are for whoever needs them. */
 @Composable
 private fun RoomMetadata(room: RoomInfo) {
-    Text(stringResource(R.string.rooms_identifier, room.id, room.key))
-    if (room.infoLine.isNotBlank()) Text(room.infoLine)
-    Text(stringResource(visibilityLabel(room.visibility)))
-    Text(stringResource(when (room.visibility) { "private" -> R.string.rooms_private_help
-        "unlisted" -> R.string.rooms_unlisted_help; else -> R.string.rooms_public_help }))
-    Text(stringResource(R.string.rooms_age_value, room.minimumAge))
-    Text(if (room.inactivityTimeoutSeconds == 0) stringResource(R.string.rooms_no_inactivity)
-        else pluralStringResource(R.plurals.rooms_inactivity_value, room.inactivityTimeoutSeconds, room.inactivityTimeoutSeconds))
-    Text(stringResource(R.string.rooms_guest_value, stringResource(guestLabel(room.guestAccess))))
+    val quiet = ChitChatTheme.colors.textMuted
     room.memberRole?.let { role ->
         val label = when (role) { "owner" -> R.string.rooms_role_owner; "moderator" -> R.string.rooms_role_moderator
             "member" -> R.string.rooms_role_member; else -> null }
         Text(stringResource(R.string.rooms_role_value, label?.let { stringResource(it) } ?: role))
     }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(visibilityLabel(room.visibility)))
+        Text(stringResource(when (room.visibility) { "private" -> R.string.rooms_private_help
+            "unlisted" -> R.string.rooms_unlisted_help; else -> R.string.rooms_public_help }),
+            style = MaterialTheme.typography.bodyMedium, color = quiet)
+    }
+    Text(stringResource(R.string.rooms_guest_value, stringResource(guestLabel(room.guestAccess))))
+    Text(stringResource(R.string.rooms_age_value, room.minimumAge))
+    Text(if (room.inactivityTimeoutSeconds == 0) stringResource(R.string.rooms_no_inactivity)
+        else pluralStringResource(R.plurals.rooms_inactivity_value, room.inactivityTimeoutSeconds, room.inactivityTimeoutSeconds))
+    Text(stringResource(R.string.rooms_identifier, room.id, room.key), style = MaterialTheme.typography.bodyMedium, color = quiet)
 }
 
 @Composable

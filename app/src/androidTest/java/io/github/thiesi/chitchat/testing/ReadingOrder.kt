@@ -55,12 +55,15 @@ fun readingOrder(timeoutMillis: Long = 5_000): List<ReadingNode> = listed(appTre
 /**
  * The wait line [line] comes before every action of the dialog in the reading order, and isn't visually below any of
  * them (no jumping around). Returns a one-line record for the PL: the line's position and the actions after it.
+ * [sheet]: a bottom sheet's own ways of closing stand above its content and aren't what the line is about.
  */
-fun assertLineBeforeEveryAction(line: String, what: String): String {
+fun assertLineBeforeEveryAction(line: String, what: String, sheet: Boolean = false): String {
+    val close = if (sheet) setOf("Close sheet", "Drag handle", InstrumentationRegistry.getInstrumentation().targetContext
+        .getString(io.github.thiesi.chitchat.R.string.rooms_close)) else emptySet()
     val nodes = readingOrder()
     val index = nodes.indexOfFirst { it.label.trimEnd() == line }
     check(index >= 0) { "$what: the line isn't in the real node tree: ${nodes.map { it.label.take(24) }}" }
-    val actions = nodes.withIndex().filter { it.value.action }
+    val actions = nodes.withIndex().filter { it.value.action && it.value.label !in close }
     val before = actions.filter { it.index < index }
     check(before.isEmpty()) { "$what: actions read before the line: ${before.map { it.value.label.take(24) }}" }
     val above = actions.filter { it.value.bounds.top < nodes[index].bounds.top }
