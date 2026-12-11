@@ -103,11 +103,11 @@ class ProfileViewModelTest {
         api.wrongUser=false; api.wrongRoom=true; open(); runCurrent(); assertNull(model.state.value.snapshot)
         assertEquals(FailureKind.INCOMPATIBLE,model.state.value.error!!.kind)
     }
-    @Test fun invalidTargetsGuestOrStaleOwnerCannotReplaceValidSelection() = runTest(dispatcher) {
+    @Test fun invalidTargetsSignedOutOrStaleOwnerCannotReplaceValidSelection() = runTest(dispatcher) {
         val choice=open(); runCurrent(); val original=api.session.value
         assertNull(model.open(original,0,null,"entry")); assertNull(model.open(original,8,0,"entry"))
         assertNull(model.open(original,8,null," ")); assertNull(model.open(original.copy(generation=2),8,null,"entry"))
-        assertNull(model.open(original.copy(phase=SessionPhase.GUEST),8,null,"entry"))
+        assertNull(model.open(original.copy(phase=SessionPhase.SIGNED_OUT),8,null,"entry"))
         assertSame(choice,model.state.value.selection); assertEquals(1,api.calls.size)
     }
     @Test fun sessionBusyRefreshWarningOrCooldownCannotStartAGet() = runTest(dispatcher) {

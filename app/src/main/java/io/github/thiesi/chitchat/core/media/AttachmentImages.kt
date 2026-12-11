@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.core.media
 
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -338,7 +337,7 @@ internal class AttachmentImages(
     private fun set(key: ImageKey, state: ImageState) { mutable.value = mutable.value + (key to state) }
 
     private data class Scope(val origin: String, val userId: Long, val generation: Long)
-    private fun SessionState.scope(): Scope? = user?.takeIf { phase == SessionPhase.AUTHENTICATED && !it.guest }
+    private fun SessionState.scope(): Scope? = user?.takeIf { signedIn }
         ?.let { Scope(server?.value ?: return null, it.id, generation) }
 
     /** Any change of server, account, generation or phase drops every image and job (account-scoped, memory only). */
