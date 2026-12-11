@@ -19,7 +19,8 @@ explanation and the guest's app.
 - **The shared screens** ask `signedIn`, so rooms, conversations, notifications, profiles, reports and files already work for a
   guest. A guest writes and reacts only where the room's `guest_access` is `write`. Guests have a dashed pebble with neither
   picture nor colour. Copies shared with other apps stay for the visit, and push never sees one.
-- **Nothing is stored.** A visit never reaches the vault, push or the settings store; it ends with the app's process at the
+- **The visit isn't stored.** It never reaches the vault, push or the settings store (G2 records only that guests here
+  agreed to the app's guidelines); it ends with the app's process at the
   latest. `visitEnds` is the server's latest end, or null when its time can't be read.
 - **The end.** A visit the server ended leaves `endedVisit` with the guest's name until the next connection. The app doesn't
   say why, because it can't know.

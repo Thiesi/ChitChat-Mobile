@@ -73,7 +73,6 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 | `retry_secure_storage` | Retry secure storage | Try again | — |
 | `secure_storage_unavailable` | Secure session storage is unavailable. Reconnect to discard the saved session and try again. | This phone couldn't keep your sign-in safely. Reconnect to clear it, then sign in again. | — |
 | `logout_unconfirmed` | Server sign-out could not be confirmed. The remote session may remain until it expires; this device has discarded it. | Your server didn't confirm the sign-out. This phone has forgotten the session; the server ends it when it expires. | — |
-| `guest_detected` | This is a guest session. Guest features are not included in this slice; ending the visit is permanent. | (development disclosure; rewrite when guests ship in M7) | — |
 
 ## Navigation shell slice (navigation-shell.md: You hub, Activity tab)
 
