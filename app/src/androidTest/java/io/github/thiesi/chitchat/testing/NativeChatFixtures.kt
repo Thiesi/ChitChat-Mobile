@@ -172,6 +172,8 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         override val session = sessions.state
         val reads = mutableListOf<Long>()
         private val readPeers = mutableSetOf<Long>()
+        /** How many messages the first read of a conversation marks, by default more than were shown. */
+        var firstRead = 100
         var sends = 0
         var sendFailure: ApiFailure? = null
         val sent = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, String, Long?>>()
@@ -236,7 +238,7 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
             val messages = posted.getOrPut(peerId) { mutableListOf() }
             val id = 101L + messages.size; messages += Triple(id, body, replyId); return id
         }
-        override suspend fun read(peerId: Long): Int { reads += peerId; return if (readPeers.add(peerId)) 100 else 0 }
+        override suspend fun read(peerId: Long): Int { reads += peerId; return if (readPeers.add(peerId)) firstRead else 0 }
         override suspend fun setBlocked(peerId: Long, blocked: Boolean) = DirectRelationship(blocked, !blocked).also { relationships[peerId] = it }
     }
 

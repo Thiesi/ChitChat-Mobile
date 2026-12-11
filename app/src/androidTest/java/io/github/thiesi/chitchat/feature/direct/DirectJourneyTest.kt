@@ -132,7 +132,8 @@ class DirectJourneyTest {
         val semantics = compose.onNodeWithTag("dm_composer").fetchSemanticsNode().config
         assertEquals(body, semantics[SemanticsProperties.EditableText].text)
         val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(io.github.thiesi.chitchat.R.string.dm_message)
-        assertTrue(semantics[SemanticsProperties.Text].any { it.text == label })
+        // The placeholder went away with the first character, so the name isn't read twice.
+        assertFalse(semantics.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == label })
         // #331b (TL, PL): a filled composer is named by exactly its label (never the draft); the draft stays its text.
         assertEquals(listOf(label), semantics[SemanticsProperties.ContentDescription])
         val action = keyboardSend()
@@ -211,7 +212,7 @@ class DirectJourneyTest {
         compose.onNodeWithTag("dm_confirm_block").performClick()
         compose.waitUntil(5_000) { api.blocks == 2 && !model.state.value.busy }
         compose.runOnIdle { assertFalse(model.state.value.context!!.relationship.messagingAvailable) }
-        dialogNode(hasText("Messaging is unavailable", substring = true))
+        dialogNode(hasText("You can’t message this person right now.", substring = true))
     }
 
     @Test fun wholePeerReadRaceKeepsLocalAttentionWhenTheUserScrollsAway() {

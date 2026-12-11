@@ -95,7 +95,7 @@ class DirectAttachmentJourneyTest {
         compose.onNodeWithTag("attach_file").assertIsDisplayed().performNativeTap()
         compose.waitUntil(5_000) { thread.drafts.value[8]?.attachment?.phase == DirectAttachmentPhase.READY }
         compose.onNodeWithTag("attachment_card_name", useUnmergedTree = true).assertTextEquals("notes.txt")
-        compose.onNodeWithText(text(R.string.attach_caption)).assertExists()
+        compose.onNodeWithContentDescription(text(R.string.attach_caption)).assertExists() // The filled field's name.
         compose.onNodeWithTag("dm_send").assertIsEnabled().performNativeTap()
         compose.waitUntil(5_000) { wire.calls == 1 }
         compose.onNodeWithTag("attachment_card_cancel").assertIsDisplayed().assertIsEnabled()
