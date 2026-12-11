@@ -39,7 +39,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -595,10 +594,12 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                     // spacing, so the always-present (zero-height when empty) wait line adds no gap; spacing is unchanged otherwise.
                     // At least 1dp (TL, run 45244641951): squeezed to 0, the hidden 1dp strip had zero size and announced nothing.
                     Column(Modifier.weight(1f).fillMaxWidth().heightIn(min = 1.dp)) {
-                    val places = remember(state.messages, state.unreadDividerId, state.highlightedMessageId) {
-                        transcriptPlaces(state.messages.map { TranscriptItem(it.sender.id, it.createdAt,
+                    // Each message with its place, as one list, for the reason in ConversationScreen.
+                    val rows = remember(state.messages, state.unreadDividerId, state.highlightedMessageId) {
+                        val messages = state.messages
+                        messages.zip(transcriptPlaces(messages.map { TranscriptItem(it.sender.id, it.createdAt,
                             alone = it.deleted || it.id == state.highlightedMessageId, startsSection = it.id == state.unreadDividerId) },
-                            java.time.ZoneId.systemDefault())
+                            java.time.ZoneId.systemDefault()))
                     }
                     LazyColumn(Modifier.weight(1f).fillMaxWidth().rateFitTimeline(rateFit, rateWindow).testTag("dm_timeline"), timeline,
                         contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -612,8 +613,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                                 else -> stringResource(R.string.dm_empty, state.context?.peer?.username ?: stringResource(R.string.conversation_unknown_user))
                             })
                         }
-                        itemsIndexed(state.messages, key = { _, message -> "direct:${message.id}" }) { index, message ->
-                            val place = places[index]
+                        items(rows, key = { (message, _) -> "direct:${message.id}" }) { (message, place) ->
                             val highlighted = state.highlightedMessageId == message.id
                             val canReact = interactive() && actions == null && replyOptions == null &&
                                 model.canBeginReactions(displayedSession, peer, message)
