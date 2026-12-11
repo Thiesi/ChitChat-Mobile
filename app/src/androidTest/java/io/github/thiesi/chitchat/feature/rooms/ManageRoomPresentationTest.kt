@@ -66,9 +66,9 @@ class ManageRoomPresentationTest {
     }
 
     private fun people(prefix: String, scale: Float, dark: Boolean) {
-        val room = Room(); val model = ManageRoomViewModel(room)
+        val room = Room(); val model = ManageRoomViewModel(room); val session = room.session.value
         val opened = mutableListOf<String>()
-        show(scale, dark) { ManageRoomScreen(model, room.session.value, 42, { opened += "settings" }, { opened += "invite" }) }
+        show(scale, dark) { ManageRoomScreen(model, session, 42, { opened += "settings" }, { opened += "invite" }) }
         compose.waitUntil(5_000) { model.state.value.snapshot != null }
         for (tag in listOf("manage_settings", "manage_invite")) row(tag).assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertEquals(listOf("settings", "invite"), opened) }
@@ -100,8 +100,8 @@ class ManageRoomPresentationTest {
     }
 
     private fun settings(prefix: String, scale: Float, dark: Boolean) {
-        val room = Room(RoomSettings("Evening reading", "Books, tea and no spoilers", "public", 0, 900, "read")); val model = ManageRoomViewModel(room)
-        show(scale, dark) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { RoomSettingsScreen(model, room.session.value, 42) } }
+        val room = Room(RoomSettings("Evening reading", "Books, tea and no spoilers", "public", 0, 900, "read")); val model = ManageRoomViewModel(room); val session = room.session.value
+        show(scale, dark) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { RoomSettingsScreen(model, session, 42) } }
         compose.waitUntil(5_000) { model.state.value.snapshot != null }
         compose.onNodeWithTag("room_settings_save").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag("room_name").performScrollTo()
@@ -124,8 +124,8 @@ class ManageRoomPresentationTest {
     }
 
     private fun invite(prefix: String, scale: Float, dark: Boolean) {
-        val room = Room(); val model = ManageRoomViewModel(room)
-        show(scale, dark) { InviteToRoomScreen(model, room.session.value, 42) }
+        val room = Room(); val model = ManageRoomViewModel(room); val session = room.session.value
+        show(scale, dark) { InviteToRoomScreen(model, session, 42) }
         compose.waitUntil(5_000) { model.state.value.snapshot != null }
         compose.onNodeWithTag("invite_query").performTextReplacement("ann")
         compose.onNodeWithTag("invite_query").performImeAction()
