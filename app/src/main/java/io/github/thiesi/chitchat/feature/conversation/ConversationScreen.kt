@@ -6,7 +6,8 @@ import io.github.thiesi.chitchat.core.ui.ChoiceSheet
 import io.github.thiesi.chitchat.core.ui.SheetEdge
 import io.github.thiesi.chitchat.core.ui.SheetRow
 import io.github.thiesi.chitchat.core.ui.jumpPillSpace
-import io.github.thiesi.chitchat.core.ui.rememberEndInView
+import io.github.thiesi.chitchat.core.ui.StayAtEnd
+import io.github.thiesi.chitchat.core.ui.rememberInView
 import io.github.thiesi.chitchat.core.ui.UnsureNotice
 import androidx.compose.foundation.layout.Box
 import io.github.thiesi.chitchat.core.session.LocalRefusal
@@ -604,7 +605,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         }
         // The newest message isn't the last one here, so the way back to it stays even at the end of the list.
         val elsewhere = state.newerAvailable || !state.latestWindow
-        val newestInView = rememberEndInView(timeline, "message:${state.messages.lastOrNull()?.id}")
+        val newestInView = rememberInView(timeline, "message:${state.messages.lastOrNull()?.id}")
+        StayAtEnd(timeline)
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize().rateFitTimeline(rateFit, rateWindow).testTag("conversation_timeline"), state = timeline) {
             item(key = "history_header") {

@@ -12,6 +12,7 @@ import io.github.thiesi.chitchat.core.session.RegistrationPreparation
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
