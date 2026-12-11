@@ -223,7 +223,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         message.senderId != displayedSession.user?.id && displayedSession.user?.guest == false
     fun openIgnore(message: RoomMessage) {
         val sender = message.senderId ?: return
-        if (canIgnore(message) && interactive() && actions == null && replyOptions == null) ignores?.open(displayedSession, roomId, sender, message.username)
+        if (canIgnore(message) && !model.state.value.busy && !session.busy && interactive() && actions == null && replyOptions == null) ignores?.open(displayedSession, roomId, sender, message.username)
     }
     val selectedReply = state.composerReply
     val replyIsPing = selectedReply != null && isPrivatePingCommand(state.draft)
@@ -634,7 +634,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                             MessageShortcut(stringResource(R.string.room_reactions)) { openReactions(message) }
                                 .takeIf { model.canBeginReactions(displayedSession, roomId, message) },
                             profile?.takeIf { personReady && !own }?.let { MessageShortcut(stringResource(R.string.profile_open), it) },
-                            ignore?.let { MessageShortcut(stringResource(R.string.ignore_author_actions, sender), it) }), received = received)
+                            ignore?.takeIf { !state.busy && !session.busy }?.let { MessageShortcut(stringResource(R.string.ignore_author_actions, sender), it) }), received = received)
                     }
                     if (!hidden) ReactionChips(message.reactions, displayedSession.user?.id ?: 0, "room_reaction:${message.id}",
                         enabled = model.canBeginReactions(displayedSession, roomId, message), onClick = { openReactions(message) },

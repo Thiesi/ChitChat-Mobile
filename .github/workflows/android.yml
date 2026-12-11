@@ -202,6 +202,8 @@ jobs:
     # The R8 smoke check (TL, 2026-11-23): visible, non-gating. The minified release APK, signed with a throwaway key made
     # in the job (never the Play upload key), launches offline on the API35 emulator, taps into "Where do you chat?" and
     # parses an http address to the HTTPS line, with no fatal R8 or serialization log. .github/scripts/r8_smoke.py.
+    # Then, still offline, the r8smoke build decrypts a push and calls Google's registration (#438 a): r8_push_smoke.py.
+    # The two share one script line, so the second still runs when the first fails, and either failure fails the job.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true
@@ -216,6 +218,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Build the minified release APK
         run: ./gradlew :app:assembleRelease --max-workers=2
+      - name: Build the push check, shrunk as release is
+        run: ./gradlew :app:assembleR8smoke -Pccm.r8Smoke --max-workers=2
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -240,7 +244,7 @@ jobs:
           script: |
             adb shell settings put secure show_ime_with_hard_keyboard 1
             python3 -B .github/scripts/native_environment.py
-            python3 -B .github/scripts/r8_smoke.py app/build/outputs/apk/release/app-release-unsigned.apk
+            python3 -B .github/scripts/r8_smoke.py app/build/outputs/apk/release/app-release-unsigned.apk; first=$?; python3 -B .github/scripts/r8_push_smoke.py app/build/outputs/apk/r8smoke/app-r8smoke.apk app/build/outputs/mapping/release/mapping.txt app/build/outputs/mapping/r8smoke/mapping.txt && exit $first
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
