@@ -92,6 +92,6 @@ internal fun browserIntent(page: BrowserPage): Intent = Intent(Intent.ACTION_VIE
 
 private fun openInBrowser(context: Context, page: BrowserPage) {
     try { context.startActivity(browserIntent(page)) }
-    catch (_: ActivityNotFoundException) { Toast.makeText(context, R.string.a11y_feedback_failed, Toast.LENGTH_LONG).show() }
-    catch (_: SecurityException) { Toast.makeText(context, R.string.a11y_feedback_failed, Toast.LENGTH_LONG).show() }
+    catch (_: ActivityNotFoundException) { Toast.makeText(context, R.string.browser_none, Toast.LENGTH_LONG).show() }
+    catch (_: SecurityException) { Toast.makeText(context, R.string.browser_none, Toast.LENGTH_LONG).show() }
 }
