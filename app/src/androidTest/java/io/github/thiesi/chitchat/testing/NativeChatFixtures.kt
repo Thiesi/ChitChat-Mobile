@@ -38,6 +38,7 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         var sendFailure: ApiFailure? = null
         val sent = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, String, Long?>>()
         var sendGate: CompletableDeferred<Unit>? = null
+        @Volatile var historyGate: CompletableDeferred<Unit>? = null
         var ignoreSendCancellation = false
         val deleted = mutableSetOf<Pair<Long, Long>>()
         val bodyOverrides = mutableMapOf<Pair<Long, Long>, String>()
@@ -78,6 +79,7 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         }
         override suspend fun history(roomId: Long, beforeId: Long?, limit: Int): MessagePage {
             histories += Triple(roomId, beforeId, limit)
+            historyGate?.await()
             val rows = rows(roomId).filter { beforeId == null || it.id < beforeId }.takeLast(limit)
             return MessagePage(rows, rows.firstOrNull()?.id, rows.size == limit)
         }
@@ -179,6 +181,7 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         var sendFailure: ApiFailure? = null
         val sent = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, String, Long?>>()
         var sendGate: CompletableDeferred<Unit>? = null
+        @Volatile var historyGate: CompletableDeferred<Unit>? = null
         var ignoreSendCancellation = false
         val deleted = mutableSetOf<Pair<Long, Long>>()
         val bodyOverrides = mutableMapOf<Pair<Long, Long>, String>()
@@ -218,6 +221,7 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
                 own?.second ?: bodyOverrides[peer to id] ?: "Direct $peer message $id", false) else null)
         }
         override suspend fun history(peerId: Long, beforeId: Long?, limit: Int): DirectPage {
+            historyGate?.await()
             val rows = rows(peerId).filter { beforeId == null || it.id < beforeId }.takeLast(limit)
             return DirectPage(rows, rows.firstOrNull()?.id, rows.size == limit)
         }
