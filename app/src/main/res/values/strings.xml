@@ -917,7 +917,7 @@
     <string name="methods_last_title">%1$s is your only way in</string>
     <string name="methods_last_body">It’s the only way to sign in to your account. Set a password first, then you can disconnect it.</string>
     <string name="methods_load_failed">Couldn’t load your sign-in methods.</string>
-    <string name="methods_step_up_title">Confirm it’s you to change your sign-in methods</string>
+    <string name="sign_in_step_up_title">Confirm it’s you to change your sign-in methods</string>
     <string name="places_title">Where you’re signed in</string>
     <string name="places_row">See your other devices and sign them out</string>
     <string name="places_lead">Your account is signed in here. This doesn’t show whether a device is online right now.</string>
