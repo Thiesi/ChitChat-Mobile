@@ -111,7 +111,8 @@ unchanged. Part A already prepares a fresh anti-bot check after every definite r
   the line goes and the effect can't fire again for it. `waiting` comes from AuthScreen's composition-bound ticker
   (`repeatOnLifecycle(STARTED)`), so nothing runs in the background; a return after the deadline prepares exactly once.
   No other path prepares from here (the reset form's effect is unchanged).
-- **Follow-up.** The reset form's 429 line still recomputes its wait every second (#476, after this).
+- **Follow-up, done in #476.** The reset form's 429 line uses the same frozen words (`frozenWaitWords`) and the same
+  rule: a wait only from the server's own value (password-reset-o4b2.md).
 
 ## #428: a confirmed result survives a flag; a flag before the request is a typed refusal (TL, 2026-12-09)
 

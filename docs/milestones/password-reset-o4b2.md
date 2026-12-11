@@ -40,6 +40,13 @@ block is unchanged.
   - pinned while the keyboard is hidden and absent while the IME is up; the Confirm field's Done hides the keyboard;
   - the `reset_failed` line ("That didn't work. Check your username and recovery key.", the same for every cause) and
     the 429 wait line sit directly above Reset password, announced politely.
+  - #476 (TL, PL): the 429 line shows a wait only when the server gave its own positive wait, in #323's words
+    (`frozenWaitWords`, shared with #445's Create line). They're computed once per refusal from the stored deadline, so
+    the text no longer ticks with the screen's 1 s ticker in its live region; under a minute it reads "less than a
+    minute". With no server wait (the app's 30 s), or once the wait has ended, it's `reset_rate_limited_unknown`. The
+    strings are unchanged. Audited at the same time, no change: AuthScreen's `retry_after` countdown and the room's
+    `presence_remaining` countdown tick visibly but have no live region, and the status slot's caption already speaks a
+    fixed line under a minute (PR221).
   - A tap after the prepared challenge went stale (about four minutes) sends nothing. The fresh check starts, and the
     block says "That took a while, so the check is starting again. Nothing was sent. Tap Reset password when it's
     ready." until the next tap (review on #294, PL wording).

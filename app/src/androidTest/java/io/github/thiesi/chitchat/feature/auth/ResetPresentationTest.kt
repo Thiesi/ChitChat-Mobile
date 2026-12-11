@@ -28,6 +28,7 @@ import io.github.thiesi.chitchat.testing.FontScaleTestActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import io.github.thiesi.chitchat.testing.showContent
@@ -37,6 +38,8 @@ import io.github.thiesi.chitchat.testing.showContent
  * Forgot password?, the reset form with its pinned action, the reset_failed line in that block, the Unknown notice,
  * the MFA step (code and passkey-only), the stop dialog (its actions asserted at both scales, P-220), and the cancel
  * outcomes back on step 4a. Collected into `reset-presentation`. No network.
+ * #476 (TL, PL): the 429 line with the server's 300 s wait in #323's words (light, default and 200%), whole above Reset
+ * password; its text never ticks (also asserted for a 30 s server wait and for none, which shows the unknown form).
  */
 class ResetPresentationTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -48,6 +51,54 @@ class ResetPresentationTest {
     @Test fun presentationDark() = presentation(dark = true)
 
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun rateLimitedKnown() {
+        val words = context.resources.getQuantityString(io.github.thiesi.chitchat.R.plurals.wait_about_minutes, 5, 5)
+        for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f))
+            scene(false, fontScale, reply = refused(300)) { toForm(); submit()
+                assertLineNeverTicks(context.getString(io.github.thiesi.chitchat.R.string.reset_rate_limited, words))
+                // PL J1: whole, in its place directly above Reset password (unclipped bounds).
+                compose.onNodeWithTag("reset_rate_limited").assertIsDisplayed()
+                val line = unclipped("reset_rate_limited"); val action = unclipped("reset_submit"); val root = unclipped("reset_host")
+                val facts = "line=$line action=$action root=$root"
+                assertTrue("$name: above Reset password ($facts)", line.bottom <= action.top + 1f)
+                assertTrue("$name: whole on screen ($facts)", line.top >= root.top - 1f && line.bottom <= root.bottom + 1f)
+                capture("reset-light-$name-429-known") }
+    }
+
+    /** TL J2: a 30 s server wait reads "less than a minute"; no server wait shows the unknown form from the refusal on. */
+    @Test fun rateLimitedWordsNeverTick() {
+        scene(false, 1f, reply = refused(30)) { toForm(); submit()
+            assertLineNeverTicks(context.getString(io.github.thiesi.chitchat.R.string.reset_rate_limited,
+                context.getString(io.github.thiesi.chitchat.R.string.rate_wait_under_minute))) }
+        scene(false, 1f, reply = refused(null)) { toForm(); submit()
+            assertLineNeverTicks(context.getString(io.github.thiesi.chitchat.R.string.reset_rate_limited_unknown)) }
+    }
+
+    /** The submit's 429 as SessionRepository publishes it: the server's wait, or the app's 30 s when it gave none. */
+    private fun refused(seconds: Long?): (SessionState) -> SessionState = {
+        it.copy(error = ApiFailure(FailureKind.HTTP, 429, "rate_limited", retryAfterSeconds = seconds),
+            retryAtMillis = System.currentTimeMillis() + (seconds ?: 30L) * 1000L)
+    }
+
+    private fun lineText(): String = compose.onNodeWithTag("reset_rate_limited").fetchSemanticsNode().config
+        .getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.joinToString("") { it.text }
+
+    /** The line reads [expected] on its polite carrier and is unchanged after 1.5 s of the screen's 1 s ticks. */
+    private fun assertLineNeverTicks(expected: String) {
+        compose.waitUntil(5_000) { exists("reset_rate_limited") }
+        compose.waitForIdle()
+        assertEquals(expected, lineText())
+        compose.onNodeWithTag("reset_rate_limited").assert(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.LiveRegion, androidx.compose.ui.semantics.LiveRegionMode.Polite))
+        Thread.sleep(1_500)
+        compose.waitForIdle()
+        assertEquals("Unchanged after 1.5 s of ticks", expected, lineText())
+    }
+
+    private fun unclipped(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        .let { androidx.compose.ui.geometry.Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
 
     private fun presentation(dark: Boolean) {
         val label = if (dark) "dark" else "light"

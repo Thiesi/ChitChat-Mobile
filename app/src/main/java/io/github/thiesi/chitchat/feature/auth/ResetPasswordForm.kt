@@ -43,13 +43,11 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.session.RegistrationPreparation
 import io.github.thiesi.chitchat.core.session.ResetOutcome
 import io.github.thiesi.chitchat.core.session.SessionState
-import io.github.thiesi.chitchat.core.status.Wait
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.WarningNotice
 import io.github.thiesi.chitchat.core.ui.noBreak
-import io.github.thiesi.chitchat.feature.status.waitText
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -182,9 +180,13 @@ private fun ResetForm(state: SessionState, model: AuthViewModel, enabled: Boolea
                 // The tap found a stale challenge: nothing was sent, a fresh check is running (review, #294).
                 if (state.error?.code == "reset_challenge_expired") Text(stringResource(R.string.reset_challenge_renewed),
                     polite.testTag("reset_challenge_renewed"), color = ChitChatTheme.colors.textMuted)
-                if (state.error?.status == 429) Text(if (waiting) stringResource(R.string.reset_rate_limited,
-                    waitText(Wait.of(state.retryAtMillis - now))) else stringResource(R.string.reset_rate_limited_unknown),
-                    polite.testTag("reset_rate_limited"), color = MaterialTheme.colorScheme.error)
+                // #476 (TL, PL): only the server's own positive wait, in #323's words frozen per refusal, so the line never
+                // ticks; with no server wait (the app's 30 s) or once the wait has ended, the unknown form.
+                state.error?.takeIf { it.status == 429 }?.let { failure ->
+                    Text(if (waiting && (failure.retryAfterSeconds ?: 0) > 0) stringResource(R.string.reset_rate_limited,
+                        frozenWaitWords(failure, state.retryAtMillis)) else stringResource(R.string.reset_rate_limited_unknown),
+                        polite.testTag("reset_rate_limited"), color = MaterialTheme.colorScheme.error)
+                }
                 // While the password may already have changed, the primary is Sign in, never another reset (PL J1, #294).
                 if (state.reset.outcome == ResetOutcome.UNCERTAIN) PrimaryButton(onClick = {
                     model.selectForm(io.github.thiesi.chitchat.core.session.AuthFlow.SIGN_IN)

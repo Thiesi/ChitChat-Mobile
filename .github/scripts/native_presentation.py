@@ -118,7 +118,8 @@ AUTHOR_DESTINATION = ROOT / "app/build/reports/androidTests/author-presentation"
 AUTHOR_NAME = re.compile(r"author-edit-(?:room-(?:light|dark)-(?:default|font200)-(?:unknown|reviewed|editing)|"
     r"room-light-(?:default|font200)-first|room-dark-font200-first|room-light-font150-(?:unknown|reviewed)|"
     r"room-light-font200-editing-landscape|dm-light-default-reviewed)[.]png")
-RESET_NAME = re.compile(r"reset-(light|dark)-(default|font200)-(signin-forgot|form|mfa|stop|cancelled|passkey|failed|unknown|cancel-unknown)[.]png")
+RESET_NAME = re.compile(r"reset-(light|dark)-(default|font200)-(signin-forgot|form|mfa|stop|cancelled|passkey|failed|unknown|cancel-unknown)[.]png|"
+    r"reset-light-(default|font200)-429-known[.]png")
 AUTH_DESTINATION = ROOT / "app/build/reports/androidTests/auth-presentation"
 AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-keyboard|font200-create-block|"
     r"font200-consent-(before-first-tap|after-first-tap|scrolled-to-create|submitted-find-your-people)|"
@@ -581,14 +582,15 @@ def collect_files():
 
 def collect_reset():
     # O4b2: step 4a with Forgot password?, the reset form, the MFA step and its outcomes; light and dark.
-    files = list(islice(SOURCE.rglob("ccm-reset-presentation/*"), 25))
-    if (not files or len(files) > 24 or len({p.name for p in files}) != len(files)
+    # #476: the 429 line with the server's wait in #323's words (light, default and 2.0).
+    files = list(islice(SOURCE.rglob("ccm-reset-presentation/*"), 27))
+    if (not files or len(files) > 26 or len({p.name for p in files}) != len(files)
         or any(RESET_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous reset presentation output")
     RESET_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, RESET_DESTINATION / path.name)
-    print(f"Reset presentation captures collected: {len(files)} of 24.")
+    print(f"Reset presentation captures collected: {len(files)} of 26.")
 
 
 def collect_report():
