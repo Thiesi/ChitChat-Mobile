@@ -107,6 +107,17 @@ class PictureViewModelTest {
         assertEquals(1, server.uploads); assertEquals(5L, state.own?.version); assertNull(state.work)
     }
 
+    @Test fun aRefusalAfterLeavingDoesNotBringThePhotoBack() = runTest(dispatcher) {
+        model.load(); advanceUntilIdle(); model.picked("photo"); advanceUntilIdle()
+        server.hold = CompletableDeferred(); server.failure = ApiFailure(FailureKind.HTTP, 429, "rate_limited")
+        model.save(); advanceUntilIdle()
+        model.leave()
+        assertNull("Gone at once", state.picked); assertNull(state.crop); assertEquals(PictureWork.SAVING, state.work)
+        server.hold!!.complete(Unit); advanceUntilIdle()
+        assertNull(state.picked); assertNull(state.crop); assertNull(state.work); assertEquals(429, state.error?.status)
+        assertEquals(1, server.uploads)
+    }
+
     @Test fun aChangedSessionDropsEverything() = runTest(dispatcher) {
         model.load(); advanceUntilIdle(); model.picked("photo"); advanceUntilIdle()
         server.hold = CompletableDeferred()

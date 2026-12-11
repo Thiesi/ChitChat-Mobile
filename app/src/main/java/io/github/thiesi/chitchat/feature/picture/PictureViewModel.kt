@@ -145,11 +145,11 @@ class PictureViewModel<S> internal constructor(private val operations: OwnPictur
         }
     }
 
-    /** The screen was left. What's been sent settles by itself. */
+    /** The screen was left, so the photo goes now, whatever comes of a change that's under way. That settles by itself. */
     fun leave() {
         val current = mutable.value
         if (current.work == PictureWork.READING || current.work == PictureWork.OPENING) { job?.cancel(); job = null }
-        mutable.value = if (current.work in setOf(PictureWork.SAVING, PictureWork.REMOVING, PictureWork.CHECKING)) current
+        mutable.value = if (current.work in setOf(PictureWork.SAVING, PictureWork.REMOVING, PictureWork.CHECKING)) current.copy(picked = null, crop = null)
             else PictureUiState(own = current.own, unknown = current.unknown)
     }
 
