@@ -91,7 +91,12 @@ data class DirectThreadState(val peerId: Long? = null, val context: DirectContex
      * #323b2: every refusal flips the line's spoken parity (one announcement per refused tap), including the first: the line
      * may already show a wait known at opening (`mutationNotice`) while [mutationLimit] is still null (review of f6beb5b).
      */
-    val mutationLimitRepeats: Int = 0) { override fun toString() = "DirectThreadState" }
+    val mutationLimitRepeats: Int = 0) {
+    /** A first load with nothing kept yet: placeholder bubbles in the transcript stand in for the progress bar. */
+    val firstLoadPlaceholders: Boolean get() = busy && !loaded && messages.isEmpty()
+    /** The progress bar shows whenever this is busy, except while those placeholders show; in Details always. */
+    fun showsBusyBar(inDetails: Boolean): Boolean = busy && (inDetails || !firstLoadPlaceholders)
+    override fun toString() = "DirectThreadState" }
 
 /** One serialized operation per thread: hints queue behind writes, never cancel/replay a POST. */
 class DirectThreadViewModel internal constructor(private val operations: DirectOperations,

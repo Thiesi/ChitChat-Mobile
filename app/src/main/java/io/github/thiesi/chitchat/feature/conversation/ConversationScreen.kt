@@ -622,7 +622,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         LazyColumn(Modifier.fillMaxSize().rateFitTimeline(rateFit, rateWindow).testTag("conversation_timeline"), state = timeline) {
             item(key = "history_header") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
-                    if (state.busy && !state.sending) CircularProgressIndicator()
+                    if (state.busy && !state.loaded && state.messages.isEmpty()) io.github.thiesi.chitchat.core.ui.LoadingBubbles()
+                    else if (state.busy && !state.sending) CircularProgressIndicator()
                     if (state.loaded && state.messages.isEmpty()) Text(stringResource(
                         if (state.latestWindow) R.string.conversation_empty else R.string.conversation_empty_range))
                     if (state.mayHaveOlder) TextButton(onClick = model::older, enabled = !state.busy && !state.stale && !state.uncertainSend) {
