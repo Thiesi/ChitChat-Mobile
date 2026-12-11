@@ -6,7 +6,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import io.github.thiesi.chitchat.core.ui.FormDialog
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -326,11 +325,7 @@ private fun ReportDialog(reports: ReportViewModel, state: ReportState, place: Re
 @Composable
 private fun PersonContext(name: String, userId: Long) = Row(Modifier.fillMaxWidth().testTag("report_context"),
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-    androidx.compose.foundation.layout.Box(Modifier.size(32.dp).background(io.github.thiesi.chitchat.core.theme.identityHue(userId), CircleShape)
-        .clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        Text(io.github.thiesi.chitchat.feature.profile.profileInitial(name), style = MaterialTheme.typography.labelLarge,
-            color = io.github.thiesi.chitchat.core.theme.Lantern.ink)
-    }
+    io.github.thiesi.chitchat.core.ui.Pebble(name, userId)
     Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
         modifier = Modifier.weight(1f).testTag("report_person"))
 }

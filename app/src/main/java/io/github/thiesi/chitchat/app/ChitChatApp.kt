@@ -176,6 +176,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     linkUi: ServerLinkViewModel? = null,
     referrer: io.github.thiesi.chitchat.core.server.ReferrerPrefill? = null,
     browserReturns: io.github.thiesi.chitchat.core.session.PendingBrowserReturn? = null,
+    pictures: io.github.thiesi.chitchat.core.media.ProfilePictures? = null,
     onThemeChanged: (Boolean) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val session = auth.state.collectAsStateWithLifecycle().value
@@ -211,6 +212,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     val conversationBar = remember { io.github.thiesi.chitchat.core.ui.ConversationBarHolder() }
     ChitChatTheme(dark = dark, pureBlack = state.settings.pureBlack) { androidx.compose.runtime.CompositionLocalProvider(
         io.github.thiesi.chitchat.core.ui.LocalConversationBar provides conversationBar,
+        io.github.thiesi.chitchat.core.ui.LocalProfilePictures provides pictures,
         io.github.thiesi.chitchat.feature.status.LocalScreenStatus provides screenStatus) {
         val nav = rememberNavController()
         val activity = LocalActivity.current
