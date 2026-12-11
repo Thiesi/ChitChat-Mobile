@@ -118,6 +118,8 @@ class ChitChatApplication : Application() {
     val push: io.github.thiesi.chitchat.core.push.PushOperations by lazy { io.github.thiesi.chitchat.core.push.SessionPushRepository(sessionRepository) }
     val messageSearch: MessageSearchOperations by lazy { SessionMessageSearchRepository(sessionRepository) }
     val profiles: ProfileOperations by lazy { SessionProfileRepository(sessionRepository) }
+    val moderation: io.github.thiesi.chitchat.core.moderation.ModerationOperations by lazy {
+        io.github.thiesi.chitchat.core.moderation.SessionModerationRepository(sessionRepository) }
     val reports: io.github.thiesi.chitchat.core.reports.ReportOperations by lazy {
         io.github.thiesi.chitchat.core.reports.SessionReportRepository(sessionRepository)
     }
