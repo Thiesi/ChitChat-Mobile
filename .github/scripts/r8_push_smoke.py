@@ -29,6 +29,9 @@ PACKAGES = ("com.google.crypto.tink.", "org.unifiedpush.")
 # says nothing about which classes are kept. They count as the class they stand in.
 GENERATED = re.compile(r"\$\$ExternalSynthetic\w+$")
 CLASS = re.compile(r"^(\S+) -> \S+:$", re.MULTILINE)
+# R8 may put similar classes into one, and picks the one that stays by the whole app's layout. Code that came from another
+# class names it: "8:12:int com.example.Other.size():3:3 -> b". Such a class was kept under another name, not dropped.
+CODE = re.compile(r"^    \d+:\d+:\S+ ([^\s(]+)\.[^\s(.]+\(", re.MULTILINE)
 # From org.unifiedpush.android:embedded-fcm-distributor 3.1.0: MessengerIpcClient.kt ("Connecting to C2M service", "C2M
 # service Connected", "Handling message with keys [...]") and C2mRequests.kt ("Couldn't register.", "Missing registration
 # id"). Their log tags are class names, which shrinking renames, so only the messages are matched. Check them again when
@@ -49,13 +52,28 @@ STEPS = (("sameClasses", "the shrunk test build keeps push classes that release 
          ("internalError", "the refusal's reason was lost"))
 
 
+def codeless(mapping: str, name: str) -> bool:
+    """Whether a class line has no code of its own below it, like an interface."""
+    start = re.search(rf"^{re.escape(name)} -> \S+:$", mapping, re.MULTILINE)
+    if start is None:
+        return False
+    end = CLASS.search(mapping, start.end())
+    return re.search(r"^    \d+:\d+:", mapping[start.end():end.start() if end else len(mapping)], re.MULTILINE) is None
+
+
 def extra_classes(release: str, smoke: str) -> list[str]:
-    """Push classes kept in the test build but not in release. The other direction can't hide a release failure."""
-    def kept(mapping: str) -> set[str]:
-        return {GENERATED.sub("", name) for name in CLASS.findall(mapping) if name.startswith(PACKAGES)}
-    if not kept(release):
+    """Push classes kept in the test build but not in release. The other direction can't hide a release failure.
+
+    Kept means a class line, or code inside another class. An interface without code also counts if release still names it:
+    R8 can fold it into its only implementation.
+    """
+    def ours(names: list[str]) -> set[str]:
+        return {GENERATED.sub("", name) for name in names if name.startswith(PACKAGES)}
+    if not ours(CLASS.findall(release)):
         raise RuntimeError("No push classes in the release mapping")
-    return sorted(kept(smoke) - kept(release))
+    extra = ours(CLASS.findall(smoke)) - ours(CLASS.findall(release)) - ours(CODE.findall(release))
+    return sorted(name for name in extra
+                  if not (codeless(smoke, name) and re.search(rf"(?<![\w.$]){re.escape(name)}(?![\w$])", release)))
 
 
 def results(log: str) -> dict[str, str]:

@@ -77,7 +77,7 @@ attempt, no retries. Whether it becomes gating is decided once it has run clean.
 **R8 push check (2026-12-11, #438 a):** the same job then checks push in a shrunk build, since neither Tink nor the
 UnifiedPush libraries ship shrinker rules. The build type `r8smoke` exists only with `-Pccm.r8Smoke`. It's release with the
 debug key plus one activity (`app/src/r8smoke`), and it's never shipped. `.github/scripts/r8_push_smoke.py` compares its R8
-mapping with release's (it may keep no push class that release drops), installs it and starts the activity once, still
+mapping with release's (it may keep no push class that release drops; a class that R8 merged into another one was kept), installs it and starts the activity once, still
 offline. The app's own vault and key manager must decrypt the public RFC 8291 example. The embedded Google distributor must
 reach Google's services, read their offline refusal and report `INTERNAL_ERROR`. Every later failure has that same reason,
 so the library's own log lines prove the call; they're tied to embedded-fcm-distributor 3.1.0. The check uses its own vault
