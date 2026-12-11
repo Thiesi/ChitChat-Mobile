@@ -1,12 +1,11 @@
-# Rooms, direct messages and Activity as plain lists
+# Rooms, direct messages, Activity and search as plain lists
 
-The [lists restyle](../design/lists-restyle.md) for three of its four lists (P-90 to P-95, P-215, P-218). Search results
-follow in their own slice. No request, guard, read rule or membership rule changed.
+The [lists restyle](../design/lists-restyle.md) (P-90 to P-96, P-215, P-218). No request, guard, read rule or membership rule changed.
 
 ## What people see
 
 **Everywhere:** plain rows instead of cards, a short time ("14:02", "Yesterday", "Tue", "12 Oct"), and pulling down to
-refresh. Each list keeps a Refresh button for a keyboard, a switch or TalkBack.
+refresh (except search). Each list keeps a Refresh button for a keyboard, a switch or TalkBack.
 
 **Rooms**
 - Rooms stand under **Your rooms**, **Invitations** and **Open rooms**, always in the server's order.
@@ -27,6 +26,10 @@ refresh. Each list keeps a Refresh button for a keyboard, a switch or TalkBack.
 **Activity**
 - A tap on an entry opens what it's about. A tick marks it as read. Unread entries have a tint and a dot.
 - The server's text is never cut.
+
+**Search**
+- All, Rooms and Direct stand under the search field, so nobody has to open the details to choose.
+- A result shows the room's or person's tile, the found text with its matches marked, who wrote it and when. A tap opens it.
 
 ## Rules for later changes
 

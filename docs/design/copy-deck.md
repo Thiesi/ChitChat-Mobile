@@ -146,11 +146,11 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 | `notifications_more` (shipped) | Older notifications | Load older | — |
 | `notifications_stale` (shipped) | These notifications may be out of date. Refresh before changing read state. | This may be out of date. Refresh before marking anything read. | — |
 | `notifications_historical` (shipped) | Showing an older window. Refresh keeps this range; Latest returns to new notifications. | Showing older activity. Latest brings you back to the newest. | — |
-| `message_search_query` | Search query | Search messages | — |
-| `message_search_limit` / `message_search_validation` | Use 2–200 characters after whitespace normalization, including a letter or number… | Use 2–200 characters, including a letter or number. | — |
-| `message_search_rate` | Too many requests. Please wait, then choose Search or Retry. | Too many searches. Wait a moment, then try again. (unknown delay) / Too many searches. Try again in {wait}. (ChitChat#157) | — |
-| `message_search_incompatible` | The server returned unavailable or incompatible search or privacy information. Refresh the session before trying again. | Search isn't available right now. Refresh, then try again. | — |
-| `message_search_empty` | No visible messages matched this search. | Nothing found for "{query}". | — |
+| `message_search_query` (shipped) | Search query | Search messages | — |
+| `message_search_limit` / `message_search_validation` (shipped) | Use 2–200 characters after whitespace normalization, including a letter or number… | Use 2–200 characters, including a letter or number. | — |
+| `message_search_rate` (shipped) | Too many requests. Please wait, then choose Search or Retry. | Too many searches. Wait a moment, then try again. (unknown delay) / Too many searches. Try again in {wait}. (ChitChat#157) | — |
+| `message_search_incompatible` (shipped) | The server returned unavailable or incompatible search or privacy information. Refresh the session before trying again. | Search isn't available right now. Refresh in search details, then try again. | — |
+| `message_search_empty` (shipped) | No visible messages matched this search. | Nothing found. Try fewer or different words. | — |
 
 ## Status slice (status-presentation.md, room-presence.md)
 
