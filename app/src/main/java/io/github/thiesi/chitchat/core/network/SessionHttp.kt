@@ -672,6 +672,44 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             .also { requireValidRoom(it, roomId) }
     }
 
+    /** What the people who look after a room see: one GET. It can name every member, so it may be large. */
+    suspend fun roomSnapshot(roomId: Long): io.github.thiesi.chitchat.core.rooms.RoomSnapshot {
+        require(roomId > 0)
+        return decode<SnapshotReply>(request("admin/rooms/snapshot.php?room_id=$roomId", maxBytes = BULK_MESSAGE_MAX_BYTES).require200()).snapshot(roomId)
+    }
+
+    /** The whole editable state in one CSRF POST, never replayed. */
+    suspend fun updateRoom(roomId: Long, settings: io.github.thiesi.chitchat.core.rooms.RoomSettings, csrf: String): RoomInfo {
+        require(roomId > 0)
+        settings.problem()?.let { throw ApiFailure(FailureKind.HTTP, 400, it) }
+        val value = settings.normalized()
+        return decode<RoomReply>(request("rooms/update.php", apiJson.encodeToString(UpdateRoomRequest(roomId, value.name, value.infoLine,
+            value.visibility, value.minimumAge, value.inactivityTimeoutSeconds, value.guestAccess)), csrf).require200()).room
+            .also { requireValidRoom(it, roomId) }
+    }
+
+    suspend fun setRoomRole(roomId: Long, userId: Long, role: String, csrf: String) =
+        roomChange("rooms/role.php", apiJson.encodeToString(RoomRoleRequest(roomId, userId, role)), csrf, "role_updated", roomId, userId)
+
+    suspend fun removeRoomMember(roomId: Long, userId: Long, announce: Boolean, csrf: String) =
+        roomChange("admin/rooms/remove-member.php", apiJson.encodeToString(RemoveMemberRequest(roomId, userId, announce)), csrf, "member_removed", roomId, userId)
+
+    suspend fun inviteToRoom(roomId: Long, userId: Long, csrf: String) =
+        roomChange("rooms/invite.php", apiJson.encodeToString(RoomPersonRequest(roomId, userId)), csrf, "invited", roomId, userId)
+
+    suspend fun withdrawRoomInvitation(roomId: Long, userId: Long, csrf: String) =
+        roomChange("admin/rooms/revoke-invitation.php", apiJson.encodeToString(RoomPersonRequest(roomId, userId)), csrf, "invitation_revoked", roomId, userId)
+
+    private suspend fun roomChange(path: String, body: String, csrf: String, expected: String, roomId: Long, userId: Long) {
+        require(roomId > 0 && userId > 0)
+        if (decode<RoomStatusReply>(request(path, body, csrf).require200()).status != expected) throw ApiFailure(FailureKind.INCOMPATIBLE)
+    }
+
+    suspend fun roomCandidates(roomId: Long, name: String): List<io.github.thiesi.chitchat.core.rooms.RoomCandidate> {
+        require(roomId > 0 && io.github.thiesi.chitchat.core.rooms.validRoomPersonSearch(name)) // Only characters that need no escaping.
+        return decode<CandidatesReply>(request("admin/rooms/search-users.php?room_id=$roomId&search=$name&limit=$ROOM_CANDIDATES").require200()).candidates()
+    }
+
     suspend fun leaveRoom(roomId: Long, csrf: String) {
         require(roomId > 0)
         val reply = decode<RoomLeftReply>(request("rooms/leave.php", apiJson.encodeToString(RoomIdRequest(roomId)), csrf).require200())
