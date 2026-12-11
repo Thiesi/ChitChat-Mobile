@@ -79,7 +79,9 @@ class ResetPresentationTest {
                 compose.onNodeWithText(context.getString(io.github.thiesi.chitchat.R.string.authenticator_code)).assertExists()
                 compose.onNodeWithText(context.getString(io.github.thiesi.chitchat.R.string.reset_mfa_code_warning)).assertDoesNotExist()
                 compose.onNodeWithTag("reset_mfa_use_code").assertTextEquals(context.getString(io.github.thiesi.chitchat.R.string.reset_submit))
-                compose.onNodeWithTag("mfa_switch_recovery").assertExists()
+                // PL, TL: at 200% scrolled to the switch, so its label is in the frame (J1); default stays as it is.
+                if (name == "font200") compose.onNodeWithTag("mfa_switch_recovery").performScrollTo().assertIsDisplayed()
+                else compose.onNodeWithTag("mfa_switch_recovery").assertExists()
                 capture("reset-light-$name-mfa-totp") }
     }
 

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.height
@@ -131,7 +132,11 @@ class StepUpPresentationTest {
                     // The recovery scene is the chosen state, captured with its field in view (TL, #297).
                     if (each == "recovery") compose.onNode(hasText(context.getString(R.string.recovery_code)) and
                         hasAnyAncestor(isDialog())).performScrollTo().assertIsDisplayed()
-                    capture("stepup-$label-$name-$each") // The top; for recovery, scrolled to its field.
+                    // #436 T2 (PL, TL): at 200% the authenticator view is scrolled to its switch, so the field and the
+                    // switch's label are in the frame (J1); the default-size frame stays at the top.
+                    if (each == "totp" && name == "font200")
+                        compose.onNodeWithTag("mfa_switch_recovery").performScrollTo().assertIsDisplayed()
+                    capture("stepup-$label-$name-$each") // The top; for recovery, scrolled to its field; totp, its switch.
                     // After the capture: the body's last line (the field) scrolls into view, and both buttons stay shown.
                     val last = context.getString(when (each) {
                         "recovery" -> R.string.recovery_code

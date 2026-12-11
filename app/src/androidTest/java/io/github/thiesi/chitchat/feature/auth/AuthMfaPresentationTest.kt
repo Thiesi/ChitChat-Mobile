@@ -49,6 +49,8 @@ class AuthMfaPresentationTest {
         for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f)) scene(dark, fontScale) {
             compose.onNodeWithText(context.getString(R.string.mfa_totp_explanation)).assertIsDisplayed()
             compose.onNodeWithText(context.getString(R.string.authenticator_code)).assertExists()
+            // PL, TL: at 200% scrolled to the switch, so the field, Continue and the switch's label are in the frame (J1).
+            if (name == "font200") compose.onNodeWithTag("mfa_switch_recovery").performScrollTo().assertIsDisplayed()
             capture("auth-$label-$name-mfa-totp")
         }
     }
@@ -58,6 +60,8 @@ class AuthMfaPresentationTest {
             compose.onNodeWithTag("mfa_switch_recovery").performScrollTo().performClick()
             compose.waitUntil(5_000) { exists("mfa_switch_authenticator") }
             compose.onNodeWithText(context.getString(R.string.mfa_recovery_explanation)).performScrollTo().assertIsDisplayed()
+            if (name == "font200") // PL, TL: J1 at 200%; default stays as it is.
+                compose.onNodeWithTag("mfa_switch_authenticator").performScrollTo().assertIsDisplayed()
             capture("auth-light-$name-mfa-totp-switched")
         }
     }
