@@ -34,6 +34,11 @@ internal class ShareCopyTeardown(private val push: PushTeardown, private val cop
 
     override fun stopsForGood() = push.stopsForGood()
 
+    override fun guestSession(origin: String, userId: Long) {
+        push.guestSession(origin, userId)
+        runCatching { copies.keepOnly(ShareCopies.accountKey(origin, userId)) }
+    }
+
     override fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?) {
         push.sessionChanged(origin, userId, signedInAt)
         val current = if (userId != null && signedInAt != null) ShareCopies.accountKey(origin, userId) else null
