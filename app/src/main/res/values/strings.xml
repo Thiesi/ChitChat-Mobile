@@ -915,6 +915,7 @@
     <string name="passkeys_title">Passkeys</string>
     <string name="passkeys_add_on_website">You can add a passkey on %1$s’s website.</string>
     <string name="passkeys_last">To remove your last passkey, set up an authenticator app or turn off two-step sign-in.</string>
+    <string name="passkey_unnamed">Passkey</string>
     <string name="passkey_synced">Synced</string>
     <string name="passkey_rename">Rename</string>
     <string name="passkey_rename_named">Rename %1$s</string>

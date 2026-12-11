@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import com.google.zxing.EncodeHintType
 import com.google.zxing.WriterException
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.Encoder
@@ -24,9 +23,12 @@ internal class QrSquares(val size: Int, private val dark: BooleanArray) {
     override fun toString() = "QrSquares($size)"
 }
 
-/** [text] as a QR code (UTF-8, medium error correction), or null when it's too long for one. */
-internal fun qrSquares(text: String): QrSquares? = try {
-    val matrix = Encoder.encode(text, ErrorCorrectionLevel.M, mapOf(EncodeHintType.CHARACTER_SET to "UTF-8")).matrix
+/**
+ * [text] as a QR code (medium error correction), or null when it's too long for one or not plain ASCII. Links are ASCII, so
+ * the code needs no character set marker, which some scanners don't understand.
+ */
+internal fun qrSquares(text: String): QrSquares? = if (text.any { it !in ' '..'~' }) null else try {
+    val matrix = Encoder.encode(text, ErrorCorrectionLevel.M).matrix
     QrSquares(matrix.width, BooleanArray(matrix.width * matrix.width) { matrix.get(it % matrix.width, it / matrix.width).toInt() == 1 })
 } catch (_: WriterException) { null } catch (_: IllegalArgumentException) { null }
 

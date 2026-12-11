@@ -129,7 +129,7 @@ fun TwoStepScreen(model: TwoStepViewModel, session: SessionState, installation: 
     when (ask) {
         Ask.REMOVE_AUTHENTICATOR -> Decision(stringResource(R.string.authenticator_remove_title), stringResource(R.string.authenticator_remove_body),
             stringResource(R.string.two_step_remove), { close(); model.removeAuthenticator() }, ::close)
-        Ask.REMOVE_PASSKEY -> if (passkey != null) Decision(stringResource(R.string.passkey_remove_title, passkey.label),
+        Ask.REMOVE_PASSKEY -> if (passkey != null) Decision(stringResource(R.string.passkey_remove_title, passkeyName(passkey)),
             stringResource(R.string.passkey_remove_body), stringResource(R.string.two_step_remove), { close(); model.removePasskey(passkey.id) }, ::close)
         Ask.RENAME -> if (passkey != null) RenamePasskey(passkey, { close(); model.renamePasskey(passkey.id, it) }, ::close)
         Ask.NEW_CODES -> Decision(stringResource(R.string.two_step_new_codes_title), stringResource(R.string.two_step_new_codes_body),
@@ -226,20 +226,23 @@ private fun PasskeySection(status: TwoStepStatus, installation: String, enabled:
         if (status.passkeysOffered) Text(stringResource(R.string.passkeys_add_on_website, installation), color = ChitChatTheme.colors.textMuted)
     }
 
+@Composable
+private fun passkeyName(passkey: Passkey) = passkey.label.ifEmpty { stringResource(R.string.passkey_unnamed) }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PasskeyRow(passkey: Passkey, enabled: Boolean, removable: Boolean, onRename: () -> Unit, onRemove: () -> Unit) =
     Column(Modifier.fillMaxWidth().testTag("passkey:${passkey.id}")) {
         Column(Modifier.semantics(mergeDescendants = true) {}) {
-            Text(passkey.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(passkeyName(passkey), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = listOfNotNull(dates(passkey.createdAt, passkey.lastUsedAt), stringResource(R.string.passkey_synced).takeIf { passkey.synced })
             if (line.isNotEmpty()) Text(line.joinToString(" · "), color = ChitChatTheme.colors.textMuted)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val rename = stringResource(R.string.passkey_rename_named, passkey.label)
+            val rename = stringResource(R.string.passkey_rename_named, passkeyName(passkey))
             LanternTextButton(onClick = onRename, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("passkey_rename:${passkey.id}")
                 .semantics { contentDescription = rename }) { Text(stringResource(R.string.passkey_rename)) }
-            val remove = stringResource(R.string.passkey_remove_named, passkey.label)
+            val remove = stringResource(R.string.passkey_remove_named, passkeyName(passkey))
             if (removable) LanternTextButton(onClick = onRemove, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
                 .testTag("passkey_remove:${passkey.id}").semantics { contentDescription = remove }) { Text(stringResource(R.string.two_step_remove)) }
         }
