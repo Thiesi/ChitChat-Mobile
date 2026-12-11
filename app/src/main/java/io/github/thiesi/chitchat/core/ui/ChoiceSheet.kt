@@ -101,7 +101,7 @@ internal fun ChoiceSheet(title: String, tag: String, onDismiss: () -> Unit, modi
                     Text(title, (if (titleTag == null) Modifier else Modifier.testTag(titleTag)).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge)
                     if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = { if (onBack != null) onBack() else dismiss() }, enabled = !busy, modifier = Modifier.testTag(closeTag)) {
                     Icon(painterResource(if (onBack != null) R.drawable.ic_back else R.drawable.ic_close),
