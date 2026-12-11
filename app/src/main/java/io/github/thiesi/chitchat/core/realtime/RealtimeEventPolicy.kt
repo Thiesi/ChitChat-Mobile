@@ -46,6 +46,11 @@ internal fun requireValidRealtimePayload(event: RealtimeEvent, viewerId: Long) {
             "ping" -> requireValidPing(apiJson.decodeFromJsonElement<RoomPing>(payload.required("ping")),
                 event.roomId ?: incompatible(), viewerId)
             "typing" -> io.github.thiesi.chitchat.core.typing.typingPerson(event)
+            "user_renamed" -> {
+                val user = payload.required("user") as? JsonObject ?: incompatible()
+                user.positiveId("id")
+                incompatibleUnless(user.string("username").isNotBlank())
+            }
             "room_broadcast", "global_broadcast" -> {
                 val message = payload.string("message")
                 // Maintenance broadcasts include a prefix and do not have an ordinary sender object.

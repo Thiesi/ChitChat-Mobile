@@ -140,7 +140,7 @@ internal fun RulesBanner(session: SessionState, server: String?, onReview: () ->
     }
 }
 
-private fun installationName(session: SessionState, server: String?): String = session.installationName
+internal fun installationName(session: SessionState, server: String?): String = session.installationName
     ?: breakableHost(server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty())
 
 @Composable

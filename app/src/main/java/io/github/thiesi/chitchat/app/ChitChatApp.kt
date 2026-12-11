@@ -167,6 +167,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     recoveryKeys: io.github.thiesi.chitchat.feature.account.RecoveryKeyViewModel? = null,
     passwords: io.github.thiesi.chitchat.feature.account.PasswordViewModel? = null,
     signInPlaces: io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel? = null,
+    usernames: io.github.thiesi.chitchat.feature.account.UsernameViewModel? = null,
     receivedImages: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel? = null,
     rulesUpdate: io.github.thiesi.chitchat.feature.policies.RulesUpdateViewModel? = null,
     accountDeletion: io.github.thiesi.chitchat.feature.account.AccountDeletionViewModel? = null,
@@ -193,7 +194,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     val roomDrafts by conversations.drafts.collectAsStateWithLifecycle()
     val roomDraftCount = roomDrafts.values.count { it.matches(displayedSession) }
     val connection = realtime?.state?.collectAsStateWithLifecycle()?.value
-    RealtimeConsumers(realtime, session, rooms, conversations, directInbox, directThread)
+    RealtimeConsumers(realtime, session, rooms, conversations, directInbox, directThread, onOwnNameChanged = auth::refresh)
     LaunchedEffect(state.hasLoadedSettings, state.settings.server) {
         if (state.hasLoadedSettings) auth.selectServer(state.settings.server)
     }
@@ -424,6 +425,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 NotificationDestination.Account -> notificationAccountRoute(displayedSession)?.let { route ->
                     focus.clearFocus(); nav.navigate(route) { launchSingleTop = true }
                 }
+                NotificationDestination.ChooseUsername -> usernames?.open() ?: Unit
                 NotificationDestination.Registration -> Unit // Explicitly unavailable, never an auth mutation.
             }
         }
@@ -601,6 +603,20 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                     if (rulesRequired != null && rulesRequired != rulesUi.dismissed)
                         RulesUpdatedDialog(session, state.settings.server?.value, rulesUpdate, policies)
                 }
+                // A required new username (play-readiness.md), after the rules: the same banner place and the same kind of dialog.
+                if (usernames != null) {
+                    val usernameUi by usernames.state.collectAsStateWithLifecycle()
+                    val required = io.github.thiesi.chitchat.feature.account.usernameScope(session)
+                    val inConversation = entry?.destination?.route.let { it?.startsWith("conversation/") == true ||
+                        it == NOTIFICATION_ROOM_ROUTE || it == DIRECT_THREAD_ROUTE }
+                    if (required != null && inConversation && !compactConversation &&
+                        slotLevel != io.github.thiesi.chitchat.core.status.StatusLevel.BLOCK) UsernameBanner(usernames::open)
+                    usernameUi.notice?.takeIf { session.phase == SessionPhase.AUTHENTICATED }?.let {
+                        UsernameNoticeStrip(it, onDone = usernames::dismissNotice)
+                    }
+                    if (required != null && required != usernameUi.dismissed)
+                        ChooseUsernameDialog(session, state.settings.server?.value, usernames)
+                }
                 // Server prefill P1, F (PL, TL): a link for another server while signed in. A dialog over whatever is on screen:
                 // no navigation, no request, no departure (its own window suppresses read and typing proof), never stacked.
                 linkUi?.signedInDialog?.collectAsStateWithLifecycle()?.value?.address?.let { linkAddress ->
@@ -750,7 +766,8 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     onAccount = { nav.navigate("account") { launchSingleTop = true } },
                                     onChangeServer = { nav.navigate("server") },
                                     onLicences = { nav.navigate(LICENCES_ROUTE) { launchSingleTop = true } },
-                                    onPolicy = policies?.let { { name -> nav.navigate(policyRoute(name, shell = true)) { launchSingleTop = true } } })
+                                    onPolicy = policies?.let { { name -> nav.navigate(policyRoute(name, shell = true)) { launchSingleTop = true } } },
+                                    onChooseUsername = usernames?.let { it::open })
                             } }
                         }
                         composable(FIND_PEOPLE_ROUTE) {

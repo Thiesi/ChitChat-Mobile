@@ -189,6 +189,10 @@ data class SessionState(
      * through [rateWaitMillis], which also fences it to this generation and account.
      */
     val rateWaits: Map<RateBudget, RateWait> = emptyMap(),
+    /** `user.username_change`: a moderator requires a new username before the next write; null when nothing's required. */
+    val requiredUsername: io.github.thiesi.chitchat.core.account.RequiredUsername? = null,
+    /** Counts `403 username_change_required` refusals in this sign-in, so each refused write opens the chooser once. */
+    val usernameRefusal: Long = 0,
     /** `capabilities.signed_in_sessions`: the server can list where the account is signed in. */
     val signInPlacesOffered: Boolean = false,
     /**
@@ -267,7 +271,7 @@ class SessionRepository internal constructor(
      */
     private val elapsed: () -> Long = { System.nanoTime() / 1_000_000 },
     private val http: (ServerAddress) -> SessionHttp = { SessionHttp(it) },
-) : SessionController, io.github.thiesi.chitchat.core.policies.PolicyReads, io.github.thiesi.chitchat.core.policies.RulesOperations {
+) : SessionController, io.github.thiesi.chitchat.core.policies.PolicyReads, io.github.thiesi.chitchat.core.policies.RulesOperations, io.github.thiesi.chitchat.core.account.UsernameOperations {
     private val lock = Mutex()
     private var closureMarker: ClosureMarker? = null
     private var closureClientToClose: SessionHttp? = null
@@ -829,6 +833,34 @@ class SessionRepository internal constructor(
         }
     }
 
+    /**
+     * One `account/username.php` POST for the rendered [expected] session (username-change.md). The returned name is
+     * adopted into that same session, which the server doesn't rotate. Every refusal comes before the server commits.
+     */
+    override suspend fun chooseUsername(name: String, expected: SessionState): UsernameChoice {
+        var sent = false
+        return try {
+            val access = openAccess(expected)
+            val user = authorized(access, RateBudget.USERNAME_CHANGE) {
+                sent = true
+                chooseUsername(name, access.csrf).also { if (it.id != access.userId) throw ApiFailure(FailureKind.INCOMPATIBLE) }
+            }
+            lock.withLock {
+                ensureSameSession(access)
+                mutable.value = mutable.value.let { it.copy(user = it.user?.copy(username = user.username), requiredUsername = null) }
+            }
+            UsernameChoice.Saved(user.username)
+        } catch (failure: ApiFailure) {
+            when {
+                failure.code == "invalid_username" -> UsernameChoice.Invalid
+                failure.code == "username_taken" -> UsernameChoice.Taken
+                failure.code == "username_change_not_required" -> UsernameChoice.NotRequired
+                sent && failure.status !in 400..499 -> UsernameChoice.Unknown
+                else -> UsernameChoice.Failed(failure)
+            }
+        }
+    }
+
     private suspend fun begin(phase: SessionPhase, allowed: (SessionState) -> Boolean = { true }): Runtime? = lock.withLock {
         val active = runtime ?: return@withLock null
         val current = mutable.value
@@ -876,6 +908,7 @@ class SessionRepository internal constructor(
                     reportedVersion = displayedServerVersion(reply.discovery?.version),
                     bootstrapSequence = mutable.value.bootstrapSequence + 1,
                     signInPlacesOffered = reply.signInPlacesOffered && reply.user != null && !reply.user.guest,
+                    requiredUsername = reply.requiredUsername.takeIf { reply.user != null && !reply.user.guest },
                     // The same sign-in still works, so a change whose answer was lost never happened.
                     passwordUnconfirmed = mutable.value.passwordUnconfirmed && reply.user == null,
                 )
@@ -921,6 +954,7 @@ class SessionRepository internal constructor(
                 busy = true, error = null, recoveryCodesRemaining = reply.recoveryCodesRemaining,
                 chatPolicy = null, privacy = null, shareTyping = null, attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown,
                 accountRestored = reply.restored, registrationMayHaveSucceeded = false, rules = reply.rules,
+                requiredUsername = reply.requiredUsername,
                 recoveryKey = reply.recoveryKeyStatus,
                 registrationRecoveryKey = reply.registrationRecoveryKey.takeIf { registration || reset },
                 recoveryKeyOrigin = if (reset) io.github.thiesi.chitchat.core.account.KeyOrigin.RESET else io.github.thiesi.chitchat.core.account.KeyOrigin.REGISTRATION,
@@ -1662,15 +1696,17 @@ class SessionRepository internal constructor(
         owner.api.requestScope = {
             mutable.value.let { state -> state.user?.takeIf { state.phase == SessionPhase.AUTHENTICATED }?.let { RefusalScope(state.generation, it.id) } }
         }
-        owner.api.onRulesRefused = { started ->
+        fun refused(started: Any?, apply: (SessionState) -> SessionState) {
             if (started is RefusalScope) signals.launch {
                 lock.withLock {
                     val state = mutable.value
                     if (runtime === owner && state.phase == SessionPhase.AUTHENTICATED && state.generation == started.generation &&
-                        state.user?.id == started.userId) mutable.value = state.copy(rulesRefused = true, rulesRefusal = state.rulesRefusal + 1)
+                        state.user?.id == started.userId) mutable.value = apply(state)
                 }
             }
         }
+        owner.api.onRulesRefused = { started -> refused(started) { it.copy(rulesRefused = true, rulesRefusal = it.rulesRefusal + 1) } }
+        owner.api.onUsernameRefused = { started -> refused(started) { it.copy(usernameRefusal = it.usernameRefusal + 1) } }
     }
 
     /** A deletion in flight: origin, account and attempt only, never a session secret (TL C1). */

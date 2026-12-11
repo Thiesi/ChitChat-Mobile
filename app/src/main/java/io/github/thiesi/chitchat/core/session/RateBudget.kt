@@ -113,6 +113,9 @@ enum class RateBudget {
      * step-up check and LoginSessionRepository. One shared budget. Listing has none.
      */
     SESSIONS_MANAGEMENT,
+
+    /** `username_change`: `public/api/v1/account/username.php:25`, before UsernameChangeService. */
+    USERNAME_CHANGE,
 }
 
 /**
