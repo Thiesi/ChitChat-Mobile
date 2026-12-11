@@ -907,7 +907,7 @@
     <!-- Change password and Where you're signed in (docs/milestones/account-sign-in.md). -->
     <string name="password_change">Change password</string>
     <string name="password_change_lead">Changing your password signs you out on all your other devices. Your recovery key keeps working.</string>
-    <string name="password_change_push">Notifications on this phone turn off, and you can turn them on again afterwards.</string>
+    <string name="password_change_push">Notifications on this phone are set up again on their own afterwards.</string>
     <string name="password_change_drafts">Unsent messages on this phone are cleared.</string>
     <string name="password_current">Current password</string>
     <string name="password_current_wrong">That’s not your current password.</string>
