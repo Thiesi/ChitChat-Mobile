@@ -142,11 +142,11 @@ class ConversationRealtimeJourneyTest {
             RoomPresencePanel(realtime.state.collectAsState().value, true, true) { realtime.reenter(42) }
         } }
         compose.onNodeWithText("seconds remaining.", substring = true).assertExists()
-        compose.onNodeWithText("2 people online").performClick()
+        compose.onNodeWithText("2 here").performClick()
         compose.onNodeWithText("Visitor · guest").assertExists()
         compose.runOnIdle { realtime.state.value = realtime.state.value.copy(presenceStale = true) }
         compose.onNodeWithText("Visitor · guest").assertDoesNotExist()
-        compose.onNodeWithText("The online list is updating or unavailable.").assertExists()
+        compose.onNodeWithText("Who’s here is updating…").assertExists()
         compose.onNodeWithText("Stay in room").performClick()
         compose.runOnIdle { assertEquals(1, realtime.entries) }
     }

@@ -115,7 +115,8 @@ class ConversationJourneyTest {
         val semantics = compose.onNodeWithTag("conversation_composer").fetchSemanticsNode().config
         assertEquals(body, semantics[SemanticsProperties.EditableText].text)
         val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(io.github.thiesi.chitchat.R.string.conversation_message)
-        assertTrue(semantics[SemanticsProperties.Text].any { it.text == label })
+        // The placeholder went away with the first character, so the name isn't read twice.
+        assertFalse(semantics.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == label })
         // #331b (TL, PL): a filled composer is named by exactly its label (never the draft); the draft stays its text.
         assertEquals(listOf(label), semantics[SemanticsProperties.ContentDescription])
         if (InstrumentationRegistry.getArguments().getString("expectSoftKeyboard") == "true")
@@ -279,7 +280,7 @@ class ConversationJourneyTest {
         compose.waitUntil(5_000) { model.state.value.uncertainSend }
         compose.onNodeWithTag("conversation_send").assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithContentDescription("Room details").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Allow another send despite duplicate risk").assertDoesNotExist()
+        compose.onNodeWithText("Allow sending again").assertDoesNotExist()
         compose.runOnIdle { fake.sendFailure = null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         fun detailsText(id: Int) = compose.onNode(hasText(context.getString(id)) and hasAnyAncestor(isDialog()))
@@ -326,7 +327,7 @@ class ConversationJourneyTest {
     @Test fun mutedRoomShowsReasonAndCannotPost() {
         fake.mute = RoomMute(1, "room", 42, null, "Fixture moderation reason")
         content()
-        compose.onNodeWithText("Posting muted: Fixture moderation reason", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("You can’t post here right now: Fixture moderation reason", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("conversation_composer").assertIsDisplayed().performTextInput("Blocked fixture")
         compose.onNodeWithTag("conversation_send").assertIsDisplayed().assertIsNotEnabled()
         compose.runOnIdle { assertEquals(0, fake.sends) }

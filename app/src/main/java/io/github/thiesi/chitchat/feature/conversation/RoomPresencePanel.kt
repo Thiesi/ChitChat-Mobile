@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.conversation
 
+import io.github.thiesi.chitchat.core.realtime.RealtimePhase
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.layout.*
@@ -25,7 +26,7 @@ import io.github.thiesi.chitchat.core.realtime.RealtimeState
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnter: Boolean, enter: () -> Unit) {
+internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnter: Boolean, people: Boolean = true, enter: () -> Unit) {
     val phase = state?.presencePhase ?: PresencePhase.NONE
     val status = state?.presence
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -44,22 +45,14 @@ internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnte
         if (phase !in setOf(PresencePhase.ACTIVE, PresencePhase.WARNING) || state?.presenceStale != false) usersOpen = false
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(when {
-            !eligible -> R.string.presence_reading_only
-            phase == PresencePhase.EXPIRED -> R.string.presence_expired
-            phase == PresencePhase.ERROR -> R.string.presence_failed
-            phase == PresencePhase.CONNECTING -> R.string.presence_entering
-            phase == PresencePhase.ACTIVE -> R.string.presence_active
-            phase == PresencePhase.WARNING -> R.string.presence_warning
-            else -> R.string.presence_inactive
-        }), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Text(stringResource(presenceStatus(eligible, phase)), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (eligible && phase == PresencePhase.WARNING) Text(pluralStringResource(R.plurals.presence_remaining, remaining, remaining))
         if (eligible && phase == PresencePhase.WARNING) {
             TextButton(onClick = enter, enabled = canEnter) {
                 Text(stringResource(R.string.presence_stay))
             }
         }
-        if (phase in setOf(PresencePhase.ACTIVE, PresencePhase.WARNING) && state != null) {
+        if (people && phase in setOf(PresencePhase.ACTIVE, PresencePhase.WARNING) && state != null) {
             if (state.presenceStale) Text(stringResource(R.string.presence_list_stale))
             else TextButton(onClick = { usersOpen = true }) {
                 Text(pluralStringResource(R.plurals.presence_people, state.users.size, state.users.size))
@@ -76,4 +69,34 @@ internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnte
                 }
             }
         }, confirmButton = { TextButton(onClick = { usersOpen = false }) { Text(stringResource(R.string.rooms_close)) } }, modifier = Modifier.lanternDialogEdge())
+}
+
+/** This person's own presence in words, never anyone else's. */
+@androidx.annotation.StringRes
+internal fun presenceStatus(eligible: Boolean, phase: PresencePhase): Int = when {
+    !eligible -> R.string.presence_reading_only
+    phase == PresencePhase.EXPIRED -> R.string.presence_expired
+    phase == PresencePhase.ERROR -> R.string.presence_failed
+    phase == PresencePhase.CONNECTING -> R.string.presence_entering
+    phase == PresencePhase.ACTIVE -> R.string.presence_active
+    phase == PresencePhase.WARNING -> R.string.presence_warning
+    else -> R.string.presence_inactive
+}
+
+/**
+ * The line under a room's name. "Here" counts this person too and comes only from current presence after entering. While
+ * offline, updating or not entered it says so and never shows an old number (P-86).
+ */
+@Composable
+internal fun roomBarSubtitle(connection: RealtimeState?, here: RealtimeState?): String? {
+    if (connection == null) return null
+    val phase = here?.presencePhase ?: PresencePhase.NONE
+    return when {
+        connection.phase == RealtimePhase.OFFLINE -> stringResource(R.string.presence_unknown_offline)
+        phase == PresencePhase.CONNECTING -> stringResource(R.string.presence_entering)
+        here == null || phase != PresencePhase.ACTIVE && phase != PresencePhase.WARNING -> stringResource(R.string.presence_reading_only)
+        here.presenceStale -> stringResource(R.string.presence_list_stale)
+        here.users.size <= 1 -> stringResource(R.string.presence_only_you)
+        else -> pluralStringResource(R.plurals.presence_people, here.users.size, here.users.size)
+    }
 }

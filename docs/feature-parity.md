@@ -10,6 +10,7 @@
 
 [Rooms, direct messages and Activity](milestones/lists.md) are plain lists: a joined room opens on one tap and shows who is here now, the last message's time, unread messages and mentions; the inbox shows drafts and whether a person can be messaged.
 
+[The conversation's frame](milestones/conversation-chrome.md) puts the name and who's here in the top bar, keeps only real notices above the messages, and adds a way back to the newest message.
 [Message bubbles](milestones/transcript-bubbles.md) restyle the room and DM transcripts: runs, pebbles, day separators and reactions, with the profile and ignore choices also in each room message's actions. Presentation only.
 
 [A-floor fixes F1–F3](milestones/A-floor-f1-f3.md) make bar titles one line (with a fixed-size wordmark), give bounded room/DM headers a fade plus More/Back to top, and make the Details marker shape-distinct with per-state descriptions. Presentation only.

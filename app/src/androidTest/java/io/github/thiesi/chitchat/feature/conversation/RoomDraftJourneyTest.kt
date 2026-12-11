@@ -166,7 +166,7 @@ class RoomDraftJourneyTest {
         compose.runOnIdle { for (id in 42L..141) { model.open(id); model.updateDraft("Draft $id fixture") } }
         open(142); compose.onNodeWithTag("conversation_composer").assertIsNotEnabled()
         details(); compose.onNode(hasText(text(R.string.room_draft_limit)) and hasAnyAncestor(isDialog())).performScrollTo().assertIsDisplayed()
-        compose.onNode(hasText("Saved room drafts (100)") and hasAnyAncestor(isDialog())).performScrollTo().assertIsEnabled().performClick()
+        compose.onNode(hasText("Unsent drafts (100)") and hasAnyAncestor(isDialog())).performScrollTo().assertIsEnabled().performClick()
         compose.onNodeWithTag("room_draft_discard:42").performScrollTo().assertIsDisplayed()
         typing.capture("room-draft-capacity-manager.png")
         compose.onNodeWithTag("room_draft_discard:42").assertIsEnabled().performClick()
@@ -185,7 +185,7 @@ class RoomDraftJourneyTest {
         compose.runOnIdle { typing.hint(42) }
         compose.waitUntil(5_000) { typing.controller.state.value.people.isNotEmpty() }
         dismissIme(); details()
-        compose.onNode(hasText("Saved room drafts (1)") and hasAnyAncestor(isDialog())).performScrollTo().assertIsEnabled().performClick()
+        compose.onNode(hasText("Unsent drafts (1)") and hasAnyAncestor(isDialog())).performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(5_000) { typing.controller.state.value.people.isEmpty() }
         compose.runOnIdle { api.extra = true; model.refresh() }
         compose.waitUntil(5_000) { model.state.value.messages.lastOrNull()?.id == 4L && !model.state.value.busy }

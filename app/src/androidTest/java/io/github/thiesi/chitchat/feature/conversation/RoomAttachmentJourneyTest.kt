@@ -110,7 +110,7 @@ class RoomAttachmentJourneyTest {
         card().assertIsDisplayed()
         compose.onNodeWithTag("attachment_card_name", useUnmergedTree = true).assertTextEquals("report.pdf")
         compose.runOnIdle { assertTrue(model.updateDraft(sessions.state.value, 42, "Caption fixture")) }
-        compose.onNodeWithText(text(R.string.attach_caption)).assertExists()
+        compose.onNodeWithContentDescription(text(R.string.attach_caption)).assertExists() // The filled field's name.
         compose.runOnIdle { assertTrue(budget.reservedBytes > 0); assertEquals(1, picks.get()) }
         compose.onNodeWithTag("attachment_card_remove").assertIsEnabled().performNativeTap()
         card().assertDoesNotExist()

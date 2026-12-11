@@ -132,7 +132,8 @@ class DirectJourneyTest {
         val semantics = compose.onNodeWithTag("dm_composer").fetchSemanticsNode().config
         assertEquals(body, semantics[SemanticsProperties.EditableText].text)
         val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(io.github.thiesi.chitchat.R.string.dm_message)
-        assertTrue(semantics[SemanticsProperties.Text].any { it.text == label })
+        // The placeholder went away with the first character, so the name isn't read twice.
+        assertFalse(semantics.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == label })
         // #331b (TL, PL): a filled composer is named by exactly its label (never the draft); the draft stays its text.
         assertEquals(listOf(label), semantics[SemanticsProperties.ContentDescription])
         val action = keyboardSend()
@@ -182,10 +183,10 @@ class DirectJourneyTest {
         compose.onNodeWithTag("dm_send").assertIsNotEnabled()
         compose.runOnIdle { model.invalidate() }
         compose.waitUntil(5_000) { !model.state.value.busy && !model.state.value.stale }
-        compose.onNodeWithText("Allow another send despite duplicate risk").assertDoesNotExist()
-        notice("Check latest history").performClick()
+        compose.onNodeWithText("Allow sending again").assertDoesNotExist()
+        notice("Check history").performClick()
         compose.waitUntil(5_000) { model.state.value.checkedUnknown }
-        notice("Allow another send despite duplicate risk").performClick()
+        notice("Allow sending again").performClick()
         compose.runOnIdle { assertEquals(1, api.sends); api.sendFailure = null }
         compose.onNodeWithTag("dm_send").assertIsEnabled().performClick()
         compose.waitUntil(5_000) { api.sends == 2 && !model.state.value.busy }
@@ -211,7 +212,7 @@ class DirectJourneyTest {
         compose.onNodeWithTag("dm_confirm_block").performClick()
         compose.waitUntil(5_000) { api.blocks == 2 && !model.state.value.busy }
         compose.runOnIdle { assertFalse(model.state.value.context!!.relationship.messagingAvailable) }
-        dialogNode(hasText("Messaging is unavailable", substring = true))
+        dialogNode(hasText("You can’t message this person right now.", substring = true))
     }
 
     @Test fun wholePeerReadRaceKeepsLocalAttentionWhenTheUserScrollsAway() {
@@ -287,9 +288,9 @@ class DirectJourneyTest {
         content(ready = false, height = 220)
         compose.waitUntil(5_000) { model.state.value.readError != null }
         details()
-        compose.onNodeWithText("Refresh and retry read confirmation").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Mark as read again").performScrollTo().assertIsEnabled()
         compose.runOnIdle { assertEquals(1, api.reads); api.readFailure = null }
-        compose.onNodeWithText("Refresh and retry read confirmation").performClick()
+        compose.onNodeWithText("Mark as read again").performClick()
         compose.waitUntil(5_000) { api.reads == 2 && !model.state.value.busy && model.state.value.readError == null }
         compose.runOnIdle { assertTrue(model.state.value.messages.all { it.readAt != null }) }
     }

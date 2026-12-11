@@ -1,5 +1,11 @@
 package io.github.thiesi.chitchat.feature.conversation
 
+import io.github.thiesi.chitchat.core.ui.JumpToLatestPill
+import io.github.thiesi.chitchat.core.ui.jumpPillSpace
+import io.github.thiesi.chitchat.core.ui.StayAtEnd
+import io.github.thiesi.chitchat.core.ui.rememberInView
+import io.github.thiesi.chitchat.core.ui.UnsureNotice
+import androidx.compose.foundation.layout.Box
 import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.ui.mutationNotice
@@ -434,12 +440,13 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     // a keyboard-only window change leaves it valid, and a width or font change fires its onSizeChanged in the same layout
     // pass that re-tags the timeline. A decision waits for the timeline's tag, so computing the natural height and the
     // allowance here, in this composition, for this window, never reads a stale value.
-    var headerContent by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // -1 is "not measured yet"; 0 is an empty header, the usual case, which has nothing to give.
+    var headerContent by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
     val headerLimitPx = with(androidx.compose.ui.platform.LocalDensity.current) { headerLimit.roundToPx() }
     val headerFloorPx = with(androidx.compose.ui.platform.LocalDensity.current) { io.github.thiesi.chitchat.core.ui.RateHeaderYieldFloor.roundToPx() }
     val headerNatural = if (headerContent > 0) minOf(headerContent, headerLimitPx) else 0
     val headerAllowance: Pair<Any, Int> = if (compact) rateWindow to 0
-        else if (headerContent > 0) rateWindow to (headerNatural - headerFloorPx).coerceAtLeast(0) else (Unit to 0)
+        else if (headerContent >= 0) rateWindow to (headerNatural - headerFloorPx).coerceAtLeast(0) else (Unit to 0)
     val composerLimit = (maxHeight * 0.45f).coerceAtLeast(64.dp)
     val inlineCompletion=maxHeight>=360.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale<=1.3f && selectedReply==null
     val detailsSource = completionDetailsToken
@@ -469,35 +476,36 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 Text(stringResource(R.string.completion_title))
                 CompletionSuggestions(completionComposer,fromDetails=true,onAccepted=close)
             }
-            Text(state.context?.room?.name ?: stringResource(R.string.conversation_title), style = MaterialTheme.typography.titleLarge)
+            // The name and who's here stand in the top bar. Only what needs attention stands above the messages; Details has it all.
+            if (inDetails) Text(state.context?.room?.name ?: stringResource(R.string.conversation_title), style = MaterialTheme.typography.titleLarge)
             // Live updates need no line: the status slot speaks only when something is wrong (S1b).
-            if (model.realtime == null) Text(stringResource(R.string.conversation_manual), style = MaterialTheme.typography.bodySmall)
-            if (model.realtime != null && state.loaded) RoomPresencePanel(
+            if (inDetails && model.realtime == null) Text(stringResource(R.string.conversation_manual), style = MaterialTheme.typography.bodySmall)
+            if (model.realtime != null && state.loaded && (inDetails || presenceHere?.presencePhase == PresencePhase.WARNING)) RoomPresencePanel(
                 presenceHere,
                 state.context?.let(model::presenceEligible) == true,
-                canEnter = ready && !state.busy && !state.stale, enter = { close(); model.enterRoom() })
+                canEnter = ready && !state.busy && !state.stale, people = inDetails, enter = { close(); model.enterRoom() })
             if (state.anchorUnavailable && state.messages.isNotEmpty()) Text(stringResource(R.string.conversation_anchor_unavailable))
-            if (state.newerAvailable) TextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) {
+            if (inDetails && state.newerAvailable) TextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) {
                 Text(stringResource(R.string.conversation_jump_new))
             }
             if (state.draftLimit || !model.canEditDraft()) Text(stringResource(R.string.room_draft_limit))
             if (state.authorLimit || model.authorCapacityFull()) Text(stringResource(R.string.author_limit))
-            state.authorUnknown?.let { pending ->
-                Text(stringResource(R.string.author_unconfirmed, pending.messageId.toString()))
+            state.authorUnknown?.let { pending -> UnsureNotice(stringResource(R.string.author_unconfirmed),
+                stringResource(R.string.unsure_check_first), plain = inDetails) {
                 if (state.authorDialog == null) TextButton(onClick = { close(); if (interactive()) model.checkAuthorHistory(displayedSession, pending) },
                     enabled = ready && !state.busy && !state.reading, modifier = Modifier.testTag("author_check_history")) {
                     Text(stringResource(R.string.author_check_history))
                 }
-            }
+            } }
             if (state.reactionLimit || model.reactionCapacityFull()) Text(stringResource(R.string.reaction_limit))
-            state.reactionUnknown?.let { pending ->
-                Text(stringResource(R.string.reaction_unconfirmed, pending.messageId.toString()))
+            state.reactionUnknown?.let { pending -> UnsureNotice(stringResource(R.string.reaction_unconfirmed),
+                stringResource(R.string.unsure_check_first), plain = inDetails) {
                 if (state.reactionDialog == null) TextButton(onClick = { close(); if (interactive()) model.checkReactionHistory(displayedSession, pending) },
                     enabled = ready && !state.busy && !state.reading, modifier = Modifier.testTag("reaction_check_history")) {
                     Text(stringResource(R.string.reaction_check_history))
                 }
-            }
-            if (draftCount > 0) TextButton(onClick = { close(); model.showDrafts(displayedSession) }) {
+            } }
+            if (inDetails && draftCount > 0) TextButton(onClick = { close(); model.showDrafts(displayedSession) }) {
                 Text(stringResource(R.string.room_drafts_count, draftCount))
             }
             state.error?.let { InlineError(conversationError(it)) }
@@ -520,12 +528,15 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 "reaction_changed" -> R.string.reaction_changed; "reaction_checked" -> R.string.reaction_checked
                 else -> R.string.conversation_cancelled
             }), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-            if (!state.atLatest || !state.latestWindow) TextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) {
+            if (inDetails && (!state.atLatest || !state.latestWindow)) TextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) {
                 Text(stringResource(R.string.conversation_latest))
             }
-            if (state.uncertainSend) {
-                Text(stringResource(R.string.conversation_uncertain))
-                if (state.reconciledAfterUncertain) TextButton(onClick = { close(); model.acknowledgeDuplicateRisk() }, enabled = !state.busy) {
+            if (state.uncertainSend) UnsureNotice(stringResource(R.string.conversation_uncertain),
+                stringResource(if (state.reconciledAfterUncertain) R.string.send_unsure_checked else R.string.send_unsure_check), plain = inDetails) {
+                // The explicit history check the duplicate-risk choice needs. Neither button sends anything.
+                if (!state.reconciledAfterUncertain) TextButton(onClick = { close(); model.refresh() }, enabled = ready && !state.busy,
+                    modifier = Modifier.testTag("send_check_history")) { Text(stringResource(R.string.conversation_check_history)) }
+                else TextButton(onClick = { close(); model.acknowledgeDuplicateRisk() }, enabled = !state.busy) {
                     Text(stringResource(R.string.conversation_allow_resend))
                 }
             }
@@ -536,7 +547,10 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     !context.room.isMember -> Text(stringResource(R.string.conversation_membership))
                     session.user?.guest == true && context.room.guestAccess != "write" -> Text(stringResource(R.string.conversation_guest_readonly))
                 }
-                if (model.realtime != null && model.presenceEligible(context) && !activePresence) {
+                if (model.realtime != null && model.presenceEligible(context) && !activePresence &&
+                    (inDetails || state.loaded && presenceHere?.presencePhase != PresencePhase.CONNECTING)) {
+                    if (!inDetails) Text(stringResource(presenceStatus(true, presenceHere?.presencePhase ?: PresencePhase.NONE)),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     TextButton(onClick = { close(); model.enterRoom() }, enabled = ready && state.loaded && !state.busy && !state.stale &&
                         presenceHere?.presencePhase != PresencePhase.CONNECTING) {
                         Text(stringResource(if (presenceHere?.presencePhase == PresencePhase.CONNECTING)
@@ -544,13 +558,24 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!inDetails && state.loaded && (state.stale || state.error != null)) TextButton(onClick = model::refresh, enabled = ready && !state.busy) {
+                Text(stringResource(R.string.conversation_refresh))
+            }
+            if (inDetails) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { close(); model.refresh() }, enabled = ready && !state.busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.conversation_refresh)) }
                 TextButton(onClick = { close(); pingsOpen = true }, enabled = state.loaded, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.conversation_pings)) }
                 if (state.busy || state.syncing) TextButton(onClick = { close(); model.cancelRequest() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.cancel)) }
             }
     }
     io.github.thiesi.chitchat.feature.status.ReportScreenStatus(syncing = state.syncing, stale = state.stale && state.loaded)
+    io.github.thiesi.chitchat.core.ui.ReportConversationBar(completionEntryId,
+        name = state.context?.room?.takeIf { it.id == roomId && state.roomId == roomId && model.belongsTo(displayedSession) }?.name,
+        subtitle = roomBarSubtitle(connection?.takeIf { it.generation == session.generation }, presenceHere).takeIf { state.loaded },
+        identity = roomId, room = true,
+        // The glow says "other people are here now", so it needs the same current presence as the number beside it.
+        lively = presenceHere != null && presenceHere.phase != RealtimePhase.OFFLINE && !presenceHere.presenceStale && activePresence &&
+            presenceHere.users.size > 1,
+        onDetails = { completionDetailsToken = Any(); detailsOpen = true })
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // #364 (PL, TL): with the keyboard down, the header yields the wait line's shortfall (composer, line, header,
         // timeline); its natural height is measured while nothing is yielded. No motion, no announcement of its own.
@@ -587,7 +612,12 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 alone = it.deleted || it.type == "emote" || it.type == "system" || it.senderId in ignoredIds ||
                     it.id == state.highlightedMessageId, startsSection = it.id == state.unreadDividerId) }, java.time.ZoneId.systemDefault()))
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().rateFitTimeline(rateFit, rateWindow).testTag("conversation_timeline"), state = timeline) {
+        // The newest message isn't the last one here, so the way back to it stays even at the end of the list.
+        val elsewhere = state.newerAvailable || !state.latestWindow
+        val newestInView = rememberInView(timeline, "message:${state.messages.lastOrNull()?.id}")
+        StayAtEnd(timeline)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize().rateFitTimeline(rateFit, rateWindow).testTag("conversation_timeline"), state = timeline) {
             item(key = "history_header") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     if (state.busy && !state.sending) CircularProgressIndicator()
@@ -645,8 +675,15 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 // Offline at the live edge: say plainly that newer messages wait for the connection (S3).
                 io.github.thiesi.chitchat.feature.status.OfflineLiveEdgeCaption(
                     connection?.phase == io.github.thiesi.chitchat.core.realtime.RealtimePhase.OFFLINE && state.loaded && state.latestWindow)
-                Spacer(Modifier.height(1.dp))
+                Spacer(Modifier.height(if (elsewhere && !compact) jumpPillSpace() else 1.dp))
             }
+        }
+        // In a compact window the messages need the room, and Details has the same action.
+        if (!compact) JumpToLatestPill(away = state.loaded && state.messages.isNotEmpty() &&
+                (elsewhere || !newestInView),
+            newMessages = state.newerAvailable, enabled = ready && !state.busy,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp, vertical = 8.dp),
+            onClick = { if (interactive()) model.latest() })
         }
         TypingStatus(model.typing, session, TypingTarget.Room(roomId),
             viewing = state.loaded && !state.stale && state.context != null && !pingsVisible && !detailsOpen && !personDialog && !state.draftsOpen && !composerDialog && !obscured,

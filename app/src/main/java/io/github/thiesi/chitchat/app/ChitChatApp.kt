@@ -206,7 +206,9 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     val dark = effectiveDark(state.settings.theme, deviceIsDark(), state.hasLoadedSettings, windowDark)
     LaunchedEffect(dark) { onThemeChanged(dark) }
     val screenStatus = remember { io.github.thiesi.chitchat.feature.status.ScreenStatusHolder() }
+    val conversationBar = remember { io.github.thiesi.chitchat.core.ui.ConversationBarHolder() }
     ChitChatTheme(dark = dark, pureBlack = state.settings.pureBlack) { androidx.compose.runtime.CompositionLocalProvider(
+        io.github.thiesi.chitchat.core.ui.LocalConversationBar provides conversationBar,
         io.github.thiesi.chitchat.feature.status.LocalScreenStatus provides screenStatus) {
         val nav = rememberNavController()
         val activity = LocalActivity.current
@@ -562,6 +564,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                         closure !is io.github.thiesi.chitchat.core.account.ClosureState.Waiting) { {
                         nav.navigate("settings") { launchSingleTop = true }
                     } } else null,
+                    conversation = conversationBar.current?.takeIf { it.entryId == entry?.id },
                     onBack = { nav.popBackStack() })
             },
             bottomBar = {

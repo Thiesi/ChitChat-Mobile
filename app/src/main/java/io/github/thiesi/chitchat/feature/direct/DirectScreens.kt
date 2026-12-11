@@ -1,5 +1,10 @@
 package io.github.thiesi.chitchat.feature.direct
 
+import io.github.thiesi.chitchat.core.ui.JumpToLatestPill
+import io.github.thiesi.chitchat.core.ui.jumpPillSpace
+import io.github.thiesi.chitchat.core.ui.StayAtEnd
+import io.github.thiesi.chitchat.core.ui.rememberInView
+import io.github.thiesi.chitchat.core.ui.UnsureNotice
 import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.ui.mutationNotice
@@ -544,12 +549,13 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                 // a keyboard-only window change leaves it valid, and a width or font change fires its onSizeChanged in the same layout
                 // pass that re-tags the timeline. A decision waits for the timeline's tag, so computing the natural height and the
                 // allowance here, in this composition, for this window, never reads a stale value.
-                var headerContent by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+                // -1 is "not measured yet"; 0 is an empty header, the usual case, which has nothing to give.
+                var headerContent by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
                 val headerLimitPx = with(androidx.compose.ui.platform.LocalDensity.current) { headerLimit.roundToPx() }
                 val headerFloorPx = with(androidx.compose.ui.platform.LocalDensity.current) { io.github.thiesi.chitchat.core.ui.RateHeaderYieldFloor.roundToPx() }
                 val headerNatural = if (headerContent > 0) minOf(headerContent, headerLimitPx) else 0
                 val headerAllowance: Pair<Any, Int> = if (compact) rateWindow to 0
-                    else if (headerContent > 0) rateWindow to (headerNatural - headerFloorPx).coerceAtLeast(0) else (Unit to 0)
+                    else if (headerContent >= 0) rateWindow to (headerNatural - headerFloorPx).coerceAtLeast(0) else (Unit to 0)
                 val composerLimit = (maxHeight * 0.45f).coerceAtLeast(64.dp)
                 val inlineCompletion=maxHeight>=360.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale<=1.3f && selectedReply==null
                 val completionSource=profileDetailsToken
@@ -571,6 +577,9 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                     write={ model.updateDraft(displayedSession,peer,it) },
                     onTextChanged={ model.typing?.input(displayedSession,TypingTarget.Direct(peer),hasTypingContent(it)) },inlineChoices=inlineCompletion && !detailsOpen)
                 io.github.thiesi.chitchat.feature.status.ReportScreenStatus(syncing = false, stale = state.stale && state.loaded)
+                io.github.thiesi.chitchat.core.ui.ReportConversationBar(completionEntryId, name = state.context?.peer?.takeIf { it.id == peer }?.username,
+                    subtitle = stringResource(R.string.dm_bar_privacy), identity = peer, room = false,
+                    onDetails = { if (!detailsOpen) profileDetailsToken = Any(); detailsOpen = true })
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // #364 (PL, TL): with the keyboard down, the header yields the wait line's shortfall.
                     if (!compact) io.github.thiesi.chitchat.core.ui.BoundedHeader(
@@ -581,8 +590,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             // The header's natural height (its content, or its limit when the content overflows), tagged with the
             // window of this layout pass: known without restoring its cap (no visible jump, PL; TL's tag).
                         onContentHeight = { content -> headerContent = content }) {
-                        Text(state.context?.peer?.username ?: stringResource(R.string.dm_title), style = MaterialTheme.typography.titleLarge)
-                        state.context?.let { Text(stringResource(R.string.dm_privacy_short, it.privacy.direct.retention), style = MaterialTheme.typography.bodySmall) }
+                        // The name and "Not end-to-end encrypted" stand in the top bar; how long messages are kept is in Details.
                         ThreadFeedback(model, state, attention[peer], ready, onAuthorCheck = checkAuthorHistory,
                             onReactionCheck = checkReactionHistory)
                     }
@@ -601,7 +609,12 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                             alone = it.deleted || it.id == state.highlightedMessageId, startsSection = it.id == state.unreadDividerId) },
                             java.time.ZoneId.systemDefault()))
                     }
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth().rateFitTimeline(rateFit, rateWindow).testTag("dm_timeline"), timeline,
+                    // The newest message isn't the last one here, so the way back to it stays even at the end of the list.
+                    val elsewhere = state.newerAvailable || !state.latestWindow
+                    val newestInView = rememberInView(timeline, "direct:${state.messages.lastOrNull()?.id}")
+                    StayAtEnd(timeline)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(Modifier.fillMaxSize().rateFitTimeline(rateFit, rateWindow).testTag("dm_timeline"), timeline,
                         contentPadding = PaddingValues(horizontal = 16.dp)) {
                         item("older") { if (state.mayHaveOlder) TextButton(onClick = model::older, enabled = !state.busy && !state.stale) {
                             Text(stringResource(R.string.conversation_older))
@@ -641,8 +654,15 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                         item("end") {
                             io.github.thiesi.chitchat.feature.status.OfflineLiveEdgeCaption(
                                 connection?.phase == RealtimePhase.OFFLINE && state.loaded && state.latestWindow)
-                            Spacer(Modifier.height(1.dp))
+                            Spacer(Modifier.height(if (elsewhere && !compact) jumpPillSpace() else 1.dp))
                         }
+                    }
+                    // In a compact window the messages need the room, and Details has the same action.
+                    if (!compact) JumpToLatestPill(away = state.loaded && state.messages.isNotEmpty() &&
+                            (elsewhere || !newestInView),
+                        newMessages = state.newerAvailable, enabled = ready && !state.busy,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp, vertical = 8.dp),
+                        onClick = { if (interactive()) model.latest() })
                     }
                     TypingStatus(model.typing, session, TypingTarget.Direct(peer),
                         viewing = state.loaded && !state.stale && !blockConfirm && !detailsOpen && !composerDialog && !obscured && state.context?.relationship?.messagingAvailable == true,
@@ -902,7 +922,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
 
 @Composable
 private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadState, attention: DirectAttention?,
-    ready: Boolean, alwaysRefresh: Boolean = false, dismiss: () -> Unit = {}, onAuthorCheck: (DirectAuthorUnknown) -> Unit,
+    ready: Boolean, inDetails: Boolean = false, dismiss: () -> Unit = {}, onAuthorCheck: (DirectAuthorUnknown) -> Unit,
     onReactionCheck: (DirectReactionUnknown) -> Unit) {
     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (state.anchorLost) Text(stringResource(R.string.conversation_anchor_unavailable))
@@ -910,10 +930,11 @@ private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadStat
     state.error?.let { InlineError(directError(it)) }
     state.validation?.let { InlineError(stringResource(if (it == "empty_message") R.string.dm_empty_body else R.string.dm_long_body)) }
     if (state.confirmedSendId != null && (state.error != null || state.stale)) Text(stringResource(R.string.dm_confirmed))
-    if (state.uncertainSend) {
-        Text(stringResource(R.string.dm_unknown))
-        TextButton(onClick = { dismiss(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_check_latest)) }
-        if (state.checkedUnknown) TextButton(onClick = { dismiss(); model.allowDuplicateRisk() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_allow_duplicate)) }
+    if (state.uncertainSend) UnsureNotice(stringResource(R.string.dm_unknown),
+        stringResource(if (state.checkedUnknown) R.string.send_unsure_checked else R.string.send_unsure_check), plain = inDetails) {
+        // The explicit history check the duplicate-risk choice needs. Neither button sends anything.
+        if (!state.checkedUnknown) TextButton(onClick = { dismiss(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_check_latest)) }
+        else TextButton(onClick = { dismiss(); model.allowDuplicateRisk() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_allow_duplicate)) }
     }
     if (state.readError != null || state.uncertainRead) {
         Text(stringResource(R.string.dm_read_failed))
@@ -924,26 +945,26 @@ private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadStat
     }
     if (state.uncertainBlock) Text(stringResource(R.string.dm_block_unknown))
     if (state.authorLimit || model.authorCapacityFull()) Text(stringResource(R.string.author_limit))
-    state.authorUnknown?.let { original ->
-        Text(stringResource(R.string.author_unconfirmed, original.messageId.toString()))
+    state.authorUnknown?.let { original -> UnsureNotice(stringResource(R.string.author_unconfirmed),
+        stringResource(R.string.unsure_check_first), plain = inDetails) {
         if (state.authorDialog == null) TextButton(onClick = { dismiss(); onAuthorCheck(original) },
             enabled = ready && !state.busy, modifier = Modifier.testTag("author_check_history")) {
             Text(stringResource(R.string.author_check_history))
         }
-    }
+    } }
     state.authorNotice?.let { notice -> Text(stringResource(when (notice) {
         "author_edited" -> R.string.author_edited
         "author_deleted" -> R.string.author_deleted
         else -> R.string.author_checked
     }), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     if (state.reactionLimit || model.reactionCapacityFull()) Text(stringResource(R.string.dm_reaction_limit))
-    state.reactionUnknown?.let { original ->
-        Text(stringResource(R.string.reaction_unconfirmed, original.messageId.toString()))
+    state.reactionUnknown?.let { original -> UnsureNotice(stringResource(R.string.reaction_unconfirmed),
+        stringResource(R.string.unsure_check_first), plain = inDetails) {
         if (state.reactionDialog == null) TextButton(onClick = { dismiss(); onReactionCheck(original) },
             enabled = ready && !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reaction_check_history")) {
             Text(stringResource(R.string.reaction_check_history))
         }
-    }
+    } }
     state.reactionNotice?.let { notice -> Text(stringResource(if (notice == "reaction_changed")
         R.string.reaction_changed else R.string.reaction_checked), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     state.context?.let { context ->
@@ -952,8 +973,8 @@ private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadStat
         context.mutedEverywhere?.let { Text(stringResource(R.string.conversation_muted, it.reason,
             it.expiresAt?.let { expires -> messageTime(expires, context.display) } ?: stringResource(R.string.conversation_indefinite))) }
     }
-    if (alwaysRefresh || state.stale || state.error != null) TextButton(onClick = { dismiss(); model.refresh() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_refresh)) }
-    if (alwaysRefresh || state.newerAvailable || !state.latestWindow) TextButton(onClick = { dismiss(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_latest)) }
+    if (inDetails || state.stale || state.error != null) TextButton(onClick = { dismiss(); model.refresh() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_refresh)) }
+    if (inDetails) TextButton(onClick = { dismiss(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_latest)) }
     if (state.draftLimit || !model.canEditDraft()) Text(stringResource(R.string.dm_draft_limit))
 }
 

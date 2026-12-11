@@ -155,7 +155,7 @@ private fun AuthorChangeText(dialog: AuthorDialogPresentation, targetCurrent: Bo
     val editing = dialog.kind == AuthorChangeKind.EDIT
     val pending = dialog.pendingMessageId
     Text(stringResource(R.string.author_retention))
-    if (pending != null) Text(stringResource(R.string.author_unconfirmed, pending.toString()))
+    if (pending != null) Text(stringResource(R.string.author_unconfirmed) + " " + stringResource(R.string.unsure_check_first))
     if (editing && (pending != null || dialog.checked)) Text(stringResource(R.string.author_proposal_retained))
     if (dialog.checked) Text(if (currentPreview == null) stringResource(R.string.author_current_unavailable)
         else stringResource(R.string.author_current_message, messageExcerpt(currentPreview)))

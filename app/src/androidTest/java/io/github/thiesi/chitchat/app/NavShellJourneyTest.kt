@@ -121,7 +121,11 @@ class NavShellJourneyTest {
     @Test fun barIsOnTheFourRootsOnlyAndNeverSignedOut() {
         signedIn(); bar(true)
         compose.onNodeWithContentDescription(text(R.string.back)).assertDoesNotExist() // The Rooms root has no Back.
-        openRoom(); bar(false); back(); bar(true)
+        compose.onNodeWithTag("conversation_header").assertDoesNotExist()
+        openRoom(); bar(false)
+        // The room names itself in the top bar, and only while it's the screen on show.
+        compose.onNodeWithTag("conversation_header").assertIsDisplayed().assertTextContains("Room 43")
+        back(); bar(true); compose.onNodeWithTag("conversation_header").assertDoesNotExist()
         compose.openTab("direct").performClick(); compose.onNodeWithTag("dm_inbox").assertExists(); bar(true); noBack()
         compose.openTab("activity").performClick(); compose.onNodeWithTag("notification_list").assertExists(); bar(true); noBack()
         compose.openTab("you").performClick(); compose.onNodeWithTag("you_session").assertExists(); bar(true); noBack()

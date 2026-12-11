@@ -240,7 +240,7 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_bar_captures_are_copied_and_keep_the_original_status(self):
         self.results(7)
-        files = [Path("bar-privacy-security-default.png"), Path("bar-direct-root-font200.png"),
+        files = [Path("bar-privacy-security-default.png"), Path("bar-conversation-font200.png"),
             Path("bar-activity-root-default.png"), Path("bar-privacy-security-font200-firstframe.png"),
             Path("bar-privacy-security-font200-settledcontent.png")]
         self.bar_files(files)
@@ -250,7 +250,7 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_excess_ambiguous_or_foreign_bar_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"bar-search-default-{n}.png") for n in range(17)],
+        for files in ([Path(f"bar-search-default-{n}.png") for n in range(19)],
             [Path("a/bar-search-default.png"), Path("b/bar-search-default.png")],
             # Light only, and the first frame is the 2.0 privacy-security scene only.
             [Path("bar-search-dark-default.png")], [Path("bar-search-font200-firstframe.png")],
@@ -918,7 +918,7 @@ class PresentationGateTests(unittest.TestCase):
         files = [Path("rate-room-send-light-default.png"), Path("rate-dm-send-dark-font200.png"),
             Path("rate-room-send-light-font200-landscape-ime.png"), Path("rate-room-ping-light-default.png"),
             Path("rate-room-send-unknown-light-default.png"), Path("rate-room-conversation-light-default.png"),
-            Path("rate-room-send-light-font200-details.png"), Path("rate-room-send-light-font200-landscape-after-tap.png"),
+            Path("rate-room-send-twoline-light-font200-details.png"), Path("rate-room-send-light-font200-landscape-after-tap.png"),
             Path("rate-broadcast-dark-font200.png"), Path("rate-broadcast-unknown-light-default.png"), Path("rate-fit-log.txt"),
             Path("rate-search-messages-light-default.png"), Path("rate-search-people-light-default.png")]
         self.rate_files(files)

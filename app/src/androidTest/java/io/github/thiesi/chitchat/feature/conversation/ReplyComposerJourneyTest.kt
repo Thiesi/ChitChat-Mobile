@@ -121,6 +121,14 @@ class ReplyComposerJourneyTest {
                 !direct.state.value.stale && direct.state.value.highlightedMessageId == 20L }
         compose.onNodeWithTag("requested_message:20").assertIsDisplayed()
         compose.onNodeWithTag(if (isRoom) "message:20" else "direct:20").assertIsSelected()
+        // It's the last message of an older range, where the way back to the newest one floats: never over the message.
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("jump_to_latest").fetchSemanticsNodes().isNotEmpty() }
+        val pill = compose.onNodeWithTag("jump_to_latest").fetchSemanticsNode().boundsInRoot
+        val message = compose.onNodeWithTag(if (isRoom) "message:20" else "direct:20").fetchSemanticsNode()
+        val row = message.boundsInRoot
+        val list = compose.onNodeWithTag(if (isRoom) "conversation_timeline" else "dm_timeline").fetchSemanticsNode().boundsInRoot
+        // A message longer than the list itself reaches under the button until it's scrolled to its end.
+        if (message.size.height < pill.top - list.top) assertTrue("The button $pill covers the message $row", row.bottom <= pill.top + 1f)
     }
     private fun hideIme() {
         compose.waitForIdle()
