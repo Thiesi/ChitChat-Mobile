@@ -76,7 +76,7 @@ internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnte
                     .then(if (onPerson == null) Modifier else Modifier.clickable(onClickLabel = open, role = Role.Button) { usersOpen = false; onPerson(user.id) })
                     .heightIn(min = 52.dp).padding(horizontal = SheetEdge, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pebble(user.username, user.id, size = 40.dp)
+                    Pebble(user.username, user.id, size = 40.dp, guest = user.guest)
                     Text(if (user.guest) stringResource(R.string.presence_guest, user.username) else user.username,
                         style = MaterialTheme.typography.bodyLarge)
                 }
