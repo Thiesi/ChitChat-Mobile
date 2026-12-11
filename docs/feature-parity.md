@@ -8,6 +8,10 @@
 
 [Received files F3](milestones/received-files-f3b.md) shows received photos inline in room and DM transcripts (fixed-size frames, every image state, the GIF badge) and other files as cards, through one app-scoped memory-only loader. [F4](milestones/received-files-f4b.md) adds the full-screen viewer, [F5](milestones/received-files-f5b.md) Save, Share and Open, and [F6](milestones/received-files-f6.md) tap to hide the viewer's chrome. Share-in and provider/live acceptance remain pending.
 
+[Rooms, direct messages and Activity](milestones/lists.md) are plain lists: a joined room opens on one tap and shows who is here now, the last message's time, unread messages and mentions; the inbox shows drafts and whether a person can be messaged.
+
+[Message bubbles](milestones/transcript-bubbles.md) restyle the room and DM transcripts: runs, pebbles, day separators and reactions, with the profile and ignore choices also in each room message's actions. Presentation only.
+
 [A-floor fixes F1–F3](milestones/A-floor-f1-f3.md) make bar titles one line (with a fixed-size wordmark), give bounded room/DM headers a fade plus More/Back to top, and make the Details marker shape-distinct with per-state descriptions. Presentation only.
 
 [M5g7d DM attachment controls](milestones/M5g7d-direct-attach-controls.md) brings the room attachment flow to direct messages through the DM actor, with DM availability, rate-limit and disclosure rules. Attachments can now be sent in rooms and DMs; downloads, previews, Save/Share, share-in and provider/live acceptance remain pending.

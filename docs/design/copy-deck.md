@@ -92,12 +92,12 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 
 | Resource | Current | Proposed | Tests asserting the exact text |
 |---|---|---|---|
-| `conversation_ignored` | Ignored message · Reveal temporarily | Message from someone you ignore · Show | ConversationJourneyTest |
-| `conversation_unread` | Unread when you opened this room | New | — |
-| `dm_new_divider` | Unread when first loaded | New | — |
+| `conversation_ignored` (shipped) | Ignored message · Reveal temporarily | Message from someone you ignore · Show | ConversationJourneyTest |
+| `conversation_unread` (shipped) | Unread when you opened this room | New | — |
+| `dm_new_divider` (shipped as `conversation_unread`) | Unread when first loaded | New | — |
 | `conversation_jump_new` | New messages available — jump to latest | New messages ↓ | — |
-| `conversation_empty` | No messages in this room yet. | It's quiet in here. | — |
-| `dm_empty` | No retained messages with this person. | Say hello to {name}. | — |
+| `conversation_empty` (shipped) | No messages in this room yet. | It's quiet in here. Say something! | — |
+| `dm_empty` (shipped) | No retained messages with this person. | Say hello to {name}. | — |
 | `conversation_message` / `dm_message` | Message | Message {room} / Message {name} (placeholder) | CompletionJourneyTest, ConversationJourneyTest, DirectJourneyTest, NativeInputDialogJourneyTest (short literal: verify each) |
 | `conversation_cancelled` | Request cancelled. Your unsent draft is preserved. | Cancelled. Your text is still in the box. | — |
 | `conversation_muted` | Posting muted: %1$s. Until: %2$s. Refresh to check changes. | You can't post here right now: %1$s. Until %2$s. | — |
@@ -126,31 +126,31 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 
 | Resource | Current | Proposed | Tests asserting the exact text |
 |---|---|---|---|
-| `rooms_joined` / `rooms_invited` / `rooms_discoverable` | Joined / Invited / Available to discover | Section labels: Your rooms / Invitations / Open rooms (row labels go away) | RoomsJourneyTest (`rooms_invited`) |
-| `rooms_refresh` | Refresh rooms | Refresh | — |
-| `rooms_reconcile` | Check current room state | Check room list | RoomsJourneyTest |
-| `rooms_stale` | Room information may be out of date. Refresh before changing membership or creating a room. | The room list may be out of date. Refresh to update it. | — |
-| `rooms_empty` | No rooms are available to this account. | No rooms yet. When someone opens a room on this server, it shows up here. | AuthJourneyTest |
-| `rooms_lookup_id` | Room ID | Room number | LiveSessionTest |
-| `rooms_lookup_hint` | Have an unlisted room link? Enter its numeric room ID. Knowing an ID does not grant private-room access. | Have a link to a hidden room? Enter its room number. A number alone doesn't open private rooms. | — |
-| `rooms_lookup` | Look up room | Open room | — |
-| `rooms_network` | Room information could not be confirmed. Check your connection, then refresh. Existing details may be out of date. | Couldn't update the room list. Check your connection, then refresh. | — |
-| `rooms_key_help` / `rooms_invalid_key` | …ASCII letters… | 3–48 characters: letters, numbers, underscores or hyphens. Start with a letter or number. | — |
-| `dm_search_help` | Enter 2–32 username characters: letters, numbers, underscore, dot or hyphen. Results follow the server's prefix search. | Type at least 2 letters of a username. | — |
-| `dm_inbox_empty` | No conversations yet. Find someone to start a conversation. | No conversations yet. Tap New message to start one. | — |
-| `dm_inbox_cap` | The server lists at most 100 recent conversations. Find a person to open an older conversation. | Showing your 100 most recent conversations. Use New message to find older ones. | — |
+| `rooms_joined` / `rooms_invited` / `rooms_discoverable` (shipped) | Joined / Invited / Available to discover | Section labels: Your rooms / Invitations / Open rooms (row labels go away) | RoomsJourneyTest (`rooms_invited`) |
+| `rooms_refresh` (shipped) | Refresh rooms | Refresh | — |
+| `rooms_reconcile` (shipped) | Check current room state | Check room list | RoomsJourneyTest |
+| `rooms_stale` (shipped) | Room information may be out of date. Refresh before changing membership or creating a room. | The room list may be out of date. Refresh to update it. | — |
+| `rooms_empty` (shipped) | No rooms are available to this account. | No rooms yet. When someone opens a room on this server, it shows up here. | AuthJourneyTest |
+| `rooms_lookup_id` (shipped) | Room ID | Room number | LiveSessionTest |
+| `rooms_lookup_hint` (shipped) | Have an unlisted room link? Enter its numeric room ID. Knowing an ID does not grant private-room access. | Have a link to a hidden room? Enter its room number. A number alone doesn't open private rooms. | — |
+| `rooms_lookup` (shipped) | Look up room | Open room | — |
+| `rooms_network` (shipped) | Room information could not be confirmed. Check your connection, then refresh. Existing details may be out of date. | Couldn't update the room list. Check your connection, then refresh. | — |
+| `rooms_key_help` / `rooms_invalid_key` (shipped) | …ASCII letters… | 3–48 characters: letters, numbers, underscores or hyphens. Start with a letter or number. | — |
+| `dm_search_help` (shipped) | Enter 2–32 username characters: letters, numbers, underscore, dot or hyphen. Results follow the server's prefix search. | Type the start of a username: at least 2 letters, numbers, dots, hyphens or underscores. | — |
+| `dm_inbox_empty` (shipped) | No conversations yet. Find someone to start a conversation. | No conversations yet. Find someone above to start one. | — |
+| `dm_inbox_cap` (shipped) | The server lists at most 100 recent conversations. Find a person to open an older conversation. | Showing your 100 most recent conversations. Find someone by name to open an older one. | — |
 | `dm_stale` | History or counts may be out of date. Refresh before sending. | This may be out of date. Refresh before sending. | — |
-| `dm_drafts` | Saved drafts on this device session | Drafts | — |
-| `dm_local_attention` | %1$d new here (local attention) | %1$d new since you opened it | — |
-| `notifications_empty` | No notifications. | Nothing here yet. Mentions and pings will show up here. | — |
-| `notifications_more` | Older notifications | Load older | — |
-| `notifications_stale` | These notifications may be out of date. Refresh before changing read state. | This may be out of date. Refresh before marking anything read. | — |
-| `notifications_historical` | Showing an older window. Refresh keeps this range; Latest returns to new notifications. | Showing older activity. Latest brings you back to the newest. | — |
-| `message_search_query` | Search query | Search messages | — |
-| `message_search_limit` / `message_search_validation` | Use 2–200 characters after whitespace normalization, including a letter or number… | Use 2–200 characters, including a letter or number. | — |
-| `message_search_rate` | Too many requests. Please wait, then choose Search or Retry. | Too many searches. Wait a moment, then try again. (unknown delay) / Too many searches. Try again in {wait}. (ChitChat#157) | — |
-| `message_search_incompatible` | The server returned unavailable or incompatible search or privacy information. Refresh the session before trying again. | Search isn't available right now. Refresh, then try again. | — |
-| `message_search_empty` | No visible messages matched this search. | Nothing found for "{query}". | — |
+| `dm_drafts` (shipped) | Saved drafts on this device session | Drafts | — |
+| `dm_local_attention` (shipped) | %1$d new here (local attention) | %1$d new since you opened it | — |
+| `notifications_empty` (shipped) | No notifications. | Nothing here yet. Mentions and pings will show up here. | — |
+| `notifications_more` (shipped) | Older notifications | Load older | — |
+| `notifications_stale` (shipped) | These notifications may be out of date. Refresh before changing read state. | This may be out of date. Refresh before marking anything read. | — |
+| `notifications_historical` (shipped) | Showing an older window. Refresh keeps this range; Latest returns to new notifications. | Showing older activity. Latest brings you back to the newest. | — |
+| `message_search_query` (shipped) | Search query | Search messages | — |
+| `message_search_limit` / `message_search_validation` (shipped) | Use 2–200 characters after whitespace normalization, including a letter or number… | Use 2–200 characters, including a letter or number. | — |
+| `message_search_rate` (shipped) | Too many requests. Please wait, then choose Search or Retry. | Too many searches. Wait a moment, then try again. (unknown delay) / Too many searches. Try again in {wait}. (ChitChat#157) | — |
+| `message_search_incompatible` (shipped) | The server returned unavailable or incompatible search or privacy information. Refresh the session before trying again. | Search isn't available right now. Refresh in search details, then try again. | — |
+| `message_search_empty` (shipped) | No visible messages matched this search. | Nothing found. Try fewer or different words. | — |
 
 ## Status slice (status-presentation.md, room-presence.md)
 
@@ -177,7 +177,7 @@ change with them.
 | `presence_people` | %1$d people online | %1$d here | — |
 | `presence_nobody` | No active people were returned. | Nobody else is here right now. | — |
 | `presence_guest` | %1$s · guest | (Guest pill, room-presence.md) | — |
-| `rooms_inactivity_value` | Active presence expires after %1$d inactive seconds | People leave "here now" after %1$d seconds of quiet | — |
+| `rooms_inactivity_value` (shipped) | Active presence expires after %1$d inactive seconds | People leave "here now" after %1$d seconds of quiet | — |
 
 ## Modals slice (modals-restyle.md, room-presence.md)
 
@@ -185,9 +185,9 @@ change with them.
 |---|---|---|---|
 | `rooms_leave_title` | Leave this room? | Leave {room}? | RoomsJourneyTest |
 | `rooms_owner_explanation` (replaces `rooms_owner_immutable`, PR #238) | Owners can’t leave their room. Hand it to someone else first. | Applied in PR #238, with Transfer ownership… (administration.md P-217). | RoomsJourneyTest (asserts the resource) |
-| `rooms_public_help` | Public rooms are discoverable. Joining is required to post and receive room realtime events. | Open to everyone on this server. Join to post. | — |
-| `rooms_unlisted_help` | Unlisted rooms are hidden from ordinary discovery until joined or invited… | Hidden from the room list. Anyone with the link can see it and join. | — |
-| `rooms_private_help` | Private rooms require membership or privileged moderation access to read history… | Private, by invitation. Invited people can see its details and join. | — |
+| `rooms_public_help` (shipped) | Public rooms are discoverable. Joining is required to post and receive room realtime events. | Open to everyone on this server. Join to post. | — |
+| `rooms_unlisted_help` (shipped) | Unlisted rooms are hidden from ordinary discovery until joined or invited… | Hidden from the room list. Anyone with the link can see it and join. | — |
+| `rooms_private_help` (shipped) | Private rooms require membership or privileged moderation access to read history… | Private, by invitation. Invited people can see its details and join. | — |
 | `profile_read_only` | Basic profile details. Profile pictures and account actions are not available here yet. | (development disclosure; keep until profile pictures ship, then remove) | — |
 
 ## Contract strings: flagged for the technical lead (no change without sign-off)
@@ -214,7 +214,7 @@ technical-lead sign-off, and the affected tests are listed.
 | `room_draft_unknown` | Delivery was not confirmed. Check the room history explicitly before choosing another send. | Not sure this draft's last send arrived. Check the room history before sending again. | Unknown-send contract | — |
 | `conversation_network` / `dm_network` | The request could not be confirmed… No send is retried automatically. | Couldn't confirm with the server. Nothing was resent. Check your connection, then refresh. | No-replay statement | — |
 | `conversation_stale` | …it does not replay an interrupted send. | This may be out of date. Refresh to update it; refreshing never resends anything. | No-replay statement | — |
-| `conversation_edited` | Edited · previous versions may be retained by the server | Bubble caption "edited"; the retention sentence moves into message details next to `author_retention` | Retention disclosure placement | ConversationJourneyTest |
+| `conversation_edited` (shipped) | Edited · previous versions may be retained by the server | Bubble caption "edited"; the retention sentence moves into message details next to `author_retention` | Retention disclosure placement | ConversationJourneyTest |
 | `author_unconfirmed` / `reaction_unconfirmed` / `rooms_unconfirmed` / `notifications_unknown_read` / `typing_unconfirmed` / `ignore_unconfirmed` | (various "may have succeeded… will not be retried") | Pattern: "We're not sure your {change} went through. Check before choosing again; nothing is retried by itself." | Unknown-write contracts | TypingPreferenceJourneyTest (`typing_unconfirmed`) |
 | `typing_preference_unknown` | …unknown does not mean enabled. | We couldn't confirm this setting. Until we can, typing isn't treated as on. Refresh, or choose on or off. | Unknown is not consent | — |
 | `notifications_read_scope` / `notifications_all_body` | Reading a notification is separate from reading a chat… | Reading an item here doesn't mark the chat as read. / This also marks activity that isn't loaded yet or arrives meanwhile. It doesn't mark chats as read. | Read-scope disclosures | — |

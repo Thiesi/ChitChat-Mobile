@@ -114,8 +114,6 @@ class RulesUpdateJourneyTest {
         compose.waitUntil(5_000) { directory.state.value.loaded && !directory.state.value.busy }
         compose.onNodeWithTag("rooms_directory").performScrollToNode(hasText("Room 42"))
         compose.onNodeWithText("Room 42").assertIsDisplayed().performClick()
-        compose.onNode(hasText(text(R.string.rooms_open_conversation)) and hasAnyAncestor(isDialog()))
-            .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(5_000) { model.state.value.roomId == 42L && model.state.value.loaded && !model.state.value.busy }
     }
 
@@ -185,6 +183,8 @@ class RulesUpdateJourneyTest {
         compose.runOnIdle { assertFalse("No read acknowledgment of the newer message while the dialog is up", 3L in api.reads) }
         compose.onNodeWithTag("rules_updated_not_now").performScrollTo().performClick()
         compose.waitUntil(5_000) { !dialogShown() }
+        // Closing a dialog is no permission to jump: the newer bubble can be below the kept place, so it's revealed first.
+        compose.onNodeWithTag("conversation_timeline").performTouchInput { swipeUp() }
         compose.waitUntil(5_000) { 3L in api.reads }
     }
 }

@@ -738,7 +738,8 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             requireDirectMutation(metadata, raw.outgoing, if (raw.outgoing) value.user.id else viewer)
             DirectConversation(value.user, DirectPreview(raw.id, if (metadata.deleted) null else metadata.body,
                 raw.createdAt, raw.outgoing, metadata.deleted, metadata.editedAt,
-                if (metadata.deleted) null else files[raw.id]?.model()), value.unreadCount)
+                if (metadata.deleted) null else files[raw.id]?.model()), value.unreadCount,
+                value.peer.available, value.relationship)
         }
     }
 

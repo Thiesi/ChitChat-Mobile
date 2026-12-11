@@ -35,7 +35,8 @@ configuration change. A cancel after the POST was sent takes the Unknown path: t
 `created_at` check runs; nothing is read in the background. Leaving while that check runs (after an ambiguous
 response, or the check on return itself) keeps it pending the same way, so a committed Replace is never left without an
 outcome. Cancelling while the step-up dialog waits is not uncertain,
-because the 403 committed nothing. The shown key survives configuration change and background, and is dropped on I've
+because the 403 committed nothing; a background alone leaves that dialog waiting, so the code can be read in an
+authenticator app. The shown key survives configuration change and background, and is dropped on I've
 saved it or any identity change (sign-out, another account or generation), which also drops a pending check.
 
 ## The notice

@@ -25,6 +25,9 @@ TAG = "CCMR8Push"
 WAIT_SECONDS = 90
 # The packages that ship no shrinker rules of their own.
 PACKAGES = ("com.google.crypto.tink.", "org.unifiedpush.")
+# R8 makes these itself for lambdas and the like, and numbers them per build ("X$$ExternalSyntheticLambda7"), so the number
+# says nothing about which classes are kept. They count as the class they stand in.
+GENERATED = re.compile(r"\$\$ExternalSynthetic\w+$")
 CLASS = re.compile(r"^(\S+) -> \S+:$", re.MULTILINE)
 # From org.unifiedpush.android:embedded-fcm-distributor 3.1.0: MessengerIpcClient.kt ("Connecting to C2M service", "C2M
 # service Connected", "Handling message with keys [...]") and C2mRequests.kt ("Couldn't register.", "Missing registration
@@ -49,7 +52,7 @@ STEPS = (("sameClasses", "the shrunk test build keeps push classes that release 
 def extra_classes(release: str, smoke: str) -> list[str]:
     """Push classes kept in the test build but not in release. The other direction can't hide a release failure."""
     def kept(mapping: str) -> set[str]:
-        return {name for name in CLASS.findall(mapping) if name.startswith(PACKAGES)}
+        return {GENERATED.sub("", name) for name in CLASS.findall(mapping) if name.startswith(PACKAGES)}
     if not kept(release):
         raise RuntimeError("No push classes in the release mapping")
     return sorted(kept(smoke) - kept(release))

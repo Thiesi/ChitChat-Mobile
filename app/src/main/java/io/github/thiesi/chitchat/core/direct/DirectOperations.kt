@@ -42,7 +42,9 @@ class DirectMessage(val id: Long, val sender: MessagePerson, val recipient: Mess
     val attachment: MessageAttachment?)
 class DirectPreview(val id: Long, val body: String?, val createdAt: String, val outgoing: Boolean,
     val deleted: Boolean, val editedAt: String?, val attachment: MessageAttachment?)
-class DirectConversation(val peer: MessagePerson, val lastMessage: DirectPreview, val unreadCount: Int)
+class DirectConversation(val peer: MessagePerson, val lastMessage: DirectPreview, val unreadCount: Int,
+    /** False when the account is no longer active; null when the server didn't say. */
+    val available: Boolean? = null, val relationship: DirectRelationship? = null)
 class DirectPage(val messages: List<DirectMessage>, val olderCursor: Long?, val mayHaveOlder: Boolean)
 class DirectContext(val peer: MessagePerson, val relationship: DirectRelationship, val privacy: MessagePrivacy,
     val display: DisplayPreferences, val mutedEverywhere: RoomMute?)

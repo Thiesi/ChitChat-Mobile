@@ -102,8 +102,6 @@ class ReplyTargetJourneyTest {
             compose.openTab("rooms").assertIsDisplayed().performClick()
             compose.onNodeWithTag("rooms_directory").performScrollToNode(hasText("Fixture room"))
             compose.onNodeWithText("Fixture room").assertIsDisplayed().performClick()
-            compose.onNode(hasText(text(R.string.rooms_open_conversation)) and hasAnyAncestor(isDialog()))
-                .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
             compose.waitUntil(5_000) { conversation.state.value.loaded && !conversation.state.value.busy }
         }
     }

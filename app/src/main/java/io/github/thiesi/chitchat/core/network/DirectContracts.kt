@@ -8,8 +8,14 @@ import kotlinx.serialization.Serializable
 
 @Serializable internal class DirectUsersReply(val users: List<MessagePerson>)
 @Serializable internal class DirectConversationsReply(val conversations: List<WireDirectConversation>)
-@Serializable internal class WireDirectConversation(val user: MessagePerson,
-    @SerialName("last_message") val last: WireDirectPreview, @SerialName("unread_count") val unreadCount: Int)
+@Serializable internal class WireDirectPeer(val id: Long, val username: String?, val available: Boolean? = null) {
+    val person get() = MessagePerson(id, username)
+}
+@Serializable internal class WireDirectConversation(@SerialName("user") val peer: WireDirectPeer,
+    @SerialName("last_message") val last: WireDirectPreview, @SerialName("unread_count") val unreadCount: Int,
+    val relationship: DirectRelationship? = null) {
+    val user get() = peer.person
+}
 @Serializable internal class WireDirectPreview(val id: Long, @SerialName("sender_id") val senderId: Long,
     val body: String, @SerialName("created_at") val createdAt: String, val outgoing: Boolean)
 @Serializable internal class DirectHistoryReply(val messages: List<WireDirectMessage>)

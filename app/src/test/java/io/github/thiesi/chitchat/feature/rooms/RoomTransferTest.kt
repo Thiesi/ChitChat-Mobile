@@ -117,6 +117,25 @@ class RoomTransferTest {
         assertEquals(TransferOutcome.SUCCESS, transfer?.outcome)
     }
 
+    @Test fun aWaitingProofSurvivesASwitchToAnotherApp() = runTest(dispatcher) {
+        ownership.stepUpFirst = true; open(); pick()
+        model.confirmTransfer(); runCurrent()
+        model.background(); runCurrent(); model.foreground(); runCurrent()
+        assertNotNull("Still waiting for the code", transfer?.methods)
+        assertEquals("Nothing is sent meanwhile", listOf(8L), ownership.transfers)
+        model.verifyTransfer("fixture-password", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); runCurrent()
+        assertEquals(listOf(8L, 8L), ownership.transfers)
+        assertEquals(TransferOutcome.SUCCESS, transfer?.outcome)
+    }
+
+    @Test fun leavingDropsAWaitingProof() = runTest(dispatcher) {
+        ownership.stepUpFirst = true; open(); pick()
+        model.confirmTransfer(); runCurrent()
+        model.cancel(); runCurrent()
+        assertNull(transfer)
+        assertEquals(listOf(8L), ownership.transfers)
+    }
+
     @Test fun issue436TheAuthenticatorVerifiesTheTransferAndAnUnavailableOneStaysInTheDialog() = runTest(dispatcher) {
         val totp = io.github.thiesi.chitchat.core.account.StepUpProof.TOTP
         account.methods = VerificationMethods(true, false, 0, totpUsable = true)

@@ -332,8 +332,8 @@ class DirectJourneyTest {
         compose.openTab("direct").performClick()
         compose.waitUntil(5_000) { inbox.state.value.inbox != null && !inbox.state.value.busy }
         compose.runOnIdle { assertEquals("Unfocused inbox navigation must not enqueue a keyboard hide", beforeInbox, keyboardHides.get()) }
-        compose.onNodeWithTag("dm_inbox").performScrollToNode(hasText("3 unread"))
-        compose.onNodeWithText("3 unread").assertIsDisplayed()
+        compose.onNodeWithTag("dm_inbox").performScrollToNode(hasTestTag("dm_conversation:8"))
+        compose.onNodeWithTag("dm_conversation:8").assertIsDisplayed().assert(hasText("3")).assert(hasContentDescription("3 unread", substring = true))
         compose.onNodeWithTag("dm_inbox").performScrollToNode(hasTestTag("dm_search_input"))
         compose.onNodeWithTag("dm_search_input").performScrollTo()
         tapInput("dm_search_input").performTextInput("Pe")
@@ -371,8 +371,12 @@ class DirectJourneyTest {
         compose.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
         compose.onNodeWithTag("dm_inbox").assertIsDisplayed()
         compose.waitUntil(5_000) { !inbox.state.value.busy && inbox.state.value.inbox != null }
-        compose.onNodeWithText("3 unread").assertDoesNotExist()
+        // The draft stands in its own row, where it can be discarded, and in place of the conversation's last message.
+        compose.onNodeWithTag("dm_inbox").performScrollToNode(hasTestTag("dm_draft:8"))
+        compose.onNodeWithTag("dm_draft_discard:8").assertHasClickAction()
         compose.onNodeWithTag("dm_inbox").performScrollToNode(hasTestTag("dm_conversation:8"))
+        compose.onNodeWithTag("dm_conversation:8").assert(hasText("Draft: Scoped draft fixture"))
+            .assert(hasContentDescription("3 unread", substring = true).not())
         compose.onNodeWithTag("dm_conversation:8").performClick()
         compose.waitUntil(5_000) { thread.state.value.loaded && !thread.state.value.busy }
         compose.onNodeWithText("Scoped draft fixture").assertIsDisplayed()

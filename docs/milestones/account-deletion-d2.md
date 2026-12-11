@@ -65,7 +65,8 @@ server has already decided. Process death meanwhile loses it, which is acceptabl
 
 `AccountDeletionViewModel` is app-scoped and memory only:
 - it holds the attempt, step-up, refusal and Check state;
-- it cancels on genuine background and navigation, not on configuration change (M2b2);
+- it cancels on genuine background and navigation, not on configuration change (M2b2); a step-up dialog still waiting for
+  its code survives a background;
 - D1's repository turns a cancel after sending into Unknown;
 - an identity change retires the attempt but keeps a Check in flight, since the Check is what changes the session.
 

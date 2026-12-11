@@ -119,6 +119,18 @@ class ProfileJourneyTest {
         compose.onNodeWithTag("room_profile:100").assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp).performNativeTap()
         compose.onNodeWithTag("profile_dialog").assertIsDisplayed()
     }
+    /** P-82: the pebble sits on a run's last message, so the others open the same card from their actions. */
+    @Test fun aMessageInsideARunOpensTheProfileFromItsActions() {
+        enter(roomTarget=true)
+        compose.onNodeWithTag("conversation_timeline").performScrollToNode(hasTestTag("message:99"))
+        compose.onNodeWithTag("room_profile:99").assertDoesNotExist()
+        compose.onNodeWithText("Room 43 message 99").performNativeTap()
+        compose.onNodeWithTag("message_profile_action").performScrollTo().assertIsEnabled().assertHeightIsAtLeast(48.dp).performNativeTap()
+        compose.onNodeWithTag("profile_dialog").assertIsDisplayed(); loaded()
+        compose.onNodeWithTag("message_actions").assertDoesNotExist()
+        compose.runOnIdle { assertEquals("Kept room draft",room.state.value.draft) }
+        close()
+    }
     private fun openDirect() {
         compose.onNodeWithContentDescription(text(R.string.dm_details)).assertIsDisplayed().performNativeTap()
         compose.onNodeWithTag("dm_profile").performScrollTo().assertIsEnabled().assertHeightIsAtLeast(48.dp).performNativeTap()
