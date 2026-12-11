@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
                 people = people, serverStatus = serverStatus, lockdown = lockdown,
                 // Server prefill P1: the process's pending link (from LinkEntryActivity) and its UI state.
                 serverLinks = (application as ChitChatApplication).serverLinks,
+                browserReturns = (application as ChitChatApplication).browserReturns,
                 // Server prefill P2: the Play referrer, read once on first launch, into the same pending link.
                 referrer = (application as ChitChatApplication).referrerPrefill,
                 linkUi = viewModel<io.github.thiesi.chitchat.app.ServerLinkViewModel>(),
