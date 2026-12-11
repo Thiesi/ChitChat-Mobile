@@ -549,6 +549,23 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         return caseDetail(decode<CaseSummaryReply>(raw).case, decode<CaseExtrasReply>(raw).case, id)
     }
 
+    // Administration (admin.md). The search word goes only into this one address, never anywhere else.
+    suspend fun directory(query: io.github.thiesi.chitchat.core.admin.PeopleQuery, after: String?): io.github.thiesi.chitchat.core.admin.PeoplePage {
+        require(io.github.thiesi.chitchat.core.admin.isUsernamePart(query.search) && (after == null || CURSOR.matches(after)))
+        val path = "admin/users.php?limit=50&sort=${query.sort.wire}" + (if (query.search.isEmpty()) "" else "&search=${query.search}") +
+            (query.filter.wire?.let { "&filter=$it" } ?: "") + (after?.let { "&cursor=$it" } ?: "")
+        return decode<DirectoryReply>(request(path).require200()).domain()
+    }
+    suspend fun serverStatus(): io.github.thiesi.chitchat.core.admin.ServerStatus = decode<StatusReply>(request("admin/system-status.php").require200()).status.domain()
+    suspend fun lockdown(): io.github.thiesi.chitchat.core.admin.Lockdown =
+        decode<LockdownReply>(request("admin/settings/lockdown/get.php").require200()).lockdown.domain()
+    suspend fun setLockdown(on: Boolean, message: String?, signOutOthers: Boolean, csrf: String): io.github.thiesi.chitchat.core.admin.Lockdown {
+        val now = decode<LockdownReply>(request("admin/settings/lockdown/update.php",
+            apiJson.encodeToString(LockdownRequest(on, message, signOutOthers)), csrf).require200()).lockdown.domain()
+        incompatibleUnless(now.on == on)
+        return now
+    }
+
     suspend fun profile(userId: Long, roomId: Long?): ProfileSnapshot {
         validateProfileTarget(userId, roomId)
         val path = "users/profile.php?user_id=$userId" + (roomId?.let { "&room_id=$it" } ?: "")

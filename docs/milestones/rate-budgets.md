@@ -44,6 +44,7 @@ upload in an hour, for example) then blocked reading, sending and everything els
 | `USERNAME_CHANGE` | `username_change` | `account/username.php:25`, before UsernameChangeService | Choose a new username ([required username](required-username.md)) |
 | `MFA_MANAGEMENT` | `mfa_management` | `MfaService.php:474`, `:499`, `:519`; `TotpService.php` `managementAttempt` | Two-step sign-in: new codes, rename, remove, begin, cancel ([two-step](two-step-sign-in.md)) |
 | `MODERATION_ACTION` | `moderation_action` | `moderation/guest-end.php:24`, `guest-block.php:25`, `require-username-change.php:26`, `claim.php:23`, `resolve.php:23` | Moderating in place: ending a visit, blocking a connection, requiring a new username ([moderation](moderation-in-place.md)); claiming, releasing and closing a report ([reports](report-queue.md)) |
+| `ADMIN_USER_SEARCH` | `admin_user_search` | `admin/users.php:21` | The list of people ([administration](administration.md)) |
 | `MODERATION_QUEUE` | `moderation_queue` | `moderation/cases.php:21`, `case.php:21`, `case-avatar.php:20` | The list of reports, one report and its picture ([reports](report-queue.md)) |
 
 **Left unmapped on purpose (session-wide as before):**
