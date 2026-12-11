@@ -4115,6 +4115,218 @@ class SessionRepositoryTest {
         assertNull(vault.saved)
     }
 
+    // Signing in with another service in the browser (native-auth.md).
+    private val google = """[{"id":"google","label":"Google"}]"""
+    private val transaction = "fixture-transaction-000001"
+    private fun withProviders(person: String = "null", csrf: String = a, pending: String = "null", handoff: String = "true") =
+        bootstrapBody(person, csrf).replace(""""sign_in_providers":[]""", """"sign_in_providers":$google""")
+            .replace(""""schema_version":1""", """"schema_version":1,"native_auth_handoff":$handoff""").dropLast(1) + ""","pending_sign_up":$pending}"""
+    private suspend fun providersOffered() {
+        server.enqueue(json(withProviders(), cookie = "SITE=anon; Secure; HttpOnly; Path=/"))
+        sessions.connect(address()); take()
+        assertEquals(true, sessions.state.value.public?.browserSignIn)
+    }
+    private fun started(url: String = server.url("/native-auth.php").toString() + "?transaction_id=$transaction&entry=fixture") =
+        json("""{"transaction_id":"$transaction","browser_url":"$url","expires_at":"2026-12-12T09:30:00Z"}""")
+    private fun sent(request: mockwebserver3.RecordedRequest, name: String) =
+        Regex(""""$name":"([^"]*)"""").find(request.body!!.utf8())?.groupValues?.get(1)
+    /** Starts a sign-in and returns its start request and the matching return. */
+    private suspend fun waiting(restore: Boolean = false): Pair<mockwebserver3.RecordedRequest, BrowserReturn> {
+        providersOffered()
+        server.enqueue(started())
+        assertNotNull(sessions.startBrowser("google", restore))
+        val request = take()
+        return request to comingBack(sent(request, "state")!!)
+    }
+    private fun comingBack(state: String, code: String = "fixture-return-code-0001", from: String = transaction) = BrowserReturn.from(
+        "de.networkxxiii.chitchat:/native-auth/callback?code=$code&transaction_id=$from&state=$state", "de.networkxxiii.chitchat")!!
+    private fun exchanged(outcome: String, fields: String, purpose: String = "login", status: Int = 200) =
+        json("""{"outcome":"$outcome","purpose":"$purpose","csrf_token":"$b",$fields}""", status, "SITE=auth; Secure; HttpOnly; Path=/")
+
+    @Test fun aBrowserSignInNeedsTheServersOffer() = runTest {
+        for (value in listOf("false", "null", "\"true\"")) {
+            server.enqueue(json(withProviders(handoff = value))); sessions.connect(address()); take()
+            assertEquals(value, false, sessions.state.value.public?.browserSignIn)
+            assertNull(sessions.startBrowser("google", false))
+        }
+        providersOffered()
+        assertNull("Only a service the server lists", sessions.startBrowser("twitch", false))
+        assertEquals(4, server.requestCount)
+        assertFalse(sessions.state.value.busy)
+    }
+
+    @Test fun aBrowserSignInKeepsItsSecretsAndSignsInWithOneExchange() = runTest {
+        val (start, back) = waiting()
+        assertEquals("/api/v1/native-auth/start.php", start.url.encodedPath)
+        assertEquals("login", sent(start, "purpose")); assertEquals("google", sent(start, "provider")); assertEquals("S256", sent(start, "code_challenge_method"))
+        assertNull("The verifier never leaves before the exchange", sent(start, "code_verifier"))
+        val shown = sessions.state.value.browser!!
+        assertEquals("Google", shown.provider.label); assertFalse(sessions.state.value.busy)
+        assertFalse("Not printed", sessions.state.value.toString().contains("entry=fixture"))
+        server.enqueue(exchanged("completed", """"user":$user,"restored":false"""))
+        sessions.finishBrowser(back)
+        val exchange = take()
+        assertEquals("/api/v1/native-auth/exchange.php", exchange.url.encodedPath)
+        assertEquals(transaction, sent(exchange, "transaction_id")); assertEquals("fixture-return-code-0001", sent(exchange, "code"))
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(sent(exchange, "code_verifier")!!.toByteArray())
+        assertEquals(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest), sent(start, "code_challenge"))
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        assertEquals("Alice", sessions.state.value.user?.username)
+        assertNull(sessions.state.value.browser); assertNotNull(vault.saved)
+        val before = server.requestCount
+        sessions.finishBrowser(back)
+        assertEquals("The same return is worth nothing twice", before, server.requestCount)
+    }
+
+    @Test fun aReturnThatDoesNotMatchChangesNothing() = runTest {
+        val (start, back) = waiting()
+        val state = sent(start, "state")!!
+        val before = server.requestCount
+        sessions.finishBrowser(comingBack("x".repeat(43)))
+        sessions.finishBrowser(comingBack(state, from = "another-transaction-0001"))
+        assertEquals(before, server.requestCount)
+        assertNotNull("Still waiting", sessions.state.value.browser?.page)
+        server.enqueue(exchanged("completed", """"user":$user,"restored":false"""))
+        sessions.finishBrowser(back); take()
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    @Test fun aReturnThisAppNoLongerKnowsSaysSoAndSendsNothing() = runTest {
+        providersOffered()
+        sessions.finishBrowser(comingBack("x".repeat(43)))
+        assertTrue(sessions.state.value.browserInterrupted)
+        assertEquals(1, server.requestCount)
+        sessions.selectAuthFlow(AuthFlow.SIGN_IN)
+        assertFalse(sessions.state.value.browserInterrupted)
+    }
+
+    @Test fun thePageMustBeTheChosenServersOwn() = runTest {
+        val port = server.port
+        for (url in listOf("https://elsewhere.example/native-auth.php?entry=x", "http://localhost:$port/native-auth.php?entry=x",
+            "https://localhost:$port/other.php?entry=x", "https://localhost:1/native-auth.php", "https://me@localhost:$port/native-auth.php")) {
+            providersOffered()
+            server.enqueue(started(url))
+            assertNull(url, sessions.startBrowser("google", false)); take()
+            assertNull(url, sessions.state.value.browser)
+            assertEquals(url, BrowserProblem.NOT_HERE, sessions.state.value.error?.browserProblem())
+            assertEquals("Signing in with a password still works", 0L, sessions.state.value.retryAtMillis)
+            assertFalse(sessions.state.value.refreshRequired)
+        }
+    }
+
+    @Test fun aServerThatDoesNotTrustTheAppLeavesPasswordsUsable() = runTest {
+        for ((status, code) in listOf(503 to "native_auth_unavailable", 403 to "native_client_unavailable")) {
+            providersOffered()
+            server.enqueue(error(code, status))
+            assertNull(sessions.startBrowser("google", false)); take()
+            assertEquals(code, BrowserProblem.NOT_HERE, sessions.state.value.error?.browserProblem())
+            assertEquals(code, 0L, sessions.state.value.retryAtMillis)
+            assertEquals(AuthFlow.SIGN_IN, sessions.state.value.authFlow)
+        }
+        server.enqueue(signedIn()); sessions.signIn("Alice", "fixture-password"); take()
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    @Test fun aBrowserSignInCanStillNeedTheSecondStep() = runTest {
+        val (_, back) = waiting()
+        server.enqueue(exchanged("pending_mfa", """"user":null,"mfa_required":true,"methods":["passkey","recovery_code","totp"]""", status = 202))
+        sessions.finishBrowser(back); take()
+        assertEquals(SessionPhase.PENDING_MFA, sessions.state.value.phase)
+        assertEquals(true, sessions.state.value.pendingMfa?.totpOffered)
+        assertNull(sessions.state.value.browser); assertNull(vault.saved)
+    }
+
+    @Test fun restoringInTheBrowserAsksForThatAndAcceptsNothingElse() = runTest {
+        val (start, back) = waiting(restore = true)
+        assertEquals("restore", sent(start, "purpose")); assertEquals(AuthFlow.RESTORE, sessions.state.value.authFlow)
+        server.enqueue(exchanged("completed", """"user":$user,"restored":true""", purpose = "restore"))
+        sessions.finishBrowser(back); take()
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase); assertTrue(sessions.state.value.accountRestored)
+
+        server.enqueue(json("{}")); sessions.signOut(); take()
+        val (_, other) = waiting(restore = true)
+        server.enqueue(exchanged("completed", """"user":$user,"restored":false"""))
+        sessions.finishBrowser(other); take()
+        assertEquals(FailureKind.INCOMPATIBLE, sessions.state.value.error?.kind); assertNull(sessions.state.value.user)
+    }
+
+    private suspend fun someoneNew() {
+        val (_, back) = waiting()
+        server.enqueue(exchanged("pending_sign_up", """"user":null,"pending_sign_up":{"id":"google","label":"Google"}""", status = 202))
+        sessions.finishBrowser(back); take()
+        assertEquals("Google", sessions.state.value.pendingSignUp?.label)
+        assertEquals(AuthFlow.REGISTER, sessions.state.value.authFlow); assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
+        server.enqueue(json("""{"challenge":null}""")); sessions.prepareRegistration(); take()
+        assertEquals(RegistrationPreparation.READY, sessions.state.value.registration)
+    }
+
+    @Test fun someoneNewChoosesAUsernameAndGetsAnAccountWithoutAPassword() = runTest {
+        someoneNew()
+        server.enqueue(json("""{"csrf_token":"$c","user":$user}""", 201, "SITE=auth; Secure; HttpOnly; Path=/"))
+        sessions.register("Alice", "", null)
+        val request = take()
+        assertEquals("/api/v1/oidc/register.php", request.url.encodedPath); assertEquals(b, request.headers["X-CSRF-Token"])
+        assertEquals("Alice", sent(request, "username")); assertFalse(request.body!!.utf8().contains("password"))
+        val state = sessions.state.value
+        assertEquals(SessionPhase.AUTHENTICATED, state.phase); assertNull(state.pendingSignUp)
+        assertNull("This account never has a recovery key", state.recoveryKeyUndelivered)
+    }
+
+    @Test fun aTakenUsernameKeepsTheSignUpAndAnExpiredOneStartsAgain() = runTest {
+        someoneNew()
+        server.enqueue(error("username_taken", 409)); server.enqueue(json("""{"challenge":null}"""))
+        sessions.register("Alice", "", null); take()
+        assertEquals("username_taken", sessions.state.value.error?.code); assertNotNull(sessions.state.value.pendingSignUp)
+        if (sessions.state.value.registration != RegistrationPreparation.READY) { sessions.prepareRegistration() }
+        take()
+        server.enqueue(error("oidc_sign_up_expired", 400))
+        sessions.register("Alicia", "", null); take()
+        val state = sessions.state.value
+        assertEquals(BrowserProblem.TOO_LATE, state.error?.browserProblem())
+        assertNull(state.pendingSignUp); assertEquals(AuthFlow.SIGN_IN, state.authFlow); assertFalse(state.registrationMayHaveSucceeded)
+    }
+
+    @Test fun leavingASignUpTellsTheServerAndMakesNoAccount() = runTest {
+        someoneNew()
+        server.enqueue(json("{}")); sessions.cancelSignUp()
+        assertEquals("/api/v1/oidc/cancel-sign-up.php", take().url.encodedPath)
+        assertNull(sessions.state.value.pendingSignUp); assertEquals(AuthFlow.SIGN_IN, sessions.state.value.authFlow)
+        // An old sign-up the server still remembers isn't taken up again by itself.
+        server.enqueue(json(withProviders(pending = """{"id":"google","label":"Google"}"""))); sessions.refresh(); take()
+        assertNull(sessions.state.value.pendingSignUp); assertNull(sessions.state.value.error)
+    }
+
+    /** A lost exchange may have signed in. One session read settles it; the code is never sent again. */
+    @Test fun aLostExchangeIsSettledByOneSessionRead() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        for (case in listOf("in", "new", "nothing")) {
+            val (_, back) = waiting()
+            server.enqueue(lostResponse())
+            server.enqueue(json(withProviders(if (case == "in") user else "null", b, if (case == "new") """{"id":"google","label":"Google"}""" else "null")))
+            sessions.finishBrowser(back)
+            assertEquals(case, listOf("/api/v1/native-auth/exchange.php", "/api/v1/session.php"), List(2) { take().url.encodedPath })
+            val state = sessions.state.value
+            assertNull(case, state.browser); assertFalse(case, state.busy); assertFalse(case, state.refreshRequired)
+            when (case) {
+                "in" -> { assertEquals(SessionPhase.AUTHENTICATED, state.phase); server.enqueue(json("{}")); sessions.signOut(); take() }
+                "new" -> { assertEquals("Google", state.pendingSignUp?.label); assertEquals(AuthFlow.REGISTER, state.authFlow) }
+                else -> { assertEquals(SessionPhase.ANONYMOUS, state.phase); assertEquals(BrowserProblem.START_AGAIN, state.error?.browserProblem()) }
+            }
+        }
+    }
+
+    @Test fun cancellingStopsTheWaitAtOnceAndALateReturnIsIgnored() = runTest {
+        val (_, back) = waiting()
+        server.enqueue(json("{}")); sessions.cancelBrowser()
+        val request = take()
+        assertEquals("/api/v1/native-auth/cancel.php", request.url.encodedPath); assertEquals(transaction, sent(request, "transaction_id"))
+        assertNull(sessions.state.value.browser)
+        val before = server.requestCount
+        sessions.finishBrowser(back)
+        assertEquals(before, server.requestCount); assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
+        assertFalse("Nothing was interrupted", sessions.state.value.browserInterrupted)
+    }
+
     private class MemoryVault : SessionVault {
         var saved: SavedSession? = null
         var failWrites = false
