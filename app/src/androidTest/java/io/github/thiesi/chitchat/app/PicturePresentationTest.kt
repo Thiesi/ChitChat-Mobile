@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.app
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -79,6 +80,12 @@ class PicturePresentationTest {
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it); bitmap.recycle() }.toByteArray()
     }
 
+    /** What the server makes of an upload: 256 x 256. The app refuses anything far larger. */
+    private fun stored(jpeg: ByteArray): ByteArray {
+        val small = Bitmap.createScaledBitmap(checkNotNull(BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)), 256, 256, true)
+        return ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.PNG, 100, it); small.recycle() }.toByteArray()
+    }
+
     private class Server : OwnPictureOperations {
         override val session = MutableStateFlow(SessionState(generation = 1, phase = SessionPhase.AUTHENTICATED,
             user = SessionUser(7, "Viewer", listOf("member"), 1, false), installationName = "The Common Room"))
@@ -110,7 +117,7 @@ class PicturePresentationTest {
             val server = Server()
             val pictures = ProfilePicturesViewModel(server.session, object : NetworkConditions {
                 override val state = MutableStateFlow(NetworkState(online = true, metered = false))
-            }) { _, _, _ -> server.uploads.lastOrNull()?.let { PictureReply.Found(it, null) } ?: PictureReply.None }
+            }) { _, _, _ -> server.uploads.lastOrNull()?.let { PictureReply.Found(stored(it), null) } ?: PictureReply.None }
             val model = PictureViewModel(server, Codec(InstrumentationRegistry.getInstrumentation().targetContext.contentResolver), pictures.pictures)
             var chosen = 0
             show(scale, dark, model, pictures) { chosen++ }
