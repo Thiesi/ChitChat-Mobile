@@ -27,6 +27,7 @@ import io.github.thiesi.chitchat.core.ui.listTime
 import io.github.thiesi.chitchat.core.ui.WarningNotice
 import io.github.thiesi.chitchat.core.ui.RoomLantern
 import io.github.thiesi.chitchat.core.ui.MentionMark
+import io.github.thiesi.chitchat.core.ui.PullRefreshList
 import io.github.thiesi.chitchat.core.ui.ListSection
 import io.github.thiesi.chitchat.core.ui.ListRow
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
@@ -35,16 +36,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.pulltorefresh.pullToRefresh
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -81,7 +76,7 @@ import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.DialogScrollBody
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom: (Long) -> Unit,
     isCurrentEntry: () -> Boolean = { true }) {
@@ -113,14 +108,8 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
     val open = state.rooms.filter { !it.isMember && !it.invited }
     val canCreate = canCreateRooms(session.user)
     // Pulling is a plain refresh. While a change is unconfirmed only its own button checks the list.
-    val pull = rememberPullToRefreshState()
-    var pulled by remember { mutableStateOf(false) }
-    LaunchedEffect(pulled, state.busy) { if (pulled && !model.state.value.busy) pulled = false }
     val rowsEnabled = ready && !state.busy
-    Box(Modifier.fillMaxSize().pullToRefresh(isRefreshing = pulled, state = pull, enabled = rowsEnabled && !state.mutationUncertain) {
-        pulled = true
-        model.refresh()
-    }) {
+    PullRefreshList(state.busy, { model.state.value.busy }, enabled = rowsEnabled && !state.mutationUncertain, onRefresh = model::refresh) {
         LazyColumn(Modifier.fillMaxSize().testTag("rooms_directory"), directory) {
             item(key = "header") {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -178,7 +167,6 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
                 }
             }
         }
-        PullToRefreshDefaults.Indicator(pull, isRefreshing = pulled, modifier = Modifier.align(Alignment.TopCenter))
     }
     if (state.draft != null) CreateRoomDialog(state, model, canMutate && canCreateRooms(session.user), canCreateRooms(session.user)) {
         RoomSessionFeedback(session, now, onRefreshSession)

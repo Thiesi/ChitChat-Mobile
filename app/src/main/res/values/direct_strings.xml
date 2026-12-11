@@ -1,11 +1,11 @@
 <resources>
     <string name="dm_title">Direct messages</string>
-    <string name="dm_search_label">Find a person</string>
-    <string name="dm_search">Find people</string>
-    <string name="dm_search_help">Enter 2–32 username characters: letters, numbers, underscore, dot or hyphen. Results follow the server’s prefix search.</string>
-    <string name="dm_search_empty">No matching people.</string>
-    <string name="dm_inbox_empty">No conversations yet. Find someone to start a conversation.</string>
-    <string name="dm_inbox_cap">The server lists at most 100 recent conversations. Find a person to open an older conversation.</string>
+    <string name="dm_search_label">Find someone to message</string>
+    <string name="dm_search">Search</string>
+    <string name="dm_search_help">Type the start of a username: at least 2 letters, numbers, dots, hyphens or underscores.</string>
+    <string name="dm_search_empty">Nobody found. Check the spelling, or try fewer letters.</string>
+    <string name="dm_inbox_empty">No conversations yet. Find someone above to start one.</string>
+    <string name="dm_inbox_cap">Showing your 100 most recent conversations. Find someone by name to open an older one.</string>
     <string name="dm_refresh">Refresh</string>
     <string name="dm_latest">Jump to latest</string>
     <string name="dm_check_latest">Check latest history</string>
@@ -50,8 +50,18 @@
     <string name="dm_block_help">Blocking stops direct messaging in both directions; it does not delete history or change room ignores. Unblock removes only your own block.</string>
     <string name="dm_block_unknown">The block change is unconfirmed. Refresh the relationship before sending or changing it again.</string>
     <string name="dm_you_blocked">You have blocked this person. History remains available.</string>
-    <string name="dm_drafts">Saved drafts on this device session</string>
+    <string name="dm_drafts">Drafts</string>
     <string name="dm_draft_peer">Person %1$d</string>
+    <string name="dm_people">People</string>
+    <string name="dm_conversations">Conversations</string>
+    <string name="dm_draft_lead">Draft:</string>
+    <string name="dm_draft_reply">your reply has no text yet</string>
+    <string name="dm_draft_empty">no text yet</string>
+    <string name="dm_draft_uncertain">Not sure it arrived</string>
+    <string name="dm_discard_draft_for">Discard your draft for %1$s</string>
+    <string name="dm_state_inactive">Account no longer active</string>
+    <string name="dm_state_blocked">You blocked this person</string>
+    <string name="dm_state_unavailable">Messaging unavailable</string>
     <string name="dm_discard_draft">Discard draft</string>
     <string name="dm_discard_warning">Discard this in-memory draft and its local resend warning? This does not unsend anything. If delivery was unknown, check the conversation before retyping and sending the same text.</string>
     <string name="dm_draft_limit">There are already 100 saved drafts. Open Direct messages and explicitly discard or send one before writing a new draft. None were silently removed.</string>
@@ -66,7 +76,7 @@
         <item quantity="other">%1$d unread</item>
     </plurals>
     <plurals name="dm_local_attention">
-        <item quantity="one">%1$d new here (local attention)</item>
-        <item quantity="other">%1$d new here (local attention)</item>
+        <item quantity="one">%1$d new since you opened it</item>
+        <item quantity="other">%1$d new since you opened it</item>
     </plurals>
 </resources>
