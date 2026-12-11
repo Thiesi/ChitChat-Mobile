@@ -15,7 +15,20 @@ import java.util.Locale
 @Composable
 fun messageTime(value: String, preferences: DisplayPreferences?): String {
     val instant = serverInstant(value) ?: return stringResource(R.string.conversation_time_unknown)
-    val locale = preferences?.dateLocale?.let(Locale::forLanguageTag) ?: LocalConfiguration.current.locales[0]
-    val twentyFour = when (preferences?.hourCycle) { "h23" -> true; "h12" -> false; else -> DateFormat.is24HourFormat(LocalContext.current) }
-    return messageTimeText(instant.atZone(ZoneId.systemDefault()), locale, twentyFour)
+    return messageTimeText(instant.atZone(ZoneId.systemDefault()), displayLocale(preferences), twentyFourHours(preferences))
 }
+
+/** The clock time alone, for a bubble: the day separator above it already names the date. */
+@Composable
+internal fun messageClock(value: String, preferences: DisplayPreferences?): String {
+    val instant = serverInstant(value) ?: return stringResource(R.string.conversation_time_unknown)
+    return messageClockText(instant.atZone(ZoneId.systemDefault()), displayLocale(preferences), twentyFourHours(preferences))
+}
+
+@Composable
+internal fun displayLocale(preferences: DisplayPreferences?): Locale =
+    preferences?.dateLocale?.let(Locale::forLanguageTag) ?: LocalConfiguration.current.locales[0]
+
+@Composable
+private fun twentyFourHours(preferences: DisplayPreferences?): Boolean =
+    when (preferences?.hourCycle) { "h23" -> true; "h12" -> false; else -> DateFormat.is24HourFormat(LocalContext.current) }

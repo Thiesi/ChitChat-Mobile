@@ -32,6 +32,9 @@ class LanternFoundationTest {
             pair("inverse",c.inverseOnSurface,c.inverseSurface);pair("inverse action",c.inversePrimary,c.inverseSurface)
             pair("filled primary/count/Send",p.onSignature,p.signature)
             pair("outgoing",p.onOutgoing,p.outgoing);pair("notice boundary",p.unsureLine,p.outgoing,3f)
+            // Transcript bubbles: caption and link on an own bubble use onOutgoing; a quote, code or file sits on surface.
+            pair("incoming bubble",p.text,p.raised);pair("incoming caption",p.textMuted,p.raised);pair("incoming link",p.steward,p.raised)
+            pair("target ring",p.unsureLine,p.ground,3f);pair("deleted outline",p.fieldLine,p.ground,3f);pair("New line",p.signatureText,p.ground)
             pair("notice ground boundary",p.unsureLine,p.ground,3f)
             // Details attention markers and the more glyph are non-text graphics (A-02).
             pair("attention dot",p.signatureText,p.ground,3f);pair("uncertain marker",p.warning,p.ground,3f)

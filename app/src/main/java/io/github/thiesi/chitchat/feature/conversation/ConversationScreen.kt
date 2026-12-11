@@ -10,20 +10,31 @@ import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
 
 import io.github.thiesi.chitchat.core.mutations.AuthorChangeKind
-import io.github.thiesi.chitchat.core.reactions.ReactionEmoji
-import io.github.thiesi.chitchat.core.reactions.selectedBy
+import io.github.thiesi.chitchat.core.ui.BubbleCaption
+import io.github.thiesi.chitchat.core.ui.BubbleKind
+import io.github.thiesi.chitchat.core.ui.DaySeparator
+import io.github.thiesi.chitchat.core.ui.MessageBubble
+import io.github.thiesi.chitchat.core.ui.MessageLine
+import io.github.thiesi.chitchat.core.ui.MessageShortcut
+import io.github.thiesi.chitchat.core.ui.NewMessagesLine
+import io.github.thiesi.chitchat.core.ui.PebbleGutter
+import io.github.thiesi.chitchat.core.ui.ReactionChips
+import io.github.thiesi.chitchat.core.ui.SenderName
+import io.github.thiesi.chitchat.core.ui.TRANSCRIPT_GUTTER_DP
+import io.github.thiesi.chitchat.core.ui.TranscriptItem
+import io.github.thiesi.chitchat.core.ui.TranscriptPlace
+import io.github.thiesi.chitchat.core.ui.transcriptPlaces
+import io.github.thiesi.chitchat.core.ui.transcriptSpacing
 import io.github.thiesi.chitchat.core.ui.MessageBody
 import io.github.thiesi.chitchat.core.ui.MessageMentions
 import io.github.thiesi.chitchat.core.ui.messageLinks
 import io.github.thiesi.chitchat.core.ui.openMessageLink
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,11 +45,11 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import io.github.thiesi.chitchat.core.ui.AttentionBadge
 import io.github.thiesi.chitchat.core.ui.MoreIcon
 import io.github.thiesi.chitchat.core.ui.detailsStateDescription
@@ -47,11 +58,9 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,7 +71,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
@@ -71,7 +79,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -87,7 +94,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.thiesi.chitchat.R
-import io.github.thiesi.chitchat.core.ui.reactionLabel
 import io.github.thiesi.chitchat.core.conversation.ConversationContext
 import io.github.thiesi.chitchat.core.conversation.ComposerReply
 import io.github.thiesi.chitchat.core.conversation.isPrivatePingCommand
@@ -205,6 +211,20 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     fun openReactions(message: RoomMessage) {
         if (interactive() && actions == null && replyOptions == null && model.beginReactions(displayedSession, roomId, message))
             focus.clearFocus()
+    }
+    /** The guards of the pebble, its accessibility action and View profile in the message actions (M5f2). */
+    fun openProfile(message: RoomMessage) {
+        val current = model.state.value
+        val sender = message.senderId ?: return
+        if (onProfile != null && interactive() && actions == null && replyOptions == null && model.belongsTo(displayedSession) &&
+            current.roomId == roomId && !current.busy && !current.reading && !current.stale &&
+            current.messages.any { it === message } && onProfile(sender)) focus.clearFocus()
+    }
+    fun canIgnore(message: RoomMessage) = ignores != null && message.senderId != null &&
+        message.senderId != displayedSession.user?.id && displayedSession.user?.guest == false
+    fun openIgnore(message: RoomMessage) {
+        val sender = message.senderId ?: return
+        if (canIgnore(message) && interactive() && actions == null && replyOptions == null) ignores?.open(displayedSession, roomId, sender, message.username)
     }
     val selectedReply = state.composerReply
     val replyIsPing = selectedReply != null && isPrivatePingCommand(state.draft)
@@ -560,8 +580,12 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         // spacing, so the always-present (zero-height when empty) wait line adds no gap; spacing is unchanged otherwise.
         // At least 1dp (TL, run 45244641951): squeezed to 0, the hidden 1dp strip had zero size and announced nothing.
         Column(Modifier.weight(1f).fillMaxWidth().heightIn(min = 1.dp)) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().rateFitTimeline(rateFit, rateWindow).testTag("conversation_timeline"), state = timeline,
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val places = remember(state.messages, ignoredIds, state.unreadDividerId, state.highlightedMessageId) {
+            transcriptPlaces(state.messages.map { TranscriptItem(it.senderId, it.createdAt,
+                alone = it.deleted || it.type == "emote" || it.type == "system" || it.senderId in ignoredIds ||
+                    it.id == state.highlightedMessageId, startsSection = it.id == state.unreadDividerId) }, java.time.ZoneId.systemDefault())
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().rateFitTimeline(rateFit, rateWindow).testTag("conversation_timeline"), state = timeline) {
             item(key = "history_header") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     if (state.busy && !state.sending) CircularProgressIndicator()
@@ -572,48 +596,48 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     }
                 }
             }
-            items(state.messages, key = { "message:${it.id}" }) { message ->
+            itemsIndexed(state.messages, key = { _, message -> "message:${message.id}" }) { index, message ->
+                val place = places[index]
                 val highlighted = state.highlightedMessageId == message.id
-                val ignored = message.senderId in ignoredIds
+                val hidden = message.senderId in ignoredIds && message.id !in state.revealed
+                val own = message.senderId != null && message.senderId == displayedSession.user?.id
+                // A /me line keeps the gutter on either side; a server notice spans the transcript. Neither has a bubble's frame.
+                val line = !hidden && !message.deleted && (message.type == "emote" || message.type == "system")
+                val atEnd = own && !line
+                val gutter = !atEnd && message.type != "system"
+                val sender = message.username ?: stringResource(R.string.conversation_unknown_user)
+                val profile = if (onProfile != null && message.senderId != null) { { openProfile(message) } } else null
+                val ignore = if (canIgnore(message)) { { openIgnore(message) } } else null
+                val personReady = ready && !state.busy && !state.reading && !state.stale && !obscured
+                val bubbleLimit = io.github.thiesi.chitchat.core.ui.bubbleMaxWidthDp(rateBoxWidth.value, gutter = gutter,
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("message:${message.id}")
-                    .then(if (highlighted) Modifier.semantics { selected = true } else Modifier)) {
+                    .then(if (highlighted) Modifier.semantics { selected = true } else Modifier).transcriptSpacing(place),
+                    horizontalAlignment = if (atEnd) Alignment.End else Alignment.Start) {
+                    place.day?.let { DaySeparator(it, state.context?.policy?.display) }
+                    if (state.unreadDividerId == message.id) NewMessagesLine()
                     if (highlighted) RequestedMessageMarker(message.id)
-                    if (state.unreadDividerId == message.id) {
-                        HorizontalDivider(); Text(stringResource(R.string.conversation_unread), style = MaterialTheme.typography.labelMedium)
-                    }
-                    if (!ignored || ignores != null || onProfile != null) {
-                        val sender = message.username ?: stringResource(R.string.conversation_unknown_user)
-                        val author = stringResource(R.string.conversation_author_time, sender, displayTime(message.createdAt, state.context))
-                        if (ignores != null && message.senderId != null && message.senderId != session.user?.id &&
-                            session.user?.guest == false) {
-                            val label = stringResource(R.string.ignore_author_actions, author)
-                            TextButton(onClick = { ignores.open(displayedSession, roomId, message.senderId, message.username) },
-                                enabled = !state.busy && !session.busy,
-                                modifier = Modifier.testTag("room_author:${message.id}").semantics { contentDescription = label }) {
-                                Text(author, style = MaterialTheme.typography.labelMedium)
+                    if (gutter && !line && place.first) SenderName(sender, "room_author:${message.id}",
+                        Modifier.padding(start = TRANSCRIPT_GUTTER_DP.dp), enabled = !state.busy && !session.busy, onAuthor = ignore)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        if (gutter) PebbleGutter(sender, message.senderId, shown = place.last && !line, muted = hidden,
+                            tag = "room_profile:${message.id}", enabled = personReady, onProfile = profile)
+                        if (hidden) TextButton(onClick = { model.reveal(message.id) }) { Text(stringResource(R.string.conversation_ignored)) }
+                        else RoomMessageContent(message, state.context, place, own, highlighted, bubbleLimit, sender, targets?.let { coordinator -> { id ->
+                            if (interactive() && actions == null && replyOptions == null) {
+                                focus.clearFocus()
+                                coordinator.load(displayedSession, MessageTarget.RoomMessage(roomId, id))
                             }
-                        } else Text(author, style = MaterialTheme.typography.labelMedium)
+                            Unit
+                        } }, onActions = { openActions(message) }, shortcuts = listOfNotNull(
+                            MessageShortcut(stringResource(R.string.room_reactions)) { openReactions(message) }
+                                .takeIf { model.canBeginReactions(displayedSession, roomId, message) },
+                            profile?.takeIf { personReady && !own }?.let { MessageShortcut(stringResource(R.string.profile_open), it) },
+                            ignore?.let { MessageShortcut(stringResource(R.string.ignore_author_actions, sender), it) }), received = received)
                     }
-                    if (onProfile != null && message.senderId != null) TextButton(onClick = {
-                        val current = model.state.value
-                        if (interactive() && actions == null && replyOptions == null && model.belongsTo(displayedSession) &&
-                            current.roomId == roomId && !current.busy && !current.reading && !current.stale &&
-                            current.messages.any { it === message } && onProfile(message.senderId)) focus.clearFocus()
-                    }, enabled = ready && !state.busy && !state.reading && !state.stale && !obscured,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("room_profile:${message.id}")) {
-                        Text(stringResource(R.string.profile_open))
-                    }
-                    if (ignored && message.id !in state.revealed) TextButton(onClick = { model.reveal(message.id) }) {
-                        Text(stringResource(R.string.conversation_ignored))
-                    } else MessageContent(message, state.context, targets?.let { coordinator -> { id ->
-                        if (interactive() && actions == null && replyOptions == null) {
-                            focus.clearFocus()
-                            coordinator.load(displayedSession, MessageTarget.RoomMessage(roomId, id))
-                        }
-                        Unit
-                    } }, onActions = { openActions(message) }, viewer = displayedSession.user?.id ?: 0,
-                        onReactions = { openReactions(message) }, canReact = model.canBeginReactions(displayedSession, roomId, message),
-                        received = received)
+                    if (!hidden) ReactionChips(message.reactions, displayedSession.user?.id ?: 0, "room_reaction:${message.id}",
+                        enabled = model.canBeginReactions(displayedSession, roomId, message), onClick = { openReactions(message) },
+                        modifier = Modifier.padding(start = if (gutter) TRANSCRIPT_GUTTER_DP.dp else 0.dp))
                 }
             }
             item(key = "history_end") {
@@ -709,7 +733,17 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         val available = message != null && model.canUseMessage(displayedSession, roomId, message)
         val links = remember(message) { message?.body?.let { messageLinks(it, message.type == "emote") }.orEmpty() }
         MessageActions(attachment = message?.attachment?.let { io.github.thiesi.chitchat.core.media.AttachmentRef(it, direct = false) },
-            available = available, canReply = message?.let { model.canReplyTo(displayedSession, roomId, it) } == true, canCopy =
+            available = available, about = message?.let { stringResource(R.string.conversation_author_time,
+                it.username ?: stringResource(R.string.conversation_unknown_user), displayTime(it.createdAt, state.context)) },
+            edited = message?.editedAt != null,
+            onProfile = message?.takeIf { onProfile != null && it.senderId != null }?.let { original -> {
+                if (actions === request && interactive()) { actions = null; openProfile(original) }
+            } }, canProfile = ready && !state.busy && !state.reading && !state.stale && !obscured,
+            onAuthor = message?.takeIf { canIgnore(it) }?.let { original -> {
+                if (actions === request && interactive()) { actions = null; openIgnore(original) }
+            } }, authorLabel = stringResource(R.string.ignore_author_actions, message?.username ?: stringResource(R.string.conversation_unknown_user)),
+            canAuthor = !state.busy && !session.busy,
+            canReply = message?.let { model.canReplyTo(displayedSession, roomId, it) } == true, canCopy =
             !message?.body.isNullOrEmpty(), onReply = {
                 if (actions === request && interactive() && message != null && model.replyTo(displayedSession, roomId, message)) {
                     actions = null; focusReply = model.state.value.composerReply
@@ -906,49 +940,46 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
 }
 
 @Composable
-private fun MessageContent(message: RoomMessage, context: ConversationContext?, onOpenReply: ((Long) -> Unit)? = null,
-    onActions: (() -> Unit)? = null, viewer: Long = 0, onReactions: (() -> Unit)? = null, canReact: Boolean = false,
-    received: io.github.thiesi.chitchat.core.ui.ReceivedImages? = null) {
-    val sender = message.username ?: stringResource(R.string.conversation_unknown_user)
+private fun RoomMessageContent(message: RoomMessage, context: ConversationContext?, place: TranscriptPlace, own: Boolean, marked: Boolean,
+    maxWidth: androidx.compose.ui.unit.Dp, sender: String, onOpenReply: ((Long) -> Unit)?, onActions: () -> Unit,
+    shortcuts: List<MessageShortcut>, received: io.github.thiesi.chitchat.core.ui.ReceivedImages?) {
     val mentionHints = remember(message.mentions) { MessageMentions.room(message.mentions) }
-    val actionsLabel = stringResource(R.string.message_actions)
-    when {
-        message.deleted -> Text(stringResource(R.string.conversation_deleted), style = MaterialTheme.typography.bodyMedium)
-        else -> {
-            message.replyTo?.let { reply ->
-                val original = reply.message
-                val text = when {
-                    !reply.available || original == null -> stringResource(R.string.conversation_reply_unavailable)
+    val preferences = context?.policy?.display
+    val attached: @Composable () -> Unit = {
+        message.replyTo?.let { reply ->
+            val original = reply.message?.takeIf { reply.available }
+            ReplyPreview(original?.takeIf { !it.deleted }?.let { it.sender?.username ?: stringResource(R.string.conversation_unknown_user) },
+                when {
+                    original == null -> stringResource(R.string.conversation_reply_unavailable)
                     original.deleted -> stringResource(R.string.conversation_deleted)
-                    else -> stringResource(R.string.conversation_reply, original.sender?.username ?: stringResource(R.string.conversation_unknown_user),
-                        messageExcerpt(original.body.orEmpty()))
-                }
-                ReplyPreview(text, onOpenReply?.takeIf { reply.available && original != null }?.let { open -> { open(reply.messageId) } },
-                    Modifier.testTag("room_reply:${message.id}")) }
-            // A received file sits inside the actions target as its own non-clickable node (TL/PL, F3 (b)); the ripple is
-            // clipped to the frame's corners, never a square over them.
-            Column(Modifier.fillMaxWidth().then(if (onActions != null) Modifier.heightIn(min = 48.dp)
-                .then(if (message.attachment != null) Modifier.clip(io.github.thiesi.chitchat.core.theme.Lantern.frame) else Modifier)
-                .combinedClickable(onClickLabel = actionsLabel, onLongClickLabel = actionsLabel,
-                    onClick = onActions, onLongClick = onActions) else Modifier)) {
-                message.attachment?.let { io.github.thiesi.chitchat.core.ui.ReceivedAttachment(it, direct = false, messageId = message.id,
-                    sender = sender, time = displayTime(message.createdAt, context), caption = message.body, images = received, onActions = onActions) }
-                if (message.type == "emote") MessageBody(message.body.orEmpty(),
-                    emotePrefix = stringResource(R.string.conversation_emote, sender, ""), mentions = mentionHints)
-                else message.body?.let { MessageBody(it, mentions = mentionHints) }
-                if (message.editedAt != null) Text(stringResource(R.string.conversation_edited), style = MaterialTheme.typography.labelSmall)
-            }
+                    else -> messageExcerpt(original.body.orEmpty())
+                }, onOpenReply?.takeIf { original != null }?.let { open -> { open(reply.messageId) } },
+                Modifier.testTag("room_reply:${message.id}"))
         }
+        // A received file is its own node inside the actions target (TL/PL, F3 (b)).
+        message.attachment?.let { io.github.thiesi.chitchat.core.ui.ReceivedAttachment(it, direct = false, messageId = message.id,
+            sender = sender, time = displayTime(message.createdAt, context), caption = message.body, images = received, onActions = onActions) }
     }
-    if (message.reactions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        message.reactions.forEachIndexed { index, group ->
-            val emoji = ReactionEmoji.fromValue(group.emoji)
-            val label = if (emoji != null) reactionLabel(emoji) else group.emoji
-            val description = pluralStringResource(R.plurals.reaction_chip_description, group.users.size, label, group.users.size)
-            FilterChip(selected = group.selectedBy(viewer), onClick = { onReactions?.invoke() }, enabled = canReact && onReactions != null,
-                label = { Text("${group.emoji} ${group.users.size}") },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("room_reaction:${message.id}:$index")
-                    .semantics { contentDescription = description })
+    when {
+        // Nothing to reply to, copy or edit; its retained reactions stay below (M5c2b).
+        message.deleted -> MessageBubble(sender, BubbleKind.DELETED, place.last, maxWidth, marked = marked) {
+            Text(stringResource(R.string.conversation_deleted), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+            BubbleCaption(message.createdAt, preferences, edited = false, own = false)
+        }
+        message.type == "system" -> MessageLine(Modifier.fillMaxWidth(), centered = true, marked = marked, onActions = onActions, shortcuts = shortcuts) {
+            MessageBody(message.body.orEmpty(), mentions = mentionHints)
+        }
+        // No bubble and no name line: the literal "* name" prefix says who (M5d2).
+        message.type == "emote" -> MessageLine(marked = marked, onActions = onActions, shortcuts = shortcuts) {
+            attached()
+            MessageBody(message.body.orEmpty(), emotePrefix = stringResource(R.string.conversation_emote, sender, ""), mentions = mentionHints)
+            BubbleCaption(message.createdAt, preferences, edited = message.editedAt != null, own = false, alignment = Alignment.Start)
+        }
+        else -> MessageBubble(sender, if (own) BubbleKind.OWN else BubbleKind.INCOMING, place.last, maxWidth, marked = marked,
+            onActions = onActions, shortcuts = shortcuts) {
+            attached()
+            message.body?.let { MessageBody(it, mentions = mentionHints, own = own) }
+            BubbleCaption(message.createdAt, preferences, edited = message.editedAt != null, own = own)
         }
     }
 }

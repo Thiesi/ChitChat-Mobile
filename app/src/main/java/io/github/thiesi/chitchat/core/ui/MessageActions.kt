@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -38,11 +39,18 @@ internal fun MessageActions(available: Boolean, canReply: Boolean, canCopy: Bool
     /** F5b: the message's file, for Save and Share (no Share for an APK-like file, TL). */
     attachment: io.github.thiesi.chitchat.core.media.AttachmentRef? = null,
     /** Reporting R2: Report… after Copy and Save/Share, only where the server allows a report (canReportMessage). */
-    onReport: (() -> Unit)? = null) {
+    onReport: (() -> Unit)? = null,
+    /** Who sent the message and the full date and time; a bubble shows only the clock. */
+    about: String? = null, edited: Boolean = false,
+    /** Every message reaches these here, as only a run's first and last messages show the name and the pebble (P-82). */
+    onProfile: (() -> Unit)? = null, canProfile: Boolean = false,
+    onAuthor: (() -> Unit)? = null, authorLabel: String = "", canAuthor: Boolean = false) {
     val transfers = LocalFileTransfers.current
     AlertDialog(onDismissRequest = onDismiss, modifier = Modifier.testTag("message_actions").lanternDialogEdge(),
         title = { Text(stringResource(R.string.message_actions)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            about?.let { Text(it, Modifier.testTag("message_about"), style = MaterialTheme.typography.bodyMedium) }
+            if (edited) Text(stringResource(R.string.message_edited_note), style = MaterialTheme.typography.bodySmall)
             if (!available) Text(stringResource(R.string.message_actions_unavailable))
             else if (!canReply) Text(stringResource(R.string.message_reply_disabled))
             LanternTextButton(onClick = onReply, enabled = available && canReply,
@@ -64,6 +72,18 @@ internal fun MessageActions(available: Boolean, canReply: Boolean, canCopy: Bool
                 if (!apk) LanternTextButton(onClick = { onDismiss(); transfers.hand(attachment, io.github.thiesi.chitchat.core.media.TransferPurpose.SHARE) },
                     enabled = usable, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_share_action")) {
                     Text(stringResource(if (photo) R.string.action_share_photo else R.string.action_share_file))
+                }
+            }
+            onProfile?.let { action ->
+                LanternTextButton(onClick = action, enabled = available && canProfile,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_profile_action")) {
+                    Text(stringResource(R.string.profile_open))
+                }
+            }
+            onAuthor?.let { action ->
+                LanternTextButton(onClick = action, enabled = available && canAuthor,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_author_action")) {
+                    Text(authorLabel)
                 }
             }
             // Enabled even while another report is sending: a tap then explains why, a disabled row wouldn't (PL).

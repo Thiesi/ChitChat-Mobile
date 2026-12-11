@@ -20,10 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -35,14 +35,12 @@ import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -62,12 +60,21 @@ import io.github.thiesi.chitchat.core.direct.*
 import io.github.thiesi.chitchat.core.conversation.ComposerReply
 import io.github.thiesi.chitchat.core.conversation.phpTrim
 import io.github.thiesi.chitchat.core.mutations.AuthorChangeKind
-import io.github.thiesi.chitchat.core.reactions.ReactionEmoji
-import io.github.thiesi.chitchat.core.reactions.selectedBy
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.ui.InlineError
+import io.github.thiesi.chitchat.core.ui.BubbleCaption
+import io.github.thiesi.chitchat.core.ui.BubbleKind
+import io.github.thiesi.chitchat.core.ui.DaySeparator
+import io.github.thiesi.chitchat.core.ui.MessageBubble
+import io.github.thiesi.chitchat.core.ui.MessageShortcut
+import io.github.thiesi.chitchat.core.ui.NewMessagesLine
+import io.github.thiesi.chitchat.core.ui.ReactionChips
+import io.github.thiesi.chitchat.core.ui.TranscriptItem
+import io.github.thiesi.chitchat.core.ui.TranscriptPlace
+import io.github.thiesi.chitchat.core.ui.transcriptPlaces
+import io.github.thiesi.chitchat.core.ui.transcriptSpacing
 import io.github.thiesi.chitchat.core.ui.MessageBody
 import io.github.thiesi.chitchat.core.ui.MessageMentions
 import io.github.thiesi.chitchat.core.ui.messageLinks
@@ -91,7 +98,6 @@ import io.github.thiesi.chitchat.core.media.AttachmentPolicyObservation
 import io.github.thiesi.chitchat.core.ui.MessageSendButton
 import io.github.thiesi.chitchat.core.ui.MessageActions
 import io.github.thiesi.chitchat.core.ui.MessageReactionPicker
-import io.github.thiesi.chitchat.core.ui.reactionLabel
 import io.github.thiesi.chitchat.core.ui.MessageActionSelection
 import io.github.thiesi.chitchat.core.ui.ComposerReplyControl
 import io.github.thiesi.chitchat.core.ui.ComposerReplyOptions
@@ -484,34 +490,47 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                     // spacing, so the always-present (zero-height when empty) wait line adds no gap; spacing is unchanged otherwise.
                     // At least 1dp (TL, run 45244641951): squeezed to 0, the hidden 1dp strip had zero size and announced nothing.
                     Column(Modifier.weight(1f).fillMaxWidth().heightIn(min = 1.dp)) {
+                    val places = remember(state.messages, state.unreadDividerId, state.highlightedMessageId) {
+                        transcriptPlaces(state.messages.map { TranscriptItem(it.sender.id, it.createdAt,
+                            alone = it.deleted || it.id == state.highlightedMessageId, startsSection = it.id == state.unreadDividerId) },
+                            java.time.ZoneId.systemDefault())
+                    }
                     LazyColumn(Modifier.weight(1f).fillMaxWidth().rateFitTimeline(rateFit, rateWindow).testTag("dm_timeline"), timeline,
-                        contentPadding = PaddingValues(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        contentPadding = PaddingValues(horizontal = 16.dp)) {
                         item("older") { if (state.mayHaveOlder) TextButton(onClick = model::older, enabled = !state.busy && !state.stale) {
                             Text(stringResource(R.string.conversation_older))
                         } }
                         if (state.loaded && state.messages.isEmpty()) item("empty") {
-                            Text(stringResource(when {
-                                !state.latestWindow || state.newerAvailable -> R.string.dm_empty_range
-                                state.mayHaveOlder -> R.string.dm_empty_page
-                                else -> R.string.dm_empty
-                            }))
+                            Text(when {
+                                !state.latestWindow || state.newerAvailable -> stringResource(R.string.dm_empty_range)
+                                state.mayHaveOlder -> stringResource(R.string.dm_empty_page)
+                                else -> stringResource(R.string.dm_empty, state.context?.peer?.username ?: stringResource(R.string.conversation_unknown_user))
+                            })
                         }
-                        items(state.messages, key = { "direct:${it.id}" }) { message ->
+                        itemsIndexed(state.messages, key = { _, message -> "direct:${message.id}" }) { index, message ->
+                            val place = places[index]
                             val highlighted = state.highlightedMessageId == message.id
+                            val canReact = interactive() && actions == null && replyOptions == null &&
+                                model.canBeginReactions(displayedSession, peer, message)
+                            val bubbleLimit = io.github.thiesi.chitchat.core.ui.bubbleMaxWidthDp(rateBoxWidth.value, gutter = false,
+                                androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
                             Column(Modifier.fillMaxWidth().testTag("direct:${message.id}")
-                                .then(if (highlighted) Modifier.semantics { selected = true } else Modifier)) {
+                                .then(if (highlighted) Modifier.semantics { selected = true } else Modifier).transcriptSpacing(place),
+                                horizontalAlignment = if (message.outgoing) Alignment.End else Alignment.Start) {
+                                place.day?.let { DaySeparator(it, state.context?.display) }
+                                if (message.id == state.unreadDividerId) NewMessagesLine()
                                 if (highlighted) RequestedMessageMarker(message.id)
-                                if (message.id == state.unreadDividerId) Text(stringResource(R.string.dm_new_divider), style = MaterialTheme.typography.labelMedium)
-                                DirectMessageRow(message, state.context, targets?.let { coordinator -> { id ->
+                                DirectMessageBubble(message, state.context, place, highlighted, bubbleLimit, targets?.let { coordinator -> { id ->
                                     if (interactive() && actions == null && replyOptions == null) {
                                         focus.clearFocus()
                                         coordinator.load(displayedSession, MessageTarget.DirectMessage(peer, id))
                                     }
                                     Unit
-                                } }, onActions = { openActions(message) }, viewer = displayedSession.user?.id ?: 0,
-                                    canReact = interactive() && actions == null && replyOptions == null &&
-                                        model.canBeginReactions(displayedSession, peer, message),
-                                    onReactions = { openReactions(message) }, received = received)
+                                } }, onActions = { openActions(message) }, shortcuts = listOfNotNull(
+                                    MessageShortcut(stringResource(R.string.room_reactions)) { openReactions(message) }.takeIf { canReact }),
+                                    received = received)
+                                ReactionChips(message.reactions, displayedSession.user?.id ?: 0, "dm_reaction:${message.id}", enabled = canReact,
+                                    onClick = { openReactions(message) })
                             }
                         }
                         item("end") {
@@ -658,7 +677,9 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                 val available = message != null && model.canUseMessage(displayedSession, peer, message)
                 val links = remember(message) { message?.body?.let { messageLinks(it) }.orEmpty() }
                 MessageActions(attachment = message?.attachment?.let { io.github.thiesi.chitchat.core.media.AttachmentRef(it, direct = true) },
-                    available = available, canReply = message?.let { model.canReplyTo(displayedSession, peer, it) } == true,
+                    available = available, about = message?.let { stringResource(R.string.conversation_author_time,
+                        it.sender.username ?: stringResource(R.string.conversation_unknown_user), messageTime(it.createdAt, state.context?.display)) },
+                    edited = message?.editedAt != null, canReply = message?.let { model.canReplyTo(displayedSession, peer, it) } == true,
                     canCopy = !message?.body.isNullOrEmpty(), onReply = {
                         if (actions === request && interactive() && message != null && model.replyTo(displayedSession, peer, message)) {
                             actions = null; focusReply = model.state.value.composerReply
@@ -832,56 +853,30 @@ private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadStat
 }
 
 @Composable
-private fun DirectMessageRow(message: DirectMessage, context: DirectContext?, onOpenReply: ((Long) -> Unit)? = null,
-    onActions: (() -> Unit)? = null, viewer: Long = 0, canReact: Boolean = false, onReactions: (() -> Unit)? = null,
-    received: io.github.thiesi.chitchat.core.ui.ReceivedImages? = null) {
-    val actionsLabel = stringResource(R.string.message_actions)
+private fun DirectMessageBubble(message: DirectMessage, context: DirectContext?, place: TranscriptPlace, marked: Boolean,
+    maxWidth: androidx.compose.ui.unit.Dp, onOpenReply: ((Long) -> Unit)?, onActions: () -> Unit, shortcuts: List<MessageShortcut>,
+    received: io.github.thiesi.chitchat.core.ui.ReceivedImages?) {
     val mentionHints = remember(message.mentions) { MessageMentions.direct(message.mentions) }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.outgoing) Alignment.End else Alignment.Start) {
-    val tint = if (message.outgoing) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
-    Surface(Modifier.widthIn(max = 560.dp), shape = MaterialTheme.shapes.medium,
-        color = tint.compositeOver(MaterialTheme.colorScheme.background), contentColor = MaterialTheme.colorScheme.onSurface) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.conversation_author_time, message.sender.username ?: stringResource(R.string.conversation_unknown_user),
-            messageTime(message.createdAt, context?.display)), style = MaterialTheme.typography.labelMedium)
-        if (message.deleted) Text(stringResource(R.string.conversation_deleted)) else {
-            message.replyTo?.let { reply ->
-                val original = reply.message
-                val text = when {
-                    !reply.available || original == null -> stringResource(R.string.conversation_reply_unavailable)
-                    original.deleted -> stringResource(R.string.conversation_deleted)
-                    else -> stringResource(R.string.conversation_reply, original.sender.username.orEmpty(), messageExcerpt(original.body))
-                }
-                ReplyPreview(text, onOpenReply?.takeIf { reply.available && reply.message != null }?.let { open -> { open(reply.messageId) } },
-                    Modifier.testTag("direct_reply:${message.id}"))
-            }
-            // A received file sits inside the actions target as its own non-clickable node (TL/PL, F3 (b)); the ripple is
-            // clipped to the frame's corners, never a square over them.
-            Column(Modifier.then(if (onActions != null) Modifier.heightIn(min = 48.dp)
-                .then(if (message.attachment != null) Modifier.clip(io.github.thiesi.chitchat.core.theme.Lantern.frame) else Modifier)
-                .combinedClickable(onClickLabel = actionsLabel, onLongClickLabel = actionsLabel,
-                    onClick = onActions, onLongClick = onActions) else Modifier)) {
-                message.attachment?.let { io.github.thiesi.chitchat.core.ui.ReceivedAttachment(it, direct = true, messageId = message.id,
-                    sender = message.sender.username ?: stringResource(R.string.conversation_unknown_user),
-                    time = messageTime(message.createdAt, context?.display), caption = message.body, images = received, onActions = onActions) }
-                message.body?.let { MessageBody(it, mentions = mentionHints) }
-                if (message.editedAt != null) Text(stringResource(R.string.conversation_edited), style = MaterialTheme.typography.labelSmall)
-            }
+    val sender = message.sender.username ?: stringResource(R.string.conversation_unknown_user)
+    if (message.deleted) MessageBubble(sender, BubbleKind.DELETED, place.last, maxWidth, marked = marked) {
+        Text(stringResource(R.string.conversation_deleted), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+        BubbleCaption(message.createdAt, context?.display, edited = false, own = false)
+    } else MessageBubble(sender, if (message.outgoing) BubbleKind.OWN else BubbleKind.INCOMING, place.last, maxWidth, marked = marked,
+        onActions = onActions, shortcuts = shortcuts) {
+        message.replyTo?.let { reply ->
+            val original = reply.message?.takeIf { reply.available }
+            ReplyPreview(original?.takeIf { !it.deleted }?.sender?.username, when {
+                original == null -> stringResource(R.string.conversation_reply_unavailable)
+                original.deleted -> stringResource(R.string.conversation_deleted)
+                else -> messageExcerpt(original.body)
+            }, onOpenReply?.takeIf { original != null }?.let { open -> { open(reply.messageId) } }, Modifier.testTag("direct_reply:${message.id}"))
         }
-        if (message.reactions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            message.reactions.forEachIndexed { index, group ->
-                val emoji = ReactionEmoji.fromValue(group.emoji)
-                val label = if (emoji != null) reactionLabel(emoji) else group.emoji
-                val description = pluralStringResource(R.plurals.reaction_chip_description, group.users.size, label, group.users.size)
-                FilterChip(selected = group.selectedBy(viewer), onClick = { onReactions?.invoke() }, enabled = canReact && onReactions != null,
-                    label = { Text("${group.emoji} ${group.users.size}") },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("dm_reaction:${message.id}:$index")
-                        .semantics { contentDescription = description })
-            }
-        }
-        if (message.outgoing) Text(stringResource(if (message.readAt == null) R.string.dm_sent else R.string.dm_read), style = MaterialTheme.typography.labelSmall)
-    }
-    }
+        // A received file is its own node inside the actions target (TL/PL, F3 (b)).
+        message.attachment?.let { io.github.thiesi.chitchat.core.ui.ReceivedAttachment(it, direct = true, messageId = message.id,
+            sender = sender, time = messageTime(message.createdAt, context?.display), caption = message.body, images = received, onActions = onActions) }
+        message.body?.let { MessageBody(it, mentions = mentionHints, own = message.outgoing) }
+        BubbleCaption(message.createdAt, context?.display, edited = message.editedAt != null, own = message.outgoing,
+            read = message.outgoing && message.readAt != null)
     }
 }
 

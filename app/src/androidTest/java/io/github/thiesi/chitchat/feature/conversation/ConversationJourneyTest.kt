@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
@@ -296,8 +297,8 @@ class ConversationJourneyTest {
         fake.messages = listOf(message(3, "Ignored fixture"))
         content()
         compose.onNodeWithText("Ignored fixture").assertDoesNotExist()
-        timelineText("Ignored message · Reveal temporarily")
-        compose.onNodeWithText("Ignored message · Reveal temporarily").performClick()
+        timelineText("Message from someone you ignore · Show")
+        compose.onNodeWithText("Message from someone you ignore · Show").performClick()
         timelineText("Ignored fixture")
         openPrivatePings()
         compose.onNodeWithText("No private pings in this room.").performScrollTo().assertIsDisplayed()
@@ -317,7 +318,8 @@ class ConversationJourneyTest {
         timelineText("👍 1")
         timelineText("* Bob waves")
         timelineText("Reply to an unavailable message")
-        timelineText("Edited · previous versions may be retained by the server")
+        compose.onNode(hasText("· edited", substring = true) and hasAnyAncestor(hasTestTag("message:3")),
+            useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Edit").assertDoesNotExist(); compose.onNodeWithText("Download").assertDoesNotExist()
     }
 

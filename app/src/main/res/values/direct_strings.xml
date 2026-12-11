@@ -9,13 +9,12 @@
     <string name="dm_refresh">Refresh</string>
     <string name="dm_latest">Jump to latest</string>
     <string name="dm_check_latest">Check latest history</string>
-    <string name="dm_empty">No retained messages with this person.</string>
+    <string name="dm_empty">Say hello to %1$s.</string>
     <string name="dm_empty_page">No visible messages in this page. Load older messages to continue.</string>
     <string name="dm_empty_range">No messages remain in this range. Jump to latest to check for newer messages.</string>
     <string name="dm_message">Message</string>
     <string name="dm_send">Send</string>
-    <string name="dm_sent">Sent</string>
-    <string name="dm_read">Read</string>
+    <string name="dm_read">read</string>
     <string name="dm_confirmed">Your message was sent. A refresh failure does not mean it should be sent again.</string>
     <string name="dm_unknown">Delivery is unknown. Check the latest history before deciding whether to send again; identical text is not proof that a message was or was not sent.</string>
     <string name="dm_allow_duplicate">Allow another send despite duplicate risk</string>
@@ -56,7 +55,6 @@
     <string name="dm_discard_draft">Discard draft</string>
     <string name="dm_discard_warning">Discard this in-memory draft and its local resend warning? This does not unsend anything. If delivery was unknown, check the conversation before retyping and sending the same text.</string>
     <string name="dm_draft_limit">There are already 100 saved drafts. Open Direct messages and explicitly discard or send one before writing a new draft. None were silently removed.</string>
-    <string name="dm_new_divider">Unread when first loaded</string>
     <string name="dm_outgoing_preview">You: %1$s</string>
     <string name="dm_compat">This server did not provide compatible direct-message policy or data. Other features may still work.</string>
     <string name="dm_too_large">The history response exceeds the app’s 16 MiB safety bound. Use the server’s browser client for this unusually large response.</string>
