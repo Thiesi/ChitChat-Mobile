@@ -472,6 +472,24 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         return io.github.thiesi.chitchat.core.media.PictureReply.Found(source.buffer.readByteArray(), response.header("ETag"))
     }
 
+    /** One `account/avatar/upload.php` POST of an already cropped and re-encoded [jpeg]; the picture's new version. Never resent. */
+    internal suspend fun uploadProfilePicture(jpeg: ByteArray, csrf: String): Long {
+        requireValidCsrf(csrf)
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("avatar", "picture.jpg", jpeg.toRequestBody("image/jpeg".toMediaType())).build()
+        val raw = execute(uploadTransport().newCall(Request.Builder().url(origin.resolve("api/v1/account/avatar/upload.php")!!)
+            .header("Accept", "application/json").header("X-CSRF-Token", csrf).post(body).build()))
+        if (jar.invalid) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        val saved = decode<ProfilePictureReply>(raw.require200()).avatar
+        incompatibleUnless(saved.hasAvatar && saved.avatarVersion != null)
+        return saved.avatarVersion!!
+    }
+
+    /** One `account/avatar/remove.php` POST for your own picture. Never resent. */
+    internal suspend fun removeProfilePicture(csrf: String) {
+        incompatibleUnless(decode<PictureRemovedReply>(request("account/avatar/remove.php", "{}", csrf).require200()).status == "removed")
+    }
+
     suspend fun profile(userId: Long, roomId: Long?): ProfileSnapshot {
         validateProfileTarget(userId, roomId)
         val path = "users/profile.php?user_id=$userId" + (roomId?.let { "&room_id=$it" } ?: "")

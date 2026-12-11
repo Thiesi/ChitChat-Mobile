@@ -81,8 +81,11 @@ class ChitChatApplication : Application() {
     val sessions: SessionController get() = sessionRepository
     /** Received-file downloads on the shared memory budget (F1); the transcript's loader reads through it (F3). */
     internal val attachmentDownloads by lazy { io.github.thiesi.chitchat.core.media.AttachmentDownloads(sessionRepository, attachmentMemory) }
-    /** Profile pictures beside names; they live with the app's screens. */
+    /** Profile pictures beside names, and changing your own; both live with the app's screens. */
     internal val pictureModels get() = io.github.thiesi.chitchat.core.media.ProfilePicturesViewModel.factory(this, sessionRepository)
+    internal val ownPicture: io.github.thiesi.chitchat.feature.picture.OwnPictureOperations by lazy {
+        io.github.thiesi.chitchat.feature.picture.SessionOwnPicture(sessionRepository)
+    }
     internal val policyReads: io.github.thiesi.chitchat.core.policies.PolicyReads get() = sessionRepository
     internal val usernameOperations: io.github.thiesi.chitchat.core.account.UsernameOperations get() = sessionRepository
     internal val rulesOperations: io.github.thiesi.chitchat.core.policies.RulesOperations get() = sessionRepository
