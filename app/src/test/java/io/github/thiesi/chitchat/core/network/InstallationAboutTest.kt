@@ -11,6 +11,7 @@ class InstallationAboutTest {
 
     @Test fun paragraphsEndAtBlankLinesAndALineBreakStaysOne() {
         assertEquals(listOf("One\ntwo", "Three"), about("One\ntwo\n \t\n\n  Three  ")!!.paragraphs)
+        assertEquals("As a browser form sends it", listOf("One\ntwo", "Three"), about("One\r\ntwo\r\n\r\nThree")!!.paragraphs)
         assertEquals("en", about("Hello")!!.language)
     }
 

@@ -122,7 +122,7 @@ class RoomReactionJourneyTest {
         settle(); assertEquals(before + 1, api.reactions.writes.size)
     }
     @After fun cleanup() {
-        api.reactions.gate?.complete(Unit)
+        api.reactions.gate?.complete(Unit); api.rooms.historyGate?.complete(Unit)
         compose.waitForIdle()
         if (ime > 0 || nativeInputWindow().imeVisible != false) Espresso.closeSoftKeyboard()
         compose.waitUntil(5_000) { ime == 0 }
@@ -158,8 +158,13 @@ class RoomReactionJourneyTest {
         sheet(); compose.onNodeWithTag("quick_reaction:HEART").performNativeTap()
         compose.waitUntil(5_000) { room.state.value.reactionUnknown != null && !room.state.value.busy }
         compose.onNodeWithTag("room_reactions_dialog").assertIsDisplayed()
-        compose.runOnIdle { api.reactions.failure = null }
-        tap("reaction_check_history"); settle()
+        val history = CompletableDeferred<Unit>()
+        compose.runOnIdle { api.reactions.failure = null; api.rooms.historyGate = history }
+        tap("reaction_check_history")
+        compose.waitUntil(5_000) { room.state.value.busy }; compose.waitForIdle()
+        compose.onNodeWithTag("room_reactions_dialog").assertIsDisplayed() // Only the quick change itself keeps the picker away.
+        compose.runOnIdle { api.rooms.historyGate = null; history.complete(Unit) }
+        settle()
         compose.runOnIdle {
             assertEquals(listOf(Triple(101L, ReactionEmoji.THUMBS_UP.value, true), Triple(101L, ReactionEmoji.HEART.value, true)), api.reactions.writes.toList())
             assertEquals("Kept unsent draft", room.state.value.draft); assertEquals(1, api.rooms.sends)
