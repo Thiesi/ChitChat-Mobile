@@ -523,6 +523,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 "window" -> R.string.conversation_window; "duplicate_risk" -> R.string.conversation_duplicate_choice
                 "latest_reset" -> R.string.conversation_latest_reset
                 "author_edited" -> R.string.author_edited; "author_deleted" -> R.string.author_deleted
+                "author_removed" -> R.string.remove_message_done
                 "author_checked" -> R.string.author_checked
                 "reaction_changed" -> R.string.reaction_changed; "reaction_checked" -> R.string.reaction_checked
                 else -> R.string.conversation_cancelled
@@ -797,6 +798,9 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             onDelete = message?.takeIf { it.senderId == displayedSession.user?.id && it.authorActions?.canDelete == true }?.let { original -> {
                 if (actions === request && interactive() && model.beginAuthor(displayedSession, roomId, original, AuthorChangeKind.DELETE)) actions = null
             } }, canDelete = message?.let { model.canBeginAuthor(displayedSession, roomId, it, AuthorChangeKind.DELETE) } == true,
+            onRemove = message?.takeIf { it.authorActions?.canModerate == true }?.let { original -> {
+                if (actions === request && interactive() && model.beginAuthor(displayedSession, roomId, original, AuthorChangeKind.REMOVE)) actions = null
+            } }, canRemove = message?.let { model.canBeginAuthor(displayedSession, roomId, it, AuthorChangeKind.REMOVE) } == true,
             onReactions = message?.let { original -> {
                 if (actions === request && interactive() && model.beginReactions(displayedSession, roomId, original)) {
                     actions = null; focus.clearFocus()
@@ -869,7 +873,14 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     state.authorDialog?.takeIf { paneInteractive() }?.let { dialog ->
         val request = dialog.request
         val pending = state.authorUnknown?.takeIf { it.roomId == roomId && it.messageId == request.original.id && it.kind == request.kind }
-        RoomAuthorChangeDialog(dialog, model.authorTargetCurrent(request), model.authorAvailable(request), state.busy,
+        if (request.kind == AuthorChangeKind.REMOVE) RemoveMessageDialog(dialog, request.original.username ?: stringResource(R.string.conversation_unknown_user),
+            model.authorTargetCurrent(request), unsure = pending != null, busy = state.busy,
+            canConfirm = if (pending != null) ready && !state.reading else model.authorAvailable(request),
+            error = state.error?.let { conversationError(it, refreshShown = false) },
+            onReason = { if (paneInteractive()) model.updateAuthorBody(request, it) },
+            onConfirm = { if (paneInteractive()) { if (pending != null) model.checkAuthorHistory(displayedSession, pending) else model.submitAuthor(request) } },
+            onDismiss = { if (isCurrentEntry()) model.dismissAuthor(request) })
+        else RoomAuthorChangeDialog(dialog, model.authorTargetCurrent(request), model.authorAvailable(request), state.busy,
             onChange = { if (paneInteractive()) model.updateAuthorBody(request, it) },
             onConfirm = { if (paneInteractive()) when {
                 pending != null -> model.checkAuthorHistory(displayedSession, pending)

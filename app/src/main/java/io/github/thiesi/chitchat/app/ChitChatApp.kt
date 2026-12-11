@@ -181,6 +181,8 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     ownPicture: io.github.thiesi.chitchat.feature.picture.PictureViewModel<android.net.Uri>? = null,
     passkeys: io.github.thiesi.chitchat.core.account.PasskeyPrompts? = null,
     manageRoom: io.github.thiesi.chitchat.feature.rooms.ManageRoomViewModel? = null,
+    reportQueue: io.github.thiesi.chitchat.feature.moderation.ReportQueueViewModel? = null,
+    reportCase: io.github.thiesi.chitchat.feature.moderation.ReportCaseViewModel? = null,
     onThemeChanged: (Boolean) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val session = auth.state.collectAsStateWithLifecycle().value
@@ -525,6 +527,9 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             } else if (entry?.destination?.route != null && entry?.destination?.route != "rooms") rooms.cancel()
             // The room being managed stays in memory while any of its screens is on top, and no longer.
             if (entry?.destination?.route.let { it != null && !it.startsWith("rooms/") }) manageRoom?.leave()
+            // The same for reports: the list stays while one of them is open, and evidence only while its own screen is.
+            if (entry?.destination?.route.let { it != null && it != REPORTS_ROUTE && it != REPORT_ROUTE }) reportQueue?.leave()
+            if (entry?.destination?.route.let { it != null && it != REPORT_ROUTE }) reportCase?.leave()
             val conversation = entry?.destination?.route?.startsWith("conversation/") == true || entry?.destination?.route == NOTIFICATION_ROOM_ROUTE
             if (entry?.destination?.route != null && (!conversation || !session.signedIn))
                 ignores?.cancel()
@@ -842,7 +847,15 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                         navigation(route = SHELL_GRAPH, startDestination = ROOMS_ROUTE) {
                         composable(YOU_ROUTE) {
                             if (session.phase == SessionPhase.AUTHENTICATED) TabRoot(reselects[ShellTab.YOU.ordinal]) { ScreenContent {
+                                // Only someone who may have reports to look after asks for them; the server's answer decides.
+                                val known = rooms.state.collectAsStateWithLifecycle().value.rooms
+                                val reviews = reportQueue != null && !session.updateRequired &&
+                                    io.github.thiesi.chitchat.core.moderation.mayReviewReports(session.user, known)
+                                val started = it.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
+                                LaunchedEffect(reviews, started) { if (reviews && started) reportQueue.count() }
                                 YouScreen(session, auth, state.settings.server?.value, pushSettings != null,
+                                    openReports = reportQueue?.state?.collectAsStateWithLifecycle()?.value?.open?.takeIf { _ -> reviews },
+                                    onReports = { nav.navigate(REPORTS_ROUTE) { launchSingleTop = true } },
                                     onNotifications = { nav.navigate("notification_settings") { launchSingleTop = true } },
                                     onAppearance = { nav.navigate("settings") { launchSingleTop = true } },
                                     onAccount = { nav.navigate("account") { launchSingleTop = true } },
@@ -1020,6 +1033,18 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                         composable(ROOM_INVITE_ROUTE, arguments = roomArguments()) { destination ->
                             if (session.phase == SessionPhase.AUTHENTICATED && manageRoom != null)
                                 io.github.thiesi.chitchat.feature.rooms.InviteToRoomScreen(manageRoom, session, destination.arguments?.getLong("roomId") ?: 0)
+                        }
+                        composable(REPORTS_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && reportQueue != null)
+                                io.github.thiesi.chitchat.feature.moderation.ReportQueueScreen(reportQueue, session) { id -> nav.navigate("reports/$id") { launchSingleTop = true } }
+                        }
+                        composable(REPORT_ROUTE, arguments = listOf(navArgument("caseId") { type = NavType.LongType })) { destination ->
+                            if (session.phase == SessionPhase.AUTHENTICATED && reportCase != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.moderation.ReportCaseScreen(reportCase, session, destination.arguments?.getLong("caseId") ?: 0,
+                                    onModerate = { person -> nav.currentBackStackEntry === destination && moderation?.open(displayedSession, person, destination.id) == true },
+                                    onHistory = { person -> if (nav.currentBackStackEntry === destination) {
+                                        reportQueue?.about(person); nav.popBackStack(REPORTS_ROUTE, inclusive = false) } })
+                            }
                         }
                         composable(NOTIFICATIONS_ROUTE, arguments = notificationArguments()) { destination ->
                             val args = destination.arguments
@@ -1278,6 +1303,8 @@ private const val FIND_PEOPLE_ROUTE = "find_people"
 private const val MANAGE_ROOM_ROUTE = "rooms/{roomId}/manage"
 private const val ROOM_SETTINGS_ROUTE = "rooms/{roomId}/settings"
 private const val ROOM_INVITE_ROUTE = "rooms/{roomId}/invite"
+private const val REPORTS_ROUTE = "reports"
+private const val REPORT_ROUTE = "reports/{caseId}"
 private fun roomArguments() = listOf(navArgument("roomId") { type = NavType.LongType })
 // Server documents (O3a2): signed out from Server found, signed in from You (inside the shell).
 private const val POLICY_RULES_ROUTE = "policy/rules"
@@ -1327,6 +1354,8 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
         MANAGE_ROOM_ROUTE -> R.string.room_manage
         ROOM_SETTINGS_ROUTE -> R.string.room_settings
         ROOM_INVITE_ROUTE -> R.string.room_invite
+        REPORTS_ROUTE -> R.string.cases_title
+        REPORT_ROUTE -> R.string.case_title
         YOU_ROUTE -> R.string.nav_you
         else -> R.string.app_name
     }
@@ -1342,7 +1371,7 @@ internal val BAR_ROUTES: List<String> = listOf(HOME_ROUTE) +
     listOf("server", SERVER_NEW_ROUTE, "settings", YOU_ROUTE, INVITE_ROUTE, PICTURE_ROUTE, FIND_PEOPLE_ROUTE, "account", DELETE_ACCOUNT_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = true) } +
     listOf(PASSWORD_ROUTE, TWO_STEP_ROUTE, AUTHENTICATOR_ROUTE, SIGN_IN_PLACES_ROUTE, SIGN_IN_METHODS_ROUTE, SET_PASSWORD_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
-        MANAGE_ROOM_ROUTE, ROOM_SETTINGS_ROUTE, ROOM_INVITE_ROUTE,
+        MANAGE_ROOM_ROUTE, ROOM_SETTINGS_ROUTE, ROOM_INVITE_ROUTE, REPORTS_ROUTE, REPORT_ROUTE,
         NOTIFICATIONS_ROUTE, SEARCH_ROUTE, "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE, DIRECT_INBOX_ROUTE, DIRECT_THREAD_ROUTE)
 
 /**
