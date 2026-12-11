@@ -1,13 +1,8 @@
 package io.github.thiesi.chitchat.core.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,25 +12,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
-import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 /**
  * P-221: "Accessibility feedback" for a validated https or mailto [url]; nothing when null (presence gating).
- * Opening is an explicit choice that names the destination; nothing from the session is added.
+ * Opening is an explicit choice that names the destination; nothing from the session is added. [row] is the You tab's list
+ * form; the forms' footer is a text button.
  */
 @Composable
-internal fun AccessibilityFeedbackLink(url: String?, modifier: Modifier = Modifier) {
+internal fun AccessibilityFeedbackLink(url: String?, modifier: Modifier = Modifier, row: Boolean = false) {
     if (url == null) return
     var choosing by rememberSaveable { mutableStateOf(false) }
-    LanternTextButton(onClick = { choosing = true }, modifier = modifier.heightIn(min = 48.dp).testTag("a11y_feedback")) {
+    if (row) OpenRow(stringResource(R.string.a11y_feedback), "a11y_feedback", modifier, external = true) { choosing = true }
+    else LanternTextButton(onClick = { choosing = true }, modifier = modifier.heightIn(min = 48.dp).testTag("a11y_feedback")) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             // The label may wrap; the icon always keeps its 24dp (J1 on PR258: without weight it collapsed at 200%).
             Text(stringResource(R.string.a11y_feedback), Modifier.weight(1f, fill = false))

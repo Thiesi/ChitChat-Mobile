@@ -932,7 +932,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             }
             if (blockConfirm && state.context != null) {
                 val blocked = state.context!!.relationship.blockedByMe
-                DirectBlockDialog(blocked, onConfirm = { blockConfirm = false; model.setBlocked(displayedSession, peer, !blocked) },
+                DirectBlockDialog(state.context!!.peer.username ?: stringResource(R.string.conversation_unknown_user), blocked,
+                    onConfirm = { blockConfirm = false; model.setBlocked(displayedSession, peer, !blocked) },
                     onCancel = { blockConfirm = false })
             }
         }
