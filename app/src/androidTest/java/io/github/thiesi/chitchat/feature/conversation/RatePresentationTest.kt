@@ -103,22 +103,23 @@ class RatePresentationTest {
 
     private val sentinel = androidx.compose.runtime.mutableIntStateOf(0)
 
-    // 1. Room composer with the send line, a draft and a reply chip: light and dark × default and 200%. At 200% the full
-    // line doesn't fit beside the composer with the chip: the short form, and (light) Details with the full line first.
+    // 1. Room composer with the send line, a draft and a reply chip: light and dark × default and 200%. The conversation's
+    // name stands in the top bar, so even at 200% the full line fits beside the composer with the chip and a one-line draft;
+    // with a two-line draft it's the short form, and Details with the full line first (roomSendTwoLineDraftFont200).
     // Light default also takes a refused tap with the line visible: one more announcement, the line unchanged.
     // One test per scale (PL): a failure in one never skips another's capture.
     @Test fun roomSendLightDefault() = flow("rate-room-send-light-default", dm = false, dark = false, 1f, reply = true,
         expect = FULL, details = true, visibleTap = true)
     @Test fun roomSendLightFont200() = flow("rate-room-send-light-font200", dm = false, dark = false, 2f, reply = true,
-        expect = SHORT, details = true, packed = true)
+        expect = FULL, packed = true)
     @Test fun roomSendDarkDefault() = flow("rate-room-send-dark-default", dm = false, dark = true, 1f, reply = true, expect = FULL)
-    @Test fun roomSendDarkFont200() = flow("rate-room-send-dark-font200", dm = false, dark = true, 2f, reply = true, expect = SHORT,
+    @Test fun roomSendDarkFont200() = flow("rate-room-send-dark-font200", dm = false, dark = true, 2f, reply = true, expect = FULL,
         packed = true)
-    // 2. DM composer with the send line: light and dark × default and 200% (short at 200%, as the rule picks).
+    // 2. DM composer with the send line: light and dark × default and 200%.
     @Test fun dmSendLightDefault() = flow("rate-dm-send-light-default", dm = true, dark = false, 1f, expect = FULL)
-    @Test fun dmSendLightFont200() = flow("rate-dm-send-light-font200", dm = true, dark = false, 2f, expect = SHORT)
+    @Test fun dmSendLightFont200() = flow("rate-dm-send-light-font200", dm = true, dark = false, 2f, expect = FULL)
     @Test fun dmSendDarkDefault() = flow("rate-dm-send-dark-default", dm = true, dark = true, 1f, expect = FULL)
-    @Test fun dmSendDarkFont200() = flow("rate-dm-send-dark-font200", dm = true, dark = true, 2f, expect = SHORT)
+    @Test fun dmSendDarkFont200() = flow("rate-dm-send-dark-font200", dm = true, dark = true, 2f, expect = FULL)
     // 3. Room composer at 200% landscape (PL ruling; TL: first taps on an unfocused field only, never the already-focused
     // re-tap). Case A: the keyboard up, the first refusal resolves to hidden and hides it once (…-landscape-after-tap).
     // Case B: the refusal with the keyboard down shows the line; a first tap on the field then brings the keyboard up,
@@ -135,9 +136,10 @@ class RatePresentationTest {
     @Test fun roomConversationNoStatusRow() =
         flow("rate-room-conversation-light-default", dm = false, dark = false, 1f, noStatusRow = true, expect = FULL)
     // PL: room at 200% with the notice shown and no chip, then a reply started: the composer stays equal and the form is
-    // re-decided (here, to short). Asserts only, no capture.
+    // re-decided (here, with a two-line draft, to short). Asserts only, no capture.
     @Test fun roomReplyStartedDuringTheWait() =
-        flow(null, dm = false, dark = false, 2f, replyLater = true, expect = SHORT)
+        flow(null, dm = false, dark = false, 2f, replyLater = true, expect = SHORT,
+            draftText = "Unsent fixture that wraps onto two lines")
     // #323b3 (PL): the @room/@here line (a draft with @room, its own budget): light and dark × default and 200%, and the
     // unknown variant (light default). Same placement, carrier, forms and announcement counts as the send line.
     @Test fun roomBroadcastLightDefault() =
@@ -151,10 +153,10 @@ class RatePresentationTest {
         flow("rate-broadcast-dark-font200", dm = false, dark = true, 2f, reply = true, expect = SHORT, broadcast = true,
             packed = true)
     // TL (#364): a realistic two-line draft in the send set, the path that hid the broadcast line at 200% portrait with
-    // the keyboard down. Asserts only: the short form, never hidden outside compact with the keyboard up.
+    // the keyboard down: the short form, never hidden outside compact with the keyboard up, and Details with the full line first.
     @Test fun roomSendTwoLineDraftFont200() =
         flow("rate-room-send-twoline-light-font200", dm = false, dark = false, 2f, reply = true, expect = SHORT,
-            draftText = "Unsent fixture that wraps onto two lines", packed = true)
+            draftText = "Unsent fixture that wraps onto two lines", details = true, packed = true)
     @Test fun roomBroadcastUnknownWait() =
         flow("rate-broadcast-unknown-light-default", dm = false, dark = false, 1f, known = false, expect = FULL, broadcast = true)
 
@@ -176,6 +178,7 @@ class RatePresentationTest {
             override suspend fun savePureBlack(enabled: Boolean) = Unit
             override suspend fun saveTheme(theme: ThemePreference) { settings.value = settings.value.copy(theme = theme) }
         }
+        api.directs.firstRead = 0 // No "more may be marked as read" line above the messages, whose moment would vary.
         val waitText = fullLine(dm, ping, known, broadcast)
         val detailsLabel = text(if (dm) R.string.dm_details else R.string.conversation_details)
         // TL/PL: the wait line carries every announcement; counted from real accessibility events, connected before launch.
@@ -347,7 +350,7 @@ class RatePresentationTest {
                 compose.waitForIdle()
                 inDetails = compose.onAllNodes(hasContentDescription(fullLine(dm, ping, known, broadcast)) and hasAnyAncestor(isDialog()))
                     .fetchSemanticsNodes().size
-                if (expect != FULL) capture("rate-room-send-light-font200-details", dialog = true)
+                if (expect != FULL) capture("$name-details", dialog = true)
                 androidx.test.espresso.Espresso.pressBack()
                 compose.waitUntil(5_000) { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             }
