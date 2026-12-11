@@ -463,7 +463,6 @@
     <string name="author_current_message">Current message: %1$s</string>
     <string name="author_current_unavailable">This message is no longer editable in this view. Your proposed text is kept here until you close.</string>
     <string name="room_reactions">Reactions</string>
-    <string name="room_reactions_message">Reactions to message %1$s</string>
     <string name="reaction_choice_explanation">Choose Add or Remove for your own reaction. Counts include everyone who reacted.</string>
     <string name="reaction_thumbs_up">Thumbs up</string>
     <string name="reaction_heart">Love</string>
@@ -478,6 +477,8 @@
         <item quantity="one">%1$s: %2$d reaction. Open reaction choices.</item>
         <item quantity="other">%1$s: %2$d reactions. Open reaction choices.</item>
     </plurals>
+    <string name="reaction_quick_add">Add reaction: %1$s</string>
+    <string name="reaction_quick_remove">Remove your reaction: %1$s</string>
     <string name="reaction_people">See who reacted</string>
     <string name="reaction_back">Back to choices</string>
     <string name="reaction_changing">Changing reaction…</string>

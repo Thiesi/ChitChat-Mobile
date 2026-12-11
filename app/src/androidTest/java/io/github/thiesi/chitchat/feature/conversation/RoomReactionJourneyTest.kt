@@ -98,9 +98,13 @@ class RoomReactionJourneyTest {
             .performScrollTo().assertIsEnabled().performNativeTap()
         settle(); compose.runOnIdle { room.updateDraft("Kept unsent draft") }
     }
-    private fun choose() {
+    private fun sheet() {
         compose.onNodeWithTag("conversation_timeline").performScrollToNode(hasTestTag("message:101"))
         compose.onNodeWithText("Reaction fixture").assertIsDisplayed().performNativeTap()
+        compose.onNodeWithTag("message_actions").assertIsDisplayed()
+    }
+    private fun choose() {
+        sheet()
         compose.onNodeWithTag("message_reactions_action").performScrollTo().assertIsEnabled().performNativeTap()
         compose.onNodeWithTag("room_reactions_dialog").assertIsDisplayed()
     }
@@ -118,7 +122,7 @@ class RoomReactionJourneyTest {
         settle(); assertEquals(before + 1, api.reactions.writes.size)
     }
     @After fun cleanup() {
-        api.reactions.gate?.complete(Unit)
+        api.reactions.gate?.complete(Unit); api.rooms.historyGate?.complete(Unit)
         compose.waitForIdle()
         if (ime > 0 || nativeInputWindow().imeVisible != false) Espresso.closeSoftKeyboard()
         compose.waitUntil(5_000) { ime == 0 }
@@ -140,6 +144,29 @@ class RoomReactionJourneyTest {
         change(ReactionEmoji.THUMBS_UP, false)
         compose.runOnIdle {
             assertEquals(listOf(Triple(101L, ReactionEmoji.THUMBS_UP.value, true), Triple(101L, ReactionEmoji.THUMBS_UP.value, false)), api.reactions.writes.toList())
+            assertEquals("Kept unsent draft", room.state.value.draft); assertEquals(1, api.rooms.sends)
+        }
+    }
+
+    /** The message sheet's reaction row: one tap, one request, and an unconfirmed answer recovers in the picker as ever. */
+    @Test fun theRowInTheMessageSheetSendsOneChoiceAndAnUnconfirmedOneOpensThePickersRecovery() {
+        enterRoom(); sheet()
+        compose.onNodeWithTag("quick_reaction:THUMBS_UP").assertIsNotSelected().assertHeightIsAtLeast(48.dp).performNativeTap()
+        compose.waitUntil(5_000) { api.reactions.writes.size == 1 && selected(ReactionEmoji.THUMBS_UP) }; settle()
+        compose.onNodeWithTag("message_actions").assertDoesNotExist(); compose.onNodeWithTag("room_reactions_dialog").assertDoesNotExist()
+        compose.runOnIdle { api.reactions.failure = ApiFailure(FailureKind.HTTP, 500, "publication_failed") }
+        sheet(); compose.onNodeWithTag("quick_reaction:HEART").performNativeTap()
+        compose.waitUntil(5_000) { room.state.value.reactionUnknown != null && !room.state.value.busy }
+        compose.onNodeWithTag("room_reactions_dialog").assertIsDisplayed()
+        val history = CompletableDeferred<Unit>()
+        compose.runOnIdle { api.reactions.failure = null; api.rooms.historyGate = history }
+        tap("reaction_check_history")
+        compose.waitUntil(5_000) { room.state.value.busy }; compose.waitForIdle()
+        compose.onNodeWithTag("room_reactions_dialog").assertIsDisplayed() // Only the quick change itself keeps the picker away.
+        compose.runOnIdle { api.rooms.historyGate = null; history.complete(Unit) }
+        settle()
+        compose.runOnIdle {
+            assertEquals(listOf(Triple(101L, ReactionEmoji.THUMBS_UP.value, true), Triple(101L, ReactionEmoji.HEART.value, true)), api.reactions.writes.toList())
             assertEquals("Kept unsent draft", room.state.value.draft); assertEquals(1, api.rooms.sends)
         }
     }

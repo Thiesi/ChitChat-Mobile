@@ -1,15 +1,15 @@
 package io.github.thiesi.chitchat.feature.conversation
 
 import io.github.thiesi.chitchat.core.realtime.RealtimePhase
-import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -23,6 +23,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.realtime.PresencePhase
 import io.github.thiesi.chitchat.core.realtime.RealtimeState
+import io.github.thiesi.chitchat.core.ui.ChoiceSheet
+import io.github.thiesi.chitchat.core.ui.Pebble
+import io.github.thiesi.chitchat.core.ui.SheetEdge
+import io.github.thiesi.chitchat.core.ui.SheetNote
 import kotlinx.coroutines.delay
 
 @Composable
@@ -59,16 +63,20 @@ internal fun RoomPresencePanel(state: RealtimeState?, eligible: Boolean, canEnte
             }
         }
     }
-    if (usersOpen && state != null && !state.presenceStale) AlertDialog(onDismissRequest = { usersOpen = false },
-        title = { Text(stringResource(R.string.presence_people_title)) },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (state.users.isEmpty()) item { Text(stringResource(R.string.presence_nobody)) }
-                items(state.users, key = { it.id }) { user ->
-                    Text(if (user.guest) stringResource(R.string.presence_guest, user.username) else user.username)
+    if (usersOpen && state != null && !state.presenceStale) ChoiceSheet(stringResource(R.string.presence_people_title), "presence_people",
+        { usersOpen = false }, scrolls = false) {
+        LazyColumn(Modifier.fillMaxWidth()) {
+            if (state.users.isEmpty()) item { SheetNote(stringResource(R.string.presence_nobody)) }
+            items(state.users, key = { it.id }) { user ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = SheetEdge, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pebble(user.username, user.id, size = 40.dp)
+                    Text(if (user.guest) stringResource(R.string.presence_guest, user.username) else user.username,
+                        style = MaterialTheme.typography.bodyLarge)
                 }
             }
-        }, confirmButton = { TextButton(onClick = { usersOpen = false }) { Text(stringResource(R.string.rooms_close)) } }, modifier = Modifier.lanternDialogEdge())
+        }
+    }
 }
 
 /** This person's own presence in words, never anyone else's. */

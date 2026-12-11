@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.feature.conversation
 
 import io.github.thiesi.chitchat.core.ui.JumpToLatestPill
+import io.github.thiesi.chitchat.core.ui.RoomLantern
 import io.github.thiesi.chitchat.core.ui.jumpPillSpace
 import io.github.thiesi.chitchat.core.ui.StayAtEnd
 import io.github.thiesi.chitchat.core.ui.rememberInView
@@ -142,6 +143,7 @@ import io.github.thiesi.chitchat.feature.targets.MessageTargetViewModel
 import io.github.thiesi.chitchat.feature.targets.ReplyPreview
 import io.github.thiesi.chitchat.feature.targets.RequestedMessageMarker
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import io.github.thiesi.chitchat.feature.completion.*
@@ -204,6 +206,10 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     val reportOrigin = io.github.thiesi.chitchat.feature.reports.ReportOrigin.Room(roomId)
     val reportModal = io.github.thiesi.chitchat.feature.reports.reportModalOpen(reportOrigin)
     val reports = io.github.thiesi.chitchat.feature.reports.LocalReports.current
+    // The request behind a tap in the actions' reaction row: its picker stays away while that one change is on its way.
+    var quickReaction by remember { mutableStateOf<RoomReactionRequest?>(null) }
+    // Only for that change: what follows in the picker (checking the history, a fresh choice) is the picker's own.
+    LaunchedEffect(quickReaction) { if (quickReaction != null) { model.state.first { !it.busy }; quickReaction = null } }
     val composerDialog = reportModal || actions != null || replyOptions != null || state.authorDialog != null || state.reactionDialog != null ||
         attach.modalOpen || state.attachmentReview != null || viewerOpen ||
         io.github.thiesi.chitchat.core.ui.LocalFileTransfers.current?.dialogOpen == true
@@ -813,6 +819,14 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     actions = null; focus.clearFocus()
                 }
             } }, canReact = message?.let { model.canBeginReactions(displayedSession, roomId, it) } == true,
+            quickReactions = message?.takeIf { !it.deleted }?.let { original -> io.github.thiesi.chitchat.core.ui.QuickReactions(original.reactions,
+                displayedSession.user?.id ?: 0, model.canBeginReactions(displayedSession, roomId, original)) { emoji, selected ->
+                // One explicit Add or Remove through the picker's own path. The picker shows only if it can't be done at once.
+                if (actions === request && interactive() && model.beginReactions(displayedSession, roomId, original)) {
+                    actions = null; focus.clearFocus()
+                    model.state.value.reactionDialog?.request?.let { quickReaction = it; model.setReaction(it, emoji, selected) }
+                }
+            } }, excerpt = message?.body,
             links = links, onOpenLink = { target ->
                 if (actions === request && interactive() && message != null &&
                     model.canUseMessage(displayedSession, roomId, message) && links.any { it.target == target }) {
@@ -853,7 +867,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 ignores.open(displayedSession, roomId, sender, name)
             }
         })
-    state.reactionDialog?.takeIf { paneInteractive() }?.let { dialog ->
+    state.reactionDialog?.takeIf { paneInteractive() && !(state.busy && quickReaction === it.request) }?.let { dialog ->
         val request = dialog.request
         val pending = state.reactionUnknown?.takeIf { it.roomId == roomId && it.messageId == request.original.id }
         RoomReactionPicker(dialog, model.reactionCurrentRow(request), displayedSession.user?.id ?: 0, state.busy,
@@ -959,11 +973,10 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         val close: () -> Unit = { if (isCurrentEntry()) {
             pingsOpen = false; choice?.let(model::dismissTargetPing)
         } }
-        AlertDialog(onDismissRequest = close, modifier = Modifier.testTag("private_pings_dialog").lanternDialogEdge(),
-        title = { Text(stringResource(if (targetMissing) R.string.ping_target_missing_title else R.string.conversation_pings)) },
-        text = { LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), state = pingList,
+        io.github.thiesi.chitchat.core.ui.ChoiceSheet(stringResource(if (targetMissing) R.string.ping_target_missing_title else R.string.conversation_pings),
+            "private_pings_dialog", close, scrolls = false) { LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp), state = pingList,
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item(key = "explanation") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "explanation") { Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.conversation_pings_private))
                 if (choice != null) Text(stringResource(R.string.ping_target_limit))
                 if (targetMissing) Text(stringResource(R.string.ping_target_unavailable))
@@ -975,14 +988,14 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 Card(Modifier.fillMaxWidth().testTag("private_ping:${ping.id}").semantics {
                     selected = isTarget
                     if (isTarget) stateDescription = selectedLabel
-                }, shape = MaterialTheme.shapes.large, border = lanternSurfaceBorder()) { Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                }, shape = MaterialTheme.shapes.large, border = lanternSurfaceBorder()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isTarget) Text(selectedLabel, style = MaterialTheme.typography.labelMedium)
                     Text(stringResource(R.string.conversation_ping_people, ping.sender.username ?: stringResource(R.string.conversation_unknown_user),
                         ping.target.username ?: stringResource(R.string.conversation_unknown_user)))
                     Text(ping.message); Text(displayTime(ping.createdAt, state.context), style = MaterialTheme.typography.labelSmall)
                 } }
             }
-        } }, confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.rooms_close)) } })
+        } }
     }
     if (ignores != null && ignoreState != null) IgnorePersonDialog(ignores, ignoreState, session, roomId, now, onRefreshSession)
 }

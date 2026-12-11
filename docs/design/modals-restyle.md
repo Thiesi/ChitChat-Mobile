@@ -5,6 +5,9 @@ author editing, confirmations, details panels, the profile card and the step-up 
 follows the theme foundation and can land with or after the transcript and lists slices.
 Mockup: `AdminRoom` (message actions sheet).
 
+**Delivered (2026-12-11):** the choice sheets, see [choice-sheets.md](../milestones/choice-sheets.md), which wins where it
+differs (a Close button instead of a Cancel row). The profile card, a room's details, saved drafts, an announcement and the conversation Details panels follow.
+
 Modals carry contracts that a visual change must not disturb:
 - they **suppress read and typing proof** while open;
 - old buttons must not act on successor requests (original-reference guards);
