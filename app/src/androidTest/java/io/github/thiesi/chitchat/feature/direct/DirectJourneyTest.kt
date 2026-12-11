@@ -163,7 +163,7 @@ class DirectJourneyTest {
         details()
         compose.onNodeWithText("Editing or deleting", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Canonical DM inspection is disabled", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("sheet_close").performClick()
         send("Native multiline fixture\nSecond line")
         compose.waitUntil(5_000) { api.sends == 1 && !model.state.value.busy }
         compose.runOnIdle { assertEquals("", model.state.value.draft); assertEquals(99L, model.state.value.confirmedSendId) }
@@ -258,7 +258,7 @@ class DirectJourneyTest {
         compose.runOnIdle { api.rows += row(19, read = null); model.invalidate() }
         compose.waitUntil(5_000) { model.state.value.messages.lastOrNull()?.id == 19L && !model.state.value.busy }
         compose.runOnIdle { assertEquals(0, api.reads); assertTrue(model.attention.value[8]?.ids?.contains(19) == true) }
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("sheet_close").performClick()
         // At large fonts the arriving row can be below the preserved old anchor. Reveal it;
         // dismissing a modal is not permission to jump or acknowledge off-screen content.
         compose.onNodeWithTag("dm_timeline").performTouchInput { swipeUp() }
@@ -366,7 +366,7 @@ class DirectJourneyTest {
         compose.waitUntil(5_000) { !thread.state.value.busy && !thread.state.value.stale }
         notice(InstrumentationRegistry.getInstrumentation().targetContext.getString(io.github.thiesi.chitchat.R.string.realtime_dismiss_notice)).performClick()
         compose.runOnIdle { assertTrue(connection.state.value.broadcasts.isEmpty()) }
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("sheet_close").performClick()
         closeSoftKeyboard()
         compose.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
         compose.onNodeWithTag("dm_inbox").assertIsDisplayed()

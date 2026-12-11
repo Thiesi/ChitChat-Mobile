@@ -19,6 +19,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.conversation.MessagePerson
 import io.github.thiesi.chitchat.core.conversation.MessageReaction
 import io.github.thiesi.chitchat.core.formatting.MessageInline
@@ -46,6 +48,12 @@ import io.github.thiesi.chitchat.core.rooms.RoomOperations
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.ui.ReceivedFiles.dm
+import io.github.thiesi.chitchat.core.ui.ReceivedFiles.roomMessage
+import io.github.thiesi.chitchat.feature.conversation.ConversationScreen
+import io.github.thiesi.chitchat.feature.conversation.ConversationViewModel
+import io.github.thiesi.chitchat.feature.direct.DirectThreadScreen
+import io.github.thiesi.chitchat.feature.direct.DirectThreadViewModel
 import io.github.thiesi.chitchat.feature.profile.ProfileDialog
 import io.github.thiesi.chitchat.feature.profile.ProfileState
 import io.github.thiesi.chitchat.feature.rooms.RoomsScreen
@@ -145,6 +153,21 @@ class ChoiceSheetPresentationTest {
             compose.waitUntil(5_000) { rooms.state.value.selected != null && !rooms.state.value.busy }
             capture("$prefix-room")
             compose.runOnIdle { rooms.cancel() }
+
+            // The real screens: a room's and a direct conversation's Details, each opened by its own button.
+            val room = ConversationViewModel(ReceivedRooms(ReceivedFiles.session()).apply { messages = listOf(roomMessage(3, BODY)) })
+            show(scale, dark) { ConversationScreen(room, 42, {}) }
+            compose.waitUntil(5_000) { room.state.value.loaded && !room.state.value.busy }
+            details(R.string.conversation_details, "conversation_details_sheet"); capture("$prefix-details-room")
+            for (tag in listOf("conversation_details_refresh", "conversation_details_pings"))
+                compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(52.dp)
+            compose.runOnIdle { room.cancel() }
+            val direct = DirectThreadViewModel(ReceivedDirects(ReceivedFiles.session()).apply { rows = listOf(dm(3, BODY, null)) })
+            show(scale, dark) { DirectThreadScreen(direct, 8, {}) }
+            compose.waitUntil(5_000) { direct.state.value.loaded && !direct.state.value.busy }
+            details(R.string.dm_details, "dm_details_sheet"); capture("$prefix-details-dm")
+            compose.onNodeWithText(text(R.string.dm_retained_edits)).performScrollTo().assertIsDisplayed()
+            compose.runOnIdle { direct.background() }
         }
     }
 
@@ -182,6 +205,13 @@ class ChoiceSheetPresentationTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    private fun text(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
+
+    private fun details(label: Int, sheet: String) {
+        compose.onNodeWithContentDescription(text(label)).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(sheet).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun capture(name: String) {

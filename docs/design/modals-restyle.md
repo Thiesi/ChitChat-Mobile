@@ -6,7 +6,7 @@ follows the theme foundation and can land with or after the transcript and lists
 Mockup: `AdminRoom` (message actions sheet).
 
 **Delivered (2026-12-11):** the choice sheets, see [choice-sheets.md](../milestones/choice-sheets.md), which wins where it
-differs (a Close button instead of a Cancel row). The conversation Details panels are the one open member.
+differs (a Close button instead of a Cancel row).
 
 Modals carry contracts that a visual change must not disturb:
 - they **suppress read and typing proof** while open;
