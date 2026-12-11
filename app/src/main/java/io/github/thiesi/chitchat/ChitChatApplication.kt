@@ -87,6 +87,7 @@ class ChitChatApplication : Application() {
         io.github.thiesi.chitchat.feature.picture.SessionOwnPicture(sessionRepository)
     }
     internal val policyReads: io.github.thiesi.chitchat.core.policies.PolicyReads get() = sessionRepository
+    internal val usernameOperations: io.github.thiesi.chitchat.core.account.UsernameOperations get() = sessionRepository
     internal val rulesOperations: io.github.thiesi.chitchat.core.policies.RulesOperations get() = sessionRepository
     val accounts: AccountOperations by lazy { SessionAccountRepository(sessionRepository) }
     val typingPreferences: TypingPreferenceOperations by lazy { SessionTypingPreferences(sessionRepository) }

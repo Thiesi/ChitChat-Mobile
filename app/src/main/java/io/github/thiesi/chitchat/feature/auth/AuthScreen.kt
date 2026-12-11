@@ -111,6 +111,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 if (state.authFlow == AuthFlow.SIGN_IN) {
                     Text(stringResource(R.string.onboarding_sign_in_title), style = MaterialTheme.typography.titleLarge)
                     ResetCancelOutcome(state)
+                    PasswordUnconfirmed(state)
                 }
                 state.public?.lockdown?.takeIf { it.enabled }?.let {
                     Text(stringResource(R.string.maintenance_notice))
@@ -182,6 +183,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 Text(stringResource(R.string.session_not_available), style = MaterialTheme.typography.titleLarge)
                 // A deletion refused after the session ended for another reason (PL, D2): a caption under the title.
                 io.github.thiesi.chitchat.feature.account.EndedRefusalCaption(state.closure)
+                PasswordUnconfirmed(state)
                 // #430 (PL): the caption's slot and style, after it when both show; no live region. Only while a retry
                 // will really happen (the trigger's own predicate); an attempt leaves this page, so it shows no text then.
                 if (state.retriesAutomatically()) Text(stringResource(R.string.session_retry_automatic),
@@ -200,6 +202,13 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
         }
         if (state.busy && state.phase != SessionPhase.SIGNED_OUT) CircularProgressIndicator()
     }
+}
+
+/** A password change whose answer was lost ended this sign-in: which password to try first. */
+@Composable
+private fun PasswordUnconfirmed(state: SessionState) {
+    if (state.passwordUnconfirmed) io.github.thiesi.chitchat.core.ui.WarningNotice(stringResource(R.string.password_maybe_changed_lead),
+        stringResource(R.string.password_maybe_changed_body), Modifier.testTag("password_maybe_changed"))
 }
 
 @Composable

@@ -5,15 +5,14 @@ import android.content.ClipboardManager
 import android.os.Build
 import android.os.PersistableBundle
 import android.view.View
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -48,12 +47,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.account.RecoveryCodes
 import io.github.thiesi.chitchat.core.account.RecoveryKey
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
+import io.github.thiesi.chitchat.core.ui.SecureWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,25 +77,47 @@ class RecoveryKeyView(
 @Composable
 internal fun RecoveryKeyDisplay(view: RecoveryKeyView, installation: String, host: String, username: String,
     onSaved: () -> Unit, sdkInt: Int = Build.VERSION.SDK_INT) {
-    val activity = LocalActivity.current
+    val fileText = listOf(host, username, view.key.value, view.createdAt.orEmpty(),
+        stringResource(R.string.recovery_key_file_warning)).filter { it.isNotEmpty() }.joinToString("\n") + "\n"
+    OnceDisplay("recovery_key", stringResource(view.title), listOfNotNull(stringResource(R.string.recovery_key_lead, installation),
+        view.note?.let { stringResource(it) }), view.key.value, fileText, stringResource(R.string.recovery_key_file_name, host),
+        stringResource(R.string.recovery_key_saved_title), stringResource(R.string.recovery_key_saved_body),
+        stringResource(R.string.recovery_key_saved_confirm), onSaved, sdkInt) { KeyCard(view.key) }
+}
+
+/**
+ * The account's recovery codes, shown once (account-security.md "Codes display"), under the key display's rules. [replaced]
+ * says the old ones stopped working. The date is the phone's: the server sends none with the codes.
+ */
+@Composable
+internal fun RecoveryCodesDisplay(codes: RecoveryCodes, replaced: Boolean, installation: String, host: String, username: String,
+    onSaved: () -> Unit, sdkInt: Int = Build.VERSION.SDK_INT) {
+    val date = remember { java.time.LocalDate.now().toString() }
+    val fileText = (listOf(stringResource(R.string.recovery_codes_title), host, username, date).filter { it.isNotEmpty() } +
+        stringResource(R.string.recovery_codes_file_note) + "" + codes.values).joinToString("\n") + "\n"
+    OnceDisplay("recovery_codes", stringResource(R.string.recovery_codes_title), listOfNotNull(
+        stringResource(R.string.recovery_codes_lead, installation), stringResource(R.string.recovery_codes_replaced).takeIf { replaced }),
+        codes.values.joinToString("\n"), fileText, stringResource(R.string.recovery_codes_file_name, host),
+        stringResource(R.string.recovery_codes_saved_title), stringResource(R.string.recovery_codes_saved_body),
+        stringResource(R.string.recovery_codes_saved_confirm), onSaved, sdkInt) { CodesCard(codes) }
+}
+
+/** The full-screen display for something shown once; [prefix] starts every test tag. */
+@Composable
+private fun OnceDisplay(prefix: String, title: String, lines: List<String>, copyText: String, fileText: String, fileName: String,
+    savedTitle: String, savedBody: String, savedConfirm: String, onSaved: () -> Unit, sdkInt: Int, card: @Composable () -> Unit) {
     val root = LocalView.current
-    DisposableEffect(activity, root) {
-        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    SecureWindow()
+    DisposableEffect(root) {
         val autofill = root.importantForAutofill
         root.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        onDispose {
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            root.importantForAutofill = autofill
-        }
+        onDispose { root.importantForAutofill = autofill }
     }
     var confirming by rememberSaveable { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     var fileFailed by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val fileText = listOf(host, username, view.key.value, view.createdAt.orEmpty(),
-        stringResource(R.string.recovery_key_file_warning)).filter { it.isNotEmpty() }.joinToString("\n") + "\n"
-    val fileName = stringResource(R.string.recovery_key_file_name, host)
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -107,39 +130,38 @@ internal fun RecoveryKeyDisplay(view: RecoveryKeyView, installation: String, hos
         }
     }
     BackHandler { confirming = true }
-    Surface(Modifier.fillMaxSize().testTag("recovery_key_display"), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize().testTag("${prefix}_display"), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(view.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.recovery_key_lead, installation))
-                view.note?.let { Text(stringResource(it)) }
-                KeyCard(view.key)
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                lines.forEach { Text(it) }
+                card()
                 // API 26–32 has no sensitive-clip flag: the keyboard may keep a copy (PL wording).
                 KeyActions(clipboardLine = sdkInt < 33,
-                    copy = { LanternOutlinedButton(onClick = { copied = copyKey(context, view.key, sdkInt) },
-                        modifier = Modifier.testTag("recovery_key_copy")) { Text(stringResource(R.string.recovery_key_copy)) } },
+                    copy = { LanternOutlinedButton(onClick = { copied = copySecret(context, copyText, sdkInt) },
+                        modifier = Modifier.testTag("${prefix}_copy")) { Text(stringResource(R.string.recovery_key_copy)) } },
                     save = { LanternOutlinedButton(onClick = { fileFailed = false; save.launch(fileName) },
-                        modifier = Modifier.testTag("recovery_key_save_file")) { Text(stringResource(R.string.recovery_key_save_file)) } })
-                if (copied) Text(stringResource(R.string.recovery_key_copied), Modifier.testTag("recovery_key_copied")
+                        modifier = Modifier.testTag("${prefix}_save_file")) { Text(stringResource(R.string.recovery_key_save_file)) } })
+                if (copied) Text(stringResource(R.string.recovery_key_copied), Modifier.testTag("${prefix}_copied")
                     .semantics { liveRegion = LiveRegionMode.Polite })
                 if (fileFailed) InlineError(stringResource(R.string.recovery_key_file_failed))
-                PrimaryButton(onClick = { confirming = true }, modifier = Modifier.fillMaxWidth().testTag("recovery_key_continue")) {
+                PrimaryButton(onClick = { confirming = true }, modifier = Modifier.fillMaxWidth().testTag("${prefix}_continue")) {
                     Text(stringResource(R.string.recovery_key_continue))
                 }
             }
         }
     }
     if (confirming) AlertDialog(onDismissRequest = { confirming = false },
-        title = { Text(stringResource(R.string.recovery_key_saved_title)) },
+        title = { Text(savedTitle) },
         // P-220: the body scrolls, so Go back and I've saved it stay reachable at large text on a short window.
-        text = { io.github.thiesi.chitchat.core.ui.DialogScrollBody(Modifier.testTag("recovery_key_saved_body")) {
-            Text(stringResource(R.string.recovery_key_saved_body))
+        text = { io.github.thiesi.chitchat.core.ui.DialogScrollBody(Modifier.testTag("${prefix}_saved_body")) {
+            Text(savedBody)
         } },
-        dismissButton = { LanternTextButton(onClick = { confirming = false }, Modifier.testTag("recovery_key_go_back")) {
+        dismissButton = { LanternTextButton(onClick = { confirming = false }, Modifier.testTag("${prefix}_go_back")) {
             Text(stringResource(R.string.recovery_key_go_back))
         } },
-        confirmButton = { LanternTextButton(onClick = { confirming = false; onSaved() }, Modifier.testTag("recovery_key_saved")) {
-            Text(stringResource(R.string.recovery_key_saved_confirm))
+        confirmButton = { LanternTextButton(onClick = { confirming = false; onSaved() }, Modifier.testTag("${prefix}_saved")) {
+            Text(savedConfirm)
         } })
 }
 
@@ -200,9 +222,26 @@ private fun KeyCard(key: RecoveryKey) {
     }
 }
 
+/** The codes, numbered, one per line and whole at any text size; TalkBack spells each one. */
+@Composable
+private fun CodesCard(codes: RecoveryCodes) {
+    Surface(color = ChitChatTheme.colors.raised, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().testTag("recovery_codes_card")) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            codes.values.forEachIndexed { index, code ->
+                val spoken = stringResource(R.string.recovery_codes_spoken, index + 1, codes.values.size, code.toList().joinToString(" "))
+                Row(Modifier.testTag("recovery_code_${index + 1}").clearAndSetSemantics { contentDescription = spoken },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("${index + 1}.", color = ChitChatTheme.colors.textMuted)
+                    Text(code, fontFamily = FontFamily.Monospace, color = ChitChatTheme.colors.text)
+                }
+            }
+        }
+    }
+}
+
 /** Puts the key in the clipboard; sensitive on API 33+ (no preview, kept out of keyboard history). Never cleared later. */
-internal fun copyKey(context: android.content.Context, key: RecoveryKey, sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
-    val clip = ClipData.newPlainText(context.getString(R.string.app_name), key.value)
+internal fun copySecret(context: android.content.Context, secret: String, sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
+    val clip = ClipData.newPlainText(context.getString(R.string.app_name), secret)
     // ClipDescription.EXTRA_IS_SENSITIVE's value (API 33); the literal keeps API 26–32 builds free of an inlined-API use.
     if (sdkInt >= 33) clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
     return try { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip) != null } catch (_: SecurityException) { false }

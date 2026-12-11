@@ -74,7 +74,9 @@ DELETION_DESTINATION = ROOT / "app/build/reports/androidTests/deletion-presentat
 DELETION_NAME = re.compile(r"deletion-(light|dark)-(default|font200)-(row|explanation|explanation-actions|dialog|stepup|unknown|notdeleted|waiting|endedunknown|checkfailed|signedout|scheduled|scheduled-longdate|endedrefusal)[.]png")
 STEP_UP_NAME = re.compile(r"stepup-(?:(light|dark)-(default|font200)-(export|replace|create|transfer|recovery|totp)|"
     r"light-font200-landscape-(top|end)|light-(default|font200)-totp-unavailable-nocodes)[.]png")
-RECOVERY_NAME = re.compile(r"recovery-(light|dark)-(default|font200)-(display(-api32|-reset)?(-end)?|dialog|exists|notset|notice)[.]png")
+RECOVERY_NAME = re.compile(r"recovery-(light|dark)-(default|font200)-(display(-api32|-reset)?(-end)?|dialog|exists|notset|notice)[.]png"
+    r"|account-(light|dark)-(default|font200)-(password|unconfirmed|places|places-empty|changed)[.]png"
+    r"|twostep-(light|dark)-(default|font200)-(off|setup|setup-key|setup-wrong|on|on-more|codes)[.]png")
 RESET_DESTINATION = ROOT / "app/build/reports/androidTests/reset-presentation"
 REPORT_DESTINATION = ROOT / "app/build/reports/androidTests/report-presentation"
 REPORT_NAME = re.compile(r"report-(?:light-(?:default|font200)-(?:actions-room|actions-dm|actions-own|form-room|form-dm|form-photo|"
@@ -129,7 +131,8 @@ AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-ke
     r"auth-(light|dark)-(default|font200)-mfa-totp[.]png|auth-light-(default|font200)-mfa-totp-(switched|invalid|unavailable)[.]png|"
     r"auth-invalidated-network-((light|dark)-(default|font200)|(light|dark)-font200-actions|endedrefusal-light-default)[.]png")
 RULES_DESTINATION = ROOT / "app/build/reports/androidTests/rules-presentation"
-RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png")
+RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png"
+    r"|username-(light|dark)-(default|font200)-(chooser|taken|banner)[.]png")
 GUIDELINES_DESTINATION = ROOT / "app/build/reports/androidTests/guidelines-presentation"
 GUIDELINES_NAME = re.compile(r"guidelines-(light|dark)-(default|font200)-((plain|rules|outdated)(-actions)?|create(-dialog)?)[.]png")
 FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|joined|failed|uncertain)[.]png")
@@ -496,15 +499,16 @@ def collect_guidelines():
 
 def collect_rules():
     # Rules re-acceptance (O3b3a): the dialog with "What changed" collapsed and expanded (default and 2.0) and the
-    # conversation banner at 2.0, alone and under the offline slot notice; light and dark.
-    files = list(islice(SOURCE.rglob("ccm-rules-presentation/*"), 13))
-    if (not files or len(files) > 12 or len({p.name for p in files}) != len(files)
+    # conversation banner at 2.0, alone and under the offline slot notice; light and dark (12). Choose a new username:
+    # the chooser, a taken name and the banner, default and 2.0, light and dark (12).
+    files = list(islice(SOURCE.rglob("ccm-rules-presentation/*"), 25))
+    if (not files or len(files) > 24 or len({p.name for p in files}) != len(files)
         or any(RULES_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous rules presentation output")
     RULES_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, RULES_DESTINATION / path.name)
-    print(f"Rules presentation captures collected: {len(files)} of 12.")
+    print(f"Rules presentation captures collected: {len(files)} of 24.")
 
 
 def collect_auth():
@@ -532,14 +536,16 @@ def collect_auth():
 def collect_recovery():
     # O4a2a: the key display (top and end) and the confirmation dialog at default and 200% (12). O4a2b: the Recovery key
     # screen with a key and not set up (8), and the notice at both scales (4). O4b2: the display's reset variant (2).
-    files = list(islice(SOURCE.rglob("ccm-recovery-presentation/*"), 27))
-    if (not files or len(files) > 26 or len({p.name for p in files}) != len(files)
+    # Change password, its lost answer, where you're signed in (with and without others) and the Rooms notice (20).
+    # Two-step sign-in: off, the authenticator setup with its key and a wrong code, on, and the recovery codes (28).
+    files = list(islice(SOURCE.rglob("ccm-recovery-presentation/*"), 75))
+    if (not files or len(files) > 74 or len({p.name for p in files}) != len(files)
         or any(RECOVERY_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous recovery presentation output")
     RECOVERY_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, RECOVERY_DESTINATION / path.name)
-    print(f"Recovery presentation captures collected: {len(files)} of 26.")
+    print(f"Recovery presentation captures collected: {len(files)} of 74.")
 
 
 def collect_step_up():

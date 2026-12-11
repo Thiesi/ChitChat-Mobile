@@ -3666,6 +3666,413 @@ class SessionRepositoryTest {
         assertEquals("Never resent", before, server.requestCount)
     }
 
+    // Change password (docs/milestones/account-sign-in.md).
+    private val userAfter = """{"id":7,"username":"Alice","roles":["member"],"session_version":3,"guest":false}"""
+    private fun changed() = json("""{"csrf_token":"$c","user":$userAfter}""", cookie = "SITE=fresh; Secure; HttpOnly; Path=/")
+    private suspend fun changePassword() =
+        io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open().changePassword("old-fixture", "new-fixture-value")
+    /** password.php answers with [answer]; session.php says Alice on version 2 until [after] decides otherwise. */
+    private fun passwordServer(answer: () -> MockResponse, after: () -> MockResponse) {
+        var posted = false
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v1/password.php" -> { posted = true; answer() }
+                "/api/v1/session.php" -> if (posted) after() else json(bootstrapBody(user, b))
+                "/api/v1/logout.php" -> json("""{"status":"logged_out"}""")
+                else -> error("not_found", 404)
+            }
+        }
+    }
+
+    @Test fun aChangedPasswordAdoptsTheFreshSignInAndSavesItsCookie() = runTest {
+        val push = object : PushTeardown {
+            val signIns = mutableListOf<Long?>()
+            override fun retire(origin: String?, userId: Long?): Long? = null
+            override fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?) { signIns += signedInAt }
+            override fun active() = true
+        }
+        sessions = repository(push)
+        login(); drain()
+        val before = sessions.state.value
+        clock.now += 60_000
+        passwordServer({ changed() }) { json(bootstrapBody(userAfter, c)) }
+        assertEquals(io.github.thiesi.chitchat.core.account.PasswordChange.Changed, changePassword())
+        val after = sessions.state.value
+        assertEquals(SessionPhase.AUTHENTICATED, after.phase)
+        assertEquals(3, after.user?.sessionVersion)
+        assertTrue("A new sign-in, so every old callback is fenced", after.generation > before.generation)
+        assertFalse(after.busy); assertFalse(after.passwordUnconfirmed)
+        assertEquals(io.github.thiesi.chitchat.core.account.PasswordChangedNotice(pushStopped = true), after.passwordChanged)
+        assertTrue(vault.saved!!.cookies.single().startsWith("SITE=fresh"))
+        assertEquals("Push sees a new sign-in", clock.now, push.signIns.last())
+        val sent = drain()
+        val post = sent.single { it.url.encodedPath == "/api/v1/password.php" }
+        assertEquals(b, post.headers["X-CSRF-Token"])
+        assertEquals("""{"current_password":"old-fixture","new_password":"new-fixture-value"}""", post.body?.utf8())
+        assertEquals("The fresh sign-in reads the session", "SITE=fresh", sent.last().headers["Cookie"])
+        sessions.dismissPasswordChanged(after)
+        assertNull(sessions.state.value.passwordChanged)
+    }
+
+    private suspend fun turnOffTwoStep() = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open().turnOffTwoStep()
+    private fun twoStepServer(answer: () -> MockResponse, after: () -> MockResponse) {
+        var posted = false
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v1/account/mfa/disable.php" -> { posted = true; answer() }
+                "/api/v1/session.php" -> if (posted) after() else json(bootstrapBody(user, b))
+                else -> error("not_found", 404)
+            }
+        }
+    }
+
+    /** The server ends every sign-in and answers with a new one, exactly as for a changed password. */
+    @Test fun turningTwoStepOffAdoptsTheFreshSignInAndAsksForAProofFirst() = runTest {
+        login(); drain()
+        val before = sessions.state.value
+        twoStepServer({ error("step_up_required", 403) }) { json(bootstrapBody(user, b)) }
+        val refused = runCatching { turnOffTwoStep() }.exceptionOrNull() as ApiFailure
+        assertEquals("The proof dialog follows", "step_up_required", refused.code)
+        assertEquals(before, sessions.state.value)
+        twoStepServer({ changed() }) { json(bootstrapBody(userAfter, c)) }
+        assertEquals(io.github.thiesi.chitchat.core.account.SignInRenewal.Renewed, turnOffTwoStep())
+        val after = sessions.state.value
+        assertEquals(3, after.user?.sessionVersion); assertTrue(after.generation > before.generation)
+        assertTrue(after.passwordChanged!!.twoStepOff)
+        assertEquals("One request each", 2, requests("/api/v1/account/mfa/disable.php"))
+    }
+
+    @Test fun aLostTwoStepAnswerSaysNothingAboutThePassword() = runTest {
+        login(); drain()
+        twoStepServer({ error("server_error", 500) }) { json(bootstrapBody(user, b)) }
+        assertEquals(io.github.thiesi.chitchat.core.account.SignInRenewal.NotChanged, turnOffTwoStep())
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        twoStepServer({ error("server_error", 500) }) { json(bootstrapBody()) }
+        assertEquals(io.github.thiesi.chitchat.core.account.SignInRenewal.Unknown, turnOffTwoStep())
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertFalse("The password is the same either way", sessions.state.value.passwordUnconfirmed)
+        assertEquals("Never resent", 2, requests("/api/v1/account/mfa/disable.php"))
+    }
+
+    @Test fun aWrongOrWeakPasswordLeavesTheSessionExactlyAsItWas() = runTest {
+        login(); drain()
+        val before = sessions.state.value
+        for ((code, status, expected) in listOf(
+            Triple("invalid_current_password", 403, io.github.thiesi.chitchat.core.account.PasswordChange.WrongCurrentPassword),
+            Triple("weak_password", 400, io.github.thiesi.chitchat.core.account.PasswordChange.WeakPassword))) {
+            passwordServer({ error(code, status) }) { json(bootstrapBody(user, b)) }
+            assertEquals(expected, changePassword())
+            assertEquals(before, sessions.state.value)
+        }
+        assertEquals("One request each", 2, requests("/api/v1/password.php"))
+    }
+
+    @Test fun offlineBeforeTheRequestIsDefiniteAndNeverPosts() = runTest {
+        login(); drain()
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        server.close()
+        val result = access.changePassword("old-fixture", "new-fixture-value")
+        assertTrue(result is io.github.thiesi.chitchat.core.account.PasswordChange.Failed)
+        assertFalse(sessions.state.value.passwordUnconfirmed); assertFalse(sessions.state.value.busy)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    @Test fun aLostAnswerThatNeverCommittedSaysNothingChanged() = runTest {
+        login(); drain()
+        passwordServer({ error("server_error", 500) }) { json(bootstrapBody(user, b)) }
+        assertEquals(io.github.thiesi.chitchat.core.account.PasswordChange.NotChanged, changePassword())
+        assertFalse(sessions.state.value.passwordUnconfirmed); assertFalse(sessions.state.value.busy)
+        assertEquals(2, sessions.state.value.user?.sessionVersion)
+        assertEquals("Never resent", 1, requests("/api/v1/password.php"))
+    }
+
+    @Test fun aLostAnswerThatCommittedEndsTheSessionAndTheSignInFormKnows() = runTest {
+        login(); drain()
+        passwordServer({ error("server_error", 500) }) { json(bootstrapBody()) }
+        assertEquals(io.github.thiesi.chitchat.core.account.PasswordChange.Unknown, changePassword())
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertTrue(sessions.state.value.passwordUnconfirmed)
+        sessions.connect(address())
+        assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
+        assertTrue("Still said on the sign-in form", sessions.state.value.passwordUnconfirmed)
+        assertEquals("Never resent", 1, requests("/api/v1/password.php"))
+    }
+
+    @Test fun aLostAnswerThatCannotBeCheckedStaysUnknownUntilTheNextSessionRead() = runTest {
+        login(); drain()
+        var reachable = false
+        passwordServer({ error("server_error", 500) }) { if (reachable) json(bootstrapBody(user, b)) else error("server_error", 500) }
+        assertEquals(io.github.thiesi.chitchat.core.account.PasswordChange.Unknown, changePassword())
+        assertTrue(sessions.state.value.passwordUnconfirmed)
+        reachable = true
+        sessions.refresh()
+        assertFalse("The old sign-in still works, so nothing changed", sessions.state.value.passwordUnconfirmed)
+    }
+
+    /** The server ends every old sign-in as part of the change, and that news can overtake the answer. */
+    @Test fun theOldSignInEndingMidChangeNeverEndsTheSession() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        val stale = sessions.openAccess()
+        var posted = false
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v1/password.php" -> { arrived.countDown(); release.await(10, TimeUnit.SECONDS); posted = true; changed() }
+                "/api/v1/session.php" -> json(if (posted) bootstrapBody(userAfter, c) else bootstrapBody(user, b))
+                else -> error("authentication_required", 401)
+            }
+        }
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val change = async(Dispatchers.IO) { access.changePassword("old-fixture", "new-fixture-value") }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        assertFalse("The stream's forced_logout waits for the answer", sessions.invalidateFromRealtime(stale))
+        val late = runCatching { sessions.authorized(stale) { signInPlaces() } }.exceptionOrNull()
+        assertEquals(401, (late as ApiFailure).status)
+        assertEquals("An old request's 401 doesn't end it either", SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        release.countDown()
+        assertEquals(io.github.thiesi.chitchat.core.account.PasswordChange.Changed,
+            withContext(Dispatchers.IO) { withTimeout(10_000) { change.await() } })
+        assertEquals(3, sessions.state.value.user?.sessionVersion)
+    }
+
+    @Test fun signingOutMidChangeStaysSignedOutAndEndsTheFreshSignInToo() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        login(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = holding("/api/v1/password.php", { changed() }, arrived, release) { json(bootstrapBody(user, b)) }
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val change = async(Dispatchers.IO) { access.changePassword("old-fixture", "new-fixture-value") }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        sessions.signOut()
+        release.countDown()
+        withContext(Dispatchers.IO) { withTimeout(10_000) { change.await() } }
+        assertEquals(SessionPhase.SIGNED_OUT, sessions.state.value.phase)
+        assertNull(vault.saved)
+        assertEquals("The old sign-in and the fresh one", listOf("SITE=auth", "SITE=fresh"),
+            drain().filter { it.url.encodedPath == "/api/v1/logout.php" }.map { it.headers["Cookie"] })
+    }
+
+    @Test fun signInPlacesAreOfferedOnlyByAnActualCapability() = runTest {
+        login()
+        for ((value, offered) in listOf("true" to true, "false" to false, "\"true\"" to false, "null" to false)) {
+            server.enqueue(json(bootstrapBody(user, b).replace("\"schema_version\":1", "\"schema_version\":1,\"signed_in_sessions\":$value")))
+            sessions.refresh()
+            assertEquals(value, offered, sessions.state.value.signInPlacesOffered)
+        }
+    }
+
+    @Test fun signingPlacesOutSendsOneRequestEach() = runTest {
+        login(); drain()
+        val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val id = "p".repeat(43)
+        server.enqueue(json("""{"revoked":true}"""))
+        access.signOutPlace(id)
+        assertEquals("""{"id":"$id"}""", server.takeRequest(5, TimeUnit.SECONDS)?.body?.utf8())
+        server.enqueue(json("""{"revoked_count":2}"""))
+        assertEquals(2, access.signOutOtherPlaces())
+        assertEquals("/api/v1/account/sessions/revoke-others.php", server.takeRequest(5, TimeUnit.SECONDS)?.url?.encodedPath)
+        server.enqueue(json("""{"revoked":false}"""))
+        assertEquals(FailureKind.INCOMPATIBLE, (runCatching { access.signOutPlace(id) }.exceptionOrNull() as ApiFailure).kind)
+    }
+
+    // Choose a new username (username-change.md).
+    private val renamedUser = """{"id":7,"username":"member-k7q2xm","roles":["member"],"session_version":2,"guest":false,
+        "username_change":{"required":true,"required_at":"2026-11-12T10:00:00+00:00","reason":" It was reported. ","sign_in_with_previous_username":true}}"""
+
+    @Test fun aRequiredUsernameComesFromTheSessionAndOnlyAnActualTrueRequiresIt() = runTest {
+        login()
+        assertNull(sessions.state.value.requiredUsername)
+        server.enqueue(json(bootstrapBody(renamedUser, b))); sessions.refresh()
+        val required = checkNotNull(sessions.state.value.requiredUsername)
+        assertEquals("It was reported.", required.reason); assertTrue(required.previousSignsIn)
+        assertEquals("member-k7q2xm", sessions.state.value.user?.username)
+        assertFalse("The moderator's text is never printed", sessions.state.value.toString().contains("It was reported"))
+        for (change in listOf("null", "{}", """{"required":"true","reason":"x"}""", """{"required":false,"reason":"x"}""", "[]")) {
+            server.enqueue(json(bootstrapBody(user.dropLast(1) + ""","username_change":$change}""", b))); sessions.refresh()
+            assertNull(change, sessions.state.value.requiredUsername)
+        }
+    }
+
+    @Test fun aChosenUsernameIsAdoptedIntoTheSameSession() = runTest {
+        login(); server.enqueue(json(bootstrapBody(renamedUser, b))); sessions.refresh(); drain()
+        val before = sessions.state.value
+        server.enqueue(json("""{"user":{"id":7,"username":"Rowan","roles":["member"],"session_version":2,"guest":false,"username_change":null}}"""))
+        assertEquals(io.github.thiesi.chitchat.core.account.UsernameChoice.Saved("Rowan"), sessions.chooseUsername("Rowan", before))
+        val post = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("/api/v1/account/username.php", post.url.encodedPath)
+        assertEquals("""{"username":"Rowan"}""", post.body?.utf8()); assertEquals(b, post.headers["X-CSRF-Token"])
+        val after = sessions.state.value
+        assertEquals("Rowan", after.user?.username); assertNull(after.requiredUsername)
+        assertEquals(before.generation, after.generation); assertEquals(before.user?.sessionVersion, after.user?.sessionVersion)
+    }
+
+    @Test fun usernameRefusalsAreTypedAndALostAnswerIsUnknownNeverResent() = runTest {
+        login(); server.enqueue(json(bootstrapBody(renamedUser, b))); sessions.refresh(); drain()
+        for ((reply, expected) in listOf(error("invalid_username", 400) to io.github.thiesi.chitchat.core.account.UsernameChoice.Invalid,
+            error("username_taken", 409) to io.github.thiesi.chitchat.core.account.UsernameChoice.Taken,
+            error("username_change_not_required", 409) to io.github.thiesi.chitchat.core.account.UsernameChoice.NotRequired,
+            error("server_error", 500) to io.github.thiesi.chitchat.core.account.UsernameChoice.Unknown)) {
+            server.enqueue(reply)
+            assertEquals(expected, sessions.chooseUsername("Rowan", sessions.state.value))
+            assertEquals("One request", 1, requests("/api/v1/account/username.php"))
+            assertNotNull("Still required until a session read says otherwise", sessions.state.value.requiredUsername)
+        }
+    }
+
+    @Test fun aWriteRefusedForTheUsernameIsCountedOnceAndFencedToItsSession() = runTest {
+        signedInWithAccess()
+        val api = apis.last()
+        api.onUsernameRefused?.invoke("another scope")
+        withContext(Dispatchers.Default) { settled() }
+        assertEquals(0L, sessions.state.value.usernameRefusal)
+        server.enqueue(error("username_change_required", 403)); sessions.acceptRules(4, sessions.state.value)
+        withContext(Dispatchers.Default) { withTimeout(5_000) { sessions.state.first { it.usernameRefusal > 0 } } }
+        assertEquals(1L, sessions.state.value.usernameRefusal)
+        assertFalse("Not the rules", sessions.state.value.rulesRefused)
+    }
+
+    // Guest visits (guest-access.md).
+    private val guest = """{"id":90,"username":"Guest-k7q2","roles":["guest"],"session_version":1,"guest":true,
+        "guest_expires_at":"2026-12-12 09:30:00+00"}"""
+    private fun offering(person: String = "null", csrf: String = a) = bootstrapBody(person, csrf).dropLast(1) + ""","guest_access":true}"""
+    private fun visit() = json("""{"csrf_token":"$b","user":$guest}""", 201, "SITE=guest; Secure; HttpOnly; Path=/")
+    private suspend fun visitsOffered() {
+        server.enqueue(json(offering(), cookie = "SITE=anon; Secure; HttpOnly; Path=/"))
+        sessions.connect(address()); take()
+        assertEquals(true, sessions.state.value.public?.guestVisits)
+    }
+    private suspend fun visiting() {
+        visitsOffered()
+        server.enqueue(json("""{"challenge":null}""")); server.enqueue(visit())
+        sessions.startVisit(null); take(); take()
+        assertEquals(SessionPhase.GUEST, sessions.state.value.phase)
+    }
+
+    @Test fun onlyAnActualTrueOffersAVisitAndWithoutItNothingIsSent() = runTest {
+        for (value in listOf("false", "null", "\"true\"", "1")) {
+            server.enqueue(json(bootstrapBody().dropLast(1) + ""","guest_access":$value}"""))
+            sessions.connect(address()); take()
+            assertEquals(value, false, sessions.state.value.public?.guestVisits)
+        }
+        sessions.startVisit(null)
+        assertEquals(4, server.requestCount)
+        assertEquals(GuestStart.IDLE, sessions.state.value.guestStart)
+    }
+
+    @Test fun aVisitSolvesAFreshCheckSendsOnePostAndIsNeverStored() = runTest {
+        visitsOffered()
+        server.enqueue(json("""{"challenge":{"nonce":"0123456789abcdef0123456789abcdef","bits":4}}"""))
+        server.enqueue(visit())
+        sessions.startVisit(4)
+        assertEquals("/api/v1/guest/challenge.php", take().url.encodedPath)
+        val request = take()
+        assertEquals("/api/v1/guest/start.php", request.url.encodedPath)
+        assertEquals(a, request.headers["X-CSRF-Token"])
+        val body = request.body!!.utf8()
+        assertTrue(body, body.contains(""""challenge_nonce":"0123456789abcdef0123456789abcdef"""") &&
+            body.contains(""""accepted_rules_version":4"""))
+        val state = sessions.state.value
+        assertEquals(SessionPhase.GUEST, state.phase)
+        assertTrue(state.signedIn); assertFalse(state.busy); assertFalse(state.canChangeServer)
+        assertEquals("Guest-k7q2", state.user?.username)
+        assertEquals(Instant.parse("2026-12-12T09:30:00Z"), state.visitEnds)
+        assertNull(vault.saved); assertEquals(0, vault.saves)
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test fun everyRefusedVisitIsNamedAndLeavesSigningInAlone() = runTest {
+        for ((status, code, expected) in listOf(Triple(403, "guest_access_blocked", GuestStart.BLOCKED),
+            Triple(429, "guest_limit_reached", GuestStart.FULL), Triple(403, "guest_access_disabled", GuestStart.NOT_OFFERED))) {
+            visitsOffered()
+            server.enqueue(json("""{"challenge":null}""")); server.enqueue(error(code, status))
+            sessions.startVisit(null); take(); take()
+            val state = sessions.state.value
+            assertEquals(code, expected, state.guestStart)
+            assertEquals(SessionPhase.ANONYMOUS, state.phase)
+            assertFalse(state.busy); assertFalse(state.refreshRequired); assertNull(state.error)
+            assertEquals("$code sets no session-wide wait", 0L, state.retryAtMillis)
+            assertEquals(code, expected != GuestStart.NOT_OFFERED, state.public?.guestVisits)
+        }
+        // The session still works for an ordinary sign-in.
+        server.enqueue(signedIn()); sessions.signIn("Alice", "fixture-password", false); take()
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    @Test fun aRefusedCheckSendsNoStart() = runTest {
+        visitsOffered()
+        server.enqueue(error("guest_access_disabled", 403))
+        sessions.startVisit(null)
+        assertEquals("/api/v1/guest/challenge.php", take().url.encodedPath)
+        assertEquals(GuestStart.NOT_OFFERED, sessions.state.value.guestStart)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun changedRulesAreReadAgainAndTheVisitIsNotResent() = runTest {
+        visitsOffered()
+        server.enqueue(json("""{"challenge":null}""")); server.enqueue(error("rules_version_outdated", 409))
+        server.enqueue(json(offering().dropLast(1) + publishedRules.replace("\"version\":4", "\"version\":5")))
+        sessions.startVisit(4)
+        assertEquals(listOf("/api/v1/guest/challenge.php", "/api/v1/guest/start.php", "/api/v1/session.php"),
+            List(3) { take().url.encodedPath })
+        assertEquals(GuestStart.RULES_CHANGED, sessions.state.value.guestStart)
+        assertEquals(5, sessions.state.value.public?.policies?.rules?.version)
+        assertEquals(4, server.requestCount)
+    }
+
+    /** A lost answer may be a started visit: one session read settles it, never a second start. */
+    @Test fun aLostAnswerIsSettledByASessionReadOnly() = runTest {
+        for (started in listOf(true, false)) {
+            visitsOffered()
+            server.enqueue(json("""{"challenge":null}""")); server.enqueue(error("server_error", 500))
+            sessions.startVisit(null); take(); take()
+            assertEquals(GuestStart.UNKNOWN, sessions.state.value.guestStart)
+            assertTrue(sessions.state.value.refreshRequired)
+            val before = server.requestCount
+            sessions.startVisit(null)
+            assertEquals("Nothing starts before the read", before, server.requestCount)
+            server.enqueue(json(offering(if (started) guest else "null", b)))
+            sessions.refresh()
+            assertEquals("/api/v1/session.php", take().url.encodedPath)
+            assertEquals(if (started) SessionPhase.GUEST else SessionPhase.ANONYMOUS, sessions.state.value.phase)
+            assertEquals(if (started) GuestStart.IDLE else GuestStart.NOT_STARTED, sessions.state.value.guestStart)
+            assertEquals(started, sessions.state.value.visitEnds != null)
+            if (started) { server.enqueue(json("{}")); sessions.signOut(); take() }
+        }
+    }
+
+    @Test fun aVisitThatEndsNamesTheGuestUntilTheNextConnection() = runTest {
+        visiting()
+        server.enqueue(json(offering()))
+        sessions.refresh(); take()
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertEquals("Guest-k7q2", sessions.state.value.endedVisit?.name)
+        server.enqueue(json(offering()))
+        sessions.connect(address()); take()
+        assertNull(sessions.state.value.endedVisit)
+        assertEquals(SessionPhase.ANONYMOUS, sessions.state.value.phase)
+    }
+
+    /** As on the server, every call is closed to a guest unless it opts in. */
+    @Test fun aGuestReachesOnlyWhatOptsIn() = runTest {
+        visiting()
+        val rooms = io.github.thiesi.chitchat.core.rooms.SessionRoomRepository(sessions)
+        server.enqueue(json(roomList))
+        assertEquals(1, rooms.list().size)
+        assertEquals("/api/v1/rooms/list.php", take().url.encodedPath)
+        val before = server.requestCount
+        val state = sessions.state.value
+        suspend fun closed(block: suspend () -> Unit) {
+            try { block(); fail("Open to a guest") } catch (failure: ApiFailure) { assertEquals(FailureKind.EXPIRED, failure.kind) }
+        }
+        closed { rooms.transferSnapshot(42) }
+        closed { sessions.openAccess(state) }
+        closed { io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open() }
+        closed { io.github.thiesi.chitchat.core.direct.SessionDirectRepository(sessions).inbox() }
+        assertEquals("Refused on the phone", before, server.requestCount)
+        assertNull(vault.saved)
+    }
+
     private class MemoryVault : SessionVault {
         var saved: SavedSession? = null
         var failWrites = false

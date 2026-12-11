@@ -96,8 +96,8 @@
     <string name="session_refresh_needed">That didn\'t go through because your session needs a refresh. Tap Refresh session, then try again.</string>
     <!-- #426: where Refresh session isn't on screen (a dialog over the status slot). -->
     <string name="session_refresh_needed_short">That didn\'t go through because your session needs a refresh.</string>
-    <!-- #438: 403 username_change_required; the server offers the change on its website (choose-username.php). -->
-    <string name="username_change_refused">Choose a new username before you write again. You can do that on your server’s website. You can still read everything.</string>
+    <!-- 403 username_change_required: the chooser opens by itself; this line stays at the refused write. -->
+    <string name="username_change_refused">Choose a new username to write. You can still read everything.</string>
     <string name="session_not_ready">Nothing was sent: still connecting to the server. Try again in a moment.</string>
     <!-- #442 (PL): a read refused while the session is still connecting. -->
     <string name="session_not_ready_plain">Still connecting to the server. Try again in a moment.</string>
@@ -810,6 +810,176 @@
     <string name="recovery_key_reset_note">Your old key no longer works, and your other devices were signed out.</string>
     <string name="recovery_key_go_there">Go there</string>
     <string name="recovery_key_not_now">Not now</string>
+
+    <!-- Change password and Where you're signed in (docs/milestones/account-sign-in.md). -->
+    <string name="password_change">Change password</string>
+    <string name="password_change_lead">Changing your password signs you out on all your other devices. Your recovery key keeps working.</string>
+    <string name="password_change_push">Notifications on this phone turn off, and you can turn them on again afterwards.</string>
+    <string name="password_change_drafts">Unsent messages on this phone are cleared.</string>
+    <string name="password_current">Current password</string>
+    <string name="password_current_wrong">That’s not your current password.</string>
+    <string name="password_new_rules">At least 12 characters, without your username in it.</string>
+    <string name="password_show">Show passwords</string>
+    <string name="password_changing">Changing your password…</string>
+    <string name="password_not_changed">Your password wasn’t changed. Try again.</string>
+    <string name="password_unknown_lead">Not sure your password changed.</string>
+    <string name="password_unknown_body">The server’s answer didn’t arrive. Check again once you’re connected.</string>
+    <string name="password_check">Check</string>
+    <string name="password_maybe_changed_lead">Your password may have changed.</string>
+    <string name="password_maybe_changed_body">Sign in with the new one first. If it doesn’t work, use the old one.</string>
+    <string name="password_changed">Password changed. Your other devices were signed out.</string>
+    <string name="password_changed_push">Password changed. Your other devices were signed out, and notifications on this phone are off.</string>
+    <string name="password_changed_ok">OK</string>
+    <string name="password_changed_turn_on">Turn notifications on</string>
+    <string name="places_title">Where you’re signed in</string>
+    <string name="places_row">See your other devices and sign them out</string>
+    <string name="places_lead">Your account is signed in here. This doesn’t show whether a device is online right now.</string>
+    <string name="places_this_phone">This phone</string>
+    <string name="places_only_here">You’re not signed in anywhere else.</string>
+    <string name="places_signed_in">Signed in %1$s</string>
+    <string name="places_active_hour">Active in the last hour · signed in %1$s</string>
+    <string name="places_active_today">Active today · signed in %1$s</string>
+    <string name="places_active_yesterday">Active yesterday · signed in %1$s</string>
+    <string name="places_active_on">Last active %1$s · signed in %2$s</string>
+    <string name="places_sign_out_named">Sign out %1$s</string>
+    <string name="places_signing_out">Signing out…</string>
+    <string name="places_sign_out_title">Sign out %1$s?</string>
+    <string name="places_sign_out_body">It will need to sign in again, and its notifications stop.</string>
+    <string name="places_sign_out_others">Sign out everywhere else</string>
+    <string name="places_sign_out_others_title">Sign out everywhere else?</string>
+    <string name="places_sign_out_others_body">Every other device will need to sign in again, and their notifications stop.</string>
+    <string name="places_step_up_title">Confirm it’s you to sign out your other devices</string>
+    <string name="places_signed_out">Signed out.</string>
+    <string name="places_signed_out_none">Nothing else was signed in.</string>
+    <plurals name="places_signed_out_count">
+        <item quantity="one">Signed out of %1$d other place.</item>
+        <item quantity="other">Signed out of %1$d other places.</item>
+    </plurals>
+    <string name="places_unconfirmed">The server’s answer didn’t arrive. This is how the list looks now.</string>
+    <string name="places_load_failed">Couldn’t load where you’re signed in.</string>
+    <string name="places_try_again">Try again</string>
+    <string name="places_limit">%1$s remembers a limited number of sign-ins (%2$d). A new one can sign out the one you’ve used least recently.</string>
+
+    <!-- Two-step sign-in (account-security.md, docs/milestones/two-step-sign-in.md). -->
+    <string name="two_step_title">Two-step sign-in</string>
+    <string name="two_step_lead">Two-step sign-in asks for a second step after your password: a code from your authenticator app, or your passkey. If you can’t use either, a recovery code gets you in once.</string>
+    <string name="two_step_lead_passkeys">Two-step sign-in asks for your security key or passkey after your password. If you can’t use it, a recovery code gets you in once.</string>
+    <string name="two_step_on">On</string>
+    <string name="two_step_off">Off</string>
+    <string name="two_step_on_body">Your account asks for a second step when you sign in.</string>
+    <string name="two_step_off_body">Anyone who knows your password can sign in as you.</string>
+    <string name="two_step_required">Your role on %1$s requires two-step sign-in.</string>
+    <plurals name="two_step_passkeys">
+        <item quantity="one">%1$d passkey</item>
+        <item quantity="other">%1$d passkeys</item>
+    </plurals>
+    <plurals name="two_step_codes_left">
+        <item quantity="one">%1$d recovery code left</item>
+        <item quantity="other">%1$d recovery codes left</item>
+    </plurals>
+    <plurals name="two_step_codes_left_line">
+        <item quantity="one">%1$d of your recovery codes is left.</item>
+        <item quantity="other">%1$d of your recovery codes are left.</item>
+    </plurals>
+    <string name="two_step_load_failed">Couldn’t load your two-step sign-in.</string>
+    <string name="two_step_working">Just a moment…</string>
+    <string name="two_step_added_used">Added %1$s · last used %2$s</string>
+    <string name="two_step_added_never">Added %1$s · not used yet</string>
+    <string name="two_step_remove">Remove</string>
+    <string name="two_step_step_up_title">Confirm it’s you to change two-step sign-in</string>
+    <string name="two_step_last_method">That’s your only second step, so it can’t be removed by itself. Add another one first, or turn off two-step sign-in.</string>
+    <string name="two_step_unconfirmed">The server’s answer didn’t arrive. This is how it looks now.</string>
+    <string name="two_step_rate_limited">You’ve changed your two-step sign-in a lot recently. Try again in %1$s.</string>
+    <string name="two_step_rate_limited_unknown">You’ve changed your two-step sign-in a lot recently. Try again later.</string>
+    <string name="authenticator_title">Authenticator app</string>
+    <string name="authenticator_about">An app like Google Authenticator, Aegis or your password manager that shows a new 6-digit code every 30 seconds.</string>
+    <string name="authenticator_set_up">Set up</string>
+    <string name="authenticator_new_phone">Set up on a new phone</string>
+    <string name="authenticator_only_method">To remove the authenticator app, add a passkey or turn off two-step sign-in.</string>
+    <string name="authenticator_not_working">Codes from your authenticator app aren’t working on %1$s right now. Use your passkey or a recovery code.</string>
+    <string name="authenticator_remove_title">Remove the authenticator app?</string>
+    <string name="authenticator_remove_body">Its codes will stop working.</string>
+    <string name="authenticator_turned_on">Authenticator app turned on.</string>
+    <string name="authenticator_removed">Authenticator app removed.</string>
+    <string name="authenticator_unavailable">Authenticator codes aren’t available on this server right now. Try again later.</string>
+    <string name="authenticator_setup_lead">Scan this code with an authenticator app, then enter the 6-digit code it shows.</string>
+    <string name="authenticator_setup_replace_lead">Scan this code with the authenticator app on your new phone. Your current one keeps working until you turn this on.</string>
+    <string name="authenticator_setup_time">You have 5 minutes to finish.</string>
+    <string name="authenticator_qr">QR code for your authenticator app</string>
+    <string name="authenticator_key_show">Can’t scan it, or using this phone?</string>
+    <string name="authenticator_key_hide">Hide the setup key</string>
+    <string name="authenticator_key_lead">In your authenticator app, choose to enter a setup key and paste this one. Then come back here with the code.</string>
+    <string name="authenticator_key_spoken">Setup key: %1$s</string>
+    <string name="authenticator_key_account">%1$s on %2$s</string>
+    <string name="authenticator_key_copy">Copy key</string>
+    <string name="authenticator_key_copied">Copied. Paste it into your authenticator app.</string>
+    <string name="authenticator_code_wrong">That code didn’t match. Check your phone’s time is set automatically, then try the newest code.</string>
+    <string name="authenticator_turn_on">Turn on</string>
+    <string name="authenticator_setup_expired">This setup expired. Start again for a new code.</string>
+    <string name="authenticator_setup_unknown">Not sure your authenticator app was turned on.</string>
+    <string name="authenticator_not_turned_on">It wasn’t turned on. Start again for a new code, and remove this entry from your authenticator app.</string>
+    <string name="authenticator_start_again">Start again</string>
+    <string name="passkeys_title">Passkeys</string>
+    <string name="passkeys_add_on_website">You can add a passkey on %1$s’s website.</string>
+    <string name="passkeys_last">To remove your last passkey, set up an authenticator app or turn off two-step sign-in.</string>
+    <string name="passkey_synced">Synced</string>
+    <string name="passkey_rename">Rename</string>
+    <string name="passkey_rename_named">Rename %1$s</string>
+    <string name="passkey_remove_named">Remove %1$s</string>
+    <string name="passkey_rename_title">Rename this passkey</string>
+    <string name="passkey_name">Name</string>
+    <string name="passkey_name_long">Use 80 characters or fewer.</string>
+    <string name="passkey_renamed">Passkey renamed.</string>
+    <string name="passkey_remove_title">Remove %1$s?</string>
+    <string name="passkey_remove_body">You won’t be able to use it to sign in.</string>
+    <string name="passkey_removed">Passkey removed.</string>
+    <string name="two_step_codes_title">Recovery codes</string>
+    <string name="two_step_codes_about">Each one gets you in once when you can’t use your second step.</string>
+    <string name="two_step_codes_soon">Make new codes soon.</string>
+    <string name="two_step_codes_missing">Your recovery codes didn’t reach this phone. Make new ones now.</string>
+    <string name="two_step_codes_lost_lead">We’re not sure new recovery codes were made.</string>
+    <string name="two_step_codes_lost_body">If they were, your old ones no longer work. Make new ones again.</string>
+    <string name="two_step_new_codes">Make new recovery codes</string>
+    <string name="two_step_new_codes_title">Replace your recovery codes?</string>
+    <string name="two_step_new_codes_body">Your current codes stop working right away.</string>
+    <string name="two_step_new_codes_confirm">Replace</string>
+    <string name="two_step_turn_off">Turn off two-step sign-in</string>
+    <string name="two_step_turn_off_title">Turn off two-step sign-in?</string>
+    <string name="two_step_turn_off_body">Your authenticator app, passkeys and recovery codes will stop working, and you’ll be signed out on your other devices.</string>
+    <string name="two_step_turn_off_confirm">Turn off</string>
+    <string name="two_step_not_turned_off">Two-step sign-in is still on. Try again.</string>
+    <string name="two_step_turned_off">Two-step sign-in is off. Your other devices were signed out.</string>
+    <string name="two_step_turned_off_push">Two-step sign-in is off. Your other devices were signed out, and notifications on this phone are off.</string>
+    <string name="recovery_codes_title">Save your recovery codes</string>
+    <string name="recovery_codes_lead">Each code gets you into %1$s once when you can’t use your second step. These aren’t your recovery key.</string>
+    <string name="recovery_codes_replaced">Your old codes no longer work.</string>
+    <string name="recovery_codes_spoken">Code %1$d of %2$d: %3$s</string>
+    <string name="recovery_codes_file_name">ChitChat recovery codes - %1$s.txt</string>
+    <string name="recovery_codes_file_note">Each code works once.</string>
+    <string name="recovery_codes_saved_title">Saved your recovery codes?</string>
+    <string name="recovery_codes_saved_body">You won’t see them again.</string>
+    <string name="recovery_codes_saved_confirm">I’ve saved them</string>
+
+    <!-- Choose a new username (play-readiness.md "Required username change"). -->
+    <string name="username_choose_title">Choose a new username</string>
+    <string name="username_choose_from">From %1$s’s moderators</string>
+    <string name="username_choose_no_reason">%1$s’s moderators asked you to choose a different username.</string>
+    <string name="username_choose_body">For now, your username is %1$s. Choose a new one to keep writing. You can still read everything.</string>
+    <string name="username_choose_previous">Until you choose, you can still sign in with your previous username.</string>
+    <string name="username_choose_field">New username</string>
+    <string name="username_choose_policy">3–32 characters: letters (a–z), numbers, dots, underscores or hyphens. Start with a letter or number.</string>
+    <string name="username_choose_invalid">Use 3–32 letters (a–z), numbers, dots, underscores or hyphens, starting with a letter or number.</string>
+    <string name="username_choose_taken">That username isn’t available. Try a different one.</string>
+    <string name="username_choose_unknown">Not sure your new username was saved.</string>
+    <string name="username_choose_not_changed">Your username wasn’t changed. Try again.</string>
+    <string name="username_choose_save">Save</string>
+    <string name="username_rate_wait">You’ve tried a lot of usernames recently. Try again in %1$s.</string>
+    <string name="username_rate_wait_unknown">You’ve tried a lot of usernames recently. Try again later.</string>
+    <string name="username_banner">Choose a new username to send messages.</string>
+    <string name="username_banner_choose">Choose</string>
+    <string name="username_saved">Your username is now %1$s.</string>
+    <string name="username_not_needed">You don’t need to choose a new username any more.</string>
+    <string name="username_already_chosen">You’ve already chosen a new username.</string>
 
     <!-- Password reset with the recovery key (recovery-key.md "Forgot your password?", O4b2). -->
     <string name="forgot_password">Forgot password?</string>

@@ -1,5 +1,10 @@
 # Account and security (M6): presentation specification
 
+Built so far: **Change password** and **Where you're signed in**
+([account sign-in](../milestones/account-sign-in.md), which also records where the wording became shorter or more exact
+than below), and **Two-step sign-in** ([two-step](../milestones/two-step-sign-in.md)) except adding a passkey. Set a
+password, sign-in methods and profile pictures are still to come.
+
 Status: presentation spec for the M6 account and security screens, written ahead of the
 engineering slices (technical lead, 2026-11-09). It's grounded in the ChitChat API docs at main
 `1ddd59c` (`docs/api/account.md`, `mfa.md`, `authentication.md`, `password-recovery.md`,

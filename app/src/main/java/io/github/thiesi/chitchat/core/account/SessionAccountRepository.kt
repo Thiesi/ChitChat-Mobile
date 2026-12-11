@@ -7,6 +7,8 @@ internal class SessionAccountRepository(private val sessions: SessionRepository)
     override val session = sessions.state
     override suspend fun dismissRecoveryKeyNotice(expected: io.github.thiesi.chitchat.core.session.SessionState) =
         sessions.clearRecoveryKeyUndelivered(expected)
+    override suspend fun dismissPasswordChanged(expected: io.github.thiesi.chitchat.core.session.SessionState) =
+        sessions.dismissPasswordChanged(expected)
     override suspend fun checkClosure() = sessions.checkClosure()
     override suspend fun dismissClosure() = sessions.dismissClosure()
     override suspend fun open(): AccountAccess {
@@ -22,6 +24,25 @@ internal class SessionAccountRepository(private val sessions: SessionRepository)
                 return created
             }
             override suspend fun closeAccount() = sessions.closeAccount(access)
+            override suspend fun changePassword(current: String, next: String) = sessions.changePassword(access, current, next)
+            override suspend fun signInPlaces() = sessions.authorized(access) { signInPlaces() }
+            override suspend fun signOutPlace(id: String) =
+                sessions.authorized(access, RateBudget.SESSIONS_MANAGEMENT) { revokePlace(id, access.csrf) }
+            override suspend fun signOutOtherPlaces() =
+                sessions.authorized(access, RateBudget.SESSIONS_MANAGEMENT) { revokeOtherPlaces(access.csrf) }
+            override suspend fun twoStepStatus() = sessions.authorized(access) { twoStepStatus() }
+            override suspend fun beginAuthenticator() = sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { beginAuthenticator(access.csrf) }
+            // Three server policies count a confirm, so its 429 keeps the session-wide wait (like verifyTotp).
+            override suspend fun confirmAuthenticator(setup: AuthenticatorSetup, code: String) =
+                sessions.authorized(access) { confirmAuthenticator(setup.id, code, access.csrf) }
+            override suspend fun cancelAuthenticator(setup: AuthenticatorSetup) =
+                sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { cancelAuthenticator(setup.id, access.csrf) }
+            override suspend fun removeAuthenticator() = sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { removeAuthenticator(access.csrf) }
+            override suspend fun renamePasskey(id: Long, label: String) =
+                sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { renamePasskey(id, label, access.csrf) }
+            override suspend fun removePasskey(id: Long) = sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { removePasskey(id, access.csrf) }
+            override suspend fun replaceRecoveryCodes() = sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { replaceRecoveryCodes(access.csrf) }
+            override suspend fun turnOffTwoStep() = sessions.turnOffTwoStep(access)
             override suspend fun recoveryKeyAfterRefresh() = try { sessions.recoveryKeyAfterRefresh(access) }
                 catch (_: io.github.thiesi.chitchat.core.network.ApiFailure) { null }
             override suspend fun verifyTotp(code: String) = sessions.authorized(access) { verifyTotp(code, access.csrf) }

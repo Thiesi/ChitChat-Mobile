@@ -12,7 +12,7 @@ import io.github.thiesi.chitchat.core.session.SessionState
 internal class SessionMessageReactionRepository(private val sessions: SessionRepository) : MessageReactionOperations {
     override suspend fun setRoom(expected: SessionState, original: RoomMessage, emoji: ReactionEmoji,
         selected: Boolean): List<MessageReaction> {
-        val access = sessions.openAccess(expected)
+        val access = sessions.openAccess(expected, guests = true)
         return sessions.authorized(access, RateBudget.ROOM_MESSAGE_MUTATION) { setRoomReaction(original, emoji, selected, access.csrf, access.userId) }
     }
 
