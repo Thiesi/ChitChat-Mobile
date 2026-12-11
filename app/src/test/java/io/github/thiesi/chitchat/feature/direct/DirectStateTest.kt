@@ -95,6 +95,18 @@ class DirectStateTest {
         api.session.value = SessionState(generation = 2, phase = SessionPhase.SIGNED_OUT); runCurrent()
         api.searchGate!!.complete(Unit); runCurrent(); assertNull(command.state.value)
     }
+    @Test fun anEditDropsTheLookupEvenWhenTheSameTextIsTypedAgain() = runTest(dispatcher) {
+        val command = DirectCommandViewModel(api); runCurrent()
+        api.searchGate = CompletableDeferred(); api.ignoreCancellation = true
+        command.run(api.session.value, 42, "/dm Peer", "Peer", ""); runCurrent()
+        command.edited(42, "/dm Peer"); command.edited(43, "Another room's text")
+        assertEquals(DirectCommandStep.LOOKING, command.state.value!!.step)
+        command.edited(42, "/dm Pee"); assertNull(command.state.value)
+        command.edited(42, "/dm Peer"); api.searchGate!!.complete(Unit); runCurrent()
+        assertNull("Only Send looks somebody up", command.state.value)
+        command.run(api.session.value, 42, "/dm Peer", "Peer", ""); runCurrent()
+        assertEquals("And a new Send still does", DirectCommandStep.FOUND, command.state.value!!.step)
+    }
     @Test fun aStartedDraftWaitsInItsConversationAndNeverReplacesOne() = runTest(dispatcher) {
         val session = api.session.value
         assertTrue(thread.startDraft(session, 8, "Peer", "From the room")); assertEquals(0, api.sends)

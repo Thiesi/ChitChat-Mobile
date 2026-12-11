@@ -94,6 +94,16 @@ class AutomaticRetryTest {
             user = SessionUser(7, "Viewer", listOf("member"), 1, false)).retriesAutomatically())
     }
 
+    /** The title: "Can't reach your server" wherever the sign-in is only unasked, "not signed in" where it ended. */
+    @Test fun onlyAnEndedSignInIsCalledEnded() {
+        fun page(failure: ApiFailure?) = SessionState(phase = SessionPhase.INVALIDATED, error = failure)
+        for (kind in listOf(FailureKind.NETWORK, FailureKind.TIMEOUT, FailureKind.TLS)) assertTrue("$kind", page(ApiFailure(kind)).serverUnreachable())
+        for (status in listOf(429, 500, 503)) assertTrue("$status", page(ApiFailure(FailureKind.HTTP, status)).serverUnreachable())
+        for (failure in listOf(null, ApiFailure(FailureKind.EXPIRED), ApiFailure(FailureKind.HTTP, 401), ApiFailure(FailureKind.STORAGE)))
+            assertFalse("$failure", page(failure).serverUnreachable())
+        assertFalse("A storage warning", offline.copy(storageWarning = true).serverUnreachable())
+    }
+
     // TL condition 1: the network edge.
     @Test fun aColdStartMakesOneRequest() {
         val sessions = Sessions(SessionState())
