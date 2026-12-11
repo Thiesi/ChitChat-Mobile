@@ -435,8 +435,12 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
      */
     internal suspend fun profilePicture(userId: Long, ifNoneMatch: String?): io.github.thiesi.chitchat.core.media.PictureReply {
         validateProfileTarget(userId, null)
+        return picture("avatars/show.php?user_id=$userId", ifNoneMatch)
+    }
+
+    private suspend fun picture(path: String, ifNoneMatch: String?): io.github.thiesi.chitchat.core.media.PictureReply {
         if (retiring) throw kotlinx.coroutines.CancellationException("Session retired")
-        val call = images.newCall(Request.Builder().url(origin.resolve("api/v1/avatars/show.php?user_id=$userId")!!)
+        val call = images.newCall(Request.Builder().url(origin.resolve("api/v1/$path")!!)
             .header("Accept", "image/webp").apply { ifNoneMatch?.let { header("If-None-Match", it) } }.build())
         val reply = suspendCancellableCoroutine<io.github.thiesi.chitchat.core.media.PictureReply> { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
@@ -517,6 +521,31 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         confirmed("moderation/guest-block.php", apiJson.encodeToString(GuestBlockRequest(userId, seconds, reason)), csrf, "blocked")
     private suspend fun confirmed(path: String, body: String, csrf: String, expected: String) {
         if (decode<RoomStatusReply>(request(path, body, csrf).require200()).status != expected) throw ApiFailure(FailureKind.INCOMPATIBLE)
+    }
+
+    // Reports (moderation-reports.md). One report can hold as many copies of a message as there were reporters.
+    suspend fun reportCases(filter: io.github.thiesi.chitchat.core.moderation.CaseFilter, before: Long?, limit: Int): io.github.thiesi.chitchat.core.moderation.CasePage {
+        val path = "moderation/cases.php?status=${filter.status?.wire ?: "all"}&limit=$limit" + (before?.let { "&before_id=$it" } ?: "") +
+            (filter.people?.let { "&subject_kind=" + if (it) "user" else "message" } ?: "") + (filter.personId?.let { "&subject_user_id=$it" } ?: "")
+        val page = decode<CasesReply>(request(path).require200()).domain(before)
+        // An older server ignores the person and answers with everyone's reports, which must never pass as theirs.
+        incompatibleUnless(filter.personId == null || page.counts != null && page.cases.all { it.person.id == filter.personId })
+        return page
+    }
+    suspend fun reportCase(id: Long): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail =
+        caseReply(id, request("moderation/case.php?case_id=$id", maxBytes = BULK_MESSAGE_MAX_BYTES))
+    suspend fun reportedPicture(id: Long): ByteArray? = when (val reply = picture("moderation/case-avatar.php?case_id=$id", null)) {
+        is io.github.thiesi.chitchat.core.media.PictureReply.Found -> reply.bytes
+        else -> null
+    }
+    suspend fun claimReport(id: Long, claim: Boolean, csrf: String): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail =
+        caseReply(id, request("moderation/claim.php", apiJson.encodeToString(ClaimRequest(id, claim)), csrf, maxBytes = BULK_MESSAGE_MAX_BYTES))
+    suspend fun closeReport(id: Long, outcome: io.github.thiesi.chitchat.core.moderation.CaseOutcome, note: String?, csrf: String): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail =
+        caseReply(id, request("moderation/resolve.php", apiJson.encodeToString(CloseCaseRequest(id, outcome.status.wire, outcome.wire, note)), csrf,
+            maxBytes = BULK_MESSAGE_MAX_BYTES))
+    private suspend fun caseReply(id: Long, raw: RawReply): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail {
+        raw.require200()
+        return caseDetail(decode<CaseSummaryReply>(raw).case, decode<CaseExtrasReply>(raw).case, id)
     }
 
     suspend fun profile(userId: Long, roomId: Long?): ProfileSnapshot {

@@ -26,7 +26,7 @@ place"), `guest-access.md` and `username-change.md`.
 - **Memory only.** The reason is never stored or logged. Leaving the screen drops the sheet; a decision that was already sent
   still finishes.
 
-Not here yet: removing someone's message, the queue of reports, and the rest of administration.
+The queue of reports opens the same sheet ([reports](report-queue.md)). Not here yet: removing someone's message, and the rest of administration.
 
 Tests: `ModerationProtocolTest` (every request, the clock, unusable facts), `ModerationViewModelTest`,
 `ModerationPresentationTest` (captures `moderate-person-*` in `find-people-presentation`).

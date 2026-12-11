@@ -138,7 +138,8 @@ GUIDELINES_NAME = re.compile(r"guidelines-(light|dark)-(default|font200)-((plain
     r"guest-(light|dark)-(default|font200)-(explainer|agreement|you|ended|question)[.]png")
 FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|joined|failed|uncertain)[.]png|"
     r"manage-room-(light|dark)-(default|font200)-(list|member|remove|unsure|settings|settings-guests|invite|create|create-taken)[.]png|"
-    r"moderate-person-(light|dark)-(default|font200)-(sheet|mute|ban|unsure)[.]png")
+    r"moderate-person-(light|dark)-(default|font200)-(sheet|mute|ban|unsure)[.]png|"
+    r"reports-(light|dark)-(default|font200)-(list|message|close|direct)[.]png")
 ONBOARDING_NAME = re.compile(r"onboarding-(light|dark)-(default|font200)-(welcome|address|foundtop|found|failure|found-termsprivacy|found-all)[.]png")
 UPDATE_DESTINATION = ROOT / "app/build/reports/androidTests/update-presentation"
 UPDATE_NAME = re.compile(r"update-(light|dark)-(default|font200)-(setup|session)(-actions)?[.]png")
@@ -480,14 +481,15 @@ def collect_find_people():
     # Manage room: the room and its people, one person's choices, removing them, a lost answer, the settings, guests about
     # to leave, Invite someone, and New room with and without a taken short name; the same four (36).
     # Moderating someone: what can be done, muting, banning, and a lost answer; the same four (16).
-    files = list(islice(SOURCE.rglob("ccm-find-people-presentation/*"), 69))
-    if (not files or len(files) > 68 or len({p.name for p in files}) != len(files)
+    # Reports: the list, a message, closing it, and a direct message; the same four (16).
+    files = list(islice(SOURCE.rglob("ccm-find-people-presentation/*"), 85))
+    if (not files or len(files) > 84 or len({p.name for p in files}) != len(files)
         or any(FIND_PEOPLE_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous Find your people presentation output")
     FIND_PEOPLE_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, FIND_PEOPLE_DESTINATION / path.name)
-    print(f"Find your people presentation captures collected: {len(files)} of 68.")
+    print(f"Find your people presentation captures collected: {len(files)} of 84.")
 
 
 def collect_guidelines():

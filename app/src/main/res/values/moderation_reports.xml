@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The You tab's entry. -->
+    <string name="cases_looking_after">Looking after %1$s</string>
+    <string name="cases_title">Reports</string>
+    <string name="cases_none_open">No open reports</string>
+    <plurals name="cases_open">
+        <item quantity="one">%1$d open</item>
+        <item quantity="other">%1$d open</item>
+    </plurals>
+    <string name="cases_open_more">%1$d+ open</string>
+
+    <!-- The list. %1$s is a person; a message is always someone's message. -->
+    <string name="cases_status_all">All</string>
+    <string name="cases_status_open">Open</string>
+    <string name="cases_status_review">Claimed</string>
+    <string name="cases_status_resolved">Resolved</string>
+    <string name="cases_status_dismissed">Dismissed</string>
+    <string name="cases_kind_all">Everything</string>
+    <string name="cases_kind_messages">Messages</string>
+    <string name="cases_kind_people">People</string>
+    <string name="cases_about_message">%1$s’s message</string>
+    <string name="cases_in_room">In %1$s</string>
+    <string name="cases_room_gone">In %1$s (deleted)</string>
+    <string name="cases_direct">Direct message</string>
+    <string name="cases_everywhere">Not about one room</string>
+    <plurals name="cases_reports">
+        <item quantity="one">%1$d report</item>
+        <item quantity="other">%1$d reports</item>
+    </plurals>
+    <string name="cases_claimed_by">Claimed by %1$s</string>
+    <string name="cases_claimed_by_you">Claimed by you</string>
+    <string name="cases_person_filter">Only about %1$s</string>
+    <string name="cases_person_filter_clear">Show everyone’s</string>
+    <string name="cases_empty_rooms">No open reports in the rooms you look after.</string>
+    <string name="cases_empty_filter">No reports match.</string>
+    <string name="cases_more">Show more</string>
+    <string name="cases_refused">You don’t look after any reports on this server.</string>
+    <string name="cases_load_failed">Couldn’t load the reports. Check your connection, then try again.</string>
+
+    <!-- One report. -->
+    <string name="case_title">Report</string>
+    <string name="case_number">Report %1$d</string>
+    <string name="case_gone">This report isn’t available to you any more.</string>
+    <string name="case_load_failed">Couldn’t load this report. Check your connection, then try again.</string>
+    <string name="case_closed">%1$s: %2$s</string>
+    <string name="case_closed_by">Closed by %1$s on %2$s</string>
+    <string name="case_closed_on">Closed on %1$s</string>
+    <string name="case_note">Note: %1$s</string>
+
+    <string name="case_message">The message</string>
+    <string name="case_messages">The message, as it was reported each time</string>
+    <string name="case_message_private">You only see the reported message. The rest of their conversation stays private.</string>
+    <string name="case_message_kept">This is how it was when it was reported. It may have been changed or deleted since.</string>
+    <string name="case_message_edited">%1$s, edited</string>
+    <string name="case_message_empty">No text</string>
+    <string name="case_file">File: %1$s, %2$s, %3$s</string>
+    <string name="case_person">The person</string>
+    <string name="case_name_then">Name when reported: %1$s</string>
+    <string name="case_name_now">Name now: %1$s</string>
+    <string name="case_picture_then">Picture when first reported</string>
+    <string name="case_picture_none">They had no picture when they were first reported.</string>
+    <string name="case_picture_failed">Couldn’t load the picture from the report.</string>
+    <string name="case_picture_changed">Their picture has changed since then.</string>
+
+    <string name="case_claim">Claim</string>
+    <string name="case_claim_hint">Claiming tells the other moderators that you’re looking into it.</string>
+    <string name="case_release">Release</string>
+    <string name="case_act">Take action…</string>
+    <string name="case_close">Close report…</string>
+    <string name="case_powerless">There’s nothing you can do to this person.</string>
+    <string name="case_person_gone">This account doesn’t exist any more.</string>
+
+    <string name="case_reports">What people said</string>
+    <string name="case_category_other">Another reason</string>
+    <string name="case_history">All reports about %1$s</string>
+    <string name="case_history_counts">%1$d open, %2$d claimed, %3$d resolved, %4$d dismissed</string>
+
+    <!-- Closing it. -->
+    <string name="case_close_title">Close this report?</string>
+    <string name="case_close_body">This only records what came of it. It doesn’t do anything to %1$s or the message, and the people who reported it aren’t told.</string>
+    <string name="case_close_question">What came of it?</string>
+    <string name="case_outcome_none">No rule was broken</string>
+    <string name="case_outcome_content">The message or file was removed</string>
+    <string name="case_outcome_warned">I warned them</string>
+    <string name="case_outcome_warned_help">For example in a direct message. The app doesn’t send a warning.</string>
+    <string name="case_outcome_restricted">They were muted, removed or banned</string>
+    <string name="case_outcome_picture">Their profile picture was removed</string>
+    <string name="case_outcome_name">They have to choose a new username</string>
+    <string name="case_outcome_other">Something else</string>
+    <string name="case_outcome_warned_done">They were warned</string>
+    <string name="case_close_note">Note</string>
+    <string name="case_close_note_optional">Note (optional)</string>
+    <string name="case_close_note_seen">Only moderators see this note.</string>
+    <string name="case_close_confirm">Close report</string>
+
+    <string name="case_done_claimed">You’ve claimed this report.</string>
+    <string name="case_done_released">This report is open for anyone again.</string>
+    <string name="case_done_closed">This report is closed.</string>
+    <string name="case_taken">%1$s already claimed this report.</string>
+    <string name="case_taken_someone">Someone else already claimed this report.</string>
+    <string name="case_already_closed">Someone else already closed this report.</string>
+</resources>

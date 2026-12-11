@@ -137,6 +137,12 @@ enum class RateBudget {
      * none.
      */
     MODERATION_ACTION,
+
+    /**
+     * `moderation_queue`: `public/api/v1/moderation/cases.php:21`, `case.php:21` and `case-avatar.php:20`, each before
+     * ReportService. One shared budget for reading reports.
+     */
+    MODERATION_QUEUE,
 }
 
 /**
