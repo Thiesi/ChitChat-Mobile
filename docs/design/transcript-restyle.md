@@ -1,6 +1,8 @@
 # Transcript restyle: implementation specification
 
-Status: implementation-ready spec for restyling the room and DM transcripts and their
+Status: bubbles, runs, day separators, pebbles and reactions are
+[shipped](../milestones/transcript-bubbles.md); the header, composer, its notices, the jump pill and the loading
+placeholders are not. Implementation-ready spec for restyling the room and DM transcripts and their
 composers. It follows the [theme foundation](theme-foundation.md) and
 [navigation shell](navigation-shell.md) slices, and the coordinator schedules it. Mockups:
 `RoomCrowded`, `RoomEmpty`, `DirectThread`, `Offline`, `AdminRoom` and their AMOLED variants.

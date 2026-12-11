@@ -126,7 +126,7 @@ private fun ReceivedImageFrame(attachment: MessageAttachment, direct: Boolean, m
         val openLabel = stringResource(R.string.image_open)
         val actionsLabel = stringResource(R.string.message_actions)
         val screen = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
-        Box(Modifier.size(size.widthDp.dp, size.heightDp.dp).clip(FrameShape).background(colors.raised)
+        Box(Modifier.size(size.widthDp.dp, size.heightDp.dp).clip(FrameShape).background(colors.surface)
             .then(if (dashed) Modifier.drawBehind {
                 drawRoundRect(outline, cornerRadius = CornerRadius(14.dp.toPx()),
                     style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
@@ -138,7 +138,7 @@ private fun ReceivedImageFrame(attachment: MessageAttachment, direct: Boolean, m
             when (state) {
                 is ImageState.Loaded -> state.image.bitmap?.let { bitmap ->
                     val image = remember(bitmap) { bitmap.asImageBitmap() }
-                    // Contain-fit: the frame takes the image's ratio, and a clamped frame letterboxes on raised (no crop).
+                    // Contain-fit: the frame takes the image's ratio, and a clamped frame letterboxes on surface (no crop).
                     Image(image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 }
                 ImageState.Loading -> FrameLoading()
@@ -235,10 +235,10 @@ private fun ReceivedFileCard(attachment: MessageAttachment, direct: Boolean, mod
     val actions = if (transfers == null) emptyList() else listOfNotNull(openLabel.takeIf { !apk }, saveLabel)
     val label = (listOfNotNull(androidx.core.text.BidiFormatter.getInstance().unicodeWrap(name), type, size) + actions).joinToString(", ")
     Surface(modifier.widthIn(max = 320.dp).semantics(mergeDescendants = true) { contentDescription = label }
-        .testTag("attachment_card:${attachment.id}"), color = colors.raised, shape = FrameShape) {
+        .testTag("attachment_card:${attachment.id}"), color = colors.surface, contentColor = colors.text, shape = FrameShape) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).background(colors.surface, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(40.dp).background(colors.raised, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_document), contentDescription = null, Modifier.size(24.dp), tint = colors.textMuted)
                 }
                 Column(Modifier.padding(start = 12.dp)) {

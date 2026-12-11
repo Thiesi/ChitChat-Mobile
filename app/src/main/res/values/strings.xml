@@ -314,7 +314,7 @@
     <string name="typing_enable">Turn on typing sharing</string>
     <string name="typing_saving">Saving typing preference…</string>
     <string name="typing_unconfirmed">The change was not confirmed and will not be retried automatically. Refresh before trying again.</string>
-    <string name="ignore_author_actions">Room actions for %1$s</string>
+    <string name="ignore_author_actions">Ignore options for %1$s</string>
     <string name="room_drafts_title">Saved room drafts</string>
     <string name="room_drafts_count">Saved room drafts (%1$d)</string>
     <string name="room_drafts_scope">Drafts stay only in this app’s memory for this account and server. Signing out or closing the app process clears them. Discard removes local text only; it cannot retract a message already accepted by the server.</string>
@@ -494,6 +494,7 @@
     <string name="message_search_error">Search could not be completed. Review your input before choosing Search or Retry.</string>
     <string name="profile_title">Profile</string>
     <string name="profile_open">View profile</string>
+    <string name="profile_open_person">Profile of %1$s</string>
     <string name="profile_loading">Loading profile…</string>
     <string name="profile_member_since">Member since %1$s</string>
     <string name="profile_visit_since">Guest visit started %1$s</string>
