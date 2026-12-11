@@ -214,8 +214,8 @@ class ReceivedFilesJourneyTest {
 
     @Test fun bothDisclosuresNameWhatIsStillMissing() {
         // PL (#310 J3): the F3 wording; the signed-in form has no development prefix.
-        // F5 (PL): saving, opening and sharing shipped, so only profile pictures and guest invite links remain.
-        val missing = "Not in the app yet: profile pictures and guest invite links."
+        // F5 (PL): saving, opening and sharing shipped, so only changing your own picture and guest invite links remain.
+        val missing = "Not in the app yet: changing your profile picture, and guest invite links."
         assertEquals("This is a development build. $missing", context.getString(R.string.preview_limit))
         assertEquals(missing, context.getString(R.string.auth_preview_limit))
     }

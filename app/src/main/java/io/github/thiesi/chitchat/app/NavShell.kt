@@ -162,7 +162,7 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
     @Composable fun Row(text: Int, tag: String, onClick: () -> Unit) =
         LanternTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) { Text(stringResource(text)) }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        session.user?.let { user -> ProfileHeader(user.username, user.roles) }
+        session.user?.let { user -> ProfileHeader(user.username, user.id, user.roles) }
         if (onChooseUsername != null && session.requiredUsername != null && !session.updateRequired)
             Row(R.string.username_choose_title, "you_choose_username", onChooseUsername)
         Column {
@@ -215,14 +215,12 @@ private fun LegalNoticeRow(session: SessionState, server: String?) {
 private val GLOBAL_ROLES = listOf("super_admin" to R.string.role_super_admin, "admin" to R.string.role_admin,
     "chat_admin" to R.string.role_chat_admin, "global_moderator" to R.string.role_global_moderator)
 
-/** You's header: initial pebble, username and a display-only badge for the highest reported global role. */
+/** You's header: your picture or initial, username and a display-only badge for the highest reported global role. */
 @Composable
-private fun ProfileHeader(username: String, roles: List<String>) {
+private fun ProfileHeader(username: String, userId: Long, roles: List<String>) {
     val colors = ChitChatTheme.colors
     Row(Modifier.testTag("you_header"), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).background(colors.raised, CircleShape), contentAlignment = Alignment.Center) {
-            Text(username.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = colors.text)
-        }
+        io.github.thiesi.chitchat.core.ui.Pebble(username, userId, size = 48.dp)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(username, style = MaterialTheme.typography.titleLarge)
             GLOBAL_ROLES.firstOrNull { it.first in roles }?.let { (_, label) ->

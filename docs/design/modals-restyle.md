@@ -106,7 +106,6 @@ with its existing re-fencing.
   - the server badge text (`profile_badge`) as a steward-outlined pill when present;
   - "Member since {date}" or, for guests, "Visiting since {date}" (a guest date is the visit
     start, M5f1).
-- The "read-only" explanation (`profile_read_only`) as a muted caption.
 - Actions: **Refresh** (existing, same gating and new-reference semantics) and **Close**.
   With ChitChat#159, **Report {name}…** sits below Refresh when the profile allows it
   (reporting.md, "Report a person"). No other actions. Avatar availability hints authorize no

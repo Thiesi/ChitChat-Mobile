@@ -14,7 +14,7 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="saved_server">Your server</string>
-    <string name="preview_limit">This is a development build. Not in the app yet: profile pictures and guest invite links.</string>
+    <string name="preview_limit">This is a development build. Not in the app yet: changing your profile picture, and guest invite links.</string>
     <string name="change_server">Change server</string>
     <string name="forget_server">Forget server</string>
     <string name="forget_title">Forget this server?</string>
@@ -57,7 +57,7 @@
     <string name="totp_unavailable_use_recovery">Authenticator codes aren’t working on %1$s right now. Use a recovery code.</string>
     <string name="totp_unavailable_try_later">Authenticator codes aren’t working on %1$s right now. Try again later.</string>
     <string name="signed_in_as">Signed in as %1$s</string>
-    <string name="auth_preview_limit">Not in the app yet: profile pictures and guest invite links.</string>
+    <string name="auth_preview_limit">Not in the app yet: changing your profile picture, and guest invite links.</string>
     <string name="session_retention">Your session is encrypted on this device. Sign in again after seven inactive days or thirty days from sign-in. Your server may expire it earlier.</string>
     <string name="recovery_remaining">Unused recovery codes remaining: %1$d</string>
     <string name="session_not_available">Session not available</string>
@@ -501,7 +501,6 @@
     <string name="profile_loading">Loading profile…</string>
     <string name="profile_member_since">Member since %1$s</string>
     <string name="profile_visit_since">Guest visit started %1$s</string>
-    <string name="profile_read_only">Basic profile details. Profile pictures and account actions are not available here yet.</string>
     <string name="profile_refresh">Refresh profile</string>
     <string name="profile_unavailable">This profile is no longer available to this session.</string>
     <string name="profile_network">The profile could not be loaded. Check your connection, then refresh.</string>

@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
                 factory = io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel.factory(application,
                     (application as ChitChatApplication).sessions.state, (application as ChitChatApplication).attachmentDownloads,
                     (application as ChitChatApplication).attachmentMemory))
+            val pictures: io.github.thiesi.chitchat.core.media.ProfilePicturesViewModel = viewModel(
+                factory = (application as ChitChatApplication).pictureModels)
             // F5: Save, Share and Open, app-scoped like the images; the host below needs this Activity.
             val fileTransfers: io.github.thiesi.chitchat.core.media.FileTransfersViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.core.media.FileTransfersViewModel.factory(application,
@@ -138,6 +140,7 @@ class MainActivity : ComponentActivity() {
                 // Server prefill P2: the Play referrer, read once on first launch, into the same pending link.
                 referrer = (application as ChitChatApplication).referrerPrefill,
                 linkUi = viewModel<io.github.thiesi.chitchat.app.ServerLinkViewModel>(),
+                pictures = pictures.pictures,
                 onThemeChanged = { dark ->
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
