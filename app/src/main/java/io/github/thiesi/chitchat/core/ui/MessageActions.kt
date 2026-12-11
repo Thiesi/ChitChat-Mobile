@@ -53,6 +53,8 @@ internal fun MessageActions(available: Boolean, canReply: Boolean, canCopy: Bool
     onReply: () -> Unit, onCopy: () -> Unit, onDismiss: () -> Unit,
     onEdit: (() -> Unit)? = null, canEdit: Boolean = false,
     onDelete: (() -> Unit)? = null, canDelete: Boolean = false,
+    /** Someone else's message, as a moderator. */
+    onRemove: (() -> Unit)? = null, canRemove: Boolean = false,
     onReactions: (() -> Unit)? = null, canReact: Boolean = false, quickReactions: QuickReactions? = null,
     links: List<MessageInline.Link> = emptyList(), onOpenLink: ((String) -> Unit)? = null,
     /** F5b: the message's file, for Save and Share (no Share for an APK-like file, TL). */
@@ -103,6 +105,8 @@ internal fun MessageActions(available: Boolean, canReply: Boolean, canCopy: Bool
         onEdit?.let { SheetRow(R.drawable.ic_edit, stringResource(R.string.message_edit_action), it, "message_edit_action", enabled = available && canEdit) }
         onDelete?.let { SheetRow(R.drawable.ic_delete, stringResource(R.string.message_delete_action), it, "message_delete_action",
             enabled = available && canDelete, destructive = true) }
+        onRemove?.let { SheetRow(R.drawable.ic_delete, stringResource(R.string.remove_message_action), it, "message_remove_action",
+            enabled = available && canRemove, destructive = true) }
         // Enabled even while another report is sending: a tap then explains why, a disabled row wouldn't (PL).
         onReport?.let { SheetRow(R.drawable.ic_report, stringResource(R.string.report_action), it, "message_report_action", enabled = available) }
     }

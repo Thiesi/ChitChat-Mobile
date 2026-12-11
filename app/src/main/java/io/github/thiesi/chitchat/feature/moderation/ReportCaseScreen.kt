@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -58,6 +59,7 @@ import io.github.thiesi.chitchat.core.moderation.CaseStatus
 import io.github.thiesi.chitchat.core.moderation.CaseSubject
 import io.github.thiesi.chitchat.core.moderation.ReportCaseDetail
 import io.github.thiesi.chitchat.core.moderation.ReportedMessage
+import io.github.thiesi.chitchat.core.moderation.ReportedMessageState
 import io.github.thiesi.chitchat.core.moderation.looksAfterEveryRoom
 import io.github.thiesi.chitchat.core.profile.ProfileSnapshot
 import io.github.thiesi.chitchat.core.reports.ReportDetails
@@ -66,6 +68,7 @@ import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.Lantern
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
+import io.github.thiesi.chitchat.core.ui.DialogScrollBody
 import io.github.thiesi.chitchat.core.ui.DialogTextArea
 import io.github.thiesi.chitchat.core.ui.DialogTextCounter
 import io.github.thiesi.chitchat.core.ui.FormDialog
@@ -101,7 +104,7 @@ internal fun ReportCaseScreen(model: ReportCaseViewModel, session: SessionState,
         Notices(state, detail, model)
         if (detail == null) { if (state.loading) LoadingRows(Lantern.person); return@Column }
         val display = session.chatPolicy?.display
-        if (detail.case.about == CaseSubject.PERSON) PersonThen(state, detail, model) else Messages(detail, display)
+        if (detail.case.about == CaseSubject.PERSON) PersonThen(state, detail, model) else Messages(state, detail, display)
         CaseActions(state, detail, session, model)
         Section(R.string.case_reports) { for (report in detail.reports) ReportLine(report, display) }
         state.history?.let { counts ->
@@ -110,6 +113,12 @@ internal fun ReportCaseScreen(model: ReportCaseViewModel, session: SessionState,
                 count(CaseStatus.IN_REVIEW), count(CaseStatus.RESOLVED), count(CaseStatus.DISMISSED)), "case_history") { onHistory(detail.case.person) }
         }
     }
+    if (state.removing && detail != null) AlertDialog(onDismissRequest = model::keepMessage, modifier = Modifier.lanternDialogEdge().testTag("case_remove_dialog"),
+        title = { Text(stringResource(R.string.remove_message_title)) },
+        text = { DialogScrollBody { Text(stringResource(R.string.remove_message_body, detail.case.person.username)) } },
+        dismissButton = { TextButton(onClick = model::keepMessage) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = model::removeMessage, enabled = state.canStep, modifier = Modifier.testTag("case_remove_confirm")) {
+            Text(stringResource(R.string.remove_message_confirm), color = MaterialTheme.colorScheme.error) } })
     val form = state.form
     if (form != null && detail != null) CloseDialog(state, form, detail, session, model)
 }
@@ -162,6 +171,7 @@ private fun Notices(state: ReportCaseUi, detail: ReportCaseDetail?, model: Repor
             CaseStep.Claim -> R.string.case_done_claimed
             CaseStep.Release -> R.string.case_done_released
             is CaseStep.Close -> R.string.case_done_closed
+            CaseStep.RemoveMessage -> R.string.remove_message_done
         }), spoken)
         StepResult.NOT_THERE -> Text(stringResource(R.string.moderation_not_there), spoken)
         // While the form is open, it shows this itself.
@@ -184,19 +194,21 @@ private fun stepRefusal(outcome: StepOutcome, holder: CasePerson?): String {
         "moderation_case_assigned" -> if (holder == null) stringResource(R.string.case_taken_someone) else stringResource(R.string.case_taken, holder.username)
         "moderation_case_closed" -> stringResource(R.string.case_already_closed)
         "forbidden" -> stringResource(R.string.moderation_rights_changed)
+        "message_already_deleted", "message_not_found" -> stringResource(R.string.case_message_already_gone)
         else -> accountError(failure, refreshShown = false)
     }
 }
 
 /** Never formatted, never a link, never a file to open: exactly what was kept. */
 @Composable
-private fun Messages(detail: ReportCaseDetail, display: DisplayPreferences?) {
+private fun Messages(state: ReportCaseUi, detail: ReportCaseDetail, display: DisplayPreferences?) {
     val versions = detail.messages
     Section(if (versions.size > 1) R.string.case_messages else R.string.case_message) {
         if (detail.case.about == CaseSubject.DIRECT_MESSAGE) Text(stringResource(R.string.case_message_private), Modifier.testTag("case_private"),
             style = MaterialTheme.typography.bodyMedium, color = ChitChatTheme.colors.steward)
         for (message in versions) MessageThen(message, detail.case.person.username, display)
-        Muted(stringResource(R.string.case_message_kept))
+        Muted(stringResource(if (state.message == ReportedMessageState.GONE) R.string.case_message_gone else R.string.case_message_kept),
+            Modifier.testTag("case_message_now"))
     }
 }
 
@@ -254,6 +266,8 @@ private fun CaseActions(state: ReportCaseUi, detail: ReportCaseDetail, session: 
                 LanternOutlinedButton(onClick = model::release, enabled = state.canStep, modifier = tall.testTag("case_release")) { Text(stringResource(R.string.case_release)) }
             if (case.person.id != me) LanternOutlinedButton(onClick = model::look, enabled = state.canStep && !state.looking, modifier = tall.testTag("case_act")) {
                 Text(stringResource(R.string.case_act)) }
+            if (state.message == ReportedMessageState.REMOVABLE) LanternOutlinedButton(onClick = model::askToRemove, enabled = state.canStep,
+                modifier = tall.testTag("case_remove_message")) { Text(stringResource(R.string.remove_message_action)) }
         }
         if (case.status == CaseStatus.OPEN) Muted(stringResource(R.string.case_claim_hint))
         if (!case.status.closed) PrimaryButton(onClick = model::startClosing, enabled = state.canStep, modifier = Modifier.fillMaxWidth().testTag("case_close")) {

@@ -149,6 +149,20 @@ class ReportCaseProtocolTest {
         assertEquals(before + 3, server.requestCount)
     }
 
+    @Test fun theReportedMessageCanBeRemovedOnlyWhileTheRoomStillHasIt() = runTest {
+        val session = login(); server.enqueue(json(messageCase())); val case = repository.case(session, 9).case; take()
+        fun mutation(deleted: Boolean, moderate: String) = """{"messages":[{"id":148,"body":${if (deleted) "null" else "\"Private words\""},"type":"text","edited_at":null,
+            "deleted":$deleted,"deletion_kind":${if (deleted) "\"author\"" else "null"},"can_edit":false,"can_delete":false$moderate,"mentions":[],"reactions":[]}]}"""
+        for ((body, state) in listOf(mutation(false, ""","can_moderate":true""") to ReportedMessageState.REMOVABLE, mutation(false, "") to ReportedMessageState.THERE,
+            mutation(true, ""","can_moderate":false""") to ReportedMessageState.GONE, """{"messages":[]}""" to ReportedMessageState.GONE)) {
+            server.enqueue(json(body)); assertEquals(state, repository.message(session, case))
+            assertEquals("/api/v1/rooms/message-mutations.php?room_id=4&message_ids=148", take().target)
+        }
+        server.enqueue(json("""{"status":"deleted"}""")); repository.removeMessage(session, case)
+        take().let { assertEquals("/api/v1/rooms/delete-message.php", it.target)
+            assertEquals(Json.parseToJsonElement("""{"message_id":148,"reason":"Report case #9"}"""), Json.parseToJsonElement(it.body!!.utf8())) }
+    }
+
     @Test fun readingAndDecidingWaitApart() = runTest {
         val session = login()
         server.enqueue(json("""{"error":{"code":"rate_limited","message":"Private"}}""", 429, "Retry-After" to "30"))

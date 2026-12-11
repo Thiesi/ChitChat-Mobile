@@ -10,6 +10,7 @@ import io.github.thiesi.chitchat.core.rooms.CreateRoom
 import io.github.thiesi.chitchat.core.rooms.RoomInfo
 import io.github.thiesi.chitchat.core.rooms.validateRoomCreation
 import io.github.thiesi.chitchat.core.conversation.*
+import io.github.thiesi.chitchat.core.mutations.AuthorMessageActions
 import io.github.thiesi.chitchat.core.direct.*
 import io.github.thiesi.chitchat.core.realtime.PresenceStatus
 import io.github.thiesi.chitchat.core.realtime.PresenceUser
@@ -784,6 +785,32 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         val mutation = decode<RoomMutationReply>(request("rooms/delete-own-message.php",
             apiJson.encodeToString(DeleteMessageRequest(original.id)), csrf).require200()).message
         return ownRoomMutation(original, mutation, deleting = true)
+    }
+
+    /** Someone else's message, as a moderator (`rooms/delete-message.php`). What's left of it here is what the server keeps showing. */
+    suspend fun removeRoomMessage(original: RoomMessage, reason: String, csrf: String, viewer: Long): RoomMessage {
+        require(original.id > 0 && original.roomId > 0 && !original.deleted && original.senderId != viewer && original.type != "system")
+        removeRoomMessage(original.id, reason, csrf)
+        return RoomMessage(original.id, original.roomId, original.senderId, original.username, original.type, null, true, original.createdAt,
+            reactions = original.reactions, editedAt = original.editedAt, deletionKind = "moderator", authorActions = AuthorMessageActions(false, false))
+    }
+    suspend fun removeRoomMessage(messageId: Long, reason: String, csrf: String) {
+        require(messageId > 0)
+        if (io.github.thiesi.chitchat.core.moderation.moderationReasonTooLong(reason)) throw ApiFailure(FailureKind.HTTP, 400, "validation_error")
+        val reply = decode<RemoveMessageReply>(request("rooms/delete-message.php", apiJson.encodeToString(RemoveMessageRequest(messageId, reason.phpTrim())), csrf).require200())
+        incompatibleUnless(reply.status == "deleted")
+    }
+    /** What this account may still do to one reported message. A message the server no longer lists is gone. */
+    suspend fun reportedMessage(roomId: Long, messageId: Long): io.github.thiesi.chitchat.core.moderation.ReportedMessageState {
+        require(roomId > 0 && messageId > 0)
+        val found = decode<MutationsReply>(request("rooms/message-mutations.php?room_id=$roomId&message_ids=$messageId", maxBytes = BULK_MESSAGE_MAX_BYTES).require200()).messages
+        incompatibleUnless(found.size <= 1 && found.all { it.id == messageId })
+        val message = found.singleOrNull()
+        return when {
+            message == null || message.deleted -> io.github.thiesi.chitchat.core.moderation.ReportedMessageState.GONE
+            message.canModerate == true -> io.github.thiesi.chitchat.core.moderation.ReportedMessageState.REMOVABLE
+            else -> io.github.thiesi.chitchat.core.moderation.ReportedMessageState.THERE
+        }
     }
 
     private fun ownRoomMutation(original: RoomMessage, mutation: MessageMutation, deleting: Boolean): RoomMessage {

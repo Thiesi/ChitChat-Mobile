@@ -52,6 +52,8 @@
     <string name="case_messages">The message, as it was reported each time</string>
     <string name="case_message_private">You only see the reported message. The rest of their conversation stays private.</string>
     <string name="case_message_kept">This is how it was when it was reported. It may have been changed or deleted since.</string>
+    <string name="case_message_gone">This is how it was when it was reported. The message has been removed from the room.</string>
+    <string name="case_message_already_gone">Someone already removed this message.</string>
     <string name="case_message_edited">%1$s, edited</string>
     <string name="case_message_empty">No text</string>
     <string name="case_file">File: %1$s, %2$s, %3$s</string>

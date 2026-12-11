@@ -28,6 +28,7 @@ import io.github.thiesi.chitchat.core.moderation.ReportCaseDetail
 import io.github.thiesi.chitchat.core.moderation.ReportCaseOperations
 import io.github.thiesi.chitchat.core.moderation.ReportedFile
 import io.github.thiesi.chitchat.core.moderation.ReportedMessage
+import io.github.thiesi.chitchat.core.moderation.ReportedMessageState
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.network.SessionUser
@@ -95,6 +96,11 @@ class ReportQueuePresentationTest {
         node("case_outcome").assertTextEquals(text(R.string.case_done_claimed))
         node("case_status").assertTextEquals(text(R.string.cases_claimed_by_you))
         node("case_release").assertHeightIsAtLeast(48.dp)
+        node("case_remove_message").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithTag("case_remove_confirm").assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitUntil(5_000) { model.state.value.message == ReportedMessageState.GONE && model.state.value.working == null }
+        node("case_message_now").assertTextEquals(text(R.string.case_message_gone))
+        compose.onNodeWithTag("case_remove_message").assertDoesNotExist()
         node("case_close").performClick()
         node("case_close_confirm").assertIsNotEnabled()
         compose.onNodeWithTag("case_outcome:PICTURE_REMOVED").assertDoesNotExist()
@@ -106,7 +112,7 @@ class ReportQueuePresentationTest {
         compose.waitUntil(5_000) { model.state.value.detail?.case?.status == CaseStatus.RESOLVED && model.state.value.working == null }
         node("case_status").assertTextEquals(text(R.string.case_closed, text(R.string.cases_status_resolved), text(R.string.case_outcome_content)))
         compose.onNodeWithTag("case_close").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(listOf("claim 9 true", "close 9 CONTENT_REMOVED"), server.sent) }
+        compose.runOnIdle { assertEquals(listOf("claim 9 true", "remove 9", "close 9 CONTENT_REMOVED"), server.sent) }
     }
 
     private fun direct(prefix: String, scale: Float, dark: Boolean, server: Server) {
@@ -133,7 +139,8 @@ class ReportQueuePresentationTest {
     private fun case(id: Long, scale: Float, dark: Boolean, server: Server): ReportCaseViewModel {
         val model = ReportCaseViewModel(server, server)
         show(scale, dark) { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { ReportCaseScreen(model, server.session.value, id, onModerate = { false }, onHistory = {}) } }
-        compose.waitUntil(5_000) { model.state.value.detail != null && model.state.value.history != null }
+        compose.waitUntil(5_000) { model.state.value.detail != null && model.state.value.history != null &&
+            (id != 9L || model.state.value.message != null) }
         compose.waitForIdle()
         return model
     }
@@ -178,6 +185,7 @@ class ReportQueuePresentationTest {
         /** No answer arrives, and the report can't be read either. */
         @Volatile var lost = false
         private val changed = mutableMapOf<Long, ReportCase>()
+        private var message = ReportedMessageState.REMOVABLE
 
         private fun fixture(id: Long): ReportCase = changed[id] ?: when (id) {
             9L -> ReportCase(9, CaseSubject.ROOM_MESSAGE, 148, CaseRoom(43, "Evening reading", true), CasePerson(12, "Otis"), CaseStatus.OPEN, null, null, 2, AT, AT, null)
@@ -202,6 +210,8 @@ class ReportQueuePresentationTest {
         override suspend fun cases(expected: SessionState, filter: CaseFilter, before: Long?, limit: Int) = CasePage(listOf(9L, 8L, 7L).map(::fixture), null,
             filter.personId?.let { mapOf(CaseStatus.OPEN to 2, CaseStatus.IN_REVIEW to 0, CaseStatus.RESOLVED to 1, CaseStatus.DISMISSED to 3) })
         override suspend fun case(expected: SessionState, id: Long): ReportCaseDetail { if (lost) throw ApiFailure(FailureKind.NETWORK); return detail(id) }
+        override suspend fun message(expected: SessionState, case: ReportCase) = message
+        override suspend fun removeMessage(expected: SessionState, case: ReportCase) { sent += "remove ${case.id}"; message = ReportedMessageState.GONE }
         override suspend fun picture(expected: SessionState, id: Long): ByteArray? = null
         override suspend fun claim(expected: SessionState, id: Long, claim: Boolean): ReportCaseDetail {
             sent += "claim $id $claim"

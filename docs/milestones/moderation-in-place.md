@@ -26,7 +26,22 @@ place"), `guest-access.md` and `username-change.md`.
 - **Memory only.** The reason is never stored or logged. Leaving the screen drops the sheet; a decision that was already sent
   still finishes.
 
-The queue of reports opens the same sheet ([reports](report-queue.md)). Not here yet: removing someone's message, and the rest of administration.
+The queue of reports opens the same sheet ([reports](report-queue.md)). Not here yet: the rest of administration.
+
+## Removing someone's message
+
+- "Remove message…" is in a room message's actions, only where `message-mutations.php` says `can_moderate` for that message;
+  missing means no. It's never there for your own messages, which you delete, and never in direct messages.
+- The question says that the message and its file disappear for everyone and that the author is told a moderator did it. The
+  optional reason goes into the server's log only, and the form says so.
+- It's a third kind of author change in the conversation's own actor (`AuthorChangeKind.REMOVE`): one POST, never resent, the
+  confirmed removal shown before any reload, and a lost answer kept as unknown until **Check the message** has read the room.
+  The endpoint names no limiter, so it has no wait line of its own.
+- A report about a room message offers the same, as long as the room still has the message. The report stays open; its number
+  is the reason in the log, as on the website.
+
+Tests: `MessageMutationProtocolTest`, `RoomAuthorChangeTest`, `ReportCaseProtocolTest`, `ReportCaseViewModelTest`,
+`RemoveMessagePresentationTest` (captures `remove-message-*`).
 
 Tests: `ModerationProtocolTest` (every request, the clock, unusable facts), `ModerationViewModelTest`,
 `ModerationPresentationTest` (captures `moderate-person-*` in `find-people-presentation`).

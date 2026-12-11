@@ -21,6 +21,8 @@ enum class CaseStatus(val wire: String) {
     OPEN("open"), IN_REVIEW("in_review"), RESOLVED("resolved"), DISMISSED("dismissed");
     val closed get() = this == RESOLVED || this == DISMISSED
 }
+/** [REMOVABLE]: this account may remove it now. [THERE]: it's still in the room, but that's for someone else to do. */
+enum class ReportedMessageState { THERE, REMOVABLE, GONE }
 enum class CaseSubject { ROOM_MESSAGE, DIRECT_MESSAGE, PERSON }
 
 /** What came of a report. The server takes [NO_VIOLATION] only for a dismissal and everything else only for a resolution. */
@@ -75,6 +77,10 @@ interface ReportCaseOperations {
     suspend fun case(expected: SessionState, id: Long): ReportCaseDetail
     /** The picture from the first report, or null when there's none. Held in memory only. */
     suspend fun picture(expected: SessionState, id: Long): ByteArray?
+    /** The reported room message as it is today, for whether it can still be removed. */
+    suspend fun message(expected: SessionState, case: ReportCase): ReportedMessageState
+    /** One POST. The server's log keeps the report's number as the reason. */
+    suspend fun removeMessage(expected: SessionState, case: ReportCase)
     /** Each of these is one POST, and returns the case as it is afterwards. */
     suspend fun claim(expected: SessionState, id: Long, claim: Boolean): ReportCaseDetail
     suspend fun close(expected: SessionState, id: Long, outcome: CaseOutcome, note: String): ReportCaseDetail
@@ -88,6 +94,15 @@ internal class SessionReportCaseRepository(private val sessions: SessionReposito
         sessions.authorized(sessions.openAccess(expected), RateBudget.MODERATION_QUEUE) { reportCase(id) }
     override suspend fun picture(expected: SessionState, id: Long): ByteArray? =
         sessions.authorized(sessions.openAccess(expected), RateBudget.MODERATION_QUEUE) { reportedPicture(id) }
+    override suspend fun message(expected: SessionState, case: ReportCase): ReportedMessageState {
+        val room = checkNotNull(case.room); val message = checkNotNull(case.messageId)
+        return sessions.authorized(sessions.openAccess(expected)) { reportedMessage(room.id, message) }
+    }
+    override suspend fun removeMessage(expected: SessionState, case: ReportCase) {
+        val access = sessions.openAccess(expected); val message = checkNotNull(case.messageId)
+        // The website writes the same words.
+        sessions.authorized(access) { removeRoomMessage(message, "Report case #${case.id}", access.csrf) }
+    }
     override suspend fun claim(expected: SessionState, id: Long, claim: Boolean): ReportCaseDetail {
         val access = sessions.openAccess(expected)
         return sessions.authorized(access, RateBudget.MODERATION_ACTION) { claimReport(id, claim, access.csrf) }

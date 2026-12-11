@@ -11,6 +11,7 @@ import io.github.thiesi.chitchat.core.moderation.CaseStatus
 import io.github.thiesi.chitchat.core.moderation.CaseSubject
 import io.github.thiesi.chitchat.core.moderation.ReportCaseDetail
 import io.github.thiesi.chitchat.core.moderation.ReportCaseOperations
+import io.github.thiesi.chitchat.core.moderation.ReportedMessageState
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.profile.ProfileOperations
 import io.github.thiesi.chitchat.core.profile.ProfileRequest
@@ -41,12 +42,15 @@ sealed interface CaseStep {
     data object Claim : CaseStep
     data object Release : CaseStep
     class Close(val outcome: CaseOutcome, val note: String) : CaseStep
+    /** The reported message leaves the room. The report stays as it is. */
+    data object RemoveMessage : CaseStep
 }
-/** Whether the report already is the way [step] asked for, with [me] as the one who did it. */
-internal fun ReportCaseDetail.has(step: CaseStep, me: Long?): Boolean = when (step) {
+/** Whether the report already is the way [step] asked for, with [me] as the one who did it; a removal shows in [message]. */
+internal fun ReportCaseDetail.has(step: CaseStep, me: Long?, message: ReportedMessageState? = null): Boolean = when (step) {
     CaseStep.Claim -> case.status == CaseStatus.IN_REVIEW && case.assignedTo?.id == me
     CaseStep.Release -> case.status == CaseStatus.OPEN && case.assignedTo == null
     is CaseStep.Close -> case.status == step.outcome.status && case.outcome == step.outcome && closedBy?.id == me
+    CaseStep.RemoveMessage -> message == ReportedMessageState.GONE
 }
 enum class StepResult { DONE, REFUSED,
     /** The answer was lost, and the report read afterwards isn't the way that was asked for. */
@@ -62,6 +66,10 @@ data class ReportCaseUi(
     /** The report is gone, or this account may not see it any more. */
     val gone: Boolean = false,
     val picture: PictureThen = PictureThen.NONE, val pictureBytes: ByteArray? = null,
+    /** A reported room message as it is today; null for anything else, and until the server has said. */
+    val message: ReportedMessageState? = null,
+    /** "Remove this message?" is being asked. */
+    val removing: Boolean = false,
     /** What else was reported about the person, this report included; null when the server didn't say. */
     val history: Map<CaseStatus, Int>? = null,
     val form: CloseForm? = null, val working: CaseStep? = null, val outcome: StepOutcome? = null,
@@ -119,8 +127,12 @@ class ReportCaseViewModel(private val operations: ReportCaseOperations, private 
             val fresh = operations.case(session.awaitReady(identity), mutable.value.id)
             if (here != visit) return
             val open = mutable.value.outcome?.takeIf { it.result == StepResult.UNSURE }
-            val done = open != null && fresh.has(open.step, identity?.userId)
-            mutable.value = mutable.value.let { it.copy(detail = fresh, error = null, form = it.form.takeIf { _ -> !fresh.case.status.closed },
+            // Whether the message is gone is the room's to say, not the report's.
+            val message = if (open?.step != CaseStep.RemoveMessage) null else try { operations.message(session.awaitReady(identity), fresh.case) }
+                catch (failure: ApiFailure) { if (here == visit) mutable.value = mutable.value.copy(error = failure); return }
+            if (here != visit) return
+            val done = open != null && fresh.has(open.step, identity?.userId, message)
+            mutable.value = mutable.value.let { it.copy(detail = fresh, message = message ?: it.message, error = null, form = it.form.takeIf { _ -> !fresh.case.status.closed },
                 outcome = if (open == null) it.outcome else StepOutcome(open.step, if (done) StepResult.DONE else StepResult.NOT_THERE)) }
             more(here, fresh)
         } catch (failure: ApiFailure) {
@@ -134,7 +146,10 @@ class ReportCaseViewModel(private val operations: ReportCaseOperations, private 
     private fun more(here: Long, detail: ReportCaseDetail) {
         if (extras?.isActive == true) return
         val picture = detail.hasPicture && mutable.value.pictureBytes == null
-        if (!picture && mutable.value.history != null) return
+        val case = detail.case
+        val message = case.about == CaseSubject.ROOM_MESSAGE && case.room != null && case.messageId != null && mutable.value.message != ReportedMessageState.GONE
+        val counting = mutable.value.history == null
+        if (!picture && !message && !counting) return
         if (picture) mutable.value = mutable.value.copy(picture = PictureThen.LOADING)
         extras = viewModelScope.launch {
             if (picture) {
@@ -142,6 +157,12 @@ class ReportCaseViewModel(private val operations: ReportCaseOperations, private 
                 if (here != visit) return@launch
                 mutable.value = mutable.value.copy(picture = if (bytes == null) PictureThen.FAILED else PictureThen.SHOWN, pictureBytes = bytes)
             }
+            if (message) {
+                val now = try { operations.message(session.awaitReady(identity), case) } catch (_: ApiFailure) { null }
+                if (here != visit) return@launch
+                mutable.value = mutable.value.copy(message = now)
+            }
+            if (!counting) return@launch
             val counts = try { operations.cases(session.awaitReady(identity), CaseFilter(status = null, personId = detail.case.person.id), limit = 1).counts }
                 catch (_: ApiFailure) { null }
             if (here == visit) mutable.value = mutable.value.copy(history = counts)
@@ -149,6 +170,10 @@ class ReportCaseViewModel(private val operations: ReportCaseOperations, private 
     }
 
     fun claim() = step(CaseStep.Claim)
+    fun askToRemove() { if (mutable.value.canStep && mutable.value.message == ReportedMessageState.REMOVABLE)
+        mutable.value = mutable.value.copy(removing = true, outcome = null) }
+    fun keepMessage() { mutable.value = mutable.value.copy(removing = false) }
+    fun removeMessage() { if (mutable.value.removing) step(CaseStep.RemoveMessage) }
     fun release() = step(CaseStep.Release)
 
     fun startClosing() { if (mutable.value.canStep && mutable.value.detail?.case?.status?.closed == false)
@@ -168,7 +193,7 @@ class ReportCaseViewModel(private val operations: ReportCaseOperations, private 
         val value = mutable.value
         if (!value.canStep) return
         val here = visit
-        mutable.value = value.copy(working = step, outcome = null, limit = null, error = null)
+        mutable.value = value.copy(working = step, removing = false, outcome = null, limit = null, error = null)
         viewModelScope.launch {
             var sent = false
             try {
@@ -179,8 +204,13 @@ class ReportCaseViewModel(private val operations: ReportCaseOperations, private 
                     CaseStep.Claim -> operations.claim(ready, value.id, true)
                     CaseStep.Release -> operations.claim(ready, value.id, false)
                     is CaseStep.Close -> operations.close(ready, value.id, step.outcome, step.note)
+                    CaseStep.RemoveMessage -> { operations.removeMessage(ready, checkNotNull(value.detail).case); null }
                 }
                 if (here != visit) return@launch
+                if (fresh == null) {
+                    mutable.value = mutable.value.copy(working = null, message = ReportedMessageState.GONE, outcome = StepOutcome(step, StepResult.DONE))
+                    return@launch
+                }
                 // The counts include this report, so they're asked for again.
                 mutable.value = mutable.value.copy(working = null, form = null, detail = fresh, outcome = StepOutcome(step, StepResult.DONE), history = null)
                 more(here, fresh)

@@ -26,7 +26,10 @@ Design: [moderation.md](../design/moderation.md). Server contract: ChitChat v3.1
 - **Memory only.** Evidence, names, details, notes and the picture are never stored or logged. The evidence goes when the
   report's screen is left, and at once when the server stops allowing it. A decision that was already sent still finishes.
 
-Not here yet: removing the reported message itself, and the rest of administration.
+- **Remove message…** is there while the room still has the reported message and this account may remove it
+  ([removing a message](moderation-in-place.md#removing-someones-message)); one read of the message's own state says so.
+
+Not here yet: the rest of administration.
 
 Tests: `ReportCaseProtocolTest`, `ReportCaseViewModelTest`, `ReportQueuePresentationTest` (captures `reports-*` in
 `find-people-presentation`).

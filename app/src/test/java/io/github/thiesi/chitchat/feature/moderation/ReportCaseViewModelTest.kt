@@ -12,6 +12,7 @@ import io.github.thiesi.chitchat.core.moderation.PersonModeration
 import io.github.thiesi.chitchat.core.moderation.ReportCase
 import io.github.thiesi.chitchat.core.moderation.ReportCaseDetail
 import io.github.thiesi.chitchat.core.moderation.ReportCaseOperations
+import io.github.thiesi.chitchat.core.moderation.ReportedMessageState
 import io.github.thiesi.chitchat.core.moderation.ServerPowers
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
@@ -124,6 +125,21 @@ class ReportCaseViewModelTest {
         assertEquals(8L, server.asked.last().userId); assertNull("A deleted room is only a name", server.asked.last().roomId)
     }
 
+    @Test fun theReportedMessageIsRemovedOnceAfterOneQuestion() = runTest(dispatcher) {
+        server.about = CaseSubject.ROOM_MESSAGE; server.message = ReportedMessageState.THERE
+        val model = opened(); model.askToRemove(); assertFalse("Not this account's to remove", model.state.value.removing)
+        server.message = ReportedMessageState.REMOVABLE; model.load(); advanceUntilIdle(); server.calls.clear()
+        model.removeMessage(); advanceUntilIdle(); assertEquals(0, server.sent)
+        model.askToRemove(); model.keepMessage(); model.removeMessage(); advanceUntilIdle(); assertEquals(0, server.sent)
+        // The answer gets lost, and the room says it's gone.
+        server.after = { throw ApiFailure(FailureKind.TIMEOUT) }
+        model.askToRemove(); model.removeMessage(); model.removeMessage(); advanceUntilIdle()
+        assertEquals(StepResult.DONE, model.result); assertEquals(ReportedMessageState.GONE, model.state.value.message)
+        assertEquals(listOf("remove 9", "case 9", "message 9"), server.calls)
+        assertEquals("The report itself stays open", CaseStatus.OPEN, model.state.value.detail!!.case.status)
+        model.askToRemove(); assertFalse(model.state.value.removing)
+    }
+
     @Test fun losingAccessTakesTheEvidenceAway() = runTest(dispatcher) {
         val model = opened()
         server.readFailure = ApiFailure(FailureKind.HTTP, 403, "forbidden"); model.load(); advanceUntilIdle()
@@ -169,12 +185,13 @@ class ReportCaseViewModelTest {
         var status = CaseStatus.OPEN; var holder: CasePerson? = null; var outcome: CaseOutcome? = null; var room = CaseRoom(4, "Lounge", true)
         var picture: ByteArray? = null; var powers = true
         val calls = mutableListOf<String>(); val asked = mutableListOf<ProfileRequest>()
+        var about = CaseSubject.PERSON; var message = ReportedMessageState.THERE
         var sent = 0; var works = true; var finished = false
         var after: (() -> Unit)? = null
         var readFailure: ApiFailure? = null; var extraFailure: ApiFailure? = null
         var hold: CompletableDeferred<Unit>? = null
 
-        private fun case(id: Long) = ReportCase(id, CaseSubject.PERSON, null, room, CasePerson(8, "Otis"), status, holder, outcome, 1, AT, AT, null)
+        private fun case(id: Long) = ReportCase(id, about, 148, room, CasePerson(8, "Otis"), status, holder, outcome, 1, AT, AT, null)
         fun detail(id: Long) = ReportCaseDetail(case(id), listOf(CaseReport(1, CasePerson(21, "Pia"), null, "Private details", null, AT)), "Otis", picture != null, false,
             null, CasePerson(7, "Viewer").takeIf { status.closed })
         override suspend fun cases(expected: SessionState, filter: CaseFilter, before: Long?, limit: Int): CasePage {
@@ -184,6 +201,8 @@ class ReportCaseViewModelTest {
         }
         override suspend fun case(expected: SessionState, id: Long): ReportCaseDetail { calls += "case $id"; readFailure?.let { throw it }; return detail(id) }
         override suspend fun picture(expected: SessionState, id: Long): ByteArray? { calls += "picture $id"; extraFailure?.let { throw it }; return picture }
+        override suspend fun message(expected: SessionState, case: ReportCase): ReportedMessageState { calls += "message ${case.id}"; return message }
+        override suspend fun removeMessage(expected: SessionState, case: ReportCase) = send("remove ${case.id}") { message = ReportedMessageState.GONE }
         private suspend fun send(what: String, change: () -> Unit) { calls += what; sent++; hold?.await(); if (works) change(); after?.invoke(); finished = true }
         override suspend fun claim(expected: SessionState, id: Long, claim: Boolean): ReportCaseDetail {
             send("claim $id $claim") { status = if (claim) CaseStatus.IN_REVIEW else CaseStatus.OPEN; holder = CasePerson(7, "Viewer").takeIf { claim } }
