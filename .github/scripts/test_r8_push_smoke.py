@@ -40,6 +40,15 @@ class PushSmoke(unittest.TestCase):
         self.assertFalse(push.read_log(GOOD.replace("[ack, data]", "[metadata]"))["answered"])
         self.assertFalse(push.read_log(GOOD.replace("Missing registration id", "Invalid data"))["refused"])
 
+    def test_an_unnamed_key_set_needs_the_quoted_answer(self):
+        # As API 35 printed it on the first run (2026-12-11).
+        unnamed = GOOD.replace("[ack, data]", "android.util.MapCollections$KeySet@2eefaa").replace(
+            "SERVICE_NOT_AVAILABLE", "AUTHENTICATION_FAILED")
+        self.assertTrue(push.summary(record(unnamed)).startswith("passed"))
+        self.assertEqual("AUTHENTICATION_FAILED", push.read_log(unnamed)["googleError"])
+        for nothing in ("null", "Bundle[EMPTY_PARCEL]"):
+            self.assertFalse(push.read_log(unnamed.replace("Bundle[{error=AUTHENTICATION_FAILED}]", nothing))["answered"])
+
     def test_a_renamed_reason_or_a_failed_decryption_fails(self):
         self.assertEqual("FAILED: the refusal's reason was lost",
                          push.summary(record(GOOD.replace("registration=INTERNAL_ERROR", "registration=a"))))

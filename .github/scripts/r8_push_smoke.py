@@ -30,7 +30,9 @@ CLASS = re.compile(r"^(\S+) -> \S+:$", re.MULTILINE)
 # service Connected", "Handling message with keys [...]") and C2mRequests.kt ("Couldn't register.", "Missing registration
 # id"). Their log tags are class names, which shrinking renames, so only the messages are matched. Check them again when
 # that library or org.unifiedpush.android:connector (3.3.5) changes.
-ANSWER = re.compile(r"Handling message with keys \[([^\]]*)\]")
+# API 35 prints the key set as "android.util.MapCollections$KeySet@2eefaa", newer versions as "[ack, data]". Without the
+# names, the bundle that the refusal quotes is the proof: only an answer's "data" holds one, never an ack or a timeout.
+ANSWER = re.compile(r"Handling message with keys (?:\[([^\]]*)\]|\S+KeySet@\w+)")
 REFUSAL = re.compile(r"Couldn't register\.\s*\n[^\n]*java\.lang\.Exception: Missing registration id([^\n]*)")
 GOOGLE_ERRORS = ("SERVICE_NOT_AVAILABLE", "INVALID_PARAMETERS", "AUTHENTICATION_FAILED", "TIMEOUT", "INTERNAL_SERVER_ERROR")
 STEPS = (("sameClasses", "the shrunk test build keeps push classes that release drops"),
@@ -60,14 +62,15 @@ def results(log: str) -> dict[str, str]:
 def read_log(log: str) -> dict:
     """What the app process's own log proves."""
     values = results(log)
-    answers = [keys.split(", ") for keys in ANSWER.findall(log)]
     refusal = REFUSAL.search(log)
+    quoted = refusal is not None and "Bundle[{" in refusal.group(1)
+    answers = ["data" in keys.group(1).split(", ") if keys.group(1) is not None else quoted for keys in ANSWER.finditer(log)]
     code = next((name for name in GOOGLE_ERRORS if refusal and name in refusal.group(1)), "other") if refusal else None
     return dict(finished=re.search(rf"{TAG}\s*: done", log) is not None,
                 decrypted=values.get("decrypt") == "true",
                 connecting="Connecting to C2M service" in log,
                 connected="C2M service Connected" in log,
-                answered=any("data" in keys for keys in answers),
+                answered=any(answers),
                 refused=refusal is not None,
                 internalError=values.get("registration") == "INTERNAL_ERROR",
                 googleError=code,
