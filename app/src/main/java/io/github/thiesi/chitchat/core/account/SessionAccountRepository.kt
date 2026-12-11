@@ -30,6 +30,19 @@ internal class SessionAccountRepository(private val sessions: SessionRepository)
                 sessions.authorized(access, RateBudget.SESSIONS_MANAGEMENT) { revokePlace(id, access.csrf) }
             override suspend fun signOutOtherPlaces() =
                 sessions.authorized(access, RateBudget.SESSIONS_MANAGEMENT) { revokeOtherPlaces(access.csrf) }
+            override suspend fun twoStepStatus() = sessions.authorized(access) { twoStepStatus() }
+            override suspend fun beginAuthenticator() = sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { beginAuthenticator(access.csrf) }
+            // Three server policies count a confirm, so its 429 keeps the session-wide wait (like verifyTotp).
+            override suspend fun confirmAuthenticator(setup: AuthenticatorSetup, code: String) =
+                sessions.authorized(access) { confirmAuthenticator(setup.id, code, access.csrf) }
+            override suspend fun cancelAuthenticator(setup: AuthenticatorSetup) =
+                sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { cancelAuthenticator(setup.id, access.csrf) }
+            override suspend fun removeAuthenticator() = sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { removeAuthenticator(access.csrf) }
+            override suspend fun renamePasskey(id: Long, label: String) =
+                sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { renamePasskey(id, label, access.csrf) }
+            override suspend fun removePasskey(id: Long) = sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { removePasskey(id, access.csrf) }
+            override suspend fun replaceRecoveryCodes() = sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { replaceRecoveryCodes(access.csrf) }
+            override suspend fun turnOffTwoStep() = sessions.turnOffTwoStep(access)
             override suspend fun recoveryKeyAfterRefresh() = try { sessions.recoveryKeyAfterRefresh(access) }
                 catch (_: io.github.thiesi.chitchat.core.network.ApiFailure) { null }
             override suspend fun verifyTotp(code: String) = sessions.authorized(access) { verifyTotp(code, access.csrf) }

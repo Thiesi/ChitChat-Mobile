@@ -3714,6 +3714,46 @@ class SessionRepositoryTest {
         assertNull(sessions.state.value.passwordChanged)
     }
 
+    private suspend fun turnOffTwoStep() = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open().turnOffTwoStep()
+    private fun twoStepServer(answer: () -> MockResponse, after: () -> MockResponse) {
+        var posted = false
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v1/account/mfa/disable.php" -> { posted = true; answer() }
+                "/api/v1/session.php" -> if (posted) after() else json(bootstrapBody(user, b))
+                else -> error("not_found", 404)
+            }
+        }
+    }
+
+    /** The server ends every sign-in and answers with a new one, exactly as for a changed password. */
+    @Test fun turningTwoStepOffAdoptsTheFreshSignInAndAsksForAProofFirst() = runTest {
+        login(); drain()
+        val before = sessions.state.value
+        twoStepServer({ error("step_up_required", 403) }) { json(bootstrapBody(user, b)) }
+        val refused = runCatching { turnOffTwoStep() }.exceptionOrNull() as ApiFailure
+        assertEquals("The proof dialog follows", "step_up_required", refused.code)
+        assertEquals(before, sessions.state.value)
+        twoStepServer({ changed() }) { json(bootstrapBody(userAfter, c)) }
+        assertEquals(io.github.thiesi.chitchat.core.account.SignInRenewal.Renewed, turnOffTwoStep())
+        val after = sessions.state.value
+        assertEquals(3, after.user?.sessionVersion); assertTrue(after.generation > before.generation)
+        assertTrue(after.passwordChanged!!.twoStepOff)
+        assertEquals("One request each", 2, requests("/api/v1/account/mfa/disable.php"))
+    }
+
+    @Test fun aLostTwoStepAnswerSaysNothingAboutThePassword() = runTest {
+        login(); drain()
+        twoStepServer({ error("server_error", 500) }) { json(bootstrapBody(user, b)) }
+        assertEquals(io.github.thiesi.chitchat.core.account.SignInRenewal.NotChanged, turnOffTwoStep())
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        twoStepServer({ error("server_error", 500) }) { json(bootstrapBody()) }
+        assertEquals(io.github.thiesi.chitchat.core.account.SignInRenewal.Unknown, turnOffTwoStep())
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertFalse("The password is the same either way", sessions.state.value.passwordUnconfirmed)
+        assertEquals("Never resent", 2, requests("/api/v1/account/mfa/disable.php"))
+    }
+
     @Test fun aWrongOrWeakPasswordLeavesTheSessionExactlyAsItWas() = runTest {
         login(); drain()
         val before = sessions.state.value

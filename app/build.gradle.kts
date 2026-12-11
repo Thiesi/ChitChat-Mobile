@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.unifiedpush.embedded.fcm)
     implementation(libs.installreferrer)
     implementation(libs.tink)
+    implementation(libs.zxing.core)
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
