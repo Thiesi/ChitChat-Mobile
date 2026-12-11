@@ -125,7 +125,7 @@ class AuthMfaPresentationTest {
             compose.onNodeWithTag("sign_in_username").performScrollTo().performTextReplacement("Viewer")
             compose.onNodeWithTag("sign_in_password").performScrollTo().performTextReplacement("fixture-password")
             Espresso.closeSoftKeyboard()
-            compose.onNodeWithTag("sign_in_submit").performScrollTo().performClick()
+            compose.onNodeWithTag("sign_in_submit").performClick()
             compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.PENDING_MFA && exists("mfa_code") }
             compose.waitForIdle()
             drive()
