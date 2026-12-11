@@ -26,6 +26,7 @@ class AttachmentSendFailureTest {
             AttachmentSendFailure.RoomUnavailable, attachmentSendFailure(http(404, "room_not_found"), false))
         assertSame(AttachmentSendFailure.Rejected, attachmentSendFailure(http(400, "validation_error"), false))
         assertSame(AttachmentSendFailure.Unavailable, attachmentSendFailure(http(403, "direct_message_unavailable"), false))
+        assertSame(AttachmentSendFailure.UsernameChange, attachmentSendFailure(http(403, "username_change_required"), false)) // #438
     }
 
     @Test fun onlyStatuslessTransportFailuresReadAsNotSent() {

@@ -2,6 +2,7 @@ package io.github.thiesi.chitchat.core.realtime
 
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.SessionController
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
@@ -64,6 +65,11 @@ class RealtimeCoordinator(
     private var acquiredConnection: String? = null
     private var streamJob: Job? = null
     private var usersJob: Job? = null
+    /** #438: the next automatic heartbeat after one failed in passing, and how many have failed in a row. */
+    private var presenceRetry: Job? = null
+    private var presenceFailures = 0
+    /** A heartbeat on [connection] failed without an answer, so it may still reach the server later. */
+    private var connectionUncertain = false
     private var usersDirty = false
     private var usersSequence = 0L
     private var pendingWrite: Write? = null
@@ -106,6 +112,7 @@ class RealtimeCoordinator(
                     if (write.cleanup && actualIdentity(write.identity) && acquiredConnection == write.connection)
                         acquiredConnection = null
                     if (!write.cleanup && current(write)) {
+                        presenceFailures = 0; connectionUncertain = false
                         if (result.expired) expiredRoom = write.room
                         else if (write.interacted && result.roomId == write.room) expiredRoom = null
                         mutable.value = mutable.value.copy(presence = result, presenceReceivedAtMillis = clock.millis(), presenceError = null,
@@ -177,6 +184,9 @@ class RealtimeCoordinator(
         this.eligible = roomId != null && eligible
         if (changed) {
             expiredRoom = null
+            presenceRetry?.cancel(); presenceFailures = 0
+            // A late heartbeat for the old room must not move this connection back to it.
+            if (connectionUncertain) { connectionUncertain = false; connection = uuid(); acquiredConnection = null }
             inactive = false
             ticket++; usersSequence++; usersJob?.cancel(); usersJob = null; usersDirty = false
             mutable.value = mutable.value.copy(selectedRoomId = roomId, presence = null, users = emptyList(),
@@ -204,7 +214,7 @@ class RealtimeCoordinator(
     override fun dismissBroadcast(id: Long) = submit { mutable.value = mutable.value.copy(broadcasts = mutable.value.broadcasts.filterNot { it.id == id }) }
 
     fun close() = submit {
-        retirePresence(); closed = true; epoch++; streamJob?.cancel(); usersJob?.cancel()
+        retirePresence(); closed = true; epoch++; streamJob?.cancel(); usersJob?.cancel(); presenceRetry?.cancel()
         observer.cancel(); timer.cancel(); writer.cancel(); writes.close()
         mutable.value = RealtimeState(); seen.clear(); mailbox.close()
     }
@@ -213,6 +223,7 @@ class RealtimeCoordinator(
         val next = value.identity()
         if (next != identity) {
             epoch++; ticket++; usersSequence++; streamJob?.cancel(); usersJob?.cancel(); usersJob = null; usersDirty = false
+            presenceRetry?.cancel(); presenceFailures = 0; connectionUncertain = false
             identity = next; connection = uuid(); acquiredConnection = null; eligible = false; terminal = false
             certificateRetry = false
             expiredRoom = null
@@ -339,12 +350,13 @@ class RealtimeCoordinator(
         mutable.value = mutable.value.copy(cursor = cursor)
     }
 
-    private fun queueWrite(interacted: Boolean) {
+    /** [quiet] (#438) is an automatic retry: the failure's line stays until the server answers. */
+    private fun queueWrite(interacted: Boolean, quiet: Boolean = false) {
         val expected = identity ?: return
         if (!active() || !eligible || inactive || (expiredRoom == mutable.value.selectedRoomId && !interacted)) return
         if (!interacted && activeWrite?.let { !it.cleanup && it.identity == expected &&
                 it.connection == connection && it.room == mutable.value.selectedRoomId } == true) return
-        if (expiredRoom == null && (interacted || mutable.value.presencePhase !in setOf(PresencePhase.ACTIVE, PresencePhase.WARNING)))
+        if (!quiet && expiredRoom == null && (interacted || mutable.value.presencePhase !in setOf(PresencePhase.ACTIVE, PresencePhase.WARNING)))
             mutable.value = mutable.value.copy(presencePhase = PresencePhase.CONNECTING)
         val pending = pendingWrite
         val interaction = interacted || (pending != null && pending.room == mutable.value.selectedRoomId &&
@@ -362,6 +374,7 @@ class RealtimeCoordinator(
     }
     private fun retirePresence() {
         queueCleanup(connection); connection = uuid(); acquiredConnection = null; ticket++
+        presenceRetry?.cancel(); presenceFailures = 0; connectionUncertain = false
         inactive = true
         usersSequence++; usersJob?.cancel(); usersJob = null; usersDirty = false
         mutable.value = mutable.value.copy(users = emptyList(), presenceStale = true,
@@ -370,12 +383,37 @@ class RealtimeCoordinator(
     private fun presenceFailed(write: Write, failure: ApiFailure) {
         if (write.cleanup || !actualIdentity(write.identity) || connection != write.connection) return
         val applies = current(write)
-        connection = uuid(); acquiredConnection = null; ticket++ // Unknown old writes cannot clobber this connection's next selection.
+        // #438: a heartbeat lost in passing is sent again on the same connection, so the server keeps its idle time and
+        // the person isn't listed twice. Any other failure still waits for the person.
+        val retry = applies && expiredRoom == null && write.room != null && failure.mayPass()
+        if (retry) connectionUncertain = true
+        else { connection = uuid(); acquiredConnection = null; connectionUncertain = false }
+        ticket++ // Unknown old writes cannot clobber this connection's next selection.
         if (applies) mutable.value = mutable.value.copy(
             presencePhase = if (expiredRoom != null) PresencePhase.EXPIRED else PresencePhase.ERROR,
             presenceStale = true, presenceError = failure)
         else queueWrite(false)
+        if (retry) retryPresence(write, failure)
     }
+    /**
+     * #438: the heartbeat again after the stream's backoff (at most 30 s apart, or the server's longer wait), for as long
+     * as the same room stays on screen in the foreground and nothing else was sent. Leaving the room, the background, a
+     * lost network, a new write or a session change ends it: each moves the ticket on.
+     */
+    private fun retryPresence(write: Write, failure: ApiFailure) {
+        val expected = ticket
+        val wait = maxOf(backoff(presenceFailures++), (failure.retryAfterSeconds ?: 0).coerceIn(0, 86_400) * 1_000)
+        presenceRetry?.cancel()
+        presenceRetry = scope.launch {
+            delay(wait.coerceAtLeast(1))
+            execute {
+                if (ticket == expected && active() && connection == write.connection && mutable.value.presencePhase == PresencePhase.ERROR)
+                    queueWrite(write.interacted, quiet = true)
+            }
+        }
+    }
+    private fun ApiFailure.mayPass() = kind == FailureKind.NETWORK || kind == FailureKind.TIMEOUT ||
+        code == LocalRefusal.SESSION_NOT_READY || (kind == FailureKind.HTTP && (status == 429 || (status ?: 0) >= 500))
     private fun fetchUsers() {
         val room = mutable.value.selectedRoomId ?: return
         val expected = identity ?: return

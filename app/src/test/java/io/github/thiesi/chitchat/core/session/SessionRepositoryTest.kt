@@ -822,6 +822,63 @@ class SessionRepositoryTest {
         assertEquals("Expired cookies must not be sent", count, server.requestCount)
     }
 
+    /** #438: a clock that stepped backwards neither signs the person out now nor at the next start. */
+    @Test fun aClockSteppingBackwardsKeepsTheSessionInThisProcessAndTheNext() = runTest {
+        login()
+        clock.now -= 3L * 86_400_000
+        server.enqueue(json(bootstrapBody(user, b))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        assertEquals("Its last use follows the corrected clock", clock.now, vault.saved!!.lastValidatedAt)
+        assertEquals(b, sessions.openAccess().csrf)
+        clock.now -= 60L * 86_400_000
+        sessions = repository()
+        server.enqueue(json(bootstrapBody(user, b))); sessions.connect(address())
+        assertEquals("SITE=auth", server.takeRequest(5, TimeUnit.SECONDS)!!.headers["Cookie"])
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    private suspend fun authorizedGet(cookie: String? = null) {
+        server.enqueue(json(mfaStatus, cookie = cookie))
+        sessions.authorized(sessions.openAccess()) { verificationMethods() }
+        server.takeRequest(5, TimeUnit.SECONDS)
+    }
+
+    /** #438: an encrypted save after every success was needless work under the session lock. */
+    @Test fun anUnchangedSignInIsSavedAgainAtMostOnceAnHourAndAChangedCookieAtOnce() = runTest {
+        login()
+        val saves = vault.saves; val first = vault.saved!!
+        clock.now += 60_000
+        repeat(3) { authorizedGet() }
+        server.enqueue(json(bootstrapBody(user, b))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals("Nothing changed, nothing written", saves, vault.saves); assertSame(first, vault.saved)
+        clock.now += 60 * 60_000L
+        authorizedGet(); authorizedGet()
+        assertEquals("Its last use, once", saves + 1, vault.saves); assertEquals(clock.now, vault.saved!!.lastValidatedAt)
+        assertEquals("The sign-in time never moves", first.signedInAt, vault.saved!!.signedInAt)
+        authorizedGet("SITE=rotated; Secure; HttpOnly; Path=/")
+        assertEquals(saves + 2, vault.saves); assertTrue(vault.saved!!.cookies.single().startsWith("SITE=rotated"))
+    }
+
+    @Test fun aFailedLastUseSaveKeepsTheStoredSignInWithoutAWarning() = runTest {
+        login(); val stored = vault.saved
+        clock.now += 60 * 60_000L; vault.failWrites = true
+        authorizedGet()
+        assertSame("It still restores this sign-in", stored, vault.saved)
+        assertFalse(sessions.state.value.storageWarning)
+        vault.failWrites = false; authorizedGet()
+        assertEquals(clock.now, vault.saved!!.lastValidatedAt)
+    }
+
+    @Test fun aFailedSaveOfAChangedCookieStillWarnsAndTheNextSuccessSavesAgain() = runTest {
+        login(); vault.failWrites = true
+        authorizedGet("SITE=rotated; Secure; HttpOnly; Path=/")
+        assertTrue(sessions.state.value.storageWarning)
+        assertNull("The stale cookie isn't left behind", vault.saved)
+        vault.failWrites = false
+        server.enqueue(json(bootstrapBody(user, b))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        assertFalse(sessions.state.value.storageWarning); assertNotNull(vault.saved)
+    }
+
     @Test fun failedLocalClearingCannotClaimSuccessAndHasARetry() = runTest {
         login()
         vault.failClears = true
@@ -1372,6 +1429,19 @@ class SessionRepositoryTest {
         sessions.selectAuthFlow(AuthFlow.RESET)
         assertEquals("No reset form without a working challenge", AuthFlow.SIGN_IN, sessions.state.value.authFlow)
         assertNull("A discovery failure isn't a session error", sessions.state.value.error)
+    }
+
+    /** #438: only a 404 says the server has no reset. Any other failure may be asked again, and then decides. */
+    @Test fun aFailedDiscoveryIsUnavailableNeverUnsupportedAndCanBeAskedAgain() = runTest {
+        anonymous()
+        for (failure in listOf(error("internal_error", 500), error("rate_limited", 429), json("not json"))) {
+            server.enqueue(failure); sessions.discoverPasswordReset(); server.takeRequest(5, TimeUnit.SECONDS)
+            assertEquals(ResetSupport.UNAVAILABLE, sessions.state.value.reset.support)
+            assertNull("Not a session error", sessions.state.value.error)
+        }
+        sessions.selectAuthFlow(AuthFlow.RESET)
+        assertEquals("No reset form without a working challenge", AuthFlow.SIGN_IN, sessions.state.value.authFlow)
+        resetReady()
     }
 
     @Test fun aDiscoveryAskedWhileBusyIsDroppedWithoutAGetAndTheNextAskSendsOne() = runTest {
@@ -3109,7 +3179,7 @@ class SessionRepositoryTest {
         server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
         login(); drain()
         val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
-        server.dispatcher = holdingSend(arrived, release) { json(mfaStatus) }
+        server.dispatcher = holdingSend(arrived, release) { json(mfaStatus, cookie = rotated) }
         val rooms = io.github.thiesi.chitchat.core.conversation.SessionConversationRepository(sessions)
         val sent = async(Dispatchers.IO) { rooms.send(42, "Hello", null) }
         withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
@@ -3150,6 +3220,7 @@ class SessionRepositoryTest {
         assertFalse(sessions.state.value.busy)
     }
     /** Another call flags the session while the held POST is out: a server csrf_failed, or a vault save that fails. */
+    private val rotated = "SITE=rotated; Secure; HttpOnly; Path=/" // #438: only a changed sign-in is saved at once.
     private suspend fun flagMeanwhile(storage: Boolean) {
         if (storage) { vault.failWrites = true; sessions.authorized(sessions.openAccess()) { verificationMethods() } }
         else try { sessions.authorized(sessions.openAccess()) { verificationMethods() }; fail("csrf_failed") }
@@ -3162,7 +3233,7 @@ class SessionRepositoryTest {
         val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
         server.dispatcher = holding("/api/v1/account/recovery-key.php",
             { json("""{"recovery_key":"$fixtureKey","created_at":"$replacedAt"}""") }, arrived, release,
-            { if (storage) json(mfaStatus) else error("csrf_failed", 403) })
+            { if (storage) json(mfaStatus, cookie = rotated) else error("csrf_failed", 403) })
         val access = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
         val created = async(Dispatchers.IO) { access.createRecoveryKey() }
         withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
@@ -3603,7 +3674,8 @@ class SessionRepositoryTest {
         var clearStarted: CompletableDeferred<Unit>? = null
         var clearGate: CompletableDeferred<Unit>? = null
         override suspend fun read(): SavedSession? { if (failReads) throw IOException("fixture"); return saved }
-        override suspend fun save(session: SavedSession) { if (failWrites) throw IOException("fixture"); saved = session }
+        var saves = 0
+        override suspend fun save(session: SavedSession) { saves++; if (failWrites) throw IOException("fixture"); saved = session }
         override suspend fun clear() {
             clearStarted?.complete(Unit)
             clearGate?.await()

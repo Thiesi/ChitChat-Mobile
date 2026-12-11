@@ -72,6 +72,18 @@ class ResetDiscoveryVisitTest {
         assertEquals("No retry of a failed GET", 1, gets)
     }
 
+    /** #438: a failed check shows the button; only its tap asks again, never the visit by itself. */
+    @Test fun aFailedCheckIsNeverRepeatedByTheVisit() {
+        effect(); answer(ResetSupport.UNAVAILABLE)
+        repeat(3) { set(state.copy(busy = true)); set(state.copy(busy = false)) }
+        assertEquals(1, gets); assertEquals(ResetSupport.UNAVAILABLE, support())
+        discover(); answer(ResetSupport.UNAVAILABLE) // A tap.
+        repeat(3) { set(state.copy(busy = true)); set(state.copy(busy = false)) }
+        assertEquals(2, gets)
+        discover(); answer(ResetSupport.SUPPORTED)
+        assertEquals(3, gets); assertEquals(ResetSupport.SUPPORTED, support())
+    }
+
     @Test fun aSynchronousAnswerCompletesTheAskWithoutALoop() {
         // A fixture can answer inside the call: the visit never sees CHECKING.
         visit = visit.observe(state)

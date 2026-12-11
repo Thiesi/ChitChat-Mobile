@@ -61,3 +61,9 @@ internal fun userRulesStatus(body: String): RulesStatus? = try {
  * lock and refuses before any commit, so this refusal is definite. Nothing is unknown and nothing resends.
  */
 fun ApiFailure.isRulesRefusal(): Boolean = status == 403 && code == "rules_acceptance_required"
+
+/**
+ * `403 username_change_required` (username-change.md, #438): a moderator required a new username, and the server refuses
+ * exactly the writes [isRulesRefusal] covers, at the same check, until one is chosen. Definite in the same way.
+ */
+fun ApiFailure.isUsernameChangeRefusal(): Boolean = status == 403 && code == "username_change_required"

@@ -27,11 +27,22 @@ class SavedSession(
     val lastValidatedAt: Long,
     val schema: Int = 1,
 ) {
+    /** The same sign-in with the same cookies; only the last-used time may differ. */
+    internal fun sameSignIn(other: SavedSession): Boolean = schema == other.schema && origin == other.origin &&
+        userId == other.userId && signedInAt == other.signedInAt && cookies == other.cookies
+
     fun usableFor(server: ServerAddress, now: Long): Boolean = schema == 1 && origin == server.value &&
-        userId > 0 && cookies.isNotEmpty() && cookies.size <= 32 && signedInAt >= 0 &&
-        lastValidatedAt >= signedInAt && now >= lastValidatedAt &&
-        now - lastValidatedAt < 7L * 24 * 60 * 60 * 1000 && now - signedInAt < 30L * 24 * 60 * 60 * 1000
+        userId > 0 && cookies.isNotEmpty() && cookies.size <= 32 && signedInAt >= 0 && lastValidatedAt >= 0 &&
+        withinSessionLifetime(signedInAt, lastValidatedAt, now)
 }
+
+/**
+ * The app's own limit on a stored sign-in: 7 days since the last confirmed use, 30 days since signing in. The phone's
+ * clock can step backwards (a manual change, a time sync, a flat battery), which leaves these times in the future; that
+ * counts as no time passed, never as expired (#438). The server still decides whether the session is valid.
+ */
+internal fun withinSessionLifetime(signedInAt: Long, lastValidatedAt: Long, now: Long): Boolean =
+    now - lastValidatedAt < 7L * 24 * 60 * 60 * 1000 && now - signedInAt < 30L * 24 * 60 * 60 * 1000
 
 interface SessionVault {
     suspend fun read(): SavedSession?

@@ -110,6 +110,15 @@ class DirectReactionStateTest {
         assertTrue(model.beginReactions(api.session.value,8,row()))
     }
 
+    /** #438: 403 username_change_required is the same definite refusal, at the same server check. */
+    @Test fun aDirectReactionRefusedForTheUsernameIsNotUnknown()=runTest(dispatcher) {
+        open(); val before=model.state.value.messages.map { it.id to it.reactions }
+        api.reactionFailure=ApiFailure(FailureKind.HTTP,403,"username_change_required")
+        model.setReaction(begin(),ReactionEmoji.HEART,true); runCurrent()
+        assertNull(model.state.value.reactionUnknown); assertEquals(1,api.reacts)
+        assertEquals(before,model.state.value.messages.map { it.id to it.reactions })
+    }
+
     /** O3b3b: 403 rules_acceptance_required is definite. The chip stays unchanged, nothing is unknown, nothing resends. */
     @Test fun aRulesRefusedDirectReactionLeavesTheChipUnchangedIsNotUnknownAndNeverResends()=runTest(dispatcher) {
         open(); val before=model.state.value.messages.map { it.id to it.reactions }

@@ -961,6 +961,7 @@ private fun sessionReady(session: SessionState, now: Long) = !session.busy && !s
 internal fun directError(error: ApiFailure, refreshShown: Boolean = true) = stringResource(when {
     error.code == "invalid_reply_target" -> R.string.composer_reply_invalid
     error.code == "direct_message_unavailable" -> R.string.dm_unavailable
+    error.code == "username_change_required" -> R.string.username_change_refused
     error.status == 404 -> R.string.dm_peer_missing
     // #426: the short line in dialogs, where Refresh session isn't on screen; storage fails at openAccess, before a request.
     error.needsSessionRefresh() -> if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short

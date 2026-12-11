@@ -12,7 +12,8 @@ import io.github.thiesi.chitchat.core.session.SessionState
  * At most one completed discovery per runtime (the session generation) per visit. The visit asks while it can
  * (ANONYMOUS, not busy, not already checking or supported) until an ask has taken effect in this generation: the
  * repository drops an ask silently while the session is busy, so a dropped ask is asked again once the session settles.
- * A 404 or failure completes the discovery and is never retried; a confirmed SUPPORTED is never asked again. A runtime
+ * A 404 or failure completes the discovery and is never retried by itself; after a failure (UNAVAILABLE, #438) only a tap
+ * on Forgot password? asks again. A confirmed SUPPORTED is never asked again. A runtime
  * replacement always starts a new visit on the real root (the onboarding page is keyed on the generation).
  */
 internal data class ResetDiscoveryVisit(
@@ -21,7 +22,8 @@ internal data class ResetDiscoveryVisit(
     /** The generation whose discovery this visit saw take effect (CHECKING) or complete after its own call. */
     val askedIn: Long? = null,
 ) {
-    private val SessionState.completed get() = reset.support == ResetSupport.SUPPORTED || reset.support == ResetSupport.UNSUPPORTED
+    private val SessionState.completed get() = reset.support == ResetSupport.SUPPORTED ||
+        reset.support == ResetSupport.UNSUPPORTED || reset.support == ResetSupport.UNAVAILABLE
 
     /** Folds in an ask that took effect. */
     fun observe(state: SessionState): ResetDiscoveryVisit =

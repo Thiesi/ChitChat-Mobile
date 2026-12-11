@@ -618,6 +618,14 @@ class DirectStateTest {
         thread.cancelReply(owner, 8, selected); assertNull(thread.state.value.composerReply)
         assertFalse(thread.canSend())
     }
+    /** #438: the same for 403 username_change_required; the screen words it from the code. */
+    @Test fun aDirectSendRefusedForTheUsernameKeepsTheDraftAndIsNotUnknown() = runTest(dispatcher) {
+        open(); thread.updateDraft("Unsent fixture")
+        api.sendFailure = ApiFailure(FailureKind.HTTP, 403, "username_change_required"); thread.send(); runCurrent()
+        assertFalse(thread.state.value.uncertainSend); assertEquals("Unsent fixture", thread.state.value.draft)
+        assertEquals("username_change_required", thread.state.value.error?.code)
+        assertNotNull("Reading continues", thread.state.value.context); assertEquals(1, api.sends)
+    }
     /** O3b3b: 403 rules_acceptance_required is definite. The draft stays, nothing is unknown, reading continues, no resend. */
     @Test fun aRulesRefusedDirectSendKeepsTheDraftIsNotUnknownAndNeverResends() = runTest(dispatcher) {
         open(); thread.updateDraft("Unsent fixture")
