@@ -168,7 +168,7 @@ class AccountViewModelTest {
         val state = model.state.value
         assertEquals(ExportStage.VERIFYING, state.stage)
         assertFalse(state.methods!!.totpUsable)
-        assertEquals("The recovery choice remains", 8, state.methods!!.recoveryCodesRemaining)
+        assertEquals("The recovery choice remains", 8, state.methods.recoveryCodesRemaining)
         assertFalse(state.recoveryMayBeSpent)
         model.verify("012345", totp); advanceUntilIdle()
         assertEquals("Not offered again", 1, fake.totps)
