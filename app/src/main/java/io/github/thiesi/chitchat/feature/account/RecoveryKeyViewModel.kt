@@ -195,6 +195,12 @@ class RecoveryKeyViewModel(private val operations: AccountOperations) : ViewMode
         if (active) mutable.value = mutable.value.copy(stage = RecoveryKeyStage.IDLE, methods = null, verificationBusy = false, error = null)
     }
 
+    /** The app stopped: a proof still waiting for its code stays (it may be in an authenticator app); the rest is [leave]. */
+    fun background() {
+        if (mutable.value.stage == RecoveryKeyStage.VERIFYING && !mutable.value.verificationBusy) return
+        leave()
+    }
+
     /** The Recovery key screen started: a cancelled, sent POST gets its one `created_at` check now. Never a resend. */
     fun foreground() {
         val check = pendingCheck ?: return

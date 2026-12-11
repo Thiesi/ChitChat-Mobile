@@ -35,6 +35,10 @@ class NotificationDestinationTest {
             "/messages.php?with=0", "/messages.php?with=", "/messages.php?with=8&with=8", "/messages.php?with=-8",
             "/messages.php?with=8&room_id=42", "/messages.php?message_id=91", "/messages.php?").forEach { assertNull(it, route(it)) }
     }
+    @Test fun theUsernameChooserHasItsOwnExactLink() {
+        assertSame(NotificationDestination.ChooseUsername, route("/choose-username.php"))
+        assertNull(route("/choose-username.php?next=/account.php")); assertNull(route("https://other.example/choose-username.php"))
+    }
     @Test fun accountAndFutureGuestRegistrationAreHintsNotAuthorization() {
         assertSame(NotificationDestination.Account, route("/account.php"))
         assertSame(NotificationDestination.Registration, route("/?register=1"))

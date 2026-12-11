@@ -47,7 +47,8 @@ lead and presentation lead, 2026-11-14.
   - **When the snapshot loads:** one GET when the detail opens. Only for a viewer whose room role is owner, or whose
     current bootstrap `roles` contain a global room-management role (`super_admin`, `admin`, `chat_admin`). It's
     never inferred, missing means no fetch, and global moderators and ordinary members never trigger it.
-  - **Retired by:** closing the dialog, background, navigation or an identity change. Every await is fenced by
+  - **Retired by:** closing the dialog, background (except while the step-up dialog waits for its code),
+    navigation or an identity change. Every await is fenced by
     attempt and identity, so a late result never reaches a successor.
 - **Load states:**
   - loading: the explanation alone;

@@ -102,6 +102,8 @@ class PushLocal(
         return PushRecord.create(origin, userId, signedInAt).also { vault.save(it) }
     }
 
+    override fun active() = record() != null
+
     /** Under the session lock: a restored session keeps its record, any other session drops it. */
     @Synchronized override fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?) {
         val next = if (userId != null && signedInAt != null) Triple(origin, userId, signedInAt) else null

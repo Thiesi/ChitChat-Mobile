@@ -296,6 +296,8 @@ unknown kind is never an error.
 
 ### Required username change (ChitChat#164, merged)
 
+Built: [required username](../milestones/required-username.md).
+
 **Status: active, required for the first Play release** (technical lead, 2026-11-12).
 ChitChat#164 shipped in v3.8.0 (`ec31655`). It's inside CCM's 3.10.0 minimum, and the screens are
 still driven by what the server sends, never by a version check: without it, `user.username_change` is

@@ -69,6 +69,9 @@ class RealtimeEventPolicyTest {
         reject("direct_message", """{"message":{"id":0}}""", null)
         reject("direct_message", """{"message":[]}""", null)
         validate("future_event", """{"new_field":true}""", null)
+        validate("user_renamed", """{"user":{"id":8,"username":"member-k7q2xm"}}""", null)
+        reject("user_renamed", """{"user":{"id":8}}""", null)
+        reject("user_renamed", """{"user":{"id":"8","username":"Rowan"}}""", null)
         validate("rooms_changed", "{}", null)
         validate("forced_logout", "{}", null)
     }

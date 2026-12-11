@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun RealtimeConsumers(realtime: RealtimeController?, session: SessionState,
     rooms: RoomsViewModel, conversations: ConversationViewModel, inbox: DirectInboxViewModel? = null,
-    direct: DirectThreadViewModel? = null) {
+    direct: DirectThreadViewModel? = null, onOwnNameChanged: () -> Unit = {}) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(realtime, lifecycle, inbox, direct, session.server, session.generation, session.phase,
         session.user?.id, session.user?.sessionVersion) {
@@ -47,6 +47,15 @@ internal fun RealtimeConsumers(realtime: RealtimeController?, session: SessionSt
                             if (conversations.state.value.roomId == event.roomId) conversations.invalidate()
                         } else if (event.type in setOf("message_deleted", "message_reaction_changed")) {
                             inbox?.invalidate(); direct?.invalidate()
+                        }
+                        // A name shows in every list, and only a fresh read shows the right one. The account's own
+                        // session is read again only when it still has another name (this app's own choice doesn't).
+                        "user_renamed" -> {
+                            rooms.invalidate(); conversations.invalidate(); inbox?.invalidate(); direct?.invalidate()
+                            val user = event.payload["user"] as? kotlinx.serialization.json.JsonObject
+                            val own = conversations.session.value.user
+                            if ((user?.get("id") as? kotlinx.serialization.json.JsonPrimitive)?.content == own?.id?.toString() &&
+                                (user?.get("username") as? kotlinx.serialization.json.JsonPrimitive)?.content != own?.username) onOwnNameChanged()
                         }
                         "direct_message" -> { inbox?.invalidate(); direct?.invalidate() }
                     }

@@ -36,7 +36,10 @@ refresh (except search). Each list keeps a Refresh button for a keyboard, a swit
 - `ListRow`, `ListSection`, `RoomLantern` and `MentionMark` (`core/ui/ListRow.kt`), `listTime` (`core/ui/ListTime.kt`) and
   `PullRefreshList` (`core/ui/PullRefresh.kt`) are shared. They decide nothing.
 - A `ListRow` is one TalkBack node. Its content description gives the whole row in a sensible order, so anything new on a
-  row must be added there too. An Activity entry instead reads its own text, with "Unread" first.
+  row must be added there too. An Activity entry instead reads its own text, with "Unread" first, and its
+  "Mark as read" button names the entry.
+- Above 1.3 times the normal text size, a row's time, unread count and @ stand under its text instead of beside it. Beside it, a
+  date such as "Oct 12, 2025" left the name only a few letters (`ListRowTest`).
 - `active_count`, `last_activity_at` and `unread_mention_count` come only with the room list the app already fetches.
   Missing or null means unknown and shows nothing, and so does a zero. Nothing polls for them.
 - "Here now" and the glow are a snapshot, so they disappear while the list may be out of date. The glow never appears

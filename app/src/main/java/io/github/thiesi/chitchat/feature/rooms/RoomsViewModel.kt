@@ -143,7 +143,7 @@ class RoomsViewModel(private val operations: RoomOperations, private val realtim
     fun background() {
         foreground = false
         foregroundOwner = null
-        transferFlow?.retire() // Private transfer facts never outlive the foreground.
+        transferFlow?.background() // Private transfer facts outlive the foreground only under a waiting proof.
         cancelRequest()
     }
 
@@ -155,7 +155,7 @@ class RoomsViewModel(private val operations: RoomOperations, private val realtim
     }
 
     /** Navigation uses the same cancellation rule as a real background transition. */
-    fun cancel() = background()
+    fun cancel() { transferFlow?.retire(); background() }
 
     fun refresh() {
         if (mutable.value.busy || session.value.identity() == null) return

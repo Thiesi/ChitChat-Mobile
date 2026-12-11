@@ -5,6 +5,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -58,14 +59,19 @@ internal fun ListSection(label: String, modifier: Modifier = Modifier) {
 
 /**
  * [description] is what TalkBack reads for the whole row, because the visible order (name, line, time, badge) isn't the
- * order it makes sense in. At large text the two lines may each take a second line, since less of them fits.
+ * order it makes sense in. At large text the two lines may each take a second line, since less of them fits,
+ * and the time and badges stand under them: beside them, a long date would leave the name a few letters.
  */
 @Composable
 internal fun ListRow(name: String, secondary: AnnotatedString?, description: String, tag: String, modifier: Modifier = Modifier,
     time: String? = null, enabled: Boolean = true, onLongClickLabel: String? = null, onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit, badges: (@Composable () -> Unit)? = null, identity: @Composable () -> Unit) {
     val colors = ChitChatTheme.colors
-    val lines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1
+    val large = LocalDensity.current.fontScale > 1.3f
+    val lines = if (large) 2 else 1
+    val timeText: @Composable () -> Unit = {
+        if (time != null) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.textMuted, maxLines = 1)
+    }
     Row(modifier.fillMaxWidth().combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = onLongClickLabel,
             onLongClick = onLongClick, onClick = onClick)
         .testTag(tag).semantics(mergeDescendants = true) { contentDescription = description }
@@ -77,9 +83,15 @@ internal fun ListRow(name: String, secondary: AnnotatedString?, description: Str
                 overflow = TextOverflow.Ellipsis)
             if (!secondary.isNullOrEmpty()) Text(secondary, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted,
                 maxLines = lines, overflow = TextOverflow.Ellipsis)
+            if (large && (time != null || badges != null)) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                timeText()
+                if (badges != null) Row(Modifier.align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically) { badges() }
+            }
         }
-        if (time != null || badges != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (time != null) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.textMuted, maxLines = 1)
+        if (!large && (time != null || badges != null)) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            timeText()
             if (badges != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { badges() }
         }
     }
