@@ -100,6 +100,9 @@ class RatePresentationTest {
     private fun fitTail() = fitLog.takeLast(6).joinToString(" | ")
     /** The form the composer's wait line last drew (short?) and its visible text, from the observation-only probe. */
     @Volatile private var form: Pair<Boolean, String>? = null
+    /** #419: the first-frame measurement's events, each with the frame index of the paused clock's steps. */
+    private val firstFrames = java.util.concurrent.CopyOnWriteArrayList<String>()
+    @Volatile private var frameIndex = 0
 
     private val sentinel = androidx.compose.runtime.mutableIntStateOf(0)
 
@@ -159,6 +162,152 @@ class RatePresentationTest {
             draftText = "Unsent fixture that wraps onto two lines", details = true, packed = true)
     @Test fun roomBroadcastUnknownWait() =
         flow("rate-broadcast-unknown-light-default", dm = false, dark = false, 1f, known = false, expect = FULL, broadcast = true)
+
+    /**
+     * #419 (TL, PL): the product's own first drawn frame of the composer's wait line, measured only (no assert yet). On the
+     * real room screen (its own `rateWindow` key), light, 100%, keyboard down, a known wait:
+     * - (A) the refused Send on the laid-out screen: the notice appears;
+     * - (B) back to Activity and into the same room again, the known wait standing (the VM keeps it; the screen's fit is new).
+     * Each is frame-stepped on the paused clock: the frame in which the line is first composed is captured (`…-f1`), then the
+     * settled one (`…-settled`); (B) also captures the three frames after the first (`…-f2` to `…-f4`), with the platform's
+     * animation scales logged, to see which frame first draws the composer and in which form. Every wait-line probe event and fit decision is logged with its frame index in
+     * `rate-first-frame.txt`, written before anything can fail. Predicted from code before the first run: (A) FULL in
+     * frame 1; (B) SHORT in frame 1 (no timeline record under the new composition), FULL from the next.
+     * Not measured: activity recreation (rotation), because this host sets its content from `onActivity`, so a recreated
+     * activity would come up empty (consistent with (B), unmeasured).
+     */
+    @Test fun firstFrameOfTheWaitLine() {
+        form = null; firstFrames.clear(); frameIndex = 0
+        FontScaleTestActivity.requestedFontScale = 1f
+        val sessions = TestSessions()
+        val api = NativeChatFixtures(sessions)
+        val settingsStore = object : SettingsStore {
+            override val settings = MutableStateFlow(AppSettings(server =
+                (ServerAddress.parse("chat.example.test") as AddressResult.Valid).address, theme = ThemePreference.LIGHT))
+            override suspend fun saveServer(server: ServerAddress?) { settings.value = settings.value.copy(server = server) }
+            override suspend fun savePureBlack(enabled: Boolean) = Unit
+            override suspend fun saveTheme(theme: ThemePreference) { settings.value = settings.value.copy(theme = theme) }
+        }
+        try {
+            ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
+                lateinit var room: ConversationViewModel
+                lateinit var notices: NotificationCenterViewModel
+                scenario.onActivity { activity ->
+                    activity.enableEdgeToEdge()
+                    room = ViewModelProvider(activity, ConversationViewModel.factory(api.rooms, mutations = api.authorChanges))[ConversationViewModel::class.java]
+                    val thread = ViewModelProvider(activity, DirectThreadViewModel.factory(api.directs, mutations = api.authorChanges))[DirectThreadViewModel::class.java]
+                    val inbox = ViewModelProvider(activity, DirectInboxViewModel.factory(api.directs))[DirectInboxViewModel::class.java]
+                    notices = ViewModelProvider(activity, NotificationCenterViewModel.factory(api.notices))[NotificationCenterViewModel::class.java]
+                    val targets = ViewModelProvider(activity, MessageTargetViewModel.factory(api.lookups))[MessageTargetViewModel::class.java]
+                    val settings = ViewModelProvider(activity, SettingsViewModel.factory(settingsStore))[SettingsViewModel::class.java]
+                    val auth = ViewModelProvider(activity, AuthViewModel.factory(sessions))[AuthViewModel::class.java]
+                    activity.setContent {
+                        val bottom = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+                        androidx.compose.runtime.SideEffect { imeBottom = bottom }
+                        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalCursorBlinkEnabled provides false,
+                            io.github.thiesi.chitchat.core.ui.LocalRateLineProbe provides { isShort, visible ->
+                                form = isShort to visible; firstFrames += "frame=$frameIndex line form=${if (isShort) "SHORT" else "FULL"}" },
+                            io.github.thiesi.chitchat.core.ui.LocalRateLineFitProbe provides { firstFrames += "frame=$frameIndex fit $it" }) {
+                            Box(Modifier.fillMaxSize()) {
+                                TestChitChatApp(settings, auth, conversationModel = room, directInbox = inbox,
+                                    directThread = thread, notifications = notices, messageTargets = targets)
+                            }
+                        }
+                    }
+                }
+                compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.ANONYMOUS }
+                compose.runOnIdle {
+                    runBlocking { sessions.signIn("Viewer", "fixture-password") }
+                    sessions.state.value = sessions.state.value.copy(chatPolicy = api.policy, privacy = api.privacy)
+                    runBlocking { api.rooms.send(43, "Authored fixture", null) }
+                }
+                compose.onNodeWithTag("bar_title").performNativeTap()
+                compose.openTab("activity").performNativeTap()
+                compose.waitUntil(5_000) { notices.state.value.loaded && !notices.state.value.busy }
+                compose.onNodeWithTag("notification_list").performScrollToNode(hasTestTag("notification_view:60"))
+                compose.onNodeWithTag("notification_view:60").performNativeTap()
+                compose.waitUntil(5_000) { room.state.value.roomId == 43L && room.state.value.loaded && !room.state.value.busy }
+                compose.onNodeWithContentDescription(text(R.string.conversation_details)).performNativeTap()
+                compose.onNode(hasText(text(R.string.conversation_latest)) and hasAnyAncestor(isDialog())).performScrollTo().performNativeTap()
+                compose.waitUntil(5_000) { room.state.value.let { it.loaded && !it.busy && !it.stale && !it.reading } }
+                compose.runOnIdle { room.updateDraft("Unsent fixture") }
+                keyboardDown()
+                compose.runOnIdle {
+                    api.rooms.sendFailure = ApiFailure(FailureKind.HTTP, 429, "rate_limited", 300)
+                    sessions.state.value = sessions.state.value.copy(rateWaits = mapOf(RateBudget.ROOM_SEND to RateWait(
+                        android.os.SystemClock.elapsedRealtime() + 300_000, sessions.state.value.generation, checkNotNull(sessions.state.value.user).id)))
+                }
+                // (A) The refused Send on the laid-out screen; the refusal itself is the VM's (no frame), then frames.
+                stepped("appear", { compose.onNodeWithTag("conversation_send").performNativeTap() }) { room.state.value.sendLimit != null }
+                // (B) Back to Activity (the known wait stays in the VM), then into the same room again.
+                compose.onNodeWithContentDescription(text(R.string.back)).performNativeTap()
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("notification_list").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitForIdle()
+                firstFrames += "frame=$frameIndex before reentry sendLimit=${room.state.value.sendLimit?.budget} known=${room.state.value.sendLimit?.knownWait}"
+                stepped("reenter", { compose.onNodeWithTag("notification_view:60").performNativeTap() }, framesAfter = 3) { true }
+            }
+        } finally {
+            writeFirstFrames()
+        }
+    }
+
+    /**
+     * #419: one frame-stepped change. [act], then [ready] (VM state, no frame), then single frames until the line is composed.
+     * [framesAfter] more frames are each captured too (`…-f2`, `…-f3`, …), with the platform's animation scales logged.
+     */
+    private fun stepped(case: String, act: () -> Unit, framesAfter: Int = 0, ready: () -> Boolean) {
+        firstFrames += "== $case"
+        val resolver = context.contentResolver
+        fun scale(name: String) = android.provider.Settings.Global.getFloat(resolver, name, 1f)
+        firstFrames += "scales animator=${scale(android.provider.Settings.Global.ANIMATOR_DURATION_SCALE)} " +
+            "transition=${scale(android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE)} " +
+            "window=${scale(android.provider.Settings.Global.WINDOW_ANIMATION_SCALE)}"
+        compose.mainClock.autoAdvance = false
+        try {
+            val start = firstFrames.size
+            act()
+            val until = android.os.SystemClock.uptimeMillis() + 5_000
+            while (!ready() && android.os.SystemClock.uptimeMillis() < until) Thread.sleep(16)
+            firstFrames += "frame=$frameIndex acted ready=${ready()} clock=${compose.mainClock.currentTime}"
+            var captured = false
+            var stepped = 0
+            while (stepped < 60 && !captured) {
+                frameIndex++; stepped++
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                if (firstFrames.drop(start).any { it.contains(" line form=") }) {
+                    firstFrames += "frame=$frameIndex first composed frame, captured as rate-first-frame-$case-f1 clock=${compose.mainClock.currentTime}"
+                    capture("rate-first-frame-$case-f1")
+                    captured = true
+                }
+            }
+            if (!captured) firstFrames += "frame=$frameIndex the line never composed within $stepped frames"
+            // #419 (TL, PL): the frames after the first, each captured, to see which one first draws the composer.
+            for (n in 2..(framesAfter + 1)) {
+                frameIndex++
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                firstFrames += "frame=$frameIndex captured as rate-first-frame-$case-f$n clock=${compose.mainClock.currentTime}"
+                capture("rate-first-frame-$case-f$n")
+            }
+            repeat(4) { frameIndex++; compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        frameIndex++
+        firstFrames += "frame=$frameIndex settled form=${form?.let { if (it.first) "SHORT" else "FULL" }}, captured as rate-first-frame-$case-settled"
+        capture("rate-first-frame-$case-settled")
+    }
+
+    /** #419: the first-frame log, beside the captures; written in a finally, so a failure keeps it. */
+    private fun writeFirstFrames() {
+        val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { java.io.File(it) }
+            ?: checkNotNull(context.getExternalFilesDir(null))
+        val folder = java.io.File(output, "ccm-rate-presentation")
+        check(folder.isDirectory || folder.mkdirs())
+        java.io.File(folder, "rate-first-frame.txt").writeText(firstFrames.joinToString("\n", postfix = "\n"))
+    }
 
 
     private fun flow(capture: String?, dm: Boolean, dark: Boolean, fontScale: Float, expect: RateLineForm, reply: Boolean = false,
