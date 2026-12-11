@@ -169,7 +169,8 @@ class TestSessions : SessionController {
             else state.value.copy(registration = RegistrationPreparation.FAILED, error = failure)
     }
     override suspend fun register(username: String, password: String, birthDate: String?) {
-        check(password == "fixture-password") { "The fixture must receive the captured registration password" }
+        // Someone another service confirmed has no password to send.
+        check(password == if (state.value.pendingSignUp == null) "fixture-password" else "") { "The fixture must receive the captured registration password" }
         registrations++
         // Like SessionRepository: the submission stays ANONYMOUS and busy until the reply (register never needs MFA).
         state.value = state.value.copy(busy = true, error = null, registrationAttempt = state.value.registrationAttempt + 1)
@@ -193,6 +194,21 @@ class TestSessions : SessionController {
     override suspend fun dropRegistrationRecoveryKey(expected: SessionState) {
         if (state.value.generation == expected.generation) state.value = state.value.copy(registrationRecoveryKey = null)
     }
+    /** A browser sign-in without a browser: it waits at once, and whatever comes back is someone new. */
+    @Volatile var browserReturns = 0
+    override suspend fun startBrowser(provider: String, restore: Boolean): io.github.thiesi.chitchat.core.session.BrowserPage? {
+        state.value = state.value.copy(error = null, browser = io.github.thiesi.chitchat.core.session.BrowserSignIn(
+            state.value.public!!.providers.first { it.id == provider }, restore,
+            io.github.thiesi.chitchat.core.session.BrowserPage("https://chat.example.test/native-auth.php?entry=fixture")))
+        return null // Nothing for the screen to open.
+    }
+    override suspend fun finishBrowser(back: io.github.thiesi.chitchat.core.session.BrowserReturn) {
+        browserReturns++
+        state.value = state.value.copy(pendingSignUp = state.value.browser?.provider, browser = null, authFlow = AuthFlow.REGISTER,
+            registration = RegistrationPreparation.IDLE)
+    }
+    override suspend fun cancelBrowser() { state.value = state.value.copy(browser = null) }
+    override suspend fun cancelSignUp() { state.value = state.value.copy(pendingSignUp = null, authFlow = AuthFlow.SIGN_IN) }
     override suspend fun signOut() {
         state.value = SessionState(state.value.server, state.value.generation + 1, SessionPhase.SIGNED_OUT)
     }

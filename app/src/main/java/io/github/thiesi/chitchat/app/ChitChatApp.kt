@@ -175,6 +175,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     serverLinks: io.github.thiesi.chitchat.core.server.PendingServerLink? = null,
     linkUi: ServerLinkViewModel? = null,
     referrer: io.github.thiesi.chitchat.core.server.ReferrerPrefill? = null,
+    browserReturns: io.github.thiesi.chitchat.core.session.PendingBrowserReturn? = null,
     onThemeChanged: (Boolean) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val session = auth.state.collectAsStateWithLifecycle().value
@@ -306,6 +307,16 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
         var welcomed by rememberSaveable { mutableStateOf(false) }
         var savedInOnboarding by rememberSaveable { mutableStateOf(false) }
         var chosen by rememberSaveable { mutableStateOf(false) }
+        // A browser sign-in lives on the form's page, wherever it was started. What it brings back waits until this server's
+        // session has been read, since starting the app cancels what was running before.
+        LaunchedEffect(session.browser != null, session.pendingSignUp != null, session.browserInterrupted) {
+            if (session.browser != null || session.pendingSignUp != null || session.browserInterrupted) { chosen = true }
+        }
+        val browserReturn = browserReturns?.state?.collectAsStateWithLifecycle()?.value
+        val sessionRead = session.phase != SessionPhase.NO_SERVER && session.phase != SessionPhase.CONNECTING
+        LaunchedEffect(browserReturn, sessionRead) {
+            if (browserReturn != null && sessionRead && browserReturns.take(browserReturn)) auth.browserReturned(browserReturn)
+        }
         // New-account steps (onboarding.md 5): the submitted flow is Create, so the account that arrives is new (the
         // session itself can't tell register from sign-in). The shell entry reads and clears this in one step; any phase
         // other than ANONYMOUS or AUTHENTICATED (sign-out, an ended session) clears it, so a returning user never sees it.
@@ -712,15 +723,21 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     } else if (session.phase == SessionPhase.ANONYMOUS && !chosen) {
                                         ServerFound(session, state.settings.server?.value, onChoose = { flow -> auth.selectForm(flow); chosen = true },
                                             onOtherServer = { nav.navigate(SERVER_NEW_ROUTE) },
+                                            onProvider = { provider -> auth.continueWith(provider); chosen = true },
                                             onPolicy = policies?.let { { name -> nav.navigate(policyRoute(name, shell = false)) { launchSingleTop = true } } })
                                     } else if (session.phase == SessionPhase.ANONYMOUS) {
                                         // Like the visible Back: no leaving the form while its POST is in flight (its outcome shows there).
-                                        androidx.activity.compose.BackHandler(enabled = !session.busy) { chosen = false }
+                                        // While the browser is waited for, Back stops waiting and returns to the form.
+                                        val leaveForm = {
+                                            if (session.browser != null) auth.cancelBrowser()
+                                            else { if (session.pendingSignUp != null) auth.cancelSignUp(); chosen = false }
+                                        }
+                                        androidx.activity.compose.BackHandler(enabled = !session.busy, onBack = leaveForm)
                                         // The consent line's documents open over the form, so it stays composed and keeps what
                                         // was typed (the password never enters saved state; PR #273 review).
                                         var formDocument by rememberSaveable { mutableStateOf<io.github.thiesi.chitchat.core.policies.PolicyDocumentName?>(null) }
                                         val offer = linkUi?.formOffer?.collectAsStateWithLifecycle()?.value
-                                        AuthScreen(session, auth, onBack = { chosen = false },
+                                        AuthScreen(session, auth, onBack = leaveForm,
                                             onPolicy = policies?.let { { name -> formDocument = name } },
                                             top = offer?.address?.let { address -> {
                                                 LinkOfferLine(address.displayHost(), onUse = {

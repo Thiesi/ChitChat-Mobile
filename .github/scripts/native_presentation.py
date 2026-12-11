@@ -134,7 +134,8 @@ RULES_DESTINATION = ROOT / "app/build/reports/androidTests/rules-presentation"
 RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png"
     r"|username-(light|dark)-(default|font200)-(chooser|taken|banner)[.]png")
 GUIDELINES_DESTINATION = ROOT / "app/build/reports/androidTests/guidelines-presentation"
-GUIDELINES_NAME = re.compile(r"guidelines-(light|dark)-(default|font200)-((plain|rules|outdated)(-actions)?|create(-dialog)?)[.]png")
+GUIDELINES_NAME = re.compile(r"guidelines-(light|dark)-(default|font200)-((plain|rules|outdated)(-actions)?|create(-dialog)?)[.]png|"
+    r"browser-(light|dark)-(default|font200)-(offer|waiting|sign-up)[.]png")
 FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|joined|failed|uncertain)[.]png")
 ONBOARDING_NAME = re.compile(r"onboarding-(light|dark)-(default|font200)-(welcome|address|foundtop|found|failure|found-termsprivacy|found-all)[.]png")
 UPDATE_DESTINATION = ROOT / "app/build/reports/androidTests/update-presentation"
@@ -482,15 +483,16 @@ def collect_find_people():
 
 def collect_guidelines():
     # Before you chat (O3b2): without and with server rules, the 409 line (each top and scrolled to the actions) and the
-    # Create form's consent line; default and 2.0, light and dark; plus the document dialog over it (dark, 2.0).
-    files = list(islice(SOURCE.rglob("ccm-guidelines-presentation/*"), 30))
-    if (not files or len(files) > 29 or len({p.name for p in files}) != len(files)
+    # Create form's consent line; default and 2.0, light and dark; plus the document dialog over it (dark, 2.0): 29.
+    # Signing in with another service: the buttons, waiting for the browser and choosing a username; the same four (12).
+    files = list(islice(SOURCE.rglob("ccm-guidelines-presentation/*"), 42))
+    if (not files or len(files) > 41 or len({p.name for p in files}) != len(files)
         or any(GUIDELINES_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous guidelines presentation output")
     GUIDELINES_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, GUIDELINES_DESTINATION / path.name)
-    print(f"Guidelines presentation captures collected: {len(files)} of 29.")
+    print(f"Guidelines presentation captures collected: {len(files)} of 41.")
 
 
 def collect_rules():
