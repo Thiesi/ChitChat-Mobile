@@ -76,8 +76,8 @@ class AdministrationProtocolTest {
         val first = repository.people(session, PeopleQuery())
         assertEquals("/api/v1/admin/users.php?limit=50&sort=id", take().target)
         val (banned, muted, closing) = first.people
-        assertEquals("Private reason", banned.ban!!.reason); assertNull(banned.ban!!.until); assertEquals("Viewer", banned.ban!!.by); assertNull(banned.lastSignIn)
-        assertEquals("Lounge", muted.mute!!.room); assertEquals(3, muted.mute!!.rooms); assertEquals(Instant.parse("2026-12-10T08:00:00.250Z"), muted.lastSignIn)
+        assertEquals("Private reason", banned.ban!!.reason); assertNull(banned.ban.until); assertEquals("Viewer", banned.ban.by); assertNull(banned.lastSignIn)
+        assertEquals("Lounge", muted.mute!!.room); assertEquals(3, muted.mute.rooms); assertEquals(Instant.parse("2026-12-10T08:00:00.250Z"), muted.lastSignIn)
         assertNull(closing.mute!!.room); assertEquals(Instant.parse("2027-01-01T00:00:00Z"), closing.closes)
         assertEquals(12, first.counts[PeopleFilter.EVERYONE]); assertEquals(0, first.counts[PeopleFilter.CLOSING])
         server.enqueue(json(page(person(11))))

@@ -118,5 +118,5 @@
     <string name="lockdown_check">Check</string>
     <string name="lockdown_refused">You can’t use the lockdown on this server any more.</string>
     <string name="lockdown_load_failed">Couldn’t check the lockdown. Check your connection, then try again.</string>
-    <string name="lockdown_confirm_title">Confirm it’s you to change the lockdown</string>
+    <string name="lockdown_step_up_title">Confirm it’s you to change the lockdown</string>
 </resources>

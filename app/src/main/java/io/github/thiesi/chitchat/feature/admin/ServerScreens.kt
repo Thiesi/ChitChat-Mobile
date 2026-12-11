@@ -70,7 +70,6 @@ import io.github.thiesi.chitchat.feature.auth.installationOf
 import io.github.thiesi.chitchat.feature.moderation.Retry
 import java.text.NumberFormat
 import java.time.Instant
-import java.util.Locale
 
 @Composable private fun moment(at: Instant, session: SessionState) = messageTime(at.toString(), session.chatPolicy?.display)
 
@@ -104,7 +103,7 @@ private fun Attention(status: ServerStatus) {
 
 @Composable
 private fun Figures(status: ServerStatus, session: SessionState) {
-    val locale = Locale.getDefault(Locale.Category.FORMAT)
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val whole = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val tenths = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 1 } }
     @Composable fun size(bytes: Long) = sizeText(attachmentSizeText(bytes, locale))
@@ -181,7 +180,7 @@ fun LockdownScreen(model: LockdownViewModel, session: SessionState) {
         } else action(R.string.lockdown_turn_on, "lockdown_turn_on", model::start)
     }
     val asking = prompt
-    if (asking != null) StepUpDialog(title = stringResource(R.string.lockdown_confirm_title), methods = asking.methods, busy = asking.busy,
+    if (asking != null) StepUpDialog(title = stringResource(R.string.lockdown_step_up_title), methods = asking.methods, busy = asking.busy,
         errorMessage = asking.error?.let { accountError(it, refreshShown = false) }, onVerify = model::verify,
         onCancel = model::cancelVerification, failure = asking.error, installation = installationOf(session))
     else state.form?.let { LockdownDialog(state, it, model) }
