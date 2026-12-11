@@ -27,7 +27,7 @@ class ListRowTest {
     @get:Rule val compose = createComposeRule()
 
     private fun show(scale: Float) = compose.setContent {
-        ChitChatTheme {
+        ChitChatTheme(dark = false) {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
                 Box(Modifier.width(320.dp)) {
                     ListRow("Garden", AnnotatedString("4 here now"), "Garden", "row", time = "Oct 12, 2025", onClick = {},
