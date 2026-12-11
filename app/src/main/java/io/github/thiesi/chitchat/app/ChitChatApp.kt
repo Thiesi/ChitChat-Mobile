@@ -190,6 +190,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     var guestQuestion by rememberSaveable { mutableStateOf<GuestQuestion?>(null) }
     LaunchedEffect(session.phase) { if (session.phase != SessionPhase.GUEST) guestQuestion = null }
     val leavingVisit by auth.leavingVisit.collectAsStateWithLifecycle()
+    val visitForm by auth.visitForm.collectAsStateWithLifecycle()
     val targetObscured = targetState?.request?.matches(session) == true || profileState?.selection?.matches(session) == true ||
         guestQuestion != null
     LaunchedEffect(searchState?.targetBinding, targetState?.request) {
@@ -313,6 +314,8 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
         var chosen by rememberSaveable { mutableStateOf(false) }
         // "Look around as a guest" was chosen on Server found, until the visit starts.
         var visiting by rememberSaveable { mutableStateOf(false) }
+        // Only a form that really was selected opens after a visit: one that couldn't be ended stops at the signed-out page.
+        LaunchedEffect(visitForm) { if (visitForm) { chosen = true; auth.visitFormShown() } }
         LaunchedEffect(session.guestStart) { if (session.guestStart == io.github.thiesi.chitchat.core.session.GuestStart.NOT_OFFERED) visiting = false }
         // New-account steps (onboarding.md 5): the submitted flow is Create, so the account that arrives is new (the
         // session itself can't tell register from sign-in). The shell entry reads and clears this in one step; any phase
@@ -714,7 +717,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                         }
                                     } else if (session.signedIn) {
                                         // Entering the shell; the signed-in hub is the You tab.
-                                    } else if (leavingVisit) {
+                                    } else if (leavingVisit || visitForm) {
                                         GuestLeaving()
                                     } else if (session.phase == SessionPhase.INVALIDATED && session.endedVisit != null) {
                                         GuestVisitEnded(session, session.endedVisit.name, onContinue = auth::reconnect,
@@ -1050,7 +1053,6 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 guestQuestion = null
                 // The form opens as soon as the visit is over, like a choice on Server found.
                 val next = if (question == GuestQuestion.JOIN) guestAccountFlow(session) else null
-                if (next != null) chosen = true
                 auth.leaveVisit(next)
             })
         val profileChoice = profileState?.selection

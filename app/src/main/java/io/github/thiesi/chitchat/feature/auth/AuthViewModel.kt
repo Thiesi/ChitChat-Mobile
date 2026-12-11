@@ -197,6 +197,10 @@ class AuthViewModel(
     private val leaving = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** A visit is being left on purpose, until the server's own page or a form shows. */
     val leavingVisit: StateFlow<Boolean> = leaving
+    private val formReady = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** The form [leaveVisit] was asked for is selected and can be shown, once. */
+    val visitForm: StateFlow<Boolean> = formReady
+    fun visitFormShown() { formReady.value = false }
 
     /**
      * Ends the visit, then opens the server again and, for someone who wants an account, its form. If the server couldn't
@@ -213,6 +217,7 @@ class AuthViewModel(
                 sessions.connect(selected)
                 if (next != null && state.value.phase == SessionPhase.ANONYMOUS) {
                     sessions.selectAuthFlow(next)
+                    formReady.value = true
                     if (state.value.authFlow == AuthFlow.REGISTER) prepareRegistration()
                 }
             } finally { leaving.value = false }

@@ -77,7 +77,7 @@ class GuestVisitTest {
         val (sessions, model) = visiting()
         model.leaveVisit()
         assertEquals(listOf("sign out", "connect"), sessions.calls)
-        assertFalse(model.leavingVisit.value)
+        assertFalse(model.leavingVisit.value); assertFalse(model.visitForm.value)
     }
 
     @Test fun anAccountNeedsTheVisitToEndFirstAndOpensItsForm() {
@@ -85,10 +85,11 @@ class GuestVisitTest {
         val hold = CompletableDeferred<Unit>(); sessions.hold = hold
         assertEquals(AuthFlow.REGISTER, guestAccountFlow(sessions.state.value))
         model.leaveVisit(AuthFlow.REGISTER)
-        assertEquals(listOf("sign out"), sessions.calls); assertTrue(model.leavingVisit.value)
+        assertEquals(listOf("sign out"), sessions.calls); assertTrue(model.leavingVisit.value); assertFalse(model.visitForm.value)
         hold.complete(Unit)
         assertEquals(listOf("sign out", "connect", "form REGISTER", "prepare"), sessions.calls)
         assertFalse(model.leavingVisit.value)
+        assertTrue(model.visitForm.value); model.visitFormShown(); assertFalse(model.visitForm.value)
     }
 
     /** The server couldn't be told: the ordinary signed-out page says so, and nothing is opened over it. */
@@ -98,6 +99,7 @@ class GuestVisitTest {
         model.leaveVisit(AuthFlow.SIGN_IN)
         assertEquals(listOf("sign out"), sessions.calls)
         assertTrue(sessions.state.value.logoutUnconfirmed); assertFalse(model.leavingVisit.value)
+        assertFalse("No form waits for the next connection", model.visitForm.value)
     }
 
     @Test fun signInIsOfferedWhileSignUpIsClosed() {
