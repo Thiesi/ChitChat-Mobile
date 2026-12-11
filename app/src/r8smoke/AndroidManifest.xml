@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- CI's R8 push check only (-Pccm.r8Smoke). Exported so adb can start it; this build type is never shipped. -->
+        <activity android:name=".smoke.PushSmokeActivity" android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault" />
+    </application>
+</manifest>
