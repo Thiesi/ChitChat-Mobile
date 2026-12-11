@@ -76,6 +76,7 @@ internal fun TestChitChatApp(settings: SettingsViewModel, auth: AuthViewModel, a
     profiles: io.github.thiesi.chitchat.feature.profile.ProfileViewModel? = null,
     completion: io.github.thiesi.chitchat.feature.completion.CompletionViewModel? = null,
     directCommands: io.github.thiesi.chitchat.feature.direct.DirectCommandViewModel? = null,
+    dateFormat: DateFormatViewModel? = null,
     pushTaps: io.github.thiesi.chitchat.core.push.PendingPushTap? = null,
     policies: io.github.thiesi.chitchat.feature.policies.PolicyDocumentViewModel? = null,
     guidelines: io.github.thiesi.chitchat.feature.policies.GuidelinesViewModel? = null,
@@ -99,12 +100,12 @@ internal fun TestChitChatApp(settings: SettingsViewModel, auth: AuthViewModel, a
     }
     if (traceInput) io.github.thiesi.chitchat.testing.ObserveNativeTextInput {
         ChitChatApp(settings, auth, accountModel, rooms, conversations, realtime = realtime, directInbox = directInbox,
-            directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion, directCommands = directCommands,
+            directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion, directCommands = directCommands, dateFormat = dateFormat,
             pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, signInMethods = signInMethods, twoStep = twoStep, usernames = usernames, accountDeletion = accountDeletion,
             serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, browserReturns = browserReturns, pictures = pictures, ownPicture = ownPicture)
     } else {
         ChitChatApp(settings, auth, accountModel, rooms, conversations, realtime = realtime, directInbox = directInbox,
-            directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion, directCommands = directCommands,
+            directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion, directCommands = directCommands, dateFormat = dateFormat,
             pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, signInMethods = signInMethods, twoStep = twoStep, usernames = usernames, accountDeletion = accountDeletion,
             serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, browserReturns = browserReturns, pictures = pictures, ownPicture = ownPicture)
     }

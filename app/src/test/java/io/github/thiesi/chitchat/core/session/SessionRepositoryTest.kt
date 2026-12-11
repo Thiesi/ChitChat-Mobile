@@ -2452,6 +2452,36 @@ class SessionRepositoryTest {
         assertEquals(count, server.requestCount)
     }
 
+    @Test fun aDateFormatIsShownOnceTheServerConfirmsItAndKeepsTheOtherPolicy() = runTest {
+        ignoreReady(); val original = sessions.state.value
+        val german = io.github.thiesi.chitchat.core.conversation.DisplayPreferences("de-DE", "h23")
+        server.enqueue(error("validation_error", 400))
+        try { sessions.setDisplayPreferences(german, original); fail("Refused") }
+        catch (failure: ApiFailure) { assertEquals(400, failure.status) }
+        assertEquals("/api/v1/account/display-preferences.php", server.takeRequest().url.encodedPath)
+        assertEquals("The old choice stays", original.chatPolicy!!.display, sessions.state.value.chatPolicy!!.display)
+        assertFalse("A refusal needs no session read", sessions.state.value.refreshRequired); assertFalse(sessions.state.value.busy)
+        server.enqueue(json("""{"preferences":{"date_locale":"de-DE","hour_cycle":"h23"}}"""))
+        assertEquals(german, sessions.setDisplayPreferences(german, sessions.state.value))
+        assertEquals(c, server.takeRequest().headers["X-CSRF-Token"])
+        assertEquals(german, sessions.state.value.chatPolicy!!.display)
+        assertEquals(original.chatPolicy!!.ignoredUserIds, sessions.state.value.chatPolicy!!.ignoredUserIds)
+        assertFalse(sessions.state.value.busy); assertFalse(sessions.state.value.refreshRequired)
+    }
+
+    @Test fun aCancelledDateFormatAsksForASessionReadAndIsNeverSentAgain() = runTest {
+        ignoreReady(); val shown = sessions.state.value.chatPolicy!!.display
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/json")
+            .body("""{"preferences":{"date_locale":"de-DE","hour_cycle":null}}""").bodyDelay(2, TimeUnit.SECONDS).build())
+        val write = async { sessions.setDisplayPreferences(io.github.thiesi.chitchat.core.conversation.DisplayPreferences("de-DE"), sessions.state.value) }
+        kotlinx.coroutines.yield(); assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        val count = server.requestCount
+        sessions.refresh(); assertEquals("No session read while it runs", count, server.requestCount)
+        write.cancel(); write.join()
+        assertFalse(sessions.state.value.busy); assertTrue(sessions.state.value.refreshRequired)
+        assertEquals(shown, sessions.state.value.chatPolicy!!.display); assertEquals(count, server.requestCount)
+    }
+
     @Test fun ignoreRequiresKnownPolicyAndOriginalSession() = runTest {
         login(); val unknown = sessions.state.value
         val count = server.requestCount

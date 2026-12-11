@@ -468,6 +468,13 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         decode<TypingPreferenceReply>(request("account/typing.php",
             apiJson.encodeToString(TypingPreferenceRequest(shared)), csrf).require200()).shared
 
+    suspend fun setDisplayPreferences(value: io.github.thiesi.chitchat.core.conversation.DisplayPreferences, csrf: String): io.github.thiesi.chitchat.core.conversation.DisplayPreferences {
+        val saved = decode<DisplayPreferencesReply>(request("account/display-preferences.php",
+            apiJson.encodeToString(DisplayPreferencesRequest(value.dateLocale, value.hourCycle)), csrf).require200()).preferences
+        incompatibleUnless(saved.hourCycle in setOf(null, "h12", "h23"))
+        return saved
+    }
+
     suspend fun setIgnored(userId: Long, ignored: Boolean, csrf: String): Set<Long> {
         incompatibleUnless(userId > 0)
         val ids = decode<IgnoreReply>(request("users/ignore.php",

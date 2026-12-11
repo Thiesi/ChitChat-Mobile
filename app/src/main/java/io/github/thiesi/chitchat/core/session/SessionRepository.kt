@@ -1650,6 +1650,43 @@ class SessionRepository internal constructor(
         }
     }
 
+    /**
+     * The account's date format and clock: one POST, serialized against bootstrap. The old choice stays in place until the
+     * server confirms the new one. Choosing again is harmless, so only a cancelled request asks for a session read.
+     */
+    internal suspend fun setDisplayPreferences(value: DisplayPreferences, expected: SessionState): DisplayPreferences {
+        val access = openAccess(expected)
+        val active = lock.withLock {
+            ensureCurrent(access)
+            val active = runtime ?: throw CancellationException("Session retired")
+            if (mutable.value.busy || active.bootstrapActive || active.policyChanging) throw busyRefusal()
+            if (mutable.value.chatPolicy == null) throw ApiFailure(FailureKind.HTTP, code = LocalRefusal.SESSION_NOT_READY)
+            active.policyChanging = true
+            mutable.value = mutable.value.copy(busy = true)
+            active
+        }
+        var confirmed: DisplayPreferences? = null
+        var interrupted = false
+        try {
+            return authorized(access) { setDisplayPreferences(value, access.csrf) }.also { confirmed = it }
+        } catch (cancelled: CancellationException) {
+            interrupted = true
+            throw cancelled
+        } finally {
+            withContext(NonCancellable) { lock.withLock {
+                if (runtime === active) {
+                    active.policyChanging = false
+                    if (interrupted) active.csrf = null
+                    val policy = mutable.value.chatPolicy
+                    val saved = confirmed
+                    mutable.value = mutable.value.copy(busy = false,
+                        chatPolicy = if (policy != null && saved != null) ChatPolicy(policy.ignoredUserIds, policy.mutedEverywhere, saved) else policy,
+                        refreshRequired = mutable.value.refreshRequired || interrupted)
+                }
+            } }
+        }
+    }
+
     /** Apply the returned complete list, not a local toggle; never race bootstrap or replay a POST. */
     internal suspend fun setIgnored(userId: Long, ignored: Boolean, expected: SessionState): Set<Long> {
         val access = openAccess(expected, guests = true)

@@ -103,6 +103,8 @@ class ChitChatApplication : Application() {
     internal val rulesOperations: io.github.thiesi.chitchat.core.policies.RulesOperations get() = sessionRepository
     val accounts: AccountOperations by lazy { SessionAccountRepository(sessionRepository) }
     val typingPreferences: TypingPreferenceOperations by lazy { SessionTypingPreferences(sessionRepository) }
+    val displayPreferences: io.github.thiesi.chitchat.core.account.DisplayPreferenceOperations by lazy {
+        io.github.thiesi.chitchat.core.account.SessionDisplayPreferences(sessionRepository) }
     val ignores: IgnoreOperations by lazy { SessionIgnoreRepository(sessionRepository) }
     private val roomRepository by lazy { SessionRoomRepository(sessionRepository) }
     val rooms: RoomOperations get() = roomRepository
