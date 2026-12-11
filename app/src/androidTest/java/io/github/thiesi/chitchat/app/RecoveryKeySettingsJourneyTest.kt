@@ -152,6 +152,12 @@ class RecoveryKeySettingsJourneyTest {
         compose.onNodeWithTag("password_submit").performClick()
         compose.waitUntil(5_000) { exists("password_changed") }
         assertFalse("The new sign-in starts on Rooms", exists("password_screen"))
+        // Once: the person moves on with the notice still unanswered, and nothing sends them back.
+        openPrivacy()
+        compose.waitForIdle()
+        assertTrue("Still where they went", exists("password_row"))
+        compose.openTab("rooms").performClick()
+        compose.waitUntil(5_000) { exists("password_changed") }
         assertFalse("Notifications weren't on", exists("password_changed_notifications"))
         compose.onNodeWithTag("password_changed_ok").performClick()
         compose.waitUntil(5_000) { !exists("password_changed") }
