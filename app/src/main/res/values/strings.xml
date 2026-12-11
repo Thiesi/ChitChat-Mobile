@@ -910,7 +910,6 @@
     <string name="authenticator_key_account">%1$s on %2$s</string>
     <string name="authenticator_key_copy">Copy key</string>
     <string name="authenticator_key_copied">Copied. Paste it into your authenticator app.</string>
-    <string name="authenticator_code">6-digit code</string>
     <string name="authenticator_code_wrong">That code didn’t match. Check your phone’s time is set automatically, then try the newest code.</string>
     <string name="authenticator_turn_on">Turn on</string>
     <string name="authenticator_setup_expired">This setup expired. Start again for a new code.</string>
