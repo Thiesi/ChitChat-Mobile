@@ -86,7 +86,7 @@ internal fun SignInMethodsScreen(model: SignInMethodsViewModel, session: Session
             stringResource(R.string.methods_disconnect), onConfirm = { leaving = null; model.disconnect(provider) }, onDismiss = { leaving = null })
     }
     prompt?.let { shown ->
-        StepUpDialog(title = stringResource(R.string.methods_step_up_title), methods = shown.methods, busy = shown.busy,
+        StepUpDialog(title = stringResource(R.string.sign_in_step_up_title), methods = shown.methods, busy = shown.busy,
             errorMessage = shown.error?.let { accountError(it, refreshShown = false) }, onVerify = model::verify,
             onCancel = model::cancel, failure = shown.error, installation = installationOf(session))
     }
