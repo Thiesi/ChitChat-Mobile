@@ -116,8 +116,8 @@ internal fun ReportCaseScreen(model: ReportCaseViewModel, session: SessionState,
     if (state.removing && detail != null) AlertDialog(onDismissRequest = model::keepMessage, modifier = Modifier.lanternDialogEdge().testTag("case_remove_dialog"),
         title = { Text(stringResource(R.string.remove_message_title)) },
         text = { DialogScrollBody { Text(stringResource(R.string.remove_message_body, detail.case.person.username)) } },
-        dismissButton = { TextButton(onClick = model::keepMessage) { Text(stringResource(R.string.cancel)) } },
-        confirmButton = { TextButton(onClick = model::removeMessage, enabled = state.canStep, modifier = Modifier.testTag("case_remove_confirm")) {
+        dismissButton = { LanternTextButton(onClick = model::keepMessage) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { LanternTextButton(onClick = model::removeMessage, enabled = state.canStep, modifier = Modifier.testTag("case_remove_confirm")) {
             Text(stringResource(R.string.remove_message_confirm), color = MaterialTheme.colorScheme.error) } })
     val form = state.form
     if (form != null && detail != null) CloseDialog(state, form, detail, session, model)
