@@ -11,7 +11,6 @@ import io.github.thiesi.chitchat.core.policies.PolicyDocumentName
 import io.github.thiesi.chitchat.core.policies.PolicyReads
 import io.github.thiesi.chitchat.core.policies.RulesAcceptResult
 import io.github.thiesi.chitchat.core.policies.RulesOperations
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -38,7 +37,7 @@ data class RulesUpdateUi(
 /** The required rules for [session], or null when nothing is required (or no version is published to accept). */
 fun rulesUpdateScope(session: SessionState): RulesUpdateScope? {
     val user = session.user ?: return null
-    if (session.phase != SessionPhase.AUTHENTICATED || session.updateRequired) return null
+    if (!session.signedIn || session.updateRequired) return null
     if (session.rules?.acceptanceRequired != true && !session.rulesRefused) return null
     val version = session.public?.policies?.rules?.version ?: return null
     return RulesUpdateScope(user.id, session.generation, version, session.rulesRefusal)
