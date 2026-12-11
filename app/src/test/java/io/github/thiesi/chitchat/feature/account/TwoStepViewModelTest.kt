@@ -235,12 +235,17 @@ class TwoStepViewModelTest {
             STATUS_BOTH.replace("\"recovery_codes_remaining\":8", "\"recovery_codes_remaining\":-1"), "{}", "[]"))
             assertEquals(FailureKind.INCOMPATIBLE, (runCatching { twoStepStatus(broken) }.exceptionOrNull() as ApiFailure).kind)
         assertEquals(SECRET, authenticatorSetup(SETUP).secret)
-        for (broken in listOf(SETUP.replace("SHA1", "SHA256"), SETUP.replace("\"digits\":6", "\"digits\":8"), SETUP.replace("otpauth://totp", "https://evil"),
+        for (broken in listOf(SETUP.replace("SHA1", "SHA256"), SETUP.replace("\"digits\":6", "\"digits\":8"), SETUP.replace("otpauth://totp", "https://evil"), SETUP.replace("totp/x", "totp/ü"),
             SETUP.replace(SECRET, "lower")))
             assertEquals(FailureKind.INCOMPATIBLE, (runCatching { authenticatorSetup(broken) }.exceptionOrNull() as ApiFailure).kind)
         assertEquals(CODES, recoveryCodes("""{"recovery_codes":["${CODES[0]}","${CODES[1]}"]}""").values)
         assertTrue(recoveryCodes("""{"recovery_codes":[]}""").values.isEmpty())
-        assertEquals(FailureKind.INCOMPATIBLE, (runCatching { recoveryCodes("""{"recovery_codes":["x"]}""") }.exceptionOrNull() as ApiFailure).kind)
+        assertEquals("A code in another shape is shown, never lost", listOf("abcd efgh"), recoveryCodes("""{"recovery_codes":["abcd efgh"]}""").values)
+        for (broken in listOf("7", "\"\"", "\"a\\nb-cdef\"", "\"${"a".repeat(65)}\""))
+            assertEquals(broken, FailureKind.INCOMPATIBLE, (runCatching { recoveryCodes("""{"recovery_codes":[$broken]}""") }.exceptionOrNull() as ApiFailure).kind)
+        for (label in listOf("\"\"", "\"\\u200B\"", "null"))
+            assertEquals("The list survives a name that can't be shown", listOf(4L to ""),
+                twoStepStatus(STATUS_BOTH.replace("\"Laptop key\"", label)).passkeys.map { it.id to it.label })
         assertEquals("123456", authenticatorCode("123-456")); assertNull(authenticatorCode("12345")); assertNull(authenticatorCode("１23456"))
     }
 
@@ -250,7 +255,9 @@ class TwoStepViewModelTest {
         val squares = qrSquares(text)!!
         val matrix = BitMatrix(squares.size)
         for (y in 0 until squares.size) for (x in 0 until squares.size) if (squares.dark(x, y)) matrix.set(x, y)
-        assertEquals(text, Decoder().decode(matrix).text)
+        val read = Decoder().decode(matrix)
+        assertEquals(text, read.text); assertEquals("No character set marker", 1, read.symbologyModifier)
+        assertNull("Only ASCII", qrSquares("otpauth://totp/ü"))
         assertNull("Too long for one code", qrSquares("x".repeat(5_000)))
     }
 

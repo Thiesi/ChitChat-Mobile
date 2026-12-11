@@ -1,6 +1,7 @@
 # Two-step sign-in
 
-**Status:** the server calls, the state and the QR code drawing are built; the screens described here come with the next change.
+**Status:** the server calls, the state and the QR code drawing are built. The screens, `OnScreenLeft`, `SecureWindow`,
+`OnceDisplay` and `TwoStepPresentationTest` described below come with the next change.
 
 The screen behind Privacy and security → **Two-step sign-in**, from [account-security.md](../design/account-security.md).
 Server contracts read at b2791a0 (v3.10.0): `account/mfa/status.php`, `rename.php`, `remove.php`,
@@ -8,6 +9,7 @@ Server contracts read at b2791a0 (v3.10.0): `account/mfa/status.php`, `rename.ph
 
 - **The row** shows while the server offers an authenticator app (`capabilities.totp`, only an actual `true`) or the account
   already has, or could have, another method. Its line says what's on; a status that can't be read leaves the line out.
+- A passkey whose name has nothing to show reads "Passkey". It never hides the rest of the status.
 - **The status** (`TwoStepStatus`) is decoded all or nothing, because a method missing from the list would hide a way into
   the account from its owner. It's read on every start and after every change, and is the truth. After a failed read no old
   status stays up.
@@ -29,6 +31,9 @@ Server contracts read at b2791a0 (v3.10.0): `account/mfa/status.php`, `rename.ph
   the first recovery codes were lost with the answer, the screen says to make new ones.
 
 ## Recovery codes
+
+Any short printable code is shown as it came: the server already counts it as handed over, so an unexpected shape must not
+lose it.
 
 Shown once over the shell, under the recovery key's rules (`OnceDisplay`): out of screenshots and autofill, Copy with the
 sensitive flag, Save to a file with the unencrypted warning, and "Saved your recovery codes?" on Continue and Back. They

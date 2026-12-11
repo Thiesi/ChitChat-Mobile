@@ -13,7 +13,7 @@ import kotlinx.serialization.json.longOrNull
 /** The account's authenticator app (totp.md). [working] false: the server can't use its key right now; nothing is removed. */
 class Authenticator(val working: Boolean, val createdAt: String?, val lastUsedAt: String?)
 
-/** One passkey, display-safe. [label] is the person's own text, shown plain on one line. */
+/** One passkey, display-safe. [label] is the person's own text, shown plain on one line; empty when nothing of it can be shown. */
 class Passkey(val id: Long, val label: String, val synced: Boolean, val createdAt: String, val lastUsedAt: String?) {
     override fun toString() = "Passkey($id)"
 }
@@ -61,7 +61,7 @@ internal fun twoStepStatus(body: String): TwoStepStatus {
     val passkeys = (mfa["credentials"] as? JsonArray ?: bad()).map { element ->
         val row = element as? JsonObject ?: bad()
         Passkey((row["id"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 } ?: bad(),
-            placeLabel(row.string("label")) ?: bad(), row.flag("backup_state"), row.string("created_at"), row.stringOrNull("last_used_at"))
+            placeLabel(row.stringOrNull("label")).orEmpty(), row.flag("backup_state"), row.string("created_at"), row.stringOrNull("last_used_at"))
     }
     if (passkeys.distinctBy { it.id }.size != passkeys.size) bad()
     val totp = mfa["totp"] as? JsonObject
@@ -72,7 +72,11 @@ internal fun twoStepStatus(body: String): TwoStepStatus {
 
 private val SETUP_ID = Regex("[A-Za-z0-9_-]{16,128}")
 private val SETUP_KEY = Regex("[A-Z2-7]{16,128}")
-private val RECOVERY_CODE = Regex("[0-9A-F]{4}(-[0-9A-F]{4}){5}")
+/**
+ * The server sends six groups of four uppercase hex digits (`MfaService.php:643` at v3.10.0). Any short printable text is
+ * shown all the same: by now the server counts these codes as handed over, so refusing one would lose it for good.
+ */
+private val RECOVERY_CODE = Regex("[ -~]{4,64}")
 
 /** `totp/begin.php`: only the documented shape (six digits every 30 seconds, SHA-1), which every authenticator app knows. */
 internal fun authenticatorSetup(body: String): AuthenticatorSetup {
@@ -81,7 +85,7 @@ internal fun authenticatorSetup(body: String): AuthenticatorSetup {
     if (reply.string("algorithm") != "SHA1" || number("digits") != 6 || number("period_seconds") != 30) bad()
     return AuthenticatorSetup(reply.string("enrollment_id").takeIf(SETUP_ID::matches) ?: bad(),
         reply.string("secret").takeIf(SETUP_KEY::matches) ?: bad(),
-        reply.string("otpauth_uri").takeIf { it.startsWith("otpauth://totp/") && it.length <= 2_000 } ?: bad())
+        reply.string("otpauth_uri").takeIf { it.startsWith("otpauth://totp/") && it.length <= 2_000 && it.all { c -> c in '!'..'~' } } ?: bad())
 }
 
 /** The `recovery_codes` of a confirm or a regenerate; empty when the account keeps the ones it has. */

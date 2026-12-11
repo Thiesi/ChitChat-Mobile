@@ -3742,6 +3742,48 @@ class SessionRepositoryTest {
         assertEquals("One request each", 2, requests("/api/v1/account/mfa/disable.php"))
     }
 
+    @Test fun everyTwoStepRequestHasItsPathBodyAndToken() = runTest {
+        login(); drain()
+        val two = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val setup = io.github.thiesi.chitchat.core.account.AuthenticatorSetup("abcdefghijklmnop", "JBSWY3DPEHPK3PXP", "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP")
+        val code = "0123-4567-89AB-CDEF-0123-4567"
+        suspend fun sent(path: String, body: String?, answer: String, call: suspend () -> Unit) {
+            server.enqueue(json(answer)); call()
+            val request = server.takeRequest(5, TimeUnit.SECONDS)!!
+            assertEquals("/api/v1/account/mfa/$path", request.url.encodedPath)
+            assertEquals(path, if (body == null) "GET" else "POST", request.method)
+            if (body != null) { assertEquals(path, body, request.body?.utf8()); assertEquals(path, b, request.headers["X-CSRF-Token"]) }
+        }
+        sent("status.php", null, """{"mfa":{"available":true,"enabled":false,"required_by_admin_policy":false,"credentials":[],"recovery_codes_remaining":0}}""") {
+            assertFalse(two.twoStepStatus().enabled)
+        }
+        sent("totp/begin.php", "{}", """{"enrollment_id":"${setup.id}","secret":"${setup.secret}","otpauth_uri":"${setup.uri}","algorithm":"SHA1","digits":6,"period_seconds":30}""") {
+            assertEquals(setup.id, two.beginAuthenticator().id)
+        }
+        sent("totp/confirm.php", """{"enrollment_id":"${setup.id}","code":"123456"}""", """{"recovery_codes":["$code"]}""") {
+            assertEquals(listOf(code), two.confirmAuthenticator(setup, "123456").values)
+        }
+        sent("totp/cancel.php", """{"enrollment_id":"${setup.id}"}""", "{}") { two.cancelAuthenticator(setup) }
+        sent("totp/remove.php", "{}", "{}") { two.removeAuthenticator() }
+        sent("rename.php", """{"credential_id":4,"label":"Laptop"}""", "{}") { two.renamePasskey(4, "Laptop") }
+        sent("remove.php", """{"credential_id":4}""", "{}") { two.removePasskey(4) }
+        sent("recovery-regenerate.php", "{}", """{"recovery_codes":["$code"]}""") { assertEquals(listOf(code), two.replaceRecoveryCodes().values) }
+    }
+
+    /** Three server policies count a confirm, so only its refusal holds the whole session. */
+    @Test fun aTwoStepRefusalStaysWithItsBudgetExceptForTheCode() = runTest {
+        login(); drain()
+        val two = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open()
+        val setup = io.github.thiesi.chitchat.core.account.AuthenticatorSetup("abcdefghijklmnop", "JBSWY3DPEHPK3PXP", "otpauth://totp/x")
+        server.enqueue(limited(30))
+        assertFalse((runCatching { two.beginAuthenticator() }.exceptionOrNull() as ApiFailure).localGate)
+        assertEquals("No session-wide wait", 0L, sessions.state.value.retryAtMillis)
+        assertTrue("The same budget", (runCatching { two.removePasskey(4) }.exceptionOrNull() as ApiFailure).localGate)
+        server.enqueue(limited(25))
+        assertFalse((runCatching { two.confirmAuthenticator(setup, "123456") }.exceptionOrNull() as ApiFailure).localGate)
+        assertEquals(clock.now + 25_000, sessions.state.value.retryAtMillis)
+    }
+
     @Test fun aLostTwoStepAnswerSaysNothingAboutThePassword() = runTest {
         login(); drain()
         twoStepServer({ error("server_error", 500) }) { json(bootstrapBody(user, b)) }
