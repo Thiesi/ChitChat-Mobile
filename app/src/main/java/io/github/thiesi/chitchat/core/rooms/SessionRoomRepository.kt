@@ -6,19 +6,19 @@ import io.github.thiesi.chitchat.core.session.SessionRepository
 internal class SessionRoomRepository(private val sessions: SessionRepository) : RoomOperations, RoomOwnershipOperations {
     override val session = sessions.state
     override suspend fun list(): List<RoomInfo> {
-        val access = sessions.openAccess()
+        val access = sessions.openAccess(guests = true)
         return sessions.authorized(access) { rooms() }
     }
     override suspend fun detail(roomId: Long): RoomInfo {
-        val access = sessions.openAccess()
+        val access = sessions.openAccess(guests = true)
         return sessions.authorized(access) { room(roomId) }
     }
     override suspend fun join(roomId: Long): RoomInfo {
-        val access = sessions.openAccess()
+        val access = sessions.openAccess(guests = true)
         return sessions.authorized(access) { joinRoom(roomId, access.csrf) }
     }
     override suspend fun leave(roomId: Long) {
-        val access = sessions.openAccess()
+        val access = sessions.openAccess(guests = true)
         sessions.authorized(access) { leaveRoom(roomId, access.csrf) }
     }
     override suspend fun transferSnapshot(roomId: Long): RoomTransferSnapshot {

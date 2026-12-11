@@ -165,6 +165,8 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.signInPlacesOffered = io.github.thiesi.chitchat.core.account.signInPlacesOffered(raw.body)
         reply.requiredUsername = io.github.thiesi.chitchat.core.account.requiredUsername(raw.body)
         reply.authenticatorOffered = io.github.thiesi.chitchat.core.account.authenticatorOffered(raw.body)
+        reply.guestVisitsOffered = io.github.thiesi.chitchat.core.session.guestVisitsOffered(raw.body)
+        reply.visitEnds = io.github.thiesi.chitchat.core.session.guestVisitEnd(raw.body)
         requireValidCsrf(reply.csrfToken)
         reply.user?.let(::requireValidUser)
         reply.ignoredUserIds?.let { incompatibleUnless(it.all { id -> id > 0 } && it.distinct().size == it.size) }
@@ -240,6 +242,22 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         val raw = request("registration-challenge.php")
         if (raw.status != 200) throw ApiFailure(FailureKind.INCOMPATIBLE)
         return decode<RegistrationChallengeReply>(raw).challenge
+    }
+
+    /** `GET guest/challenge.php` (guest-access.md): like registration's, for one start. It changes nothing. */
+    suspend fun guestChallenge(): RegistrationChallenge? =
+        decode<RegistrationChallengeReply>(request("guest/challenge.php").require200()).challenge
+
+    /** One `guest/start.php` POST, never resent. Only a 201 with a guest user is a visit. */
+    suspend fun startVisit(nonce: String?, solution: String?, acceptedRulesVersion: Int?, csrf: String): AuthReply {
+        val raw = request("guest/start.php", apiJson.encodeToString(GuestStartRequest(nonce, solution, acceptedRulesVersion)), csrf)
+        val reply = decode<AuthReply>(raw)
+        requireValidCsrf(reply.csrfToken)
+        if (raw.status != 201 || reply.mfaRequired || reply.user?.guest != true) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        requireValidUser(reply.user)
+        reply.rules = io.github.thiesi.chitchat.core.policies.userRulesStatus(raw.body)
+        reply.visitEnds = io.github.thiesi.chitchat.core.session.guestVisitEnd(raw.body)
+        return reply
     }
 
     /**
