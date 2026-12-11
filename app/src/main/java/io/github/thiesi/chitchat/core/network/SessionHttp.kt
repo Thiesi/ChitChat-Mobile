@@ -486,8 +486,37 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     }
 
     /** One `account/avatar/remove.php` POST for your own picture. Never resent. */
-    internal suspend fun removeProfilePicture(csrf: String) {
-        incompatibleUnless(decode<PictureRemovedReply>(request("account/avatar/remove.php", "{}", csrf).require200()).status == "removed")
+    internal suspend fun removeProfilePicture(csrf: String, userId: Long? = null) {
+        val body = if (userId == null) "{}" else apiJson.encodeToString(UserRequest(userId))
+        incompatibleUnless(decode<PictureRemovedReply>(request("account/avatar/remove.php", body, csrf).require200()).status == "removed")
+    }
+
+    // Moderating in place (admin.md, guest-access.md, username-change.md): each is one CSRF POST, never resent, and every
+    // refusal stays typed. The server takes the moment something ends, so it's counted from its own clock: a phone whose
+    // clock is wrong must not mute someone for a year.
+    @Volatile private var serverAhead = 0L
+    private fun ends(span: io.github.thiesi.chitchat.core.moderation.ModerationSpan): String? = span.seconds?.let {
+        java.time.Instant.ofEpochMilli(System.currentTimeMillis() + serverAhead).plusSeconds(it).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString() }
+
+    suspend fun mute(userId: Long, roomId: Long?, span: io.github.thiesi.chitchat.core.moderation.ModerationSpan, reason: String, announce: Boolean, csrf: String) {
+        val reply = decode<MuteReply>(request("moderation/mute.php",
+            apiJson.encodeToString(MuteRequest(userId, roomId, ends(span), reason, announce)), csrf).require200())
+        incompatibleUnless(reply.mute.id > 0 && reply.mute.roomId == roomId)
+    }
+    suspend fun unmute(muteId: Long, csrf: String) = confirmed("moderation/unmute.php", apiJson.encodeToString(UnmuteRequest(muteId)), csrf, "unmuted")
+    suspend fun ban(userId: Long, roomId: Long?, span: io.github.thiesi.chitchat.core.moderation.ModerationSpan, reason: String, announce: Boolean, csrf: String) =
+        confirmed("admin/ban.php", apiJson.encodeToString(BanRequest(userId, ends(span), reason, roomId, announce && roomId != null)), csrf, "banned")
+    suspend fun unban(userId: Long, csrf: String) = confirmed("admin/unban.php", apiJson.encodeToString(TargetUserRequest(userId)), csrf, "unbanned")
+    suspend fun signOutPerson(userId: Long, csrf: String) = confirmed("admin/kick.php", apiJson.encodeToString(TargetUserRequest(userId)), csrf, "kicked")
+    suspend fun requireNewUsername(userId: Long, reason: String, csrf: String) {
+        incompatibleUnless(decode<NewNameReply>(request("moderation/require-username-change.php",
+            apiJson.encodeToString(NewNameRequest(userId, reason)), csrf).require200()).user.id == userId)
+    }
+    suspend fun endGuestVisit(userId: Long, csrf: String) = confirmed("moderation/guest-end.php", apiJson.encodeToString(UserRequest(userId)), csrf, "ended")
+    suspend fun blockGuestConnection(userId: Long, seconds: Long, reason: String, csrf: String) =
+        confirmed("moderation/guest-block.php", apiJson.encodeToString(GuestBlockRequest(userId, seconds, reason)), csrf, "blocked")
+    private suspend fun confirmed(path: String, body: String, csrf: String, expected: String) {
+        if (decode<RoomStatusReply>(request(path, body, csrf).require200()).status != expected) throw ApiFailure(FailureKind.INCOMPATIBLE)
     }
 
     suspend fun profile(userId: Long, roomId: Long?): ProfileSnapshot {
@@ -1188,6 +1217,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
                             throw httpFailure(it.code, error, it.header("Retry-After"))
                         }
                         if (it.body.contentType()?.subtype != "json") throw ApiFailure(FailureKind.INCOMPATIBLE)
+                        it.headers.getInstant("Date")?.let { at -> serverAhead = at.toEpochMilli() - System.currentTimeMillis() }
                         RawReply(it.code, body, it.header("Date"))
                     }
                     if (continuation.isActive) continuation.resume(reply)

@@ -130,6 +130,13 @@ enum class RateBudget {
      * spends the two code-verification policies, so it stays unmapped.
      */
     MFA_MANAGEMENT,
+
+    /**
+     * `moderation_action`: `public/api/v1/moderation/guest-end.php:24`, `guest-block.php:25`, `require-username-change.php:26`,
+     * `claim.php:23` and `resolve.php:23`, each before its service. One shared budget. Muting, signing out and banning have
+     * none.
+     */
+    MODERATION_ACTION,
 }
 
 /**
