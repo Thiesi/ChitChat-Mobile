@@ -166,7 +166,9 @@ the PR, without retry or rewriting the failure status. Every other API35 case,
 api36-product-defects, JVM/lint/debug/release build gate and BOTH written current-head
 reviews must pass; the scope must be conflict-free. No other failure or API36/product
 defect is covered. The rule ends when fixed or immediately if user impact is shown.
-Release/device/accessibility gates remain required.
+Release/device/accessibility gates remain required. **This rule ended on 2026-12-11** with the
+[rotation correction](milestones/recreated-composer-insets-observation.md#cause-and-fix-2026-12-11): that failure now
+blocks like any other. Earlier failures stay recorded as failed.
 
 The earlier [Completion cleanup allowance](https://github.com/Thiesi/ChitChat-Mobile/issues/1#issuecomment-6729587072)
 and its owner-confirmed [API36/product-guard extension](https://github.com/Thiesi/ChitChat-Mobile/issues/1#issuecomment-6737201774)
@@ -178,8 +180,8 @@ observations hidden inside the same 5000ms wait, with no extra hide, tap or focu
 A later re-show from the test's own earlier tap is outside this completion-time contract.
 
 The owner-confirmed [#177 rule](https://github.com/Thiesi/ChitChat-Mobile/issues/1#issuecomment-6832503284)
-(2026-11-12) lets a PR merge when its only failures beyond the covered API35 ReplyComposer
-signature are the exact #177 Completion cleanup timeout, on API35 or API36:
+(2026-11-12) lets a PR merge when its only failures (until 2026-12-11, beyond the covered API35
+ReplyComposer signature) are the exact #177 Completion cleanup timeout, on API35 or API36:
 `CompletionJourneyTest` `@After` cleanup, `ComposeTimeoutException` 5000ms via
 `CompletionImeCleanup.awaitCompletionImeHidden`, with the existing failure-only sample pattern
 (Compose IME above 0, native observations unobserved) and no other cause. Record each occurrence
@@ -190,8 +192,8 @@ is fixed or immediately if user impact is shown; release, device and accessibili
 unchanged. PR205 was its first application.
 PR131's classifier is delivered; no manual-classifier deferral remains. The bounded
 pre-theme/current and real-MainActivity observations are recorded on issue69; the latter
-covers only its measured synthetic API35 path. The separate ReplyComposer investigation
-remains lower priority and is not scheduled.
+covers only its measured synthetic API35 path. The ReplyComposer investigation is closed
+(see the rotation correction above).
 
 The reporter can be manually dispatched with a completed Android PR run ID to report existing artifacts idempotently; it never invokes tests or changes a result. The privileged job checks out only the default branch, validates the originating workflow/PR/head and bounds/checksums the single JSON artifact. Raw assertions, messages, logcat and credentials are not copied into PR comments.
 
