@@ -4108,6 +4108,9 @@ class SessionRepositoryTest {
             try { block(); fail("Open to a guest") } catch (failure: ApiFailure) { assertEquals(FailureKind.EXPIRED, failure.kind) }
         }
         closed { rooms.transferSnapshot(42) }
+        closed { rooms.snapshot(42) }
+        closed { rooms.invite(42, 8) }
+        closed { rooms.candidates(42, "ann") }
         closed { sessions.openAccess(state) }
         closed { io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open() }
         closed { io.github.thiesi.chitchat.core.direct.SessionDirectRepository(sessions).inbox() }
