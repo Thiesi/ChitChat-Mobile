@@ -183,6 +183,9 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     manageRoom: io.github.thiesi.chitchat.feature.rooms.ManageRoomViewModel? = null,
     reportQueue: io.github.thiesi.chitchat.feature.moderation.ReportQueueViewModel? = null,
     reportCase: io.github.thiesi.chitchat.feature.moderation.ReportCaseViewModel? = null,
+    people: io.github.thiesi.chitchat.feature.admin.PeopleViewModel? = null,
+    serverStatus: io.github.thiesi.chitchat.feature.admin.ServerStatusViewModel? = null,
+    lockdown: io.github.thiesi.chitchat.feature.admin.LockdownViewModel? = null,
     onThemeChanged: (Boolean) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val session = auth.state.collectAsStateWithLifecycle().value
@@ -530,6 +533,10 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             // The same for reports: the list stays while one of them is open, and evidence only while its own screen is.
             if (entry?.destination?.route.let { it != null && it != REPORTS_ROUTE && it != REPORT_ROUTE }) reportQueue?.leave()
             if (entry?.destination?.route.let { it != null && it != REPORT_ROUTE }) reportCase?.leave()
+            // The list of people also stays below the reports about one of them.
+            if (entry?.destination?.route.let { it != null && it != PEOPLE_ROUTE && it != PERSON_ROUTE && it != REPORTS_ROUTE && it != REPORT_ROUTE }) people?.leave()
+            if (entry?.destination?.route.let { it != null && it != SERVER_STATUS_ROUTE }) serverStatus?.leave()
+            if (entry?.destination?.route.let { it != null && it != LOCKDOWN_ROUTE }) lockdown?.leave()
             val conversation = entry?.destination?.route?.startsWith("conversation/") == true || entry?.destination?.route == NOTIFICATION_ROOM_ROUTE
             if (entry?.destination?.route != null && (!conversation || !session.signedIn))
                 ignores?.cancel()
@@ -855,7 +862,11 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 LaunchedEffect(reviews, started) { if (reviews && started) reportQueue.count() }
                                 YouScreen(session, auth, state.settings.server?.value, pushSettings != null,
                                     openReports = reportQueue?.state?.collectAsStateWithLifecycle()?.value?.open?.takeIf { _ -> reviews },
-                                    onReports = { nav.navigate(REPORTS_ROUTE) { launchSingleTop = true } },
+                                    steward = io.github.thiesi.chitchat.feature.admin.StewardRoutes(
+                                        reports = { nav.navigate(REPORTS_ROUTE) { launchSingleTop = true } },
+                                        people = { nav.navigate(PEOPLE_ROUTE) { launchSingleTop = true } },
+                                        status = { nav.navigate(SERVER_STATUS_ROUTE) { launchSingleTop = true } },
+                                        lockdown = { nav.navigate(LOCKDOWN_ROUTE) { launchSingleTop = true } }),
                                     onNotifications = { nav.navigate("notification_settings") { launchSingleTop = true } },
                                     onAppearance = { nav.navigate("settings") { launchSingleTop = true } },
                                     onAccount = { nav.navigate("account") { launchSingleTop = true } },
@@ -1044,6 +1055,30 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     onModerate = { person -> nav.currentBackStackEntry === destination && moderation?.open(displayedSession, person, destination.id) == true },
                                     onHistory = { person -> if (nav.currentBackStackEntry === destination) {
                                         reportQueue?.about(person); nav.popBackStack(REPORTS_ROUTE, inclusive = false) } })
+                            }
+                        }
+                        composable(PEOPLE_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && people != null)
+                                io.github.thiesi.chitchat.feature.admin.PeopleScreen(people, session) { id -> nav.navigate("people/$id") { launchSingleTop = true } }
+                        }
+                        composable(PERSON_ROUTE, arguments = listOf(navArgument("userId") { type = NavType.LongType })) { destination ->
+                            if (session.phase == SessionPhase.AUTHENTICATED && people != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.admin.PersonScreen(people, session, destination.arguments?.getLong("userId") ?: 0,
+                                    sheetOpen = moderationState?.open == true && moderationState.origin == destination.id,
+                                    onModerate = { person -> if (nav.currentBackStackEntry === destination) moderation?.open(displayedSession, person, destination.id) },
+                                    onReports = reportQueue?.takeIf { _ -> io.github.thiesi.chitchat.core.moderation.looksAfterEveryRoom(session.user) }?.let { queue -> { id: Long, name: String ->
+                                        if (nav.currentBackStackEntry === destination) {
+                                            queue.about(io.github.thiesi.chitchat.core.moderation.CasePerson(id, name)); nav.navigate(REPORTS_ROUTE) { launchSingleTop = true } } } })
+                            }
+                        }
+                        composable(SERVER_STATUS_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && serverStatus != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.admin.ServerStatusScreen(serverStatus, session)
+                            }
+                        }
+                        composable(LOCKDOWN_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && lockdown != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.admin.LockdownScreen(lockdown, session)
                             }
                         }
                         composable(NOTIFICATIONS_ROUTE, arguments = notificationArguments()) { destination ->
@@ -1305,6 +1340,10 @@ private const val ROOM_SETTINGS_ROUTE = "rooms/{roomId}/settings"
 private const val ROOM_INVITE_ROUTE = "rooms/{roomId}/invite"
 private const val REPORTS_ROUTE = "reports"
 private const val REPORT_ROUTE = "reports/{caseId}"
+private const val PEOPLE_ROUTE = "people"
+private const val PERSON_ROUTE = "people/{userId}"
+private const val SERVER_STATUS_ROUTE = "server_status"
+private const val LOCKDOWN_ROUTE = "lockdown"
 private fun roomArguments() = listOf(navArgument("roomId") { type = NavType.LongType })
 // Server documents (O3a2): signed out from Server found, signed in from You (inside the shell).
 private const val POLICY_RULES_ROUTE = "policy/rules"
@@ -1356,6 +1395,10 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
         ROOM_INVITE_ROUTE -> R.string.room_invite
         REPORTS_ROUTE -> R.string.cases_title
         REPORT_ROUTE -> R.string.case_title
+        PEOPLE_ROUTE -> R.string.people_title
+        PERSON_ROUTE -> R.string.person_title
+        SERVER_STATUS_ROUTE -> R.string.server_status_title
+        LOCKDOWN_ROUTE -> R.string.lockdown_title
         YOU_ROUTE -> R.string.nav_you
         else -> R.string.app_name
     }
@@ -1372,6 +1415,7 @@ internal val BAR_ROUTES: List<String> = listOf(HOME_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = true) } +
     listOf(PASSWORD_ROUTE, TWO_STEP_ROUTE, AUTHENTICATOR_ROUTE, SIGN_IN_PLACES_ROUTE, SIGN_IN_METHODS_ROUTE, SET_PASSWORD_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
         MANAGE_ROOM_ROUTE, ROOM_SETTINGS_ROUTE, ROOM_INVITE_ROUTE, REPORTS_ROUTE, REPORT_ROUTE,
+        PEOPLE_ROUTE, PERSON_ROUTE, SERVER_STATUS_ROUTE, LOCKDOWN_ROUTE,
         NOTIFICATIONS_ROUTE, SEARCH_ROUTE, "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE, DIRECT_INBOX_ROUTE, DIRECT_THREAD_ROUTE)
 
 /**

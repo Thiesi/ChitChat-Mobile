@@ -42,6 +42,11 @@ The staff area (moderation.md, "Entry"), titled **Stewarding** with the subline 
 - **Server status** (Administrators and up);
 - **Maintenance lockdown** (Super-Administrators).
 
+**As built** ([administration](../milestones/administration.md)): the section sits on the You tab and is called "Looking after
+{installation}"; there's no separate Rooms row, because the Rooms tab already leads to Manage room. "Closing" reads
+**Leaving**, "ID" reads **Oldest accounts first**, and the lockdown is a form dialog like the moderation forms. The website
+row lists everything that stays there.
+
 ## People (mockup `StaffPeople`)
 
 - **Search:** a username prefix field (case-insensitive and literal, up to 32 characters).

@@ -47,21 +47,7 @@ import io.github.thiesi.chitchat.core.ui.LoadingRows
 import io.github.thiesi.chitchat.core.ui.Pebble
 import io.github.thiesi.chitchat.core.ui.RateWaitDialogLine
 import io.github.thiesi.chitchat.core.ui.listTime
-import io.github.thiesi.chitchat.feature.account.AccountRow
 import io.github.thiesi.chitchat.feature.account.accountError
-import io.github.thiesi.chitchat.feature.auth.installationOf
-
-/** The You tab's entry. It's there only once the server has said that this account looks after reports. */
-@Composable
-internal fun ReportsEntry(open: OpenReports, session: SessionState, onOpen: () -> Unit) = Column(Modifier.testTag("you_looking_after")) {
-    Text(stringResource(R.string.cases_looking_after, installationOf(session)), Modifier.semantics { heading() },
-        style = MaterialTheme.typography.titleMedium, color = ChitChatTheme.colors.steward)
-    AccountRow(stringResource(R.string.cases_title), when {
-        open.more -> stringResource(R.string.cases_open_more, open.count)
-        open.count == 0 -> stringResource(R.string.cases_none_open)
-        else -> pluralStringResource(R.plurals.cases_open, open.count, open.count)
-    }, "you_reports", onOpen)
-}
 
 /** What people reported, newest first. Rows say what a report is about and where, never what it contains. */
 @Composable
