@@ -509,6 +509,24 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         return io.github.thiesi.chitchat.core.media.PictureReply.Found(source.buffer.readByteArray(), response.header("ETag"))
     }
 
+    /** One `account/avatar/upload.php` POST of an already cropped and re-encoded [jpeg]; the picture's new version. Never resent. */
+    internal suspend fun uploadProfilePicture(jpeg: ByteArray, csrf: String): Long {
+        requireValidCsrf(csrf)
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("avatar", "picture.jpg", jpeg.toRequestBody("image/jpeg".toMediaType())).build()
+        val raw = execute(uploadTransport().newCall(Request.Builder().url(origin.resolve("api/v1/account/avatar/upload.php")!!)
+            .header("Accept", "application/json").header("X-CSRF-Token", csrf).post(body).build()))
+        if (jar.invalid) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        val saved = decode<ProfilePictureReply>(raw.require200()).avatar
+        incompatibleUnless(saved.hasAvatar && saved.avatarVersion != null)
+        return saved.avatarVersion!!
+    }
+
+    /** One `account/avatar/remove.php` POST for your own picture. Never resent. */
+    internal suspend fun removeProfilePicture(csrf: String) {
+        incompatibleUnless(decode<PictureRemovedReply>(request("account/avatar/remove.php", "{}", csrf).require200()).status == "removed")
+    }
+
     suspend fun profile(userId: Long, roomId: Long?): ProfileSnapshot {
         validateProfileTarget(userId, roomId)
         val path = "users/profile.php?user_id=$userId" + (roomId?.let { "&room_id=$it" } ?: "")
@@ -630,6 +648,44 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         return decode<RoomReply>(request("rooms/transfer-ownership.php",
             apiJson.encodeToString(TransferOwnershipRequest(roomId, targetUserId)), csrf).require200()).room
             .also { requireValidRoom(it, roomId) }
+    }
+
+    /** What the people who look after a room see: one GET. It can name every member, so it may be large. */
+    suspend fun roomSnapshot(roomId: Long): io.github.thiesi.chitchat.core.rooms.RoomSnapshot {
+        require(roomId > 0)
+        return decode<SnapshotReply>(request("admin/rooms/snapshot.php?room_id=$roomId", maxBytes = BULK_MESSAGE_MAX_BYTES).require200()).snapshot(roomId)
+    }
+
+    /** The whole editable state in one CSRF POST, never replayed. */
+    suspend fun updateRoom(roomId: Long, settings: io.github.thiesi.chitchat.core.rooms.RoomSettings, csrf: String): RoomInfo {
+        require(roomId > 0)
+        settings.problem()?.let { throw ApiFailure(FailureKind.HTTP, 400, it) }
+        val value = settings.normalized()
+        return decode<RoomReply>(request("rooms/update.php", apiJson.encodeToString(UpdateRoomRequest(roomId, value.name, value.infoLine,
+            value.visibility, value.minimumAge, value.inactivityTimeoutSeconds, value.guestAccess)), csrf).require200()).room
+            .also { requireValidRoom(it, roomId) }
+    }
+
+    suspend fun setRoomRole(roomId: Long, userId: Long, role: String, csrf: String) =
+        roomChange("rooms/role.php", apiJson.encodeToString(RoomRoleRequest(roomId, userId, role)), csrf, "role_updated", roomId, userId)
+
+    suspend fun removeRoomMember(roomId: Long, userId: Long, announce: Boolean, csrf: String) =
+        roomChange("admin/rooms/remove-member.php", apiJson.encodeToString(RemoveMemberRequest(roomId, userId, announce)), csrf, "member_removed", roomId, userId)
+
+    suspend fun inviteToRoom(roomId: Long, userId: Long, csrf: String) =
+        roomChange("rooms/invite.php", apiJson.encodeToString(RoomPersonRequest(roomId, userId)), csrf, "invited", roomId, userId)
+
+    suspend fun withdrawRoomInvitation(roomId: Long, userId: Long, csrf: String) =
+        roomChange("admin/rooms/revoke-invitation.php", apiJson.encodeToString(RoomPersonRequest(roomId, userId)), csrf, "invitation_revoked", roomId, userId)
+
+    private suspend fun roomChange(path: String, body: String, csrf: String, expected: String, roomId: Long, userId: Long) {
+        require(roomId > 0 && userId > 0)
+        if (decode<RoomStatusReply>(request(path, body, csrf).require200()).status != expected) throw ApiFailure(FailureKind.INCOMPATIBLE)
+    }
+
+    suspend fun roomCandidates(roomId: Long, name: String): List<io.github.thiesi.chitchat.core.rooms.RoomCandidate> {
+        require(roomId > 0 && io.github.thiesi.chitchat.core.rooms.validRoomPersonSearch(name)) // Only characters that need no escaping.
+        return decode<CandidatesReply>(request("admin/rooms/search-users.php?room_id=$roomId&search=$name&limit=$ROOM_CANDIDATES").require200()).candidates()
     }
 
     suspend fun leaveRoom(roomId: Long, csrf: String) {

@@ -51,6 +51,12 @@ enum class RateBudget {
      */
     ROOM_MENTIONABLE_USER_SEARCH,
 
+    /** `room_invite`: `public/api/v1/rooms/invite.php:23–26`, before RoomService. */
+    ROOM_INVITE,
+
+    /** `room_invitable_user_search`: `public/api/v1/admin/rooms/search-users.php:21–24`, before the lookup. */
+    ROOM_INVITABLE_USER_SEARCH,
+
     /** `direct_message_send`: `public/api/v1/direct-messages/send.php:23–24`, before DirectMessageService. */
     DIRECT_MESSAGE_SEND,
 
@@ -68,7 +74,8 @@ enum class RateBudget {
     /** `personal_data_export`: `public/api/v1/account/export.php:24–25`, before PersonalDataExportService. */
     PERSONAL_DATA_EXPORT,
 
-    /** `attachment_upload`: `public/api/v1/attachments/upload.php:25–26`, before AttachmentService (room uploads). */
+    /** `attachment_upload`: `public/api/v1/attachments/upload.php:25–26`, before AttachmentService (room uploads),
+     * and `account/avatar/upload.php`, which consumes the same policy before AvatarService (your profile picture). */
     ATTACHMENT_UPLOAD,
 
     /**

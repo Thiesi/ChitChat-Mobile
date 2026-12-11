@@ -4023,6 +4023,15 @@ class SessionRepositoryTest {
         assertEquals(3, server.requestCount)
     }
 
+    @Test fun aGuestSeesOtherPeoplesPictures() = runTest {
+        visiting()
+        server.enqueue(MockResponse.Builder().code(404).build())
+        assertEquals(io.github.thiesi.chitchat.core.media.PictureReply.None,
+            io.github.thiesi.chitchat.core.media.SessionProfilePictures(sessions).load(8, sessions.state.value, null))
+        assertEquals("/api/v1/avatars/show.php", take().url.encodedPath)
+        assertEquals(SessionPhase.GUEST, sessions.state.value.phase)
+    }
+
     @Test fun everyRefusedVisitIsNamedAndLeavesSigningInAlone() = runTest {
         for ((status, code, expected) in listOf(Triple(403, "guest_access_blocked", GuestStart.BLOCKED),
             Triple(429, "guest_limit_reached", GuestStart.FULL), Triple(403, "guest_access_disabled", GuestStart.NOT_OFFERED))) {
@@ -4108,6 +4117,9 @@ class SessionRepositoryTest {
             try { block(); fail("Open to a guest") } catch (failure: ApiFailure) { assertEquals(FailureKind.EXPIRED, failure.kind) }
         }
         closed { rooms.transferSnapshot(42) }
+        closed { rooms.snapshot(42) }
+        closed { rooms.invite(42, 8) }
+        closed { rooms.candidates(42, "ann") }
         closed { sessions.openAccess(state) }
         closed { io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions).open() }
         closed { io.github.thiesi.chitchat.core.direct.SessionDirectRepository(sessions).inbox() }

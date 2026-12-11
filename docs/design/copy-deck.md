@@ -73,7 +73,6 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 | `retry_secure_storage` | Retry secure storage | Try again | — |
 | `secure_storage_unavailable` | Secure session storage is unavailable. Reconnect to discard the saved session and try again. | This phone couldn't keep your sign-in safely. Reconnect to clear it, then sign in again. | — |
 | `logout_unconfirmed` | Server sign-out could not be confirmed. The remote session may remain until it expires; this device has discarded it. | Your server didn't confirm the sign-out. This phone has forgotten the session; the server ends it when it expires. | — |
-| `guest_detected` | This is a guest session. Guest features are not included in this slice; ending the visit is permanent. | (development disclosure; rewrite when guests ship in M7) | — |
 
 ## Navigation shell slice (navigation-shell.md: You hub, Activity tab)
 
@@ -262,6 +261,8 @@ technical-lead sign-off, and the affected tests are listed.
     loading…" (`still_loading`, visible and spoken).
   - **Profile pictures, shown** (2026-12-11): both disclosures now read "Not in the app yet: changing your profile picture,
     and guest invite links." (`preview_limit` keeps its prefix), and `profile_read_only` is gone.
+  - **Profile pictures** (2026-12-11): both disclosures now read "Not in the app yet: guest invite links."
+    (`preview_limit` keeps its prefix), and `profile_read_only` is gone. The picture page's copy is `picture_*`.
   - **Received files F6** (PL, 2026-11-20): two spoken-only labels on the viewer's image, with no visible copy, hint or
     first-use note. "Show controls" (`viewer_show_controls`) is its click action while the chrome is hidden. "Hide
     controls" (`viewer_hide_controls`) is a custom action while the chrome is shown and can hide.

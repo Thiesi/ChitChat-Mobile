@@ -19,7 +19,6 @@ import io.github.thiesi.chitchat.core.media.PickedAttachmentRead
 import io.github.thiesi.chitchat.core.media.RetainedAttachmentPreparation
 import io.github.thiesi.chitchat.core.media.AttachmentUploadOperations
 import io.github.thiesi.chitchat.core.media.AttachmentUploadPolicyFailure
-import io.github.thiesi.chitchat.core.media.UploadTransferFacts
 import io.github.thiesi.chitchat.core.conversation.ComposerReply
 
 import androidx.lifecycle.ViewModel
@@ -38,6 +37,7 @@ import io.github.thiesi.chitchat.core.conversation.serverInstant
 import java.time.Instant
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.network.SessionUser
 import io.github.thiesi.chitchat.core.mutations.MessageMutationOperations
 import io.github.thiesi.chitchat.core.mutations.AuthorChangeKind
 import io.github.thiesi.chitchat.core.mutations.validateEditedBody
@@ -50,7 +50,6 @@ import io.github.thiesi.chitchat.core.typing.TypingController
 import io.github.thiesi.chitchat.core.typing.TypingTarget
 import io.github.thiesi.chitchat.core.realtime.RealtimePhase
 import io.github.thiesi.chitchat.core.realtime.awaitSendWhenBackOnline
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.conversation.containsBroadcastToken
 import io.github.thiesi.chitchat.core.conversation.roomSendBudget
 import io.github.thiesi.chitchat.core.session.RateBudget
@@ -772,7 +771,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val message = request.original
         val hints = message.authorActions ?: return false
         return mutations != null && foreground && belongsTo(request.expected) && ready(session.value) &&
-            session.value.phase == SessionPhase.AUTHENTICATED && !user.guest && value.loaded && !value.stale &&
+            session.value.signedIn && value.loaded && !value.stale &&
             value.roomId == message.roomId && value.attachmentReview == null && value.pingSelection == null && context.room.isMember &&
             message.id > 0 && message.senderId == user.id && !message.deleted && message.body != null &&
             message.type in setOf("text", "emote", "attachment") && value.messages.any { it === message } &&
@@ -930,7 +929,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val row = request.original
         val policy = session.value.chatPolicy ?: return false
         return reactions != null && foreground && belongsTo(request.expected) && ready(session.value) &&
-            session.value.phase == SessionPhase.AUTHENTICATED && !user.guest && value.loaded && !value.stale &&
+            session.value.signedIn && mayWrite(user, context) && value.loaded && !value.stale &&
             value.roomId == row.roomId && value.attachmentReview == null && value.pingSelection == null && context.room.isMember && row.id > 0 &&
             value.messages.any { it === row } && (row.senderId !in policy.ignoredUserIds || row.id in value.revealed)
     }
@@ -1325,7 +1324,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
             attachments[value.roomId] == null && uploadPosting == null && !postInFlight && !value.busy && !value.sending &&
             value.attachmentReview == null && value.pingSelection == null && value.authorDialog == null && !value.authorWriting &&
             value.reactionDialog == null && !value.reactionWriting && canEditDraft() && !value.uncertainSend &&
-            context.room.isMember && (current.user?.guest != true || context.room.guestAccess == "write") && context.mute == null &&
+            context.room.isMember && mayWrite(current.user, context) && context.mute == null &&
             value.draft.phpTrim().isNotEmpty() && validateMessageBody(value.draft) == null
     }
 
@@ -1378,6 +1377,10 @@ class ConversationViewModel internal constructor(private val operations: Convers
         return foreground && waiting == null && attachmentBudget != null && !value.busy && !value.sending && composerCanSend()
     }
 
+    /** A guest writes and reacts only where the room lets guests write. */
+    private fun mayWrite(user: SessionUser?, context: ConversationContext) =
+        user != null && (!user.guest || context.room.guestAccess == "write")
+
     private fun composerCanSend(): Boolean {
         val value = mutable.value
         val current = session.value
@@ -1385,7 +1388,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         return uploadPosting == null && attachments[value.roomId]?.view?.phase !in setOf(RoomAttachmentPhase.UNKNOWN,
             RoomAttachmentPhase.CONFIRMED, RoomAttachmentPhase.CANCELLING) && ready(current) && value.attachmentReview == null && value.pingSelection == null && value.authorDialog == null && !value.authorWriting &&
             value.reactionDialog == null && !value.reactionWriting && canEditDraft() && !value.stale && !value.uncertainSend && activePresence() && context.room.isMember &&
-            (!current.user!!.guest || context.room.guestAccess == "write") && context.mute == null
+            mayWrite(current.user, context) && context.mute == null
     }
 
     /** UI reports actual layout visibility; merely fetching the history never acknowledges reads. */
@@ -1745,7 +1748,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
     private fun isCurrent(expected: Identity, attempt: Long, roomId: Long) = sequence == attempt &&
         session.value.identity() == expected && mutable.value.roomId == roomId
     private data class Identity(val server: String?, val generation: Long, val user: Long, val version: Int)
-    private fun SessionState.identity() = user?.takeIf { phase in setOf(SessionPhase.AUTHENTICATED, SessionPhase.GUEST) }
+    private fun SessionState.identity() = user?.takeIf { signedIn }
         ?.let { Identity(server?.value, generation, it.id, it.sessionVersion) }
     private fun ApiFailure.ambiguous() = kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT, FailureKind.TLS,
         FailureKind.REDIRECT, FailureKind.INCOMPATIBLE, FailureKind.TOO_LARGE) || (status ?: 0) >= 500

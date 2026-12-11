@@ -11,6 +11,7 @@ import io.github.thiesi.chitchat.core.policies.RulesAcceptResult
 import io.github.thiesi.chitchat.core.policies.RulesOperations
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.settings.APP_GUIDELINES_VERSION
+import io.github.thiesi.chitchat.core.settings.GUESTS_ACCOUNT
 import io.github.thiesi.chitchat.core.settings.GuidelinesAcceptance
 import io.github.thiesi.chitchat.core.settings.GuidelinesAcceptanceStore
 import kotlinx.coroutines.Job
@@ -76,6 +77,20 @@ class GuidelinesViewModel(private val rules: RulesOperations, private val store:
                 }
                 is RulesAcceptResult.Failed -> mutable.value = scope.copy(failure = result.failure)
             }
+        }
+    }
+
+    /**
+     * A guest agreed, before their visit starts. Only this phone keeps it; if it can't be saved, the next visit asks again.
+     * The server's rules are agreed to by the start itself.
+     */
+    fun agreeAsGuest(origin: String, agreed: () -> Unit) {
+        if (job?.isActive == true) return
+        val record = GuidelinesAcceptance(origin, GUESTS_ACCOUNT, APP_GUIDELINES_VERSION)
+        job = viewModelScope.launch {
+            try { store.record(record) } catch (_: IOException) { }
+            recorded.value = recorded.value + record
+            agreed()
         }
     }
 
