@@ -10,6 +10,8 @@ sealed interface RealtimeSignal {
     data object Opened : RealtimeSignal
     class Event(val value: RealtimeEvent) : RealtimeSignal
     data object SessionInvalidated : RealtimeSignal
+    /** This phone was signed out from another device (`session_revoked`): the one reason people are told. */
+    data object SignedOutElsewhere : RealtimeSignal
     /**
      * #431: a stored event at frame position [position] that failed validation. It is never delivered: the consumer
      * moves its cursor past it and reconciles over HTTP, exactly as for an unknown event type, so one bad event can't

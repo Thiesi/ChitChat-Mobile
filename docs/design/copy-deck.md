@@ -6,6 +6,14 @@ Status: audit of every user-facing string in `app/src/main/res/values/` (556 str
 ladder. Requested by the technical lead (issue #1). **Docs only**: Codex applies each group inside
 the slice that already touches those screens. Strings not listed are fine as they are.
 
+**Applied 2026-12-11** (`feat/plain-words`): the general, account, typing, draft, ignore, reply, export and direct-message
+lines below are in the app, with the sentences shortened where a screen needed it. The strings files are the truth; the
+"Current" column is history. The direct-message disclosures were reworded too and keep every fact: not end-to-end
+encrypted, how long messages are kept, who can read them and their earlier versions. An ended sign-in now says when it was
+ended from another device (`session_revoked`), and a page that only lost its connection says that instead of
+"not signed in". Left as they were: the anti-bot lines (#426 replaced them since), `presence_enter`, and the rows that need a
+room or person in the sentence.
+
 ## How to use this deck
 
 - Each slice section lists `resource name`, the current text, the proposed text, and notes.

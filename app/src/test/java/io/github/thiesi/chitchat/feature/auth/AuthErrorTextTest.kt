@@ -45,6 +45,14 @@ class AuthErrorTextTest {
         }
     }
 
+    /** A 401 and the live stream carry the same code; any other ended sign-in keeps the plain line. */
+    @Test fun signedOutFromAnotherDeviceSaysSo() {
+        for (failure in listOf(ApiFailure(FailureKind.EXPIRED, code = "session_revoked"), ApiFailure(FailureKind.HTTP, 401, "session_revoked")))
+            assertEquals(R.string.session_revoked, authErrorText(failure, SessionPhase.INVALIDATED, refreshRequired = false))
+        for (failure in listOf(ApiFailure(FailureKind.EXPIRED), ApiFailure(FailureKind.HTTP, 401, "authentication_required")))
+            assertEquals(R.string.session_expired, authErrorText(failure, SessionPhase.INVALIDATED, refreshRequired = false))
+    }
+
     @Test fun noRefreshNeededMeansThePlainNetworkLine() {
         for (phase in SessionPhase.entries) assertEquals(R.string.network_error, authErrorText(network, phase, refreshRequired = false))
     }

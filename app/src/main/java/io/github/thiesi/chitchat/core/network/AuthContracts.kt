@@ -310,6 +310,9 @@ internal class ServerError(
 enum class FailureKind { NETWORK, TLS, TIMEOUT, REDIRECT, INCOMPATIBLE, HTTP, STORAGE, EXPIRED, TOO_LARGE }
 
 /** Safe metadata only; never retain a response body or low-level exception containing secrets. */
+/** This phone was signed out from another device: a 401's code, and the live stream's reason. */
+internal const val SESSION_REVOKED = "session_revoked"
+
 class ApiFailure(
     val kind: FailureKind,
     val status: Int? = null,
