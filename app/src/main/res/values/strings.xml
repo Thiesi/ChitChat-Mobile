@@ -1251,4 +1251,22 @@
     <string name="picture_crop_down">Move photo down</string>
     <string name="picture_crop_reset">Start over</string>
     <string name="picture_use">Use photo</string>
+
+    <!-- Sharing from another app (docs/milestones/share-in.md) -->
+    <string name="share_title">Share</string>
+    <string name="share_hint">Choose where it goes. Nothing is sent until you tap Send there.</string>
+    <string name="share_filter">Find a room or person</string>
+    <string name="share_rooms">Your rooms</string>
+    <string name="share_people">Direct messages</string>
+    <string name="share_one_file">1 file</string>
+    <string name="share_retry">Try again</string>
+    <string name="share_empty">There’s nowhere to share this yet. Join a room or message someone first.</string>
+    <string name="share_empty_guest">There’s nowhere to share this yet. Join a room that lets guests write first.</string>
+    <string name="share_no_match">No room or person matches that.</string>
+    <string name="share_too_long">That text is too long for a message. Share a shorter part of it.</string>
+    <string name="share_unreadable">ChitChat can’t use what that app shared. Nothing was added.</string>
+    <string name="share_guest_file">Guests can’t send files.</string>
+    <string name="share_guest_text_only">Guests can’t send files, so only the text is shared.</string>
+    <string name="share_occupied">There’s already a file here, so the shared one wasn’t added. Send or remove it, then share again.</string>
+    <string name="share_refused">The shared file wasn’t added, because files can’t be sent here right now.</string>
 </resources>

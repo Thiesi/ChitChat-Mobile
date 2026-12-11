@@ -150,7 +150,8 @@ fun DirectInboxScreen(model: DirectInboxViewModel, thread: DirectThreadViewModel
         val submit = { model.search(); if (!model.state.value.invalidQuery) focus.clearFocus() }
         var discard by remember { mutableStateOf<DirectDraft?>(null) }
         var detailsOpen by remember { mutableStateOf(false) }
-        DirectLifecycle(model::foreground, model::background, model::invalidate)
+        val owner = remember { Any() }
+        DirectLifecycle({ model.foreground(owner) }, { model.background(owner) }, model::invalidate)
         val list = rememberLazyListState()
         io.github.thiesi.chitchat.core.ui.OnTabReselect { list.animateScrollToItem(0) }
         // Session and stale notices live in the status slot under the top bar (S1b).
@@ -458,7 +459,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             val attachmentFacts = attachment?.let { it.cardFacts(model.attachmentPolicyObservation(displayedSession, peer, it, isCurrentEntry), longCaption) }
             LaunchedEffect(attachAvailable) {
                 if (attachAvailable == AttachAvailability.AVAILABLE) { attach.invalidChecked = false
-                    if (attach.notice != AttachNotice.NOT_ADDED) attach.notice = null }
+                    if (attach.notice?.outcome != true) attach.notice = null }
             }
             val attachSettled = lifecycleState.isAtLeast(Lifecycle.State.STARTED) && model.canBeginAttachment()
             // Display gate only; sendAttachment rechecks the original entry, slot, READY bytes, disclosure and policy.
@@ -473,6 +474,10 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             val attachCannotWait = !attachVisible || attachAvailable != AttachAvailability.AVAILABLE || state.uncertainSend || state.uncertainBlock
             DirectAttachmentHost(attach, model, displayedSession, peer, completionEntryId, isCurrentEntry,
                 interactive = { interactive() && actions == null && replyOptions == null }, settled = attachSettled, waitingCanEnd = attachCannotWait)
+            io.github.thiesi.chitchat.feature.share.SharedContentHost(io.github.thiesi.chitchat.core.share.ShareTarget.Person(peer), attach,
+                draftState = state, entered = state.peerId == peer && (state.context != null || (state.error != null && !state.busy))) { text ->
+                isCurrentEntry() && model.updateDraft(displayedSession, peer, io.github.thiesi.chitchat.core.share.draftWithShared(model.state.value.draft, text))
+            }
             fun onAttach() {
                 if (!interactive() || actions != null || replyOptions != null) return
                 when (attachAvailable) {

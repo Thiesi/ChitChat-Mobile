@@ -59,6 +59,20 @@
                 <data android:scheme="${applicationId}" />
             </intent-filter>
         </activity>
+        <!-- Sharing from another app (docs/milestones/share-in.md): one text or one file. No UI; it only hands it to
+             MainActivity, where the person chooses a conversation. Nothing is sent from here. -->
+        <activity
+            android:name=".app.ShareEntryActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <!-- Received files F5: Share and Open copies only (cache/shared), never exported, read-only grants on intents. -->
         <provider
             android:name="androidx.core.content.FileProvider"
