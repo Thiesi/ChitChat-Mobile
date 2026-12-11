@@ -2,77 +2,68 @@ package io.github.thiesi.chitchat.feature.profile
 
 import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
-import androidx.compose.foundation.border
+import androidx.compose.material3.MaterialTheme
+import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
+
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.conversation.serverInstant
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
-import io.github.thiesi.chitchat.core.theme.ChitChatTheme
-import io.github.thiesi.chitchat.core.theme.Lantern
-import io.github.thiesi.chitchat.core.ui.ChoiceSheet
-import io.github.thiesi.chitchat.core.ui.SheetEdge
-import io.github.thiesi.chitchat.core.ui.SheetNote
-import io.github.thiesi.chitchat.core.ui.SheetRow
 import io.github.thiesi.chitchat.core.ui.noBreakDate
 import java.time.ZoneId
 
 /**
- * The read-only profile card (modals-restyle.md "Profile card"). R3 (P-165): [onReport] is Report {name}…, passed only
- * when the server allows a report and the card has a conversation to report from; [reported] shows "You've reported
- * {name}." instead. Both come from the rendered profile's own facts. Neither shows while loading or after an error.
+ * The read-only profile card. R3 (P-165): [onReport] is Report {name}…, passed only when the server allows a report and
+ * the card has a conversation to report from; [reported] shows "You've reported {name}." instead. Both come from the
+ * rendered profile's own facts. Neither shows while loading or after an error.
  */
 @Composable
 fun ProfileDialog(state: ProfileState, canRefresh: Boolean, onRefresh: () -> Unit, onClose: () -> Unit,
     onReport: (() -> Unit)? = null, reported: Boolean = false) {
     val locale = LocalConfiguration.current.locales[0]
-    val colors = ChitChatTheme.colors
-    val shown = state.snapshot?.profile
-    ChoiceSheet(shown?.username ?: stringResource(R.string.profile_title), "profile_dialog", onClose,
-        titleTag = "profile_username".takeIf { shown != null }, closeTag = "profile_close") {
-        if (state.loading) Row(Modifier.padding(horizontal = SheetEdge, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
-            Text(stringResource(R.string.profile_loading))
-        }
-        shown?.let { person ->
-            val pictures = io.github.thiesi.chitchat.core.ui.LocalProfilePictures.current
-            androidx.compose.runtime.LaunchedEffect(pictures, state.snapshot) { pictures?.known(person.id, person.avatarVersion) }
-            Row(Modifier.fillMaxWidth().padding(start = SheetEdge, end = SheetEdge, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                io.github.thiesi.chitchat.core.ui.Pebble(person.username, person.id, Modifier.testTag("profile_initial"), size = 96.dp, guest = person.guest)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    person.badge?.takeIf { it.isNotBlank() }?.let { Text(it, Modifier.testTag("profile_badge")
-                        .border(1.dp, colors.steward, Lantern.field).padding(horizontal = 12.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelLarge, color = colors.steward) }
-                    val date = serverInstant(person.memberSince)?.atZone(ZoneId.systemDefault())?.let { noBreakDate(it, locale) }
-                    if (date != null) Text(stringResource(if (person.guest) R.string.profile_visit_since else R.string.profile_member_since, date),
-                        style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+    AlertDialog(onDismissRequest = onClose, modifier = Modifier.testTag("profile_dialog").lanternDialogEdge(),
+        title = { Text(stringResource(R.string.profile_title)) }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (state.loading) { CircularProgressIndicator(); Text(stringResource(R.string.profile_loading)) }
+                state.snapshot?.profile?.let { person ->
+                    val pictures = io.github.thiesi.chitchat.core.ui.LocalProfilePictures.current
+                    androidx.compose.runtime.LaunchedEffect(pictures, state.snapshot) { pictures?.known(person.id, person.avatarVersion) }
+                    io.github.thiesi.chitchat.core.ui.Pebble(person.username, person.id, Modifier.testTag("profile_initial"), size = 96.dp, guest = person.guest)
+                    Text(person.username, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("profile_username"))
+                    person.badge?.takeIf { it.isNotBlank() }?.let { Text(it, Modifier.testTag("profile_badge")) }
+                    val date = serverInstant(person.memberSince)?.atZone(ZoneId.systemDefault())?.let {
+                        noBreakDate(it, locale)
+                    }
+                    if (date != null) Text(stringResource(if (person.guest) R.string.profile_visit_since else R.string.profile_member_since, date))
+                    // Reporting is a safety action, never destructive: a plain text row, not error-coloured (reporting.md).
+                    if (!state.loading && state.error == null) {
+                        if (onReport != null) TextButton(onClick = onReport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .testTag("profile_report")) {
+                            Text(stringResource(R.string.report_person_action, person.username), modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.onSurface)
+                        } else if (reported) Text(stringResource(R.string.report_person_reported, person.username),
+                            color = io.github.thiesi.chitchat.core.theme.ChitChatTheme.colors.textMuted,
+                            modifier = Modifier.testTag("profile_reported"))
+                    }
                 }
+                state.error?.let { Text(profileError(it), color = MaterialTheme.colorScheme.error) }
             }
-        }
-        state.error?.let { SheetNote(profileError(it), error = true) }
-        SheetRow(R.drawable.ic_refresh, stringResource(R.string.profile_refresh), onRefresh, "profile_refresh", enabled = canRefresh && !state.loading)
-        // Reporting is a safety action, never destructive: not error-coloured (reporting.md).
-        if (shown != null && !state.loading && state.error == null) {
-            if (onReport != null) SheetRow(R.drawable.ic_report, stringResource(R.string.report_person_action, shown.username), onReport, "profile_report")
-            else if (reported) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = SheetEdge, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_check), contentDescription = null, Modifier.size(24.dp), tint = colors.textMuted)
-                Text(stringResource(R.string.report_person_reported, shown.username), Modifier.weight(1f).testTag("profile_reported"),
-                    style = MaterialTheme.typography.bodyLarge, color = colors.textMuted)
-            }
-        }
-    }
+        }, confirmButton = {
+            TextButton(onClick = onRefresh, enabled = canRefresh && !state.loading,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("profile_refresh")) { Text(stringResource(R.string.profile_refresh)) }
+        }, dismissButton = {
+            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("profile_close")) { Text(stringResource(R.string.dm_close)) }
+        })
 }
 
 /** Preserve supplementary Unicode characters rather than slicing a UTF-16 surrogate. */

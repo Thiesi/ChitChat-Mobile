@@ -5,9 +5,9 @@ plain name per choice. It follows [modals-restyle.md](../design/modals-restyle.m
 
 ## What changed
 
-- **Sheets:** message actions, reactions and who reacted, the profile card, attach, reply options, who's here, private
+- **Sheets:** message actions, reactions and who reacted, attach, reply options, who's here, private
   pings, and "What works in this preview" before signing in (at 200% it used to open at half height).
-- **Next, as a change of its own:** a room's details, saved drafts, an announcement, and the two Details panels of a
+- **Next, as a change of its own:** the profile card, a room's details, saved drafts, an announcement, and the two Details panels of a
   conversation, which carry the keyboard and completion behaviour.
 - **Still dialogs:** decisions (leave, delete, block, replace a file…), forms, and the ignore choice.
 - **`ChoiceSheet`** (`core/ui`) is the only bottom sheet. It opens fully, is at most 90% of the window high, scrolls
@@ -30,9 +30,9 @@ the picker opens with its usual message and Check history.
 
 Reading and typing stay suppressed while a sheet is open, dismissals stay bound to the original request, a rotation keeps
 the sheet, and leaving retires it. Every test tag stayed, except that a sheet's Close is `sheet_close` (or the older
-`profile_close` and `reaction_close`).
+`reaction_close`).
 
 ## Tests
 
-`ChoiceSheetPresentationTest` (Back, busy, a refused dismissal, the reaction row, and captures of six sheets in
+`ChoiceSheetPresentationTest` (Back, busy, a refused dismissal, the reaction row, and captures of five sheets in
 `you-presentation`), a new `RoomReactionJourneyTest` case for the row, and the existing journeys through the new Close.

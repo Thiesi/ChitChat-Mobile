@@ -1,7 +1,0 @@
-<!-- Lantern icon, docs/design/assets/icons/refresh.svg. Tinted by the caller. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M6.7,6.7A7.5,7.5 0,1 1,4.5 12M6.7,3v3.7H3"
-        android:strokeColor="@android:color/black" android:strokeWidth="1.8"
-        android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="@android:color/transparent" />
-</vector>

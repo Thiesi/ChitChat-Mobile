@@ -36,12 +36,8 @@ import io.github.thiesi.chitchat.core.formatting.MessageInline
 import io.github.thiesi.chitchat.core.media.AttachmentPickFilters
 import io.github.thiesi.chitchat.core.media.PhotoPickerFilter
 import io.github.thiesi.chitchat.core.media.UploadRateLimit
-import io.github.thiesi.chitchat.core.profile.BasicProfile
-import io.github.thiesi.chitchat.core.profile.ProfileSnapshot
 import io.github.thiesi.chitchat.core.reactions.ReactionEmoji
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
-import io.github.thiesi.chitchat.feature.profile.ProfileDialog
-import io.github.thiesi.chitchat.feature.profile.ProfileState
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
 import io.github.thiesi.chitchat.testing.showContent
 import org.junit.After
@@ -124,9 +120,6 @@ class ChoiceSheetPresentationTest {
             capture("$prefix-attach")
             show(scale, dark) { ComposerReplyOptions("Replying to Maya", "Are you coming to the kitchen later?", true, {}, {}, {}) }
             capture("$prefix-reply")
-            show(scale, dark) { ProfileDialog(ProfileState(snapshot = ProfileSnapshot(BasicProfile(8, "Maya", "2025-03-14T10:00:00+00:00", "Moderator",
-                false, false, null, false), 42, false)), canRefresh = true, onRefresh = {}, onClose = {}, onReport = {}) }
-            capture("$prefix-profile")
         }
     }
 
