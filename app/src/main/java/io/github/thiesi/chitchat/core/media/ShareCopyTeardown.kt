@@ -16,14 +16,23 @@ import io.github.thiesi.chitchat.core.session.PushTeardown
  */
 internal class ShareCopyTeardown(private val push: PushTeardown, private val copies: ShareCopies) : PushTeardown {
     override fun retire(origin: String?, userId: Long?): Long? {
+        deleteCopies(origin, userId)
+        return push.retire(origin, userId)
+    }
+
+    override fun expired(origin: String, userId: Long?) {
+        deleteCopies(origin, userId)
+        push.expired(origin, userId)
+    }
+
+    private fun deleteCopies(origin: String?, userId: Long?) {
         // An unknown account (an anonymous session ending) leaves no signed-in account: every folder not in flight goes.
         runCatching {
             if (origin != null && userId != null) copies.deleteAccount(ShareCopies.accountKey(origin, userId)) else copies.keepOnly(null)
         }
-        return push.retire(origin, userId)
     }
 
-    override fun active() = push.active()
+    override fun stopsForGood() = push.stopsForGood()
 
     override fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?) {
         push.sessionChanged(origin, userId, signedInAt)
