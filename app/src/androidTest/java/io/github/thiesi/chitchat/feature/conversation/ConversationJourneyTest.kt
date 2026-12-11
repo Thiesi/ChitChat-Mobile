@@ -78,13 +78,35 @@ class ConversationJourneyTest {
         args.getString("expectedFontScale")?.let { assertEquals(it.toFloat(), config.fontScale, 0.01f) }
     }
     @After fun tearDown() { androidx.test.espresso.Espresso.closeSoftKeyboard(); model.cancel(); typing.close() }
+    private var joins = 0
+    private fun guest(access: String) {
+        fake.guestAccess = access
+        fake.session.value = fake.session.value.copy(phase = SessionPhase.GUEST, user = SessionUser(4821, "Guest 4821", listOf("guest"), 1, true))
+    }
+    /** guests.md: a room guests may only read says so in the composer's place, with the way to an account. */
+    @Test fun aGuestReadsARoomThatGuestsCannotWriteIn() {
+        guest("read"); content()
+        compose.onNodeWithText("Latest fixture").assertIsDisplayed()
+        compose.onNodeWithTag("guest_reads_only").assertIsDisplayed()
+        for (tag in listOf("conversation_composer", "conversation_send", "conversation_attach")) compose.onNodeWithTag(tag).assertDoesNotExist()
+        compose.onNodeWithTag("guest_reads_join").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, joins) }
+    }
+    @Test fun aGuestWritesWhereGuestsMayAndSendsNoFiles() {
+        guest("write"); content()
+        compose.onNodeWithTag("conversation_composer").assertIsDisplayed()
+        compose.onNodeWithTag("conversation_attach").assertDoesNotExist()
+        compose.onNodeWithTag("guest_reads_only").assertDoesNotExist()
+        send("A guest's line")
+        compose.waitUntil(5_000) { fake.sends == 1 }
+    }
     private fun content(height: Int = 640) {
         compose.setContent {
             val bottom = WindowInsets.ime.getBottom(LocalDensity.current)
             val focus = LocalWindowInfo.current.isWindowFocused
             val life = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
             SideEffect { imeBottom = bottom; focused = focus; lifecycleState = life.name }
-            MaterialTheme { Box(Modifier.size(320.dp, height.dp)) { ConversationScreen(model, 42, {}) } }
+            MaterialTheme { Box(Modifier.size(320.dp, height.dp)) { ConversationScreen(model, 42, {}, onJoin = { joins++ }) } }
         }
         loaded()
     }
@@ -380,7 +402,7 @@ class ConversationJourneyTest {
             user = SessionUser(7, "Alice", listOf("member"), 1, false)))
         var messages = listOf(message(2, "Earlier fixture"), message(3, "Latest fixture"))
         var olderMessages = emptyList<RoomMessage>()
-        var ignored = emptySet<Long>(); var mute: RoomMute? = null; var pingList = emptyList<RoomPing>()
+        var guestAccess = "none"; var ignored = emptySet<Long>(); var mute: RoomMute? = null; var pingList = emptyList<RoomPing>()
         @Volatile var sends = 0
         var sendFailure: ApiFailure? = null; var pingResult = false
         @Volatile var lastRead = 0L
@@ -388,7 +410,7 @@ class ConversationJourneyTest {
         @Volatile var readCalls = 0
         var readFailure: ApiFailure? = null
         override suspend fun context(roomId: Long) = ConversationContext(RoomInfo(42, "lounge", "Lounge", "", "public", 0, 0, 7,
-            "member", false, "none", 1, 2, mute), ChatPolicy(ignored, null, DisplayPreferences()))
+            "member", false, guestAccess, 1, 2, mute), ChatPolicy(ignored, null, DisplayPreferences()))
         override suspend fun history(roomId: Long, beforeId: Long?, limit: Int): MessagePage {
             val page = if (beforeId == null) messages else olderMessages
             return MessagePage(page, page.firstOrNull()?.id, beforeId == null && olderMessages.isNotEmpty())
