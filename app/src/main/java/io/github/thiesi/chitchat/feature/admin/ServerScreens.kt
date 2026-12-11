@@ -16,7 +16,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +52,7 @@ import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.Lantern
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.core.ui.DialogScrollBody
 import io.github.thiesi.chitchat.core.ui.DialogTextArea
@@ -187,8 +187,8 @@ fun LockdownScreen(model: LockdownViewModel, session: SessionState) {
     if (state.ending) AlertDialog(onDismissRequest = model::keep, modifier = Modifier.lanternDialogEdge().testTag("lockdown_off_dialog"),
         title = { Text(stringResource(R.string.lockdown_off_title)) },
         text = { DialogScrollBody { Text(stringResource(R.string.lockdown_off_body)) } },
-        dismissButton = { TextButton(onClick = model::keep) { Text(stringResource(R.string.cancel)) } },
-        confirmButton = { TextButton(onClick = model::end, modifier = Modifier.testTag("lockdown_off_confirm")) { Text(stringResource(R.string.lockdown_off_confirm)) } })
+        dismissButton = { LanternTextButton(onClick = model::keep) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { LanternTextButton(onClick = model::end, modifier = Modifier.testTag("lockdown_off_confirm")) { Text(stringResource(R.string.lockdown_off_confirm)) } })
 }
 
 @Composable
@@ -249,10 +249,10 @@ private fun LockdownDialog(state: LockdownUi, form: LockdownForm, model: Lockdow
                 state.outcome?.takeIf { it.result == LockdownResult.REFUSED }?.let { InlineError(refusal(it)) }
             }
         },
-        dismissButton = { TextButton(onClick = model::cancelForm, enabled = idle, modifier = Modifier.testTag("lockdown_cancel")) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { LanternTextButton(onClick = model::cancelForm, enabled = idle, modifier = Modifier.testTag("lockdown_cancel")) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             val enabled = idle && !form.tooLong
-            TextButton(onClick = model::confirm, enabled = enabled, modifier = Modifier.testTag("lockdown_confirm")) {
+            LanternTextButton(onClick = model::confirm, enabled = enabled, modifier = Modifier.testTag("lockdown_confirm")) {
                 Text(stringResource(if (on) R.string.lockdown_save else R.string.lockdown_on_confirm), color = if (enabled) MaterialTheme.colorScheme.error else ChitChatTheme.colors.textMuted)
             }
         })

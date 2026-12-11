@@ -67,13 +67,13 @@ class ModerationPresentationTest {
     private fun mute(prefix: String, person: Person, model: ModerationViewModel) {
         row(ModerationKind.MUTE_IN_ROOM).performClick()
         node("moderation_confirm").assertIsNotEnabled()
-        node("moderation_tell_line").assertTextEquals(text(R.string.moderation_tell_choose))
+        tellLine().assertTextEquals(text(R.string.moderation_tell_choose))
         node("moderation_tell").assertIsOff().assertHeightIsAtLeast(48.dp)
         node("moderation_span:DAY").assertHeightIsAtLeast(48.dp).performClick().assertIsSelected()
         // Said before it's sent: who reads the reason, and the line the room gets.
         node("moderation_reason_seen").assertTextEquals(text(R.string.moderation_reason_seen, "Otis"))
         node("moderation_tell").performClick().assertIsOn()
-        node("moderation_tell_line").assertTextEquals(text(R.string.moderation_tell_line, "Otis was muted in this room for 1 day."))
+        tellLine().assertTextEquals(text(R.string.moderation_tell_line, "Otis was muted in this room for 1 day."))
         node("moderation_span:DAY")
         captureScreen("$prefix-mute")
         node("moderation_confirm").assertHeightIsAtLeast(48.dp).assertIsEnabled().performClick()
@@ -103,6 +103,8 @@ class ModerationPresentationTest {
     }
 
     private fun node(tag: String) = compose.onNodeWithTag(tag).performScrollToIfPossible()
+    /** Part of the switch's own row, which TalkBack reads as one. */
+    private fun tellLine() = compose.onNodeWithTag("moderation_tell_line", useUnmergedTree = true).performScrollTo()
     private fun row(kind: ModerationKind) = node("moderation:${kind.name}")
     /** A dialog's buttons are pinned outside its scrolling body where there's room for that. */
     private fun SemanticsNodeInteraction.performScrollToIfPossible(): SemanticsNodeInteraction {

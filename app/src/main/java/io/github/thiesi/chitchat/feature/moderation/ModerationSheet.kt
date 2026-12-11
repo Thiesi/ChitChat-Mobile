@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -150,7 +149,7 @@ private fun Outcome(state: ModerationUi, model: ModerationViewModel) {
         null -> Unit
         ModerationResult.UNSURE -> WarningNotice(stringResource(R.string.room_change_unsure_lead), stringResource(R.string.moderation_unsure_body),
             edge.testTag("moderation_unsure")) {
-            TextButton(onClick = model::check, enabled = !state.loading, modifier = Modifier.testTag("moderation_check")) {
+            LanternTextButton(onClick = model::check, enabled = !state.loading, modifier = Modifier.testTag("moderation_check")) {
                 Text(stringResource(R.string.moderation_check))
             }
         }
@@ -256,12 +255,12 @@ private fun ModerationDialog(state: ModerationUi, form: ModerationForm, session:
                     parity = state.refusals % 2 == 1)
             }
         },
-        dismissButton = { TextButton(onClick = model::cancelForm, enabled = !sending, modifier = Modifier.testTag("moderation_cancel")) {
+        dismissButton = { LanternTextButton(onClick = model::cancelForm, enabled = !sending, modifier = Modifier.testTag("moderation_cancel")) {
             Text(stringResource(R.string.cancel))
         } },
         confirmButton = {
             val enabled = !sending && form.complete
-            TextButton(onClick = model::confirm, enabled = enabled, modifier = Modifier.testTag("moderation_confirm")) {
+            LanternTextButton(onClick = model::confirm, enabled = enabled, modifier = Modifier.testTag("moderation_confirm")) {
                 Text(stringResource(asks.confirm), color = if (enabled) MaterialTheme.colorScheme.error else ChitChatTheme.colors.textMuted)
             }
         })

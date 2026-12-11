@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +26,7 @@ import io.github.thiesi.chitchat.core.moderation.MODERATION_REASON_MAX
 import io.github.thiesi.chitchat.core.moderation.moderationReasonTooLong
 import io.github.thiesi.chitchat.core.reports.ReportDetails
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.core.ui.DialogTextArea
 import io.github.thiesi.chitchat.core.ui.DialogTextCounter
@@ -62,10 +62,10 @@ internal fun RemoveMessageDialog(dialog: RoomAuthorDialog, name: String, targetC
                 error?.let { InlineError(it) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.testTag("remove_message_cancel")) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { LanternTextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.testTag("remove_message_cancel")) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             val enabled = canConfirm && !busy && (unsure || !moderationReasonTooLong(dialog.body))
-            TextButton(onClick = onConfirm, enabled = enabled, modifier = Modifier.testTag("remove_message_confirm")) {
+            LanternTextButton(onClick = onConfirm, enabled = enabled, modifier = Modifier.testTag("remove_message_confirm")) {
                 if (unsure) Text(stringResource(R.string.author_check_history))
                 else Text(stringResource(R.string.remove_message_confirm), color = if (enabled) MaterialTheme.colorScheme.error else ChitChatTheme.colors.textMuted)
             }
