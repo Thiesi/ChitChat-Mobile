@@ -156,7 +156,7 @@ FILES_NAME = re.compile(r"files-(?:(?:light|dark)-(?:default|font200)-"
 A11Y_NAME = re.compile(r"a11y-(light|dark)-(default|font200)-(signin|you|dialog)[.]png")
 YOU_DESTINATION = ROOT / "app/build/reports/androidTests/you-presentation"
 BAR_DESTINATION = ROOT / "app/build/reports/androidTests/bar-presentation"
-BAR_NAME = re.compile(r"bar-((privacy-security|notification-settings|licences|search|rooms-root|direct-root|activity-root)-"
+BAR_NAME = re.compile(r"bar-((privacy-security|notification-settings|licences|search|rooms-root|direct-root|activity-root|conversation)-"
     r"(default|font200)|privacy-security-font200-(firstframe|settledcontent))[.]png")
 YOU_NAME = re.compile(r"you-(light|dark)-(default|font200)-(session|about|header|rootbar|pushedbar|about-termsprivacy|about-all)[.]png"
     r"|picture-(light|dark)-(default|font200)-(none|crop|saved|unknown)[.]png")
@@ -266,14 +266,15 @@ def collect_you():
 def collect_bar():
     # #459 (P-222): the top bar of seven scenes, light, default and 2.0 at 320x640dp, and the bar's content below its
     # window inset on the first frame after a 2.0 relaunch and once settled (privacy-security), which must be equal.
-    files = list(islice(SOURCE.rglob("ccm-bar-presentation/*"), 17))
-    if (not files or len(files) > 16 or len({p.name for p in files}) != len(files)
+    # A conversation's own bar, default and 2.0 (2).
+    files = list(islice(SOURCE.rglob("ccm-bar-presentation/*"), 19))
+    if (not files or len(files) > 18 or len({p.name for p in files}) != len(files)
         or any(BAR_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous bar presentation output")
     BAR_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, BAR_DESTINATION / path.name)
-    print(f"Bar presentation captures collected: {len(files)} of 16.")
+    print(f"Bar presentation captures collected: {len(files)} of 18.")
 
 
 def collect_a11y():
