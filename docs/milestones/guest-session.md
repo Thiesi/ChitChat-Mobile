@@ -16,7 +16,8 @@ explanation and the guest's app.
   history, pings, send, read, edit, delete and reactions, presence and the event stream, typing in rooms, profiles, ignoring,
   notifications, reports, attachment downloads, and agreeing to the rules. Closed: direct messages, uploads, search,
   @-completion, push, account settings, creating a room and passing on ownership.
-- **Nothing is stored.** A visit never reaches the vault, push or the settings store; it ends with the app's process at the
+- **The visit isn't stored.** It never reaches the vault, push or the settings store (G2 records only that guests here
+  agreed to the app's guidelines); it ends with the app's process at the
   latest. `visitEnds` is the server's latest end, or null when its time can't be read.
 - **The end.** A visit the server ended leaves `endedVisit` with the guest's name until the next connection. The app doesn't
   say why, because it can't know.

@@ -268,6 +268,8 @@ interface SessionController {
 interface PushTeardown {
     fun retire(origin: String?, userId: Long?): Long?
     fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?)
+    /** A guest visit: no account session, so no push, but the visit's own share copies stay while it lasts. */
+    fun guestSession(origin: String, userId: Long) = sessionChanged(origin, null, null)
     /** Whether this phone has a push record at all, for saying what a new sign-in ended. */
     fun active(): Boolean = false
     companion object {
@@ -1086,7 +1088,10 @@ class SessionRepository internal constructor(
         // Called under lock: a late save cannot run after logout/server change.
         val person = user?.takeIf { !it.guest }
         if (person != null && active.signedInAt == null) active.signedInAt = clock.millis()
-        try { withContext(Dispatchers.IO) { push.sessionChanged(active.server.value, person?.id, person?.let { active.signedInAt }) } }
+        try { withContext(Dispatchers.IO) {
+            if (user?.guest == true) push.guestSession(active.server.value, user.id)
+            else push.sessionChanged(active.server.value, person?.id, person?.let { active.signedInAt })
+        } }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { /* Push state never decides the session. */ }
         try {

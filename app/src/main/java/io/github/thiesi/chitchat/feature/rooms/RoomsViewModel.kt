@@ -17,7 +17,6 @@ import io.github.thiesi.chitchat.core.rooms.RoomOperations
 import io.github.thiesi.chitchat.core.rooms.RoomOwnershipOperations
 import io.github.thiesi.chitchat.core.rooms.canCreateRooms
 import io.github.thiesi.chitchat.core.rooms.validateRoomCreation
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -388,7 +387,7 @@ class RoomsViewModel(private val operations: RoomOperations, private val realtim
     private fun retire() { sequence++; job?.cancel(); job = null; mutationInFlight = false; pendingSync = 0; attemptedSync = 0 }
 
     private data class Identity(val server: String?, val generation: Long, val id: Long, val version: Int)
-    private fun SessionState.identity(): Identity? = user?.takeIf { phase == SessionPhase.AUTHENTICATED }
+    private fun SessionState.identity(): Identity? = user?.takeIf { signedIn }
         ?.let { Identity(server?.value, generation, it.id, it.sessionVersion) }
     private fun ApiFailure.isAmbiguous() = kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT,
         FailureKind.TLS, FailureKind.REDIRECT, FailureKind.INCOMPATIBLE, FailureKind.TOO_LARGE) || (status ?: 0) >= 500
