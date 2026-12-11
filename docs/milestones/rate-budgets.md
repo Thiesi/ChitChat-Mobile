@@ -39,6 +39,7 @@ upload in an hour, for example) then blocked reading, sending and everything els
 | `MFA_RECOVERY` | `mfa_recovery` | `MfaService.php:263`, before :269 (via `mfa/step-up-recovery.php:22`) | the recovery-code step-up |
 | `RECOVERY_KEY_MANAGEMENT` | `recovery_key_management` | `RecoveryKeyService.php:27`, before :28 (via `account/recovery-key.php:22`) | Create or Replace key |
 | `SESSIONS_MANAGEMENT` | `sessions_management` | `account/sessions/revoke.php:24`, `revoke-others.php:24` | Where you're signed in: both sign-outs ([account sign-in](account-sign-in.md)) |
+| `USERNAME_CHANGE` | `username_change` | `account/username.php:25`, before UsernameChangeService | Choose a new username ([required username](required-username.md)) |
 
 **Left unmapped on purpose (session-wide as before):**
 - `push/subscribe.php`: it can refuse under `push_subscription_refresh` (`subscribe.php:23–24`) or
@@ -282,5 +283,5 @@ row 7 and the session-wide wait:
 - `mfa/step-up-totp.php` (#436): `totp_verification_ip`, `totp_verification` and `mfa_assertion`, three policies
   (`TotpService.php:218–219`, `:178` at b2791a0), so its 429 keeps the session-wide path.
 - `guest_room_send`: guests are M7.
-- No client exists for MFA and TOTP management, moderation and admin, `application_icon_update`,
-  `username_change` or `policy_preview`.
+- No client exists for MFA and TOTP management, moderation and admin, `application_icon_update`
+  or `policy_preview`.

@@ -130,7 +130,8 @@ AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-ke
     r"auth-(light|dark)-(default|font200)-mfa-totp[.]png|auth-light-(default|font200)-mfa-totp-(switched|invalid|unavailable)[.]png|"
     r"auth-invalidated-network-((light|dark)-(default|font200)|(light|dark)-font200-actions|endedrefusal-light-default)[.]png")
 RULES_DESTINATION = ROOT / "app/build/reports/androidTests/rules-presentation"
-RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png")
+RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png"
+    r"|username-(light|dark)-(default|font200)-(chooser|taken|banner)[.]png")
 GUIDELINES_DESTINATION = ROOT / "app/build/reports/androidTests/guidelines-presentation"
 GUIDELINES_NAME = re.compile(r"guidelines-(light|dark)-(default|font200)-((plain|rules|outdated)(-actions)?|create(-dialog)?)[.]png")
 FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|joined|failed|uncertain)[.]png")
@@ -492,15 +493,16 @@ def collect_guidelines():
 
 def collect_rules():
     # Rules re-acceptance (O3b3a): the dialog with "What changed" collapsed and expanded (default and 2.0) and the
-    # conversation banner at 2.0, alone and under the offline slot notice; light and dark.
-    files = list(islice(SOURCE.rglob("ccm-rules-presentation/*"), 13))
-    if (not files or len(files) > 12 or len({p.name for p in files}) != len(files)
+    # conversation banner at 2.0, alone and under the offline slot notice; light and dark (12). Choose a new username:
+    # the chooser, a taken name and the banner, default and 2.0, light and dark (12).
+    files = list(islice(SOURCE.rglob("ccm-rules-presentation/*"), 25))
+    if (not files or len(files) > 24 or len({p.name for p in files}) != len(files)
         or any(RULES_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous rules presentation output")
     RULES_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, RULES_DESTINATION / path.name)
-    print(f"Rules presentation captures collected: {len(files)} of 12.")
+    print(f"Rules presentation captures collected: {len(files)} of 24.")
 
 
 def collect_auth():

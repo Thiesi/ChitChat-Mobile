@@ -44,7 +44,7 @@ class RealtimeEvent internal constructor(
     companion object {
         internal val KNOWN_TYPES = setOf("room_message", "message_deleted", "direct_message", "ping",
             "message_reaction_changed", "rooms_changed", "presence_changed", "typing", "room_broadcast",
-            "global_broadcast", "forced_logout")
+            "global_broadcast", "forced_logout", "user_renamed")
     }
 }
 

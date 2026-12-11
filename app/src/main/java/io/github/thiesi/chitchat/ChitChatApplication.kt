@@ -82,6 +82,7 @@ class ChitChatApplication : Application() {
     /** Received-file downloads on the shared memory budget (F1); the transcript's loader reads through it (F3). */
     internal val attachmentDownloads by lazy { io.github.thiesi.chitchat.core.media.AttachmentDownloads(sessionRepository, attachmentMemory) }
     internal val policyReads: io.github.thiesi.chitchat.core.policies.PolicyReads get() = sessionRepository
+    internal val usernameOperations: io.github.thiesi.chitchat.core.account.UsernameOperations get() = sessionRepository
     internal val rulesOperations: io.github.thiesi.chitchat.core.policies.RulesOperations get() = sessionRepository
     val accounts: AccountOperations by lazy { SessionAccountRepository(sessionRepository) }
     val typingPreferences: TypingPreferenceOperations by lazy { SessionTypingPreferences(sessionRepository) }
