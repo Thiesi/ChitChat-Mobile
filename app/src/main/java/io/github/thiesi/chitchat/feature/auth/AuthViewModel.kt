@@ -97,10 +97,13 @@ class AuthViewModel(
 
     fun pauseRegistration() { preparation?.cancel() }
 
-    /** Step 4a opened: the documented discovery GET, once per visit (the screen keeps a per-visit flag). */
-    fun discoverPasswordReset() {
-        if (discovery?.isActive == true) return
-        discovery = viewModelScope.launch { sessions.discoverPasswordReset() }
+    /**
+     * Step 4a opened: the documented discovery GET, once per visit (the screen keeps a per-visit flag); or a tap on
+     * Forgot password? after that check failed (#438). Returns the check that is running.
+     */
+    fun discoverPasswordReset(): Job {
+        discovery?.takeIf { it.isActive }?.let { return it }
+        return viewModelScope.launch { sessions.discoverPasswordReset() }.also { discovery = it }
     }
 
     /** Forgot password?: the reset form, prefilled with what step 4a's username field held. */

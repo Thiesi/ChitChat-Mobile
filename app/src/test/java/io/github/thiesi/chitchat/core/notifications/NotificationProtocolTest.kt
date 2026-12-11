@@ -199,7 +199,9 @@ class NotificationProtocolTest {
     }
     @Test fun queuedReadFreezesOriginalIdsBeforeWaitingForTheSessionLock() = runTest {
         val original = login(); val gate = CompletableDeferred<Unit>(); vault.gate = gate
-        server.enqueue(json(page())); val holding = async { repository.page(original) }
+        // A changed cookie: only a changed sign-in is saved at once, and that save holds the lock here.
+        server.enqueue(json(page(), cookie = "SITE=rotated; Secure; HttpOnly; Path=/"))
+        val holding = async { repository.page(original) }
         withContext(Dispatchers.IO) { take() }; vault.entered.await()
         try {
             val mutableIds = mutableListOf(3L)

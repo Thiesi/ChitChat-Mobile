@@ -159,6 +159,15 @@ class RoomAuthorChangeTest {
         assertFalse("A fresh first edit starts without it", checkNotNull(model.state.value.authorDialog).recovery)
     }
 
+    /** #438: 403 username_change_required is the same definite refusal, at the same server check. */
+    @Test fun anEditRefusedForTheUsernameKeepsItsTextAndIsNotUnknown() = runTest(dispatcher) {
+        open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 403, "username_change_required")
+        val request = begin(); model.updateAuthorBody(request, "Refused edit"); model.submitAuthor(request); runCurrent()
+        assertNull(model.state.value.authorUnknown); assertFalse(model.state.value.uncertainSend)
+        assertEquals("Refused edit", model.state.value.authorDialog?.body); assertEquals(1, fake.writes)
+        assertEquals("The screen names the reason", "username_change_required", model.state.value.error?.code)
+    }
+
     /** O3b3b: 403 rules_acceptance_required is definite. The edit dialog keeps its text, nothing is unknown, nothing resends. */
     @Test fun aRulesRefusedEditKeepsItsTextIsNotUnknownAndNeverResends() = runTest(dispatcher) {
         open(); fake.writeFailure = ApiFailure(FailureKind.HTTP, 403, "rules_acceptance_required")

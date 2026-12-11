@@ -14,10 +14,17 @@ class SavedSessionTest {
         assertFalse(SavedSession(server.value, 7, listOf("CUSTOM=fixture"), now - 30 * day, now).usableFor(server, now))
         assertFalse(SavedSession(server.value, 7, listOf("CUSTOM=fixture"), now - 10 * day, now - 7 * day).usableFor(server, now))
     }
-    @Test fun wrongOriginUnknownSchemaEmptyCookiesAndClockRollbackAreRejected() {
+    @Test fun wrongOriginUnknownSchemaAndEmptyCookiesAreRejected() {
         assertFalse(SavedSession("https://other.example.org/", 7, listOf("CUSTOM=fixture"), now, now).usableFor(server, now))
         assertFalse(SavedSession(server.value, 7, listOf("CUSTOM=fixture"), now, now, 2).usableFor(server, now))
         assertFalse(SavedSession(server.value, 7, emptyList(), now, now).usableFor(server, now))
-        assertFalse(SavedSession(server.value, 7, listOf("CUSTOM=fixture"), now, now + 1).usableFor(server, now))
+    }
+    /** #438: the phone's clock stepped backwards, so the stored times are in the future. That is no time passed. */
+    @Test fun aClockThatSteppedBackwardsKeepsTheSignIn() {
+        assertTrue(SavedSession(server.value, 7, listOf("CUSTOM=fixture"), now, now + 1).usableFor(server, now))
+        assertTrue(SavedSession(server.value, 7, listOf("CUSTOM=fixture"), now + 400 * day, now + 400 * day).usableFor(server, now))
+        // Signed in while the clock was ahead, used again after it was corrected: the last use still bounds it.
+        assertTrue(SavedSession(server.value, 7, listOf("CUSTOM=fixture"), now + day, now - 6 * day).usableFor(server, now))
+        assertFalse(SavedSession(server.value, 7, listOf("CUSTOM=fixture"), now + day, now - 7 * day).usableFor(server, now))
     }
 }

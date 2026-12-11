@@ -415,6 +415,55 @@ class RealtimeCoordinatorTest {
         h.model.retry(); runCurrent(); assertEquals(PresencePhase.ACTIVE, h.model.state.value.presencePhase)
     }
 
+    /** #438: one lost heartbeat no longer ends the presence until the person acts. The line stays until it's back. */
+    @Test fun aHeartbeatLostInPassingIsSentAgainOnTheSameConnectionUntilItSucceeds() = runTest {
+        for (failure in listOf(ApiFailure(FailureKind.NETWORK), ApiFailure(FailureKind.TIMEOUT), ApiFailure(FailureKind.HTTP, 502))) {
+            val h = Harness(this); h.start(); h.select(42); val connection = h.api.writes.single().connection
+            h.api.nextPresenceFailure = failure
+            advanceTimeBy(20_000); runCurrent()
+            assertEquals(PresencePhase.ERROR, h.model.state.value.presencePhase); assertEquals(2, h.api.writes.size)
+            h.api.nextPresenceFailure = failure
+            advanceTimeBy(999); runCurrent(); assertEquals("Not before the backoff", 2, h.api.writes.size)
+            advanceTimeBy(1); runCurrent()
+            assertEquals(3, h.api.writes.size); assertEquals("Still failing: the line never flickers", PresencePhase.ERROR, h.model.state.value.presencePhase)
+            advanceTimeBy(1_000); runCurrent()
+            assertEquals(PresencePhase.ACTIVE, h.model.state.value.presencePhase); assertNull(h.model.state.value.presenceError)
+            assertFalse(h.model.state.value.presenceStale)
+            assertTrue("The same lease keeps its idle time: never a second connection, never activity",
+                h.api.writes.all { it.connection == connection && it.room == 42L && !it.interacted })
+            assertEquals(1, h.api.maximumWrites)
+            h.model.close(); runCurrent()
+        }
+    }
+
+    @Test fun aRetriedHeartbeatHonorsTheServersLongerWait() = runTest {
+        val h = Harness(this); h.start(); h.api.nextPresenceFailure = ApiFailure(FailureKind.HTTP, 503, retryAfterSeconds = 7)
+        h.select(42); assertEquals(1, h.api.writes.size)
+        advanceTimeBy(6_999); runCurrent(); assertEquals(1, h.api.writes.size)
+        advanceTimeBy(1); runCurrent(); assertEquals(2, h.api.writes.size)
+    }
+
+    @Test fun leavingBackgroundAndALostNetworkEndAHeartbeatRetry() = runTest {
+        for (leave in listOf<(Harness) -> Unit>({ it.model.selectRoom(null, false) }, { it.model.setForeground(false) },
+            { it.model.setNetworkAvailable(false) }, { it.sessions.state.value = SessionState(generation = 2, phase = SessionPhase.SIGNED_OUT) })) {
+            val h = Harness(this); h.start(); h.api.nextPresenceFailure = ApiFailure(FailureKind.NETWORK)
+            h.select(42); leave(h); runCurrent()
+            val entered = h.api.writes.count { it.room != null }
+            advanceTimeBy(60_000); runCurrent()
+            assertEquals("Nothing enters the room again by itself", entered, h.api.writes.count { it.room != null })
+            h.model.close(); runCurrent()
+        }
+    }
+
+    @Test fun aRoomChangeAfterALostHeartbeatUsesANewConnectionAndDropsTheRetry() = runTest {
+        val h = Harness(this); h.start(); h.api.nextPresenceFailure = ApiFailure(FailureKind.TIMEOUT)
+        h.select(42); val old = h.api.writes.single().connection
+        h.select(43)
+        assertNotEquals("A late answer for 42 can't move it back", old, h.api.writes.last().connection)
+        advanceTimeBy(10_000); runCurrent()
+        assertEquals(listOf(42L, 43L), h.api.writes.map { it.room })
+    }
+
     @Test fun routineTimerCannotReplaceQueuedDeliberateInteractionOrRacePost() = runTest {
         val h = Harness(this); h.start(); h.select(42)
         val gate = CompletableDeferred<Unit>(); h.api.writeGate = gate

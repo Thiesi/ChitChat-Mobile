@@ -42,7 +42,13 @@ enum class AuthFlow { SIGN_IN, REGISTER, RESTORE, RESET }
 enum class RegistrationPreparation { IDLE, PREPARING, READY, FAILED }
 
 /** Self-service reset support, from the documented discovery (one challenge GET per step-4a visit, O4b). */
-enum class ResetSupport { UNKNOWN, CHECKING, SUPPORTED, UNSUPPORTED }
+enum class ResetSupport {
+    UNKNOWN, CHECKING, SUPPORTED,
+    /** The server answered 404: it has no self-service reset. */
+    UNSUPPORTED,
+    /** The check itself failed (#438), which says nothing about the server: Forgot password? stays and asks again. */
+    UNAVAILABLE,
+}
 
 /** How a reset attempt ended without signing in; refusals with a code stay in `SessionState.error` (O4b). */
 enum class ResetOutcome {
@@ -58,6 +64,9 @@ enum class ResetOutcome {
 
 /** A reset challenge or proof is used within four minutes; the server expires it after five (password-recovery.md). */
 private const val RESET_CHALLENGE_REUSE_MS = 4 * 60 * 1000L
+
+/** How stale the stored "last used" time may get before an unchanged sign-in is saved again (#438). */
+private const val LAST_USE_SAVE_MS = 60 * 60 * 1000L
 
 /**
  * A pending reset waiting for MFA: not signed in (password-recovery.md). [methods] as the server listed them.
@@ -312,6 +321,7 @@ class SessionRepository internal constructor(
                         next.signedInAt = saved.signedInAt
                         next.lastValidatedAt = saved.lastValidatedAt
                         next.expectedUserId = saved.userId
+                        next.stored = saved
                     }
                 }
                 launchBootstrap(next)
@@ -495,14 +505,15 @@ class SessionRepository internal constructor(
             mutable.value = current.copy(reset = current.reset.copy(support = ResetSupport.CHECKING))
             active
         } ?: return
-        var support = ResetSupport.UNSUPPORTED
+        var support = ResetSupport.UNAVAILABLE
         try {
             val challenge = active.api.passwordResetChallenge()
             // The fresh challenge serves the first attempt while it's young; any later attempt fetches its own.
             lock.withLock { if (runtime === active) { active.resetChallenge = challenge; active.resetChallengeAt = clock.millis() } }
             support = ResetSupport.SUPPORTED
-        } catch (_: ApiFailure) {
-            // A 404 (older server) or any failure keeps the static line; not a session error.
+        } catch (failure: ApiFailure) {
+            // Only a 404 means the server has no reset (#438); any other failure may be asked again. Not a session error.
+            if (failure.status == 404) support = ResetSupport.UNSUPPORTED
         } finally {
             withContext(NonCancellable) {
                 lock.withLock {
@@ -925,17 +936,29 @@ class SessionRepository internal constructor(
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { /* Push state never decides the session. */ }
         try {
-            if (user == null || user.guest) vault.clear() else {
+            if (user == null || user.guest) { active.stored = null; vault.clear() } else {
                 val now = clock.millis()
                 if (active.signedInAt == null) active.signedInAt = now
                 active.lastValidatedAt = now
                 active.expectedUserId = user.id
                 val cookies = active.api.savedCookies()
                 if (cookies.isEmpty()) throw IOException("No restorable session cookie")
-                vault.save(SavedSession(active.server.value, user.id, cookies, active.signedInAt!!, now))
+                val next = SavedSession(active.server.value, user.id, cookies, active.signedInAt!!, now)
+                val stored = active.stored
+                // #438: this runs under the session lock after every success, and a save encrypts and syncs to disk. An
+                // unchanged sign-in is saved again only to keep its last use current, at most once an hour.
+                if (stored == null || !next.sameSignIn(stored)) {
+                    active.stored = null
+                    vault.save(next)
+                    active.stored = next
+                } else if (kotlin.math.abs(now - stored.lastValidatedAt) >= LAST_USE_SAVE_MS) {
+                    // The stored copy still restores this sign-in, so a failure here keeps it: no warning, no clearing.
+                    try { vault.save(next); active.stored = next } catch (_: IOException) { }
+                }
             }
             mutable.value = mutable.value.copy(storageWarning = false, busy = if (finishOperation) false else mutable.value.busy)
         } catch (_: IOException) {
+            active.stored = null
             try { vault.clear() } catch (_: IOException) { /* Warning stays visible. */ }
             mutable.value = mutable.value.copy(storageWarning = true, busy = if (finishOperation) false else mutable.value.busy)
         }
@@ -1550,6 +1573,8 @@ class SessionRepository internal constructor(
         var resetProofAt = 0L
         var signedInAt: Long? = null
         var lastValidatedAt: Long? = null
+        /** What the vault holds for this runtime, or null when nothing usable is stored (#438: save only a change). */
+        var stored: SavedSession? = null
         var expectedUserId: Long? = null
         var bootstrapActive = false
         /** The one shared bootstrap (#426), on [scope], which only this runtime's retirement cancels. */
@@ -1562,8 +1587,7 @@ class SessionRepository internal constructor(
         fun withinLifetime(now: Long): Boolean {
             val start = signedInAt ?: return false
             val last = lastValidatedAt ?: return false
-            return now >= last && last >= start && now - start < 30L * 24 * 60 * 60 * 1000 &&
-                now - last < 7L * 24 * 60 * 60 * 1000
+            return withinSessionLifetime(start, last, now)
         }
     }
 }

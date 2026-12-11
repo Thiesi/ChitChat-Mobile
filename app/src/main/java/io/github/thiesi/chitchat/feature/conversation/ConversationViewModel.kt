@@ -4,6 +4,7 @@ import io.github.thiesi.chitchat.core.session.isCsrfRefusal
 import io.github.thiesi.chitchat.core.session.isLocalRefusal
 import io.github.thiesi.chitchat.core.session.notReadyFailure
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
+import io.github.thiesi.chitchat.core.policies.isUsernameChangeRefusal
 
 import io.github.thiesi.chitchat.core.media.AttachmentMemoryBudget
 import io.github.thiesi.chitchat.core.media.AttachmentPickSource
@@ -1084,7 +1085,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
                     // is raised before anything is sent, so it's definite too. A follow-up GET's refusal after an
                     // acknowledged write (no posting marker by then) keeps the ordinary path and marks history stale.
                     val refusedLocally = failure.isLocalRefusal() && (authorPosting != null || reactionPosting != null)
-                    if (failure.isRulesRefusal() || failure.isCsrfRefusal() || mutationLimited || refusedLocally) { authorPosting = null; reactionPosting = null }
+                    if (failure.isRulesRefusal() || failure.isUsernameChangeRefusal() || failure.isCsrfRefusal() || mutationLimited || refusedLocally) { authorPosting = null; reactionPosting = null }
                     if (mutationLimited)
                         // Its line, not the error; nothing changed on the server, so history isn't marked stale.
                         mutable.value = mutable.value.copy(

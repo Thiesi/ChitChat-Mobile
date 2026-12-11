@@ -142,6 +142,15 @@ class RoomReactionStateTest {
         model.setReaction(fresh, ReactionEmoji.HEART, true); runCurrent(); assertEquals(2, fake.writes)
     }
 
+    /** #438: 403 username_change_required is the same definite refusal, at the same server check. */
+    @Test fun aReactionRefusedForTheUsernameIsNotUnknown() = runTest(dispatcher) {
+        open(); val before = model.state.value.messages.map { it.id to it.reactions }
+        fake.failure = ApiFailure(FailureKind.HTTP, 403, "username_change_required")
+        model.setReaction(begin(), ReactionEmoji.HEART, true); runCurrent()
+        assertNull(model.state.value.reactionUnknown); assertEquals(1, fake.writes)
+        assertEquals(before, model.state.value.messages.map { it.id to it.reactions })
+    }
+
     /** O3b3b: 403 rules_acceptance_required is definite. The chip stays unchanged, nothing is unknown, nothing resends. */
     @Test fun aRulesRefusedReactionLeavesTheChipUnchangedIsNotUnknownAndNeverResends() = runTest(dispatcher) {
         open(); val before = model.state.value.messages

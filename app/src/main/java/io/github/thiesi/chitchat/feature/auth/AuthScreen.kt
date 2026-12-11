@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -53,7 +54,9 @@ import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.session.AuthFlow
 import io.github.thiesi.chitchat.core.session.RegistrationPreparation
+import io.github.thiesi.chitchat.core.session.ResetSupport
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? = null,
@@ -240,6 +243,9 @@ private fun PasswordForm(model: AuthViewModel, enabled: Boolean, restore: Boolea
  * the visit asks while it can, so an ask the repository dropped while the session was busy is asked again once it
  * settles. While nothing is known, an empty 48dp row keeps the layout still; then the Forgot password? button or the
  * static line. A quiet change: no semantics on the empty row and no live region.
+ *
+ * #438: a check that failed (anything but a 404) says nothing about the server, so the button shows too and its tap
+ * checks again: a supported server opens the reset form, another failure adds one announced line.
  */
 @Composable
 private fun ForgotPasswordRow(state: SessionState, model: AuthViewModel, username: String) {
@@ -253,7 +259,27 @@ private fun ForgotPasswordRow(state: SessionState, model: AuthViewModel, usernam
         }
     }
     val observed = Modifier.semantics { this[ResetVisitState] = visit.scalars() }
-    when (state.reset.support) {
+    val scope = rememberCoroutineScope() // Leaving the form drops a running tap: nothing opens behind the person's back.
+    var rechecking by remember { mutableStateOf(false) }
+    var checkFailed by remember(state.generation) { mutableStateOf(false) }
+    if (rechecking || state.reset.support == ResetSupport.UNAVAILABLE) Column {
+        TextButton(onClick = {
+            rechecking = true; checkFailed = false
+            scope.launch {
+                try { model.discoverPasswordReset().join() } finally { rechecking = false }
+                when (model.state.value.reset.support) {
+                    ResetSupport.SUPPORTED -> model.startReset(username)
+                    ResetSupport.UNAVAILABLE -> checkFailed = true
+                    else -> Unit
+                }
+            }
+        }, enabled = !state.busy && !rechecking, modifier = Modifier.heightIn(min = 48.dp).testTag("forgot_password").then(observed)) {
+            Text(stringResource(R.string.forgot_password))
+        }
+        if (checkFailed) Text(stringResource(R.string.forgot_password_check_failed),
+            Modifier.testTag("forgot_password_check_failed").semantics { liveRegion = LiveRegionMode.Polite },
+            color = io.github.thiesi.chitchat.core.theme.ChitChatTheme.colors.textMuted)
+    } else when (state.reset.support) {
         io.github.thiesi.chitchat.core.session.ResetSupport.SUPPORTED -> TextButton(onClick = { model.startReset(username) },
             enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("forgot_password").then(observed)) {
             Text(stringResource(R.string.forgot_password))

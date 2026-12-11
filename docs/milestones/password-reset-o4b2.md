@@ -17,7 +17,7 @@ block is unchanged.
   survives recomposition and configuration change; the visit asks while it can (anonymous, not busy, not already
   checking or supported) until an ask has taken effect, so an ask dropped during a refresh or Check again is asked again
   once it settles, in the same reserved row (its bounds don't change, and the static line never shows in between). A
-  404 or failure is never retried. A reconnect is a new visit (the page is keyed on the generation): the empty reserved
+  404 or failure is never retried by itself; after a failure the button's tap checks again (#438). A reconnect is a new visit (the page is keyed on the generation): the empty reserved
   row, then the new runtime's own answer.
 - **Cancel outcomes**, after a cancelled reset:
   - "Nothing changed. Your password is the same as before." is a muted caption under the title, announced once;

@@ -829,7 +829,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
 
     private suspend fun sendRetired(request: Request, check: suspend (RawReply) -> Unit) {
         val oneShot = client.newBuilder().dispatcher(Dispatcher()).cookieJar(CookieJar.NO_COOKIES)
-            .callTimeout(5, TimeUnit.SECONDS).build()
+            .callTimeout(RETIRED_CALL_SECONDS, TimeUnit.SECONDS).build()
         try { check(execute(oneShot.newCall(request))) } finally {
             oneShot.dispatcher.executorService.shutdown()
             oneShot.connectionPool.evictAll()
@@ -1035,6 +1035,12 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         internal const val IMAGE_CALLS = 3
         /** An upload's write must move within this (#434). */
         internal const val UPLOAD_WRITE_IDLE_SECONDS = 30L
+        /**
+         * Sign-out's logout and push removal. 5 seconds was too short for a slow mobile connection (a TLS handshake alone
+         * can take that long), which left the session signed in on the server (#438). Not the ordinary 25: Back to sign-in
+         * waits for the answer.
+         */
+        internal const val RETIRED_CALL_SECONDS = 15L
         internal const val RULES_ACCEPTANCE_REQUIRED = "rules_acceptance_required"
         /** A download whose length isn't the file the metadata describes (F1): never shown, saved or shared. */
         internal const val LENGTH_MISMATCH = "length_mismatch"

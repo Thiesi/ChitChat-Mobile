@@ -186,6 +186,14 @@ class DirectAuthorChangeTest {
         model.updateAuthorBody(fresh, "A different explicit choice"); model.submitAuthor(fresh); runCurrent()
         assertEquals(2, changes.edits); assertEquals("A different explicit choice", model.state.value.messages.first().body)
     }
+    /** #438: 403 username_change_required is the same definite refusal, at the same server check. */
+    @Test fun aDirectEditRefusedForTheUsernameKeepsItsTextAndIsNotUnknown() = runTest(dispatcher) {
+        open(); val request = choose(); model.updateAuthorBody(request, "Refused edit")
+        changes.failure = ApiFailure(FailureKind.HTTP, 403, "username_change_required"); model.submitAuthor(request); runCurrent()
+        assertNull(model.state.value.authorUnknown); assertEquals(1, changes.edits)
+        assertEquals("Refused edit", model.state.value.authorDialog?.body)
+        assertEquals("username_change_required", model.state.value.error?.code)
+    }
     /**
      * O3b3b: 403 rules_acceptance_required is the one definite author refusal. The dialog keeps its text, nothing is
      * unknown, and nothing resends. (The next test keeps a plain 403 uncertain, so the exception can't widen.)

@@ -128,7 +128,7 @@ Full screen, no bottom bar, Back handled as below.
 Onboarding step 4a's static line "Forgot your password? Ask the person who runs the server."
 becomes a **Forgot password?** text button when the server supports reset. Support is detected
 by a successful `GET password-reset/challenge.php` with a `challenge.nonce`, fetched when step
-4a opens. A 404 or failure keeps the static line. The app never shows a reset form that can't
+4a opens. A 404 keeps the static line; after any other failure Forgot password? stays and its tap checks again (#438). The app never shows a reset form that can't
 submit a challenge.
 
 ### Reset form (signed out, ANONYMOUS phase)

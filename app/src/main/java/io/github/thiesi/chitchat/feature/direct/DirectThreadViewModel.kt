@@ -4,6 +4,7 @@ import io.github.thiesi.chitchat.core.session.isCsrfRefusal
 import io.github.thiesi.chitchat.core.session.isLocalRefusal
 import io.github.thiesi.chitchat.core.session.notReadyFailure
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
+import io.github.thiesi.chitchat.core.policies.isUsernameChangeRefusal
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -685,7 +686,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
                 // raised before anything is sent: definite for every write. A refusal after the write was acknowledged
                 // (write cleared by then) keeps the ordinary path.
                 val refusedLocally = pending != null && failure.isLocalRefusal()
-                if (failure.isRulesRefusal() || failure.isCsrfRefusal() || mutationLimited || refusedLocally) { authorPosting = null; reactionPosting = null }
+                if (failure.isRulesRefusal() || failure.isUsernameChangeRefusal() || failure.isCsrfRefusal() || mutationLimited || refusedLocally) { authorPosting = null; reactionPosting = null }
                 if (mutationLimited) {
                     // Its line, not the error; nothing changed on the server, so history isn't marked stale.
                     mutable.value = mutable.value.copy(

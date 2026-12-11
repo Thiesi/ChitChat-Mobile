@@ -387,6 +387,15 @@ class ConversationViewModelTest {
         assertEquals("Unsent fixture", model.state.value.draft)
     }
 
+    /** #438: the same for 403 username_change_required; the screen words it from the code. */
+    @Test fun aSendRefusedForTheUsernameKeepsTheDraftAndIsNotUnknown() = runTest(dispatcher) {
+        open(); fake.sendFailure = ApiFailure(FailureKind.HTTP, 403, "username_change_required")
+        model.updateDraft("Unsent fixture"); model.send(); advanceUntilIdle()
+        assertFalse(model.state.value.uncertainSend); assertEquals("Unsent fixture", model.state.value.draft)
+        assertEquals("username_change_required", model.state.value.error?.code)
+        assertNotNull("Reading continues", model.state.value.context); assertEquals(1, fake.sends)
+    }
+
     @Test fun aRulesRefusedPingKeepsTheDraftSetsNoUnknownAndNeverResends() = runTest(dispatcher) {
         open(); fake.sendFailure = rulesRefusal()
         model.updateDraft("/ping Bob fixture"); model.send(); advanceUntilIdle()

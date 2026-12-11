@@ -13,7 +13,7 @@ links to that page. There's no session capability for reset.
 - **`discoverPasswordReset()`:** one GET when step 4a opens: at most one completed discovery per runtime per visit, never
   on recomposition (#298). The repository drops an ask silently while the session is busy (not anonymous, already
   checking, or with a pending reset), queuing nothing; step 4a asks again once the session settles, so a dropped ask
-  never leaves the row empty for the visit. A 404 or failure completes the discovery and is never retried. **A runtime
+  never leaves the row empty for the visit. A 404 or failure completes the discovery and is never retried by itself (after a failure, a tap on Forgot password? checks again, #438). **A runtime
   replacement always starts a new step-4a visit (page keyed on generation)**, which asks the new runtime once; anyone
   changing that key reopens the question of holding the row across it. The
   challenge is rate-limited at 60 per 60 seconds by source IP. Success with a nonce makes `ResetSupport.SUPPORTED`; a

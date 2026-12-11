@@ -233,6 +233,23 @@ class PasswordResetJourneyTest {
         assertFalse(exists("forgot_password"))
     }
 
+    /** #438: a check that failed keeps Forgot password?. Its tap checks again: another failure says so, a success opens. */
+    @Test fun aFailedCheckKeepsTheButtonWhoseTapChecksAgainThenOpensTheForm() {
+        sessions.resetSupport = ResetSupport.UNAVAILABLE
+        signInForm()
+        compose.waitUntil(5_000) { exists("forgot_password") }
+        assertFalse("Never the static line", exists("forgot_password_static"))
+        assertFalse("Nothing was tapped yet", exists("forgot_password_check_failed"))
+        compose.onNodeWithTag("sign_in_username").performTextReplacement("Alice")
+        compose.onNodeWithTag("forgot_password").performScrollTo().performClick()
+        compose.waitUntil(5_000) { exists("forgot_password_check_failed") }
+        assertEquals("The visit's own and the tap's", 2, sessions.discoveries); assertFalse(exists("reset_form"))
+        compose.runOnIdle { sessions.resetSupport = ResetSupport.SUPPORTED }
+        compose.onNodeWithTag("forgot_password").performScrollTo().performClick()
+        compose.waitUntil(5_000) { exists("reset_form") }
+        assertEquals(3, sessions.discoveries); text("reset_username", "Alice")
+    }
+
     @Test fun anUnsupportedServerShowsTheStaticLineInstead() {
         sessions.resetSupport = ResetSupport.UNSUPPORTED
         signInForm()

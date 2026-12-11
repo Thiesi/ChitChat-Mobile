@@ -197,6 +197,8 @@ internal sealed interface AttachmentSendFailure {
     /** 404 `room_not_found` (ChitChat #326): a definite refusal, never unknown and never replayed. */
     data object RoomUnavailable : AttachmentSendFailure
     data object Unavailable : AttachmentSendFailure
+    /** 403 `username_change_required` (#438): definite, the file stays. */
+    data object UsernameChange : AttachmentSendFailure
     data object NotSent : AttachmentSendFailure
     data object PolicyChanged : AttachmentSendFailure
     /**
@@ -252,6 +254,7 @@ private fun sendFailureText(failure: AttachmentSendFailure, locale: java.util.Lo
     AttachmentSendFailure.Membership -> stringResource(R.string.conversation_membership)
     AttachmentSendFailure.RoomUnavailable -> stringResource(R.string.attachment_room_unavailable)
     AttachmentSendFailure.Unavailable -> stringResource(R.string.attach_refused_dm_unavailable)
+    AttachmentSendFailure.UsernameChange -> stringResource(R.string.username_change_refused)
     AttachmentSendFailure.NotSent -> stringResource(R.string.attach_not_sent)
     AttachmentSendFailure.PolicyChanged -> stringResource(R.string.attach_policy_changed)
     is AttachmentSendFailure.LocalRefused -> error("Worded by the screen's localRefusalText")
