@@ -207,9 +207,11 @@ class TestSessions : SessionController {
     @Volatile var browserReturns = 0
     override suspend fun startBrowser(provider: String, restore: Boolean): io.github.thiesi.chitchat.core.session.BrowserPage? {
         state.value = state.value.copy(error = null, browser = io.github.thiesi.chitchat.core.session.BrowserSignIn(
-            state.value.public!!.providers.first { it.id == provider }, restore,
-            io.github.thiesi.chitchat.core.session.BrowserPage("https://chat.example.test/native-auth.php?entry=fixture")))
-        return null // Nothing for the screen to open.
+            state.value.public!!.providers.first { it.id == provider },
+            if (restore) io.github.thiesi.chitchat.core.session.BrowserPurpose.RESTORE else io.github.thiesi.chitchat.core.session.BrowserPurpose.SIGN_IN,
+            io.github.thiesi.chitchat.core.session.BrowserPage("https://chat.example.test/native-auth.php?entry=fixture")
+                .also { it.openOnce() })) // Already opened, so no real browser starts.
+        return null
     }
     override suspend fun finishBrowser(back: io.github.thiesi.chitchat.core.session.BrowserReturn) {
         browserReturns++

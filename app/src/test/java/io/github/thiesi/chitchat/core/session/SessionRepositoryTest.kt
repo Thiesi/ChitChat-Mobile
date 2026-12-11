@@ -4288,6 +4288,176 @@ class SessionRepositoryTest {
         assertFalse("Nothing was interrupted", sessions.state.value.browserInterrupted)
     }
 
+    // Connecting a service, and confirming with one, while signed in: the server replaces the session's ID and token.
+    private suspend fun member() {
+        login()
+        server.enqueue(json(withProviders(user, b))); sessions.refresh(); take()
+        assertEquals(true, sessions.state.value.public?.browserSignIn)
+    }
+    private fun accounts() = io.github.thiesi.chitchat.core.account.SessionAccountRepository(sessions)
+    private fun replaced(purpose: String, person: String = user) =
+        json("""{"outcome":"completed","purpose":"$purpose","csrf_token":"$c","user":$person}""", cookie = "SITE=after; Secure; HttpOnly; Path=/")
+    private val methodsList = """{"providers":$google,"identities":[{"provider":"google","label":"Google","linked_at":"2026-10-04T12:00:00+00:00","last_used_at":null}],"has_password":false}"""
+    private suspend fun pageShown() = sessions.state.first { it.browser?.page != null }.browser!!
+
+    @Test fun connectingAServiceKeepsTheSignInUnderItsNewIdAndToken() = runTest {
+        member()
+        val before = sessions.state.value
+        val other = sessions.openAccess()
+        val access = accounts().open()
+        server.enqueue(started())
+        val connecting = async { access.connect("google") }
+        assertEquals(BrowserPurpose.CONNECT, pageShown().purpose)
+        val start = take()
+        assertEquals("link", sent(start, "purpose")); assertEquals(b, start.headers["X-CSRF-Token"])
+        assertTrue("Waiting holds nothing else up", sessions.state.value.let { !it.busy && it.signedIn } && connecting.isActive)
+        server.enqueue(replaced("link"))
+        sessions.finishBrowser(comingBack(sent(start, "state")!!)); connecting.await()
+        val exchange = take()
+        assertEquals("SITE=auth", exchange.headers["Cookie"]); assertEquals(b, exchange.headers["X-CSRF-Token"])
+        val after = sessions.state.value
+        assertEquals("The same sign-in", before.generation, after.generation)
+        assertEquals(SessionPhase.AUTHENTICATED, after.phase); assertNull(after.browser); assertFalse(after.busy); assertNull(after.error)
+        assertTrue(vault.saved!!.cookies.single().startsWith("SITE=after"))
+        // The flow that waited carries on; another one that still holds the old token sends nothing.
+        server.enqueue(json(methodsList))
+        assertEquals("Google", access.signInMethods().connected.single().provider.label)
+        assertEquals("SITE=after", take().headers["Cookie"])
+        val count = server.requestCount
+        val stale = runCatching { sessions.authorized(other) { signInPlaces() } }.exceptionOrNull() as ApiFailure
+        assertEquals(LocalRefusal.SESSION_NOT_READY, stale.code); assertEquals(count, server.requestCount)
+        server.enqueue(json("""{"status":"disconnected"}""")); accounts().open().disconnect("google")
+        assertEquals(c, take().headers["X-CSRF-Token"])
+    }
+
+    /** Sent with the old cookie, answered after it was replaced: a 401 and a new signed-out cookie mean nothing here. */
+    @Test fun aRequestTheReplacementOvertookNeverSignsOut() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        member(); drain()
+        val arrived = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        var after: String? = null
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v1/native-auth/start.php" -> started()
+                "/api/v1/native-auth/exchange.php" -> replaced("step_up")
+                "/api/v1/account/identities/list.php" -> { after = request.headers["Cookie"]; json(methodsList) }
+                else -> { arrived.countDown(); release.await(10, TimeUnit.SECONDS)
+                    json("""{"error":{"code":"authentication_required","message":"fixture"}}""", 401, "SITE=stranger; Secure; HttpOnly; Path=/") }
+            }
+        }
+        val access = accounts().open()
+        val late = async(Dispatchers.IO) { runCatching { accounts().open().signInPlaces() }.exceptionOrNull() }
+        withContext(Dispatchers.IO) { assertTrue(arrived.await(10, TimeUnit.SECONDS)) }
+        val confirming = async(Dispatchers.IO) { access.confirmInBrowser("google") }
+        pageShown()
+        val start = drain().single { it.url.encodedPath.endsWith("start.php") }
+        assertEquals("step_up", sent(start, "purpose"))
+        sessions.finishBrowser(comingBack(sent(start, "state")!!))
+        withContext(Dispatchers.IO) { withTimeout(10_000) { confirming.await() } }
+        release.countDown()
+        val failure = withContext(Dispatchers.IO) { withTimeout(10_000) { late.await() } } as ApiFailure
+        assertEquals("Not news about this sign-in", LocalRefusal.SESSION_NOT_READY, failure.code)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        access.signInMethods()
+        assertEquals("SITE=after", after)
+    }
+
+    @Test fun aRefusedConfirmationLeavesTheSignInAsItWas() = runTest {
+        member()
+        for ((code, status) in listOf("code_expired" to 410, "identity_changed" to 409, "passkey_step_up_required" to 403,
+            "provider_reauthentication_required" to 403, "rate_limited" to 429)) {
+            val access = accounts().open()
+            server.enqueue(started())
+            val confirming = async { runCatching { access.confirmInBrowser("google") }.exceptionOrNull() }
+            pageShown()
+            server.enqueue(error(code, status))
+            sessions.finishBrowser(comingBack(sent(take(), "state")!!)); take()
+            assertEquals(code, (confirming.await() as ApiFailure).code)
+            val state = sessions.state.value
+            assertTrue(code, state.phase == SessionPhase.AUTHENTICATED && !state.busy && !state.refreshRequired && state.error == null && state.browser == null)
+            assertEquals(code, 0L, state.retryAtMillis)
+            server.enqueue(json(methodsList)); access.signInMethods()
+            assertEquals("Still the old one", "SITE=auth", take().headers["Cookie"])
+        }
+    }
+
+    /** The old session may be gone with the lost answer. One read says; the code is never sent again. */
+    @Test fun aLostReplacementIsSettledByOneSessionRead() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        for (kept in listOf(true, false)) {
+            member()
+            val access = accounts().open()
+            server.enqueue(started())
+            val connecting = async { runCatching { access.connect("google") }.exceptionOrNull() }
+            pageShown()
+            val state = sent(take(), "state")!!
+            server.enqueue(lostResponse())
+            server.enqueue(json(if (kept) withProviders(user, b) else withProviders()))
+            sessions.finishBrowser(comingBack(state))
+            assertEquals(listOf("/api/v1/native-auth/exchange.php", "/api/v1/session.php"), List(2) { take().url.encodedPath })
+            val failure = connecting.await()
+            if (kept) {
+                assertEquals(BrowserProblem.START_AGAIN, (failure as ApiFailure).browserProblem())
+                assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase); assertFalse(sessions.state.value.refreshRequired)
+                server.enqueue(json("{}")); sessions.signOut(); take()
+            } else assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+            assertNull(sessions.state.value.browser)
+        }
+    }
+
+    @Test fun notWaitingAnyLongerTellsTheServerOnceAndALateReturnIsIgnored() = runTest {
+        member()
+        val access = accounts().open()
+        server.enqueue(started())
+        val connecting = async { access.connect("google") }
+        pageShown()
+        val start = take()
+        server.enqueue(json("{}"))
+        connecting.cancelAndJoin()
+        val cancel = take()
+        assertEquals("/api/v1/native-auth/cancel.php", cancel.url.encodedPath); assertEquals(transaction, sent(cancel, "transaction_id"))
+        assertNull(sessions.state.value.browser)
+        val count = server.requestCount
+        sessions.finishBrowser(comingBack(sent(start, "state")!!))
+        assertEquals(count, server.requestCount); assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    /** An operator's setting for browser sign-in (a 503) is no reason to hold the whole session back. */
+    @Test fun aServerThatDoesNotKnowTheAppOnlyRefusesThis() = runTest {
+        member()
+        server.enqueue(error("native_client_unavailable", 503))
+        val failure = runCatching { accounts().open().connect("google") }.exceptionOrNull() as ApiFailure; take()
+        assertEquals(BrowserProblem.NOT_HERE, failure.browserProblem())
+        assertTrue(sessions.state.value.let { it.retryAtMillis == 0L && it.error == null && it.browser == null && it.signedIn })
+    }
+
+    @Test fun onlyServicesTheServerOffersCanConfirmAndNoneWithTwoStepSignIn() = runTest {
+        member()
+        fun status(on: Boolean) = json("""{"mfa":{"enabled":$on,"recovery_codes_remaining":${if (on) 8 else 0}}}""")
+        for ((two, list, expected) in listOf(Triple(false, methodsList, listOf("google")), Triple(true, methodsList, emptyList()),
+            Triple(false, methodsList.replace(""""provider":"google"""", """"provider":"gone""""), emptyList()),
+            Triple(false, methodsList.replace("2026-10-04T12:00:00+00:00", "once"), emptyList()))) {
+            server.enqueue(status(two)); server.enqueue(json(list))
+            val methods = accounts().open().verificationMethods(); take(); take()
+            assertEquals(list, expected, methods.providers.map { it.id })
+            assertFalse(methods.hasPassword)
+        }
+    }
+
+    @Test fun theFirstPasswordAsksForAProofAndThenIsANewSignIn() = runTest {
+        login(); drain()
+        suspend fun set() = accounts().open().setPassword("new-fixture-value")
+        passwordServer({ error("step_up_required", 403) }) { json(bootstrapBody(user, b)) }
+        assertEquals("step_up_required", (runCatching { set() }.exceptionOrNull() as ApiFailure).code)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        drain()
+        passwordServer({ changed() }) { json(bootstrapBody(userAfter, c)) }
+        assertEquals(io.github.thiesi.chitchat.core.account.PasswordChange.Changed, set())
+        assertTrue(sessions.state.value.passwordChanged!!.firstPassword)
+        assertEquals("""{"current_password":"","new_password":"new-fixture-value"}""",
+            drain().single { it.url.encodedPath == "/api/v1/password.php" }.body?.utf8())
+    }
+
     private class MemoryVault : SessionVault {
         var saved: SavedSession? = null
         var failWrites = false

@@ -76,7 +76,8 @@ STEP_UP_NAME = re.compile(r"stepup-(?:(light|dark)-(default|font200)-(export|rep
     r"light-font200-landscape-(top|end)|light-(default|font200)-totp-unavailable-nocodes)[.]png")
 RECOVERY_NAME = re.compile(r"recovery-(light|dark)-(default|font200)-(display(-api32|-reset)?(-end)?|dialog|exists|notset|notice)[.]png"
     r"|account-(light|dark)-(default|font200)-(password|unconfirmed|places|places-empty|changed)[.]png"
-    r"|twostep-(light|dark)-(default|font200)-(off|setup|setup-key|setup-wrong|on|on-more|codes)[.]png")
+    r"|twostep-(light|dark)-(default|font200)-(off|setup|setup-key|setup-wrong|on|on-more|codes)[.]png"
+    r"|methods-(light|dark)-(default|font200)-(list|last|confirm|confirm-waiting|connected|set-password)[.]png")
 RESET_DESTINATION = ROOT / "app/build/reports/androidTests/reset-presentation"
 REPORT_DESTINATION = ROOT / "app/build/reports/androidTests/report-presentation"
 REPORT_NAME = re.compile(r"report-(?:light-(?:default|font200)-(?:actions-room|actions-dm|actions-own|form-room|form-dm|form-photo|"
@@ -553,14 +554,15 @@ def collect_recovery():
     # screen with a key and not set up (8), and the notice at both scales (4). O4b2: the display's reset variant (2).
     # Change password, its lost answer, where you're signed in (with and without others) and the Rooms notice (20).
     # Two-step sign-in: off, the authenticator setup with its key and a wrong code, on, and the recovery codes (28).
-    files = list(islice(SOURCE.rglob("ccm-recovery-presentation/*"), 75))
-    if (not files or len(files) > 74 or len({p.name for p in files}) != len(files)
+    # Sign-in methods: the list, the only way in, confirming in the browser (2), connected, and the first password (24).
+    files = list(islice(SOURCE.rglob("ccm-recovery-presentation/*"), 99))
+    if (not files or len(files) > 98 or len({p.name for p in files}) != len(files)
         or any(RECOVERY_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous recovery presentation output")
     RECOVERY_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, RECOVERY_DESTINATION / path.name)
-    print(f"Recovery presentation captures collected: {len(files)} of 74.")
+    print(f"Recovery presentation captures collected: {len(files)} of 98.")
 
 
 def collect_step_up():

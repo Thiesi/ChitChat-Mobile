@@ -9,6 +9,8 @@ import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,10 +25,29 @@ import kotlinx.serialization.json.booleanOrNull
  */
 
 /** The server's page to open in the browser. Its address carries a one-use entry, so it's never printed. */
-class BrowserPage(val url: String) { override fun toString() = "BrowserPage" }
+class BrowserPage(val url: String) {
+    private val opened = AtomicBoolean()
+    /** True once: a rotated or reopened screen doesn't send the person to the browser again. */
+    fun openOnce(): Boolean = opened.compareAndSet(false, true)
+    override fun toString() = "BrowserPage"
+}
+
+/** What the person goes to their browser for; [wire] is the server's name for it. */
+enum class BrowserPurpose(internal val wire: String) {
+    SIGN_IN("login"), RESTORE("restore"),
+    /** Connecting a service to the account that's signed in. */
+    CONNECT("link"),
+    /** Proving it's still them, for an account that has no password to ask for. */
+    CONFIRM("step_up");
+
+    /** For the account that's signed in, which stays signed in. */
+    val signedIn: Boolean get() = this == CONNECT || this == CONFIRM
+}
 
 /** One attempt, as screens see it. [page] is there once the server has prepared it. */
-data class BrowserSignIn(val provider: SignInProvider, val restore: Boolean, val page: BrowserPage? = null, val finishing: Boolean = false)
+data class BrowserSignIn(val provider: SignInProvider, val purpose: BrowserPurpose, val page: BrowserPage? = null, val finishing: Boolean = false) {
+    val restore: Boolean get() = purpose == BrowserPurpose.RESTORE
+}
 
 /** What the browser handed back to the app. Anyone can send one, so it only counts for the attempt it matches. */
 class BrowserReturn private constructor(internal val code: String, internal val transaction: String, internal val state: String) {
@@ -60,7 +81,9 @@ class PendingBrowserReturn {
 }
 
 /** The secrets of one attempt (RFC 7636): the runtime's memory only, used once, never logged or stored. */
-internal class BrowserAttempt(val provider: SignInProvider, val restore: Boolean, val returnsTo: AuthFlow) {
+internal class BrowserAttempt(val provider: SignInProvider, val purpose: BrowserPurpose, val returnsTo: AuthFlow) {
+    /** Settled when the server has accepted or refused it, for a screen that waits. */
+    val done = CompletableDeferred<Unit>()
     val state: String = secret()
     val verifier: String = secret()
     var transaction: String? = null
@@ -107,7 +130,7 @@ internal fun browserSignInOffered(body: String): Boolean = try {
 internal const val BROWSER_UNFINISHED = "browser_unfinished"
 private val TOO_LATE = setOf("expired", "code_expired", "oidc_sign_up_expired")
 private val START_AGAIN = setOf(BROWSER_UNFINISHED, "superseded", "cancelled", "already_used", "state_mismatch", "verifier_mismatch",
-    "code_mismatch", "native_session_changed", "native_config_changed", "account_changed", "result_not_ready", "consent_required")
+    "code_mismatch", "provider_reauthentication_required", "native_session_changed", "native_config_changed", "account_changed", "result_not_ready", "consent_required")
 private val NOT_HERE = setOf("native_client_unavailable", "native_auth_unavailable", "redirect_mismatch")
 private val SOMEONE_ELSES = setOf("identity_changed", "identity_taken")
 

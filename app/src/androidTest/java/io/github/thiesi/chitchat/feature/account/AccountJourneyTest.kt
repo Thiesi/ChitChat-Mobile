@@ -124,7 +124,7 @@ class AccountJourneyTest {
         prompt(VerificationMethods(true, true, 8))
         compose.onNodeWithText("Current password").assertDoesNotExist()
         compose.onNodeWithText("Recovery code").assertDoesNotExist()
-        compose.onNodeWithText("Use an emergency recovery code").performScrollTo().performClick()
+        compose.onNodeWithText("Use a recovery code").performScrollTo().performClick()
         compose.onNodeWithText("This is an emergency fallback", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Recovery code").performScrollTo()
         enterSecret("UNUSED-FIXTURE-CODE")
@@ -145,7 +145,7 @@ class AccountJourneyTest {
             assertTrue(model.chooseDestination()); model.destinationSelected(destination, 1)
         }
         compose.onNodeWithText("This account requires a passkey", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Use an emergency recovery code").assertDoesNotExist()
+        compose.onNodeWithText("Use a recovery code").assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, fake.passwordChecks); assertEquals(0, fake.recoveries); assertEquals(0, writes) }
     }
 

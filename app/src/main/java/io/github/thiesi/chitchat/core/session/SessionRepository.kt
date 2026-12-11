@@ -873,7 +873,8 @@ class SessionRepository internal constructor(
             val now = mutable.value
             // Where a failure or Cancel leads: the form it started from, or Sign in from Server found.
             val from = now.authFlow.takeIf { it == AuthFlow.REGISTER || it == AuthFlow.RESTORE && restore } ?: AuthFlow.SIGN_IN
-            BrowserAttempt(now.public!!.providers.first { it.id == provider }, restore, from).also {
+            BrowserAttempt(now.public!!.providers.first { it.id == provider },
+                if (restore) BrowserPurpose.RESTORE else BrowserPurpose.SIGN_IN, from).also {
                 active.browser = it
                 browserStarted = true
                 active.preparation++
@@ -881,13 +882,13 @@ class SessionRepository internal constructor(
                 active.signInMayFollowUncertainRegistration = false
                 active.signInMayFollowUncertainReset = null
                 mutable.value = now.copy(authFlow = if (restore) AuthFlow.RESTORE else AuthFlow.SIGN_IN, browserInterrupted = false,
-                    registration = RegistrationPreparation.IDLE, registrationMayHaveSucceeded = false, browser = BrowserSignIn(it.provider, restore),
+                    registration = RegistrationPreparation.IDLE, registrationMayHaveSucceeded = false, browser = BrowserSignIn(it.provider, it.purpose),
                     reset = now.reset.copy(outcome = null))
             }
         }
         var settled = false
         return try {
-            val reply = active.api.startBrowser(provider, restore, attempt.challenge, attempt.state, active.csrf!!)
+            val reply = active.api.startBrowser(provider, attempt.purpose, attempt.challenge, attempt.state, active.csrf!!)
             val page = browserPage(active.server, reply.url) ?: throw ApiFailure(FailureKind.HTTP, code = "native_auth_unavailable")
             lock.withLock {
                 settled = true
@@ -913,10 +914,10 @@ class SessionRepository internal constructor(
             val waiting = runtime?.browser
             // A return after Cancel, or a second one, isn't an interruption: this process knows what it started.
             if (!browserStarted && now.phase == SessionPhase.ANONYMOUS) mutable.value = now.copy(browserInterrupted = true)
-            waiting?.matches(back) == true
-        }
-        if (!known) return
+            waiting?.takeIf { it.matches(back) }
+        } ?: return
         if (mutable.value.refreshRequired) refresh()
+        if (known.purpose.signedIn) return finishSignedIn(known, back)
         val active = begin(SessionPhase.ANONYMOUS) { it.browser?.page != null } ?: return
         val attempt = lock.withLock {
             if (runtime !== active) return
@@ -927,7 +928,7 @@ class SessionRepository internal constructor(
         } ?: return
         var settled = false
         try {
-            val reply = active.api.finishBrowser(attempt.transaction!!, back.code, attempt.verifier, attempt.state, attempt.restore, active.csrf!!)
+            val reply = active.api.finishBrowser(attempt.transaction!!, back.code, attempt.verifier, attempt.state, attempt.purpose, active.csrf!!)
             settled = true
             when (reply) {
                 is io.github.thiesi.chitchat.core.network.BrowserReply.Signed -> authenticated(active, reply.reply)
@@ -961,6 +962,115 @@ class SessionRepository internal constructor(
                 }
             }
         } finally { if (!settled) browserDropped(active, sent = true) }
+    }
+
+    /**
+     * Connecting [provider] to the account that's signed in, or confirming with it ([purpose]). Returns once the person came
+     * back from their browser and the server accepted it; [access] then carries the new token. Everyone else's access is
+     * refused as busy meanwhile and opened again afterwards. Cancelling the caller ends the wait, never an exchange that
+     * was sent.
+     */
+    internal suspend fun inBrowser(access: SessionAccess, provider: SignInProvider, purpose: BrowserPurpose) {
+        val attempt = BrowserAttempt(provider, purpose, AuthFlow.SIGN_IN)
+        val active = lock.withLock {
+            ensureCurrent(access)
+            val active = runtime ?: throw CancellationException("Session retired")
+            if (active.browser != null || mutable.value.browser != null) throw busyRefusal()
+            active.browser = attempt
+            browserStarted = true
+            mutable.value = mutable.value.copy(browser = BrowserSignIn(provider, purpose))
+            active
+        }
+        try {
+            val reply = authorized(access, RateBudget.NATIVE_AUTH_START) {
+                startBrowser(provider.id, purpose, attempt.challenge, attempt.state, access.csrf)
+            }
+            val page = browserPage(active.server, reply.url) ?: throw ApiFailure(FailureKind.HTTP, code = "native_auth_unavailable")
+            lock.withLock {
+                ensureSameSession(access)
+                attempt.transaction = reply.transaction
+                mutable.value = mutable.value.let { it.copy(browser = it.browser?.copy(page = page)) }
+            }
+            attempt.done.await()
+            lock.withLock {
+                ensureSameSession(access)
+                access.csrf = active.csrf ?: throw mutable.value.flagRefusal()
+            }
+        } finally { withContext(NonCancellable) { stopWaiting(active, attempt) } }
+    }
+
+    /** Nobody waits for [attempt] any more. Telling the server is a courtesy: an abandoned one expires by itself. */
+    private suspend fun stopWaiting(active: Runtime, attempt: BrowserAttempt) = lock.withLock {
+        if (active.browser !== attempt) return@withLock // Its exchange has begun, or it's over.
+        active.browser = null
+        if (runtime !== active) return@withLock
+        mutable.value = mutable.value.copy(browser = null)
+        val transaction = attempt.transaction ?: return@withLock
+        val csrf = active.csrf ?: return@withLock
+        active.scope.launch { try { active.api.cancelBrowser(transaction, csrf) } catch (_: ApiFailure) { } }
+    }
+
+    /**
+     * [inBrowser]'s one exchange. The server gives this sign-in a new session ID and token with the answer, so nothing else
+     * is sent from here until it's in; what was already out carried the old one and doesn't decide anything. A lost answer
+     * may have taken the old session with it: one session read says, and the code is never sent again.
+     */
+    private suspend fun finishSignedIn(attempt: BrowserAttempt, back: BrowserReturn) = withContext(NonCancellable) {
+        var ready: Runtime? = null
+        withTimeoutOrNull(BROWSER_SETTLE_MS) {
+            while (ready == null) {
+                mutable.first { !it.busy }
+                lock.withLock {
+                    val active = runtime?.takeIf { it.browser === attempt } ?: return@withTimeoutOrNull
+                    val now = mutable.value
+                    if (now.refreshRequired || now.storageWarning || active.csrf == null) return@withTimeoutOrNull
+                    if (now.busy || active.bootstrapActive || active.policyChanging) return@withLock
+                    active.browser = null
+                    active.policyChanging = true
+                    active.replacingSession = true
+                    mutable.value = now.copy(busy = true, browser = now.browser?.copy(finishing = true))
+                    ready = active
+                }
+                if (ready == null) kotlinx.coroutines.yield()
+            }
+        }
+        val active = ready
+        if (active == null) {
+            attempt.done.completeExceptionally(ApiFailure(FailureKind.HTTP, code = BROWSER_UNFINISHED))
+            return@withContext
+        }
+        val before = mutable.value.user
+        val failure = try {
+            val reply = active.api.confirmBrowser(attempt.transaction!!, back.code, attempt.verifier, attempt.state, attempt.purpose, active.csrf!!)
+            if (reply.user == null || reply.user.id != before?.id || reply.user.sessionVersion != before.sessionVersion)
+                throw ApiFailure(FailureKind.INCOMPATIBLE)
+            lock.withLock {
+                active.settled()
+                if (runtime === active) {
+                    active.csrf = reply.csrfToken
+                    mutable.value = mutable.value.copy(busy = false, browser = null)
+                    persist(active, mutable.value.user, finishOperation = false)
+                }
+            }
+            attempt.done.complete(Unit)
+            return@withContext
+        } catch (failure: ApiFailure) { failure }
+        // Signed out under it: whoever still waits has nothing to wait for.
+        catch (cancelled: CancellationException) { attempt.done.cancel(); throw cancelled }
+        // The server answers its refusals before it changes anything.
+        val refused = failure.status in 400..499 || failure.browserProblem() != null
+        lock.withLock {
+            active.settled()
+            if (runtime !== active) return@withLock
+            mutable.value = mutable.value.copy(busy = false, browser = null)
+            if (!refused) {
+                active.csrf = null
+                mutable.value = mutable.value.copy(refreshRequired = true)
+            } else if (failure.browserProblem() == null && !failure.isServerRateBudget() &&
+                (failure.status == 401 || failure.status == 429 || failure.code == "csrf_failed")) failLocked(active, failure)
+        }
+        if (!refused) refresh()
+        attempt.done.completeExceptionally(if (refused) failure else ApiFailure(FailureKind.HTTP, code = BROWSER_UNFINISHED))
     }
 
     /** The screen that was waiting is gone. After a [sent] exchange only a session read can say what happened. */
@@ -1177,7 +1287,7 @@ class SessionRepository internal constructor(
                     public = reply.publicSession(), busy = true, refreshRequired = false,
                     error = if (signUpOver) ApiFailure(FailureKind.HTTP, code = "oidc_sign_up_expired") else null,
                     pendingSignUp = signUp,
-                    browser = mutable.value.browser.takeIf { reply.user == null },
+                    browser = mutable.value.browser.takeIf { active.browser != null && it?.purpose?.signedIn == (reply.user != null) },
                     authFlow = when { signUp != null -> AuthFlow.REGISTER; signUpOver -> AuthFlow.SIGN_IN; else -> mutable.value.authFlow },
                     chatPolicy = if (reply.user == null || reply.ignoredUserIds == null) null else
                         ChatPolicy(reply.ignoredUserIds.toSet(), reply.mutedEverywhere, reply.preferences ?: DisplayPreferences()),
@@ -1568,7 +1678,17 @@ class SessionRepository internal constructor(
      * the session ends with [SessionState.passwordUnconfirmed] set, or it stays unknown until the next read succeeds.
      */
     internal suspend fun changePassword(access: SessionAccess, current: String, next: String): PasswordChange =
-        when (val renewal = renewSignIn(access, setOf("invalid_current_password", "weak_password"), password = true) { changePassword(current, next, it) }) {
+        passwordChange(renewSignIn(access, setOf("invalid_current_password", "weak_password"), Renewal.PASSWORD_CHANGED) { changePassword(current, next, it) })
+
+    /** The first password of an account that has none. A `403 step_up_required` is thrown for `withStepUp`. */
+    internal suspend fun setPassword(access: SessionAccess, next: String): PasswordChange =
+        renewSignIn(access, setOf("step_up_required", "weak_password"), Renewal.PASSWORD_SET) { changePassword("", next, it) }.let {
+            if (it is SignInRenewal.Refused && it.failure.code == "step_up_required") throw it.failure
+            passwordChange(it)
+        }
+
+    private fun passwordChange(renewal: SignInRenewal): PasswordChange =
+        when (renewal) {
             SignInRenewal.Renewed -> PasswordChange.Changed
             SignInRenewal.NotChanged -> PasswordChange.NotChanged
             SignInRenewal.Unknown -> PasswordChange.Unknown
@@ -1581,12 +1701,14 @@ class SessionRepository internal constructor(
 
     /** `account/mfa/disable.php`; a `403 step_up_required` is thrown for `withStepUp` (nothing changed yet). */
     internal suspend fun turnOffTwoStep(access: SessionAccess): SignInRenewal =
-        renewSignIn(access, setOf("step_up_required", "mfa_required_by_policy"), password = false) { turnOffTwoStep(it) }.also {
+        renewSignIn(access, setOf("step_up_required", "mfa_required_by_policy"), Renewal.TWO_STEP_OFF) { turnOffTwoStep(it) }.also {
             if (it is SignInRenewal.Refused && it.failure.code == "step_up_required") throw it.failure
         }
 
+    private enum class Renewal { PASSWORD_CHANGED, PASSWORD_SET, TWO_STEP_OFF }
+
     /** [changePassword]'s exchange. [definite] refusals belong to the request and never touch the session. */
-    private suspend fun renewSignIn(access: SessionAccess, definite: Set<String>, password: Boolean,
+    private suspend fun renewSignIn(access: SessionAccess, definite: Set<String>, kind: Renewal,
         send: suspend SessionHttp.(String) -> AuthReply): SignInRenewal = withContext(NonCancellable) {
         val marker = Any()
         val (active, fresh) = lock.withLock {
@@ -1620,7 +1742,7 @@ class SessionRepository internal constructor(
                 passwordNotSent(active, fresh, marker, failure.takeUnless { it.code in definite })
                 return@withContext SignInRenewal.Refused(failure)
             }
-            return@withContext renewalUnknown(active, fresh, marker, password)
+            return@withContext renewalUnknown(active, fresh, marker, password = kind != Renewal.TWO_STEP_OFF)
         }
         val bootstrap = lock.withLock {
             if (passwordMarker !== marker) return@withLock null // Signed out or connected elsewhere meanwhile.
@@ -1636,7 +1758,7 @@ class SessionRepository internal constructor(
             fresh.expectedUserId = reply.user!!.id
             mutable.value = SessionState(active.server, generation, SessionPhase.AUTHENTICATED, user = reply.user,
                 public = before.public, busy = true, installationName = before.installationName,
-                passwordChanged = PasswordChangedNotice(pushStopped, twoStepOff = !password))
+                passwordChanged = PasswordChangedNotice(pushStopped, twoStepOff = kind == Renewal.TWO_STEP_OFF, firstPassword = kind == Renewal.PASSWORD_SET))
             persist(fresh, reply.user, finishOperation = false)
             launchBootstrap(fresh)
         }
@@ -1688,6 +1810,7 @@ class SessionRepository internal constructor(
      */
     internal suspend fun <T> authorized(access: SessionAccess, budget: RateBudget? = null,
         alsoGatedBy: RateBudget? = null, operation: suspend SessionHttp.() -> T): T {
+        var sentWith: String? = null
         lock.withLock {
             // #428: a changed identity cancels (account scoping); a flag set on the same session since openAccess is the
             // typed local refusal, so the caller's line names why and its write is definitely not sent.
@@ -1698,6 +1821,10 @@ class SessionRepository internal constructor(
                 invalidate(active, ApiFailure(FailureKind.EXPIRED))
                 throw ApiFailure(FailureKind.EXPIRED)
             }
+            // The browser's answer is replacing this session's ID and token: nothing was sent, and the caller opens access
+            // again once it's in. The same for one that holds the token from before.
+            if (active.replacingSession || active.csrf != null && active.csrf != access.csrf) throw busyRefusal()
+            sentWith = access.csrf
             // #442 (b), kept by design (TL 2026-12-10): this stays a cancellation. Within this lock the flag refusal
             // above runs first, and every in-app clear of the token sets refreshRequired with it (bootstrap cancellation,
             // setTypingPreference, setIgnored, failLocked), so a cleared token is refused there, typed and definite. A
@@ -1753,7 +1880,13 @@ class SessionRepository internal constructor(
                     // own paths), so the token stays valid: no refresh needed, nothing cleared, nothing resent.
                     // A password change in flight retires the old sign-in itself, so an old request's 401 isn't news.
                     val replacing = failure.status == 401 && passwordMarker != null
-                    if (active != null && !budgeted && !replacing && (failure.status == 401 || failure.status == 429 || failure.status == 503 ||
+                    // Sent before a connected service or a confirmation replaced the session: the server refused it
+                    // unread, and this sign-in is fine.
+                    if (active != null && (failure.status == 401 || failure.code == "csrf_failed") &&
+                        (active.replacingSession || active.csrf != null && active.csrf != sentWith)) throw busyRefusal()
+                    // An operator's setting for browser sign-in says nothing about the rest of the server.
+                    val notHere = failure.browserProblem() == BrowserProblem.NOT_HERE
+                    if (active != null && !budgeted && !replacing && !notHere && (failure.status == 401 || failure.status == 429 || failure.status == 503 ||
                             failure.code == "csrf_failed" || failure.kind == FailureKind.REDIRECT)) failLocked(active, failure)
                 }
             }
@@ -2088,6 +2221,9 @@ class SessionRepository internal constructor(
         var bootstrapJob: Deferred<Unit>? = null
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var policyChanging = false
+        /** [finishSignedIn] is waiting for the answer that brings a new session ID and token. */
+        var replacingSession = false
+        fun settled() { replacingSession = false; policyChanging = false }
         /** The browser attempt that is waiting; its secrets are used once. */
         var browser: BrowserAttempt? = null
         /** A browser sign-in may have left a sign-up that needs its username. Otherwise the server's is an old one. */
@@ -2105,4 +2241,8 @@ class SessionRepository internal constructor(
 
 // No generated string representation for the captured CSRF/runtime capability.
 internal class SessionAccess(val generation: Long, val userId: Long, val sessionVersion: Int,
-    val api: SessionHttp, val csrf: String)
+    val api: SessionHttp, csrf: String) {
+    /** Changes only when this access's own step in the browser replaced the session's token. */
+    @Volatile var csrf: String = csrf
+        internal set
+}
