@@ -69,7 +69,7 @@ enum class RateBudget {
     PERSONAL_DATA_EXPORT,
 
     /** `attachment_upload`: `public/api/v1/attachments/upload.php:25–26`, before AttachmentService (room uploads),
-     * and `account/avatar/upload.php`, which consumes the same policy before AvatarService (your profile picture). */
+     * and `account/avatar/upload.php:23`, which consumes the same policy before AvatarService (your profile picture). */
     ATTACHMENT_UPLOAD,
 
     /**
