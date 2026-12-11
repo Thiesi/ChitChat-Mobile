@@ -45,7 +45,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -580,10 +579,13 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         // spacing, so the always-present (zero-height when empty) wait line adds no gap; spacing is unchanged otherwise.
         // At least 1dp (TL, run 45244641951): squeezed to 0, the hidden 1dp strip had zero size and announced nothing.
         Column(Modifier.weight(1f).fillMaxWidth().heightIn(min = 1.dp)) {
-        val places = remember(state.messages, ignoredIds, state.unreadDividerId, state.highlightedMessageId) {
-            transcriptPlaces(state.messages.map { TranscriptItem(it.senderId, it.createdAt,
+        // Each message with its place, as one list: the timeline's content reads state when it's laid out, which can be
+        // before this recomposes, so messages and places held apart can differ in length (sima01 run at 74e304c).
+        val rows = remember(state.messages, ignoredIds, state.unreadDividerId, state.highlightedMessageId) {
+            val messages = state.messages
+            messages.zip(transcriptPlaces(messages.map { TranscriptItem(it.senderId, it.createdAt,
                 alone = it.deleted || it.type == "emote" || it.type == "system" || it.senderId in ignoredIds ||
-                    it.id == state.highlightedMessageId, startsSection = it.id == state.unreadDividerId) }, java.time.ZoneId.systemDefault())
+                    it.id == state.highlightedMessageId, startsSection = it.id == state.unreadDividerId) }, java.time.ZoneId.systemDefault()))
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().rateFitTimeline(rateFit, rateWindow).testTag("conversation_timeline"), state = timeline) {
             item(key = "history_header") {
@@ -596,8 +598,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     }
                 }
             }
-            itemsIndexed(state.messages, key = { _, message -> "message:${message.id}" }) { index, message ->
-                val place = places[index]
+            items(rows, key = { (message, _) -> "message:${message.id}" }) { (message, place) ->
                 val highlighted = state.highlightedMessageId == message.id
                 val hidden = message.senderId in ignoredIds && message.id !in state.revealed
                 val own = message.senderId != null && message.senderId == displayedSession.user?.id
