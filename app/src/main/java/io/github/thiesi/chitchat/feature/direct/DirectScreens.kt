@@ -1,6 +1,8 @@
 package io.github.thiesi.chitchat.feature.direct
 
 import io.github.thiesi.chitchat.core.ui.JumpToLatestPill
+import io.github.thiesi.chitchat.core.ui.jumpPillSpace
+import io.github.thiesi.chitchat.core.ui.rememberEndInView
 import io.github.thiesi.chitchat.core.ui.UnsureNotice
 import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
@@ -608,6 +610,9 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                             alone = it.deleted || it.id == state.highlightedMessageId, startsSection = it.id == state.unreadDividerId) },
                             java.time.ZoneId.systemDefault()))
                     }
+                    // The newest message isn't the last one here, so the way back to it stays even at the end of the list.
+                    val elsewhere = state.newerAvailable || !state.latestWindow
+                    val newestInView = rememberEndInView(timeline, "direct:${state.messages.lastOrNull()?.id}")
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(Modifier.fillMaxSize().rateFitTimeline(rateFit, rateWindow).testTag("dm_timeline"), timeline,
                         contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -649,12 +654,12 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                         item("end") {
                             io.github.thiesi.chitchat.feature.status.OfflineLiveEdgeCaption(
                                 connection?.phase == RealtimePhase.OFFLINE && state.loaded && state.latestWindow)
-                            Spacer(Modifier.height(1.dp))
+                            Spacer(Modifier.height(if (elsewhere && !compact) jumpPillSpace() else 1.dp))
                         }
                     }
                     // In a compact window the messages need the room, and Details has the same action.
                     if (!compact) JumpToLatestPill(away = state.loaded && state.messages.isNotEmpty() &&
-                            (state.newerAvailable || !state.latestWindow || timeline.canScrollForward),
+                            (elsewhere || !newestInView),
                         newMessages = state.newerAvailable, enabled = ready && !state.busy,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp, vertical = 8.dp),
                         onClick = { if (interactive()) model.latest() })
