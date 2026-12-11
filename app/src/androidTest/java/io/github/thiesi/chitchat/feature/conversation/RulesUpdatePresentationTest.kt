@@ -122,7 +122,6 @@ class RulesUpdatePresentationTest {
                 compose.waitUntil(5_000) { directory.state.value.loaded && !directory.state.value.busy }
                 compose.onNodeWithTag("rooms_directory").performScrollToNode(hasText("Room 42"))
                 compose.onNodeWithText("Room 42").performClick()
-                compose.onNode(hasText(text(R.string.rooms_open_conversation)) and hasAnyAncestor(isDialog())).performScrollTo().performClick()
                 compose.waitUntil(5_000) { model.state.value.roomId == 42L && model.state.value.loaded && !model.state.value.busy }
                 // The server now requires the updated rules: the dialog opens over the room.
                 compose.runOnIdle { sessions.state.value = sessions.state.value.copy(rules = RulesStatus(1, null, true)) }

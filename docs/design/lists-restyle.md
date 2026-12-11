@@ -1,6 +1,7 @@
 # Lists restyle: implementation specification
 
-Status: implementation-ready spec for the four list surfaces, the tab roots of the
+Status: the shared row and the room directory are [shipped](../milestones/room-list.md), with two
+differences listed there; the other three are not. Implementation-ready spec for the four list surfaces, the tab roots of the
 [navigation shell](navigation-shell.md): the room directory, the DM inbox, Activity
 (notifications) and message search results. It follows the theme foundation, navigation
 shell and transcript slices, and the coordinator schedules it. Mockups: `Home`, `FirstRooms`,

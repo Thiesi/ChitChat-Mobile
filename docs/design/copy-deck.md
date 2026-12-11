@@ -126,16 +126,16 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 
 | Resource | Current | Proposed | Tests asserting the exact text |
 |---|---|---|---|
-| `rooms_joined` / `rooms_invited` / `rooms_discoverable` | Joined / Invited / Available to discover | Section labels: Your rooms / Invitations / Open rooms (row labels go away) | RoomsJourneyTest (`rooms_invited`) |
-| `rooms_refresh` | Refresh rooms | Refresh | — |
-| `rooms_reconcile` | Check current room state | Check room list | RoomsJourneyTest |
-| `rooms_stale` | Room information may be out of date. Refresh before changing membership or creating a room. | The room list may be out of date. Refresh to update it. | — |
-| `rooms_empty` | No rooms are available to this account. | No rooms yet. When someone opens a room on this server, it shows up here. | AuthJourneyTest |
-| `rooms_lookup_id` | Room ID | Room number | LiveSessionTest |
-| `rooms_lookup_hint` | Have an unlisted room link? Enter its numeric room ID. Knowing an ID does not grant private-room access. | Have a link to a hidden room? Enter its room number. A number alone doesn't open private rooms. | — |
-| `rooms_lookup` | Look up room | Open room | — |
-| `rooms_network` | Room information could not be confirmed. Check your connection, then refresh. Existing details may be out of date. | Couldn't update the room list. Check your connection, then refresh. | — |
-| `rooms_key_help` / `rooms_invalid_key` | …ASCII letters… | 3–48 characters: letters, numbers, underscores or hyphens. Start with a letter or number. | — |
+| `rooms_joined` / `rooms_invited` / `rooms_discoverable` (shipped) | Joined / Invited / Available to discover | Section labels: Your rooms / Invitations / Open rooms (row labels go away) | RoomsJourneyTest (`rooms_invited`) |
+| `rooms_refresh` (shipped) | Refresh rooms | Refresh | — |
+| `rooms_reconcile` (shipped) | Check current room state | Check room list | RoomsJourneyTest |
+| `rooms_stale` (shipped) | Room information may be out of date. Refresh before changing membership or creating a room. | The room list may be out of date. Refresh to update it. | — |
+| `rooms_empty` (shipped) | No rooms are available to this account. | No rooms yet. When someone opens a room on this server, it shows up here. | AuthJourneyTest |
+| `rooms_lookup_id` (shipped) | Room ID | Room number | LiveSessionTest |
+| `rooms_lookup_hint` (shipped) | Have an unlisted room link? Enter its numeric room ID. Knowing an ID does not grant private-room access. | Have a link to a hidden room? Enter its room number. A number alone doesn't open private rooms. | — |
+| `rooms_lookup` (shipped) | Look up room | Open room | — |
+| `rooms_network` (shipped) | Room information could not be confirmed. Check your connection, then refresh. Existing details may be out of date. | Couldn't update the room list. Check your connection, then refresh. | — |
+| `rooms_key_help` / `rooms_invalid_key` (shipped) | …ASCII letters… | 3–48 characters: letters, numbers, underscores or hyphens. Start with a letter or number. | — |
 | `dm_search_help` | Enter 2–32 username characters: letters, numbers, underscore, dot or hyphen. Results follow the server's prefix search. | Type at least 2 letters of a username. | — |
 | `dm_inbox_empty` | No conversations yet. Find someone to start a conversation. | No conversations yet. Tap New message to start one. | — |
 | `dm_inbox_cap` | The server lists at most 100 recent conversations. Find a person to open an older conversation. | Showing your 100 most recent conversations. Use New message to find older ones. | — |
@@ -177,7 +177,7 @@ change with them.
 | `presence_people` | %1$d people online | %1$d here | — |
 | `presence_nobody` | No active people were returned. | Nobody else is here right now. | — |
 | `presence_guest` | %1$s · guest | (Guest pill, room-presence.md) | — |
-| `rooms_inactivity_value` | Active presence expires after %1$d inactive seconds | People leave "here now" after %1$d seconds of quiet | — |
+| `rooms_inactivity_value` (shipped) | Active presence expires after %1$d inactive seconds | People leave "here now" after %1$d seconds of quiet | — |
 
 ## Modals slice (modals-restyle.md, room-presence.md)
 
@@ -185,9 +185,9 @@ change with them.
 |---|---|---|---|
 | `rooms_leave_title` | Leave this room? | Leave {room}? | RoomsJourneyTest |
 | `rooms_owner_explanation` (replaces `rooms_owner_immutable`, PR #238) | Owners can’t leave their room. Hand it to someone else first. | Applied in PR #238, with Transfer ownership… (administration.md P-217). | RoomsJourneyTest (asserts the resource) |
-| `rooms_public_help` | Public rooms are discoverable. Joining is required to post and receive room realtime events. | Open to everyone on this server. Join to post. | — |
-| `rooms_unlisted_help` | Unlisted rooms are hidden from ordinary discovery until joined or invited… | Hidden from the room list. Anyone with the link can see it and join. | — |
-| `rooms_private_help` | Private rooms require membership or privileged moderation access to read history… | Private, by invitation. Invited people can see its details and join. | — |
+| `rooms_public_help` (shipped) | Public rooms are discoverable. Joining is required to post and receive room realtime events. | Open to everyone on this server. Join to post. | — |
+| `rooms_unlisted_help` (shipped) | Unlisted rooms are hidden from ordinary discovery until joined or invited… | Hidden from the room list. Anyone with the link can see it and join. | — |
+| `rooms_private_help` (shipped) | Private rooms require membership or privileged moderation access to read history… | Private, by invitation. Invited people can see its details and join. | — |
 | `profile_read_only` | Basic profile details. Profile pictures and account actions are not available here yet. | (development disclosure; keep until profile pictures ship, then remove) | — |
 
 ## Contract strings: flagged for the technical lead (no change without sign-off)

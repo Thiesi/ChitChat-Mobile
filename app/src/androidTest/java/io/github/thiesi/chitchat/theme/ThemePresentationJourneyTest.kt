@@ -112,7 +112,8 @@ class ThemePresentationJourneyTest {
             val account=ViewModelProvider(activity,AccountViewModel.factory(TestAccounts(auth.state)))[AccountViewModel::class.java]
             val rooms=object: RoomOperations {
                 override val session=sessions.state
-                private val rows=listOf(RoomInfo(43,"studio","Room 43","A shared room","private",0,0,8,"member",false,"none",12,88),
+                private val rows=listOf(RoomInfo(43,"studio","Room 43","A shared room","private",0,0,8,"member",false,"none",12,88,
+                        activeCount=4,lastActivityAt="2025-10-12T09:30:00Z",unreadMentionCount=1), // An earlier year: the same text on every run.
                     RoomInfo(42,"lounge","Lounge","Conversation and questions","public",0,0,8,"member",false,"none",3,97))
                 override suspend fun list()=rows
                 override suspend fun detail(roomId: Long)=rows.single { it.id==roomId }
@@ -190,7 +191,6 @@ class ThemePresentationJourneyTest {
         compose.waitUntil(5_000) { directory.state.value.loaded && !directory.state.value.busy }
         capture(label,"rooms")
         compose.onNodeWithText("Room 43").assertIsDisplayed().performNativeTap()
-        compose.onNode(hasText(text(R.string.rooms_open_conversation)) and hasAnyAncestor(isDialog())).reveal().performNativeTap()
         compose.waitUntil(5_000) { room.state.value.let { it.loaded && !it.busy && it.roomId==43L } }
         compose.onNodeWithTag("conversation_composer").assertHeightIsAtLeast(48.dp).assertIsDisplayed()
         capture(label,"room")
