@@ -58,6 +58,16 @@ class AccountDeletionViewModelTest {
         assertEquals("The 403 only, never resent", 1, fake.posts)
     }
 
+    @Test fun aWaitingProofSurvivesASwitchToAnotherAppButNotLeaving() = runTest(dispatcher) {
+        fake.stepUp = true; advanceUntilIdle()
+        model.delete(); advanceUntilIdle()
+        model.background(); advanceUntilIdle()
+        assertEquals(DeletionStage.VERIFYING, model.state.value.stage)
+        model.leave(); advanceUntilIdle()
+        assertEquals(DeletionStage.IDLE, model.state.value.stage)
+        assertEquals("The 403 only", 1, fake.posts)
+    }
+
     @Test fun verifyingRetriesOnce() = runTest(dispatcher) {
         fake.stepUp = true; advanceUntilIdle()
         model.delete(); advanceUntilIdle()
