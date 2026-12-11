@@ -226,10 +226,10 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     val reports = io.github.thiesi.chitchat.feature.reports.LocalReports.current
     // The request behind a tap in the actions' reaction row: its picker stays away while that one change is on its way.
     var quickReaction by remember { mutableStateOf<RoomReactionRequest?>(null) }
-    var helpOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val composerDialog = reportModal || helpOpen || actions != null || replyOptions != null || state.authorDialog != null || state.reactionDialog != null ||
     // Only for that change: what follows in the picker (checking the history, a fresh choice) is the picker's own.
     LaunchedEffect(quickReaction) { if (quickReaction != null) { model.state.first { !it.busy }; quickReaction = null } }
+    var helpOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val composerDialog = reportModal || helpOpen || actions != null || replyOptions != null || state.authorDialog != null || state.reactionDialog != null ||
         attach.modalOpen || state.attachmentReview != null || viewerOpen ||
         io.github.thiesi.chitchat.core.ui.LocalFileTransfers.current?.dialogOpen == true
     fun paneInteractive() = isCurrentEntry() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !obscured &&
