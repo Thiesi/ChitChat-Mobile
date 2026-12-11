@@ -19,7 +19,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +66,7 @@ import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.Lantern
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.core.ui.DialogScrollBody
 import io.github.thiesi.chitchat.core.ui.DialogTextArea
@@ -165,7 +165,7 @@ private fun Notices(state: ReportCaseUi, detail: ReportCaseDetail?, model: Repor
     when (outcome?.result) {
         null -> Unit
         StepResult.UNSURE -> WarningNotice(stringResource(R.string.room_change_unsure_lead), stringResource(R.string.moderation_unsure_body), Modifier.testTag("case_unsure")) {
-            TextButton(onClick = model::load, enabled = !state.loading, modifier = Modifier.testTag("case_check")) { Text(stringResource(R.string.moderation_check)) }
+            LanternTextButton(onClick = model::load, enabled = !state.loading, modifier = Modifier.testTag("case_check")) { Text(stringResource(R.string.moderation_check)) }
         }
         StepResult.DONE -> Text(stringResource(when (outcome.step) {
             CaseStep.Claim -> R.string.case_done_claimed
@@ -242,7 +242,7 @@ private fun PersonThen(state: ReportCaseUi, detail: ReportCaseDetail, model: Rep
             state.picture == PictureThen.FAILED || bytes != null -> {
                 Text(stringResource(R.string.case_picture_failed), Modifier.testTag("case_picture_failed"))
                 // One that arrived but can't be shown wouldn't be any better the second time.
-                if (bytes == null) TextButton(onClick = model::load, enabled = !state.loading, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.retry)) }
+                if (bytes == null) LanternTextButton(onClick = model::load, enabled = !state.loading, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.retry)) }
             }
             else -> LinearProgressIndicator(Modifier.fillMaxWidth())
         }
@@ -320,8 +320,8 @@ private fun CloseDialog(state: ReportCaseUi, form: CloseForm, detail: ReportCase
                 RateWaitDialogLine(session, state.limit, R.string.moderation_rate, R.string.moderation_rate_unknown, "case_close_rate", parity = state.refusals % 2 == 1)
             }
         },
-        dismissButton = { TextButton(onClick = model::cancelClosing, enabled = !sending, modifier = Modifier.testTag("case_close_cancel")) { Text(stringResource(R.string.cancel)) } },
-        confirmButton = { TextButton(onClick = model::close, enabled = !sending && form.complete, modifier = Modifier.testTag("case_close_confirm")) {
+        dismissButton = { LanternTextButton(onClick = model::cancelClosing, enabled = !sending, modifier = Modifier.testTag("case_close_cancel")) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { LanternTextButton(onClick = model::close, enabled = !sending && form.complete, modifier = Modifier.testTag("case_close_confirm")) {
             Text(stringResource(R.string.case_close_confirm)) } })
 }
 
