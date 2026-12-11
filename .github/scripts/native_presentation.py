@@ -174,6 +174,7 @@ YOU_NAME = re.compile(r"you-(light|dark)-(default|font200)-(session|about|header
     r"|picture-(light|dark)-(default|font200)-(none|crop|saved|unknown)[.]png"
     r"|sheet-(light|dark)-(default|font200)-(actions|reactions|people|attach|reply|profile|room|details-room|details-dm|help)[.]png"
     r"|sheet-(light|dark)-default-commands[.]png"
+    r"|invite-(light|dark)-(default|font200)[.]png"
     r"|dateformat-(light|dark)-(default|font200)-(section|formats)[.]png"
     r"|loading-(?:light-default|light-font200|dark-default)[.]png")
 NAV_NAME = re.compile(r"nav-((light|dark)-(default|font200)|black-default)\.png")
@@ -269,15 +270,15 @@ def collect_search():
 def collect_you():
     # The You hub: both top bars, the header, the session group and About and privacy, default and 2.0, light and dark.
     # #429: About with terms and privacy (4) and with all three documents at light 2.0 (1). Your profile picture (16).
-    # The bottom sheets (42). Date and time in Appearance (8).
-    files = list(islice(SOURCE.rglob("ccm-you-presentation/*"), 95))
-    if (not files or len(files) > 94 or len({p.name for p in files}) != len(files)
+    # The bottom sheets (42). Date and time in Appearance (8). Invite someone (4).
+    files = list(islice(SOURCE.rglob("ccm-you-presentation/*"), 99))
+    if (not files or len(files) > 98 or len({p.name for p in files}) != len(files)
         or any(YOU_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous You presentation output")
     YOU_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, YOU_DESTINATION / path.name)
-    print(f"You presentation captures collected: {len(files)} of 94.")
+    print(f"You presentation captures collected: {len(files)} of 98.")
 
 
 def collect_bar():

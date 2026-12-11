@@ -158,7 +158,7 @@ internal fun ShellBar(tabs: List<ShellTab>, current: ShellTab, unread: Int?, cou
 internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: String?, pushAvailable: Boolean,
     onNotifications: () -> Unit, onAppearance: () -> Unit, onAccount: () -> Unit, onChangeServer: () -> Unit,
     onLicences: () -> Unit, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null,
-    onPicture: (() -> Unit)? = null, onChooseUsername: (() -> Unit)? = null,
+    onPicture: (() -> Unit)? = null, onChooseUsername: (() -> Unit)? = null, onInvite: (() -> Unit)? = null,
     openReports: io.github.thiesi.chitchat.feature.moderation.OpenReports? = null,
     steward: io.github.thiesi.chitchat.feature.admin.StewardRoutes? = null) {
     @Composable fun Row(text: Int, tag: String, onClick: () -> Unit) =
@@ -173,6 +173,7 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
             if (onPicture != null && !session.updateRequired) Row(R.string.picture_title, "you_picture", onPicture)
             Row(R.string.appearance, "you_appearance", onAppearance)
             Row(R.string.you_privacy_security, "you_account", onAccount)
+            if (onInvite != null) Row(R.string.invite_title, "you_invite", onInvite)
         }
         if (steward != null && !session.updateRequired) io.github.thiesi.chitchat.feature.admin.LookingAfter(openReports, session, steward)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

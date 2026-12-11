@@ -341,7 +341,7 @@ class NavShellJourneyTest {
 
     @Test fun youHoldsEveryOldHubAccountAndSettingsControl() {
         signedIn(); compose.openTab("you").performClick()
-        for (tag in listOf("you_appearance", "you_account", "you_session", "you_about", "licences_open"))
+        for (tag in listOf("you_appearance", "you_account", "you_invite", "you_session", "you_about", "licences_open"))
             compose.onNodeWithTag(tag).performScrollTo().assertExists()
         compose.onNodeWithTag("notification_settings_open").assertDoesNotExist() // No push in this host: no row, no placeholder.
         compose.onNode(hasText(text(R.string.sign_out)) and hasAnyAncestor(hasTestTag("you_session"))).performScrollTo().assertIsEnabled()
@@ -353,6 +353,8 @@ class NavShellJourneyTest {
         compose.onNodeWithText(text(R.string.appearance)).assertExists(); compose.onNodeWithTag("theme_pure_black").assertExists()
         back(); compose.onNodeWithTag("you_account").performScrollTo().performClick()
         compose.onNodeWithTag("licences_open").assertDoesNotExist() // Moved from account to You.
+        back(); compose.onNodeWithTag("you_invite").performScrollTo().performClick()
+        compose.onNodeWithTag("invite_link").performScrollTo().assertTextEquals("https://chat.example.test/")
         back(); compose.onNodeWithTag("licences_open").performScrollTo().performClick()
         compose.onNodeWithText(text(R.string.oss_licences_title)).assertExists()
     }

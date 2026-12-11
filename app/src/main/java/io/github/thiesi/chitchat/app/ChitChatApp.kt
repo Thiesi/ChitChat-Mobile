@@ -879,7 +879,8 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     onLicences = { nav.navigate(LICENCES_ROUTE) { launchSingleTop = true } },
                                     onPolicy = policies?.let { { name -> nav.navigate(policyRoute(name, shell = true)) { launchSingleTop = true } } },
                                     onPicture = ownPicture?.let { { nav.navigate(PICTURE_ROUTE) { launchSingleTop = true } } },
-                                    onChooseUsername = usernames?.let { it::open })
+                                    onChooseUsername = usernames?.let { it::open },
+                                    onInvite = { nav.navigate(INVITE_ROUTE) { launchSingleTop = true } })
                             } }
                             else if (session.phase == SessionPhase.GUEST) TabRoot(reselects[ShellTab.YOU.ordinal]) { ScreenContent {
                                 GuestYouScreen(session, state.settings.server?.value, onJoin = { guestQuestion = GuestQuestion.JOIN },
@@ -888,6 +889,12 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     onLicences = { nav.navigate(LICENCES_ROUTE) { launchSingleTop = true } },
                                     onPolicy = policies?.let { { name -> nav.navigate(policyRoute(name, shell = true)) { launchSingleTop = true } } })
                             } }
+                        }
+                        composable(INVITE_ROUTE) {
+                            val server = state.settings.server
+                            if (session.phase == SessionPhase.AUTHENTICATED && server != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.invite.InviteScreen(session, server)
+                            }
                         }
                         composable(PICTURE_ROUTE) {
                             if (session.phase == SessionPhase.AUTHENTICATED && ownPicture != null) ScreenContent {
@@ -1333,6 +1340,7 @@ private fun installationLabel(session: io.github.thiesi.chitchat.core.session.Se
 
 private const val LICENCES_ROUTE = "licences"
 private const val PICTURE_ROUTE = "profile-picture"
+private const val INVITE_ROUTE = "invite"
 private const val RECOVERY_KEY_ROUTE = "recovery-key"
 private const val DELETE_ACCOUNT_ROUTE = "delete-account"
 private const val FOCUS_EXPORT_KEY = "focus_export"
@@ -1383,6 +1391,7 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
         "settings" -> R.string.settings
         "account", NOTIFICATION_ACCOUNT_ROUTE -> R.string.you_privacy_security
         PICTURE_ROUTE -> R.string.picture_title
+        INVITE_ROUTE -> R.string.invite_title
         RECOVERY_KEY_ROUTE -> R.string.recovery_key_row
         PASSWORD_ROUTE -> R.string.password_change
         TWO_STEP_ROUTE -> R.string.two_step_title
@@ -1419,7 +1428,7 @@ internal fun barHasBack(route: String?, tabRoot: Boolean) =
 /** Every destination of the nav graph, in order; BarRoutesTest checks it against the graph's composable() calls. */
 internal val BAR_ROUTES: List<String> = listOf(HOME_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = false) } +
-    listOf("server", SERVER_NEW_ROUTE, "settings", YOU_ROUTE, PICTURE_ROUTE, FIND_PEOPLE_ROUTE, "account", DELETE_ACCOUNT_ROUTE) +
+    listOf("server", SERVER_NEW_ROUTE, "settings", YOU_ROUTE, INVITE_ROUTE, PICTURE_ROUTE, FIND_PEOPLE_ROUTE, "account", DELETE_ACCOUNT_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = true) } +
     listOf(PASSWORD_ROUTE, TWO_STEP_ROUTE, AUTHENTICATOR_ROUTE, SIGN_IN_PLACES_ROUTE, SIGN_IN_METHODS_ROUTE, SET_PASSWORD_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
         MANAGE_ROOM_ROUTE, ROOM_SETTINGS_ROUTE, ROOM_INVITE_ROUTE, REPORTS_ROUTE, REPORT_ROUTE,
