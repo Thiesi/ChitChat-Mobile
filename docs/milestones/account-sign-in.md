@@ -39,7 +39,8 @@ both in Privacy and security. Server contracts read at b2791a0 (v3.10.0): `passw
 - **Sign out** on another row and **Sign out everywhere else** each ask first and are one POST; the second goes through
   `withStepUp`. Whatever the answer, the list is read again and is the truth: an already gone place counts as signed out,
   a lost answer says so above the fresh list, and a definite refusal reads nothing. Both use the `SESSIONS_MANAGEMENT` budget.
-- Leaving the screen or a genuine background cancels what's running; a configuration change doesn't.
+- Leaving the screen or a genuine background cancels what's running; a configuration change doesn't. A proof dialog still
+  waiting for its code survives a background, so the code can be read in an authenticator app.
 
 ## Not built yet
 

@@ -107,6 +107,11 @@ class SignInSecurityViewModelTest {
         model.verify("nope", StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals("step_up_invalid_credentials", model.stepUp.value!!.error!!.code)
         fake.wrongPassword = false
+        // Over to an authenticator app and back: the prompt still waits, and nothing is sent or read meanwhile.
+        val reads = fake.reads
+        model.background(); advanceUntilIdle(); model.load(); advanceUntilIdle()
+        assertNotNull(model.stepUp.value)
+        assertEquals(2, fake.others); assertEquals(reads, fake.reads)
         model.verify("yes", StepUpProof.PASSWORD); advanceUntilIdle()
         assertNull(model.stepUp.value)
         assertEquals(PlacesOutcome.SignedOut(2), model.state.value.outcome)
