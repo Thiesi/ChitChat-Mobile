@@ -440,15 +440,16 @@ class PresentationGateTests(unittest.TestCase):
     def test_find_people_captures_are_copied_and_keep_the_original_status(self):
         self.results(5)
         files = [Path("find-people-light-default-top.png"), Path("find-people-dark-font200-joined.png"),
-            Path("manage-room-light-default-settings-guests.png"), Path("manage-room-dark-font200-unsure.png")]
+            Path("manage-room-light-default-settings-guests.png"), Path("manage-room-dark-font200-unsure.png"),
+            Path("moderate-person-dark-font200-mute.png")]
         self.find_people_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.FIND_PEOPLE_DESTINATION / path.name)
-        self.assertEqual(5, self.copy.call_count)
+        self.assertEqual(6, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_find_people_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"find-people-light-default-top-{n}.png") for n in range(53)],
+        for files in ([Path(f"find-people-light-default-top-{n}.png") for n in range(69)],
             [Path("a/find-people-dark-default-top.png"), Path("b/find-people-dark-default-top.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.find_people_files(files)
             self.assertEqual(0, runner.main())

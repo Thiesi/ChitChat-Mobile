@@ -116,6 +116,9 @@ class MainActivity : ComponentActivity() {
                 (application as ChitChatApplication).messageSearch))
             val profiles: ProfileViewModel = viewModel(factory = ProfileViewModel.factory(
                 (application as ChitChatApplication).profiles))
+            val moderation: io.github.thiesi.chitchat.feature.moderation.ModerationViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.moderation.ModerationViewModel.factory(
+                    (application as ChitChatApplication).moderation, (application as ChitChatApplication).profiles))
             val completion: CompletionViewModel = viewModel(factory = CompletionViewModel.factory(
                 (application as ChitChatApplication).roomMentions))
             val pushSettings: io.github.thiesi.chitchat.feature.push.NotificationSettingsViewModel = viewModel(
@@ -137,7 +140,7 @@ class MainActivity : ComponentActivity() {
             io.github.thiesi.chitchat.feature.reports.ReportsHost(reports) {
             ChitChatApp(model, auth, account, rooms, conversations, directInbox = directInbox, directThread = directThread, messageTargets = targets,
                 realtime = (application as ChitChatApplication).realtime, typingPreferences = typing, ignores = ignores,
-                notifications = notifications, search = search, profiles = profiles, completion = completion, pushSettings = pushSettings, pushPhone = pushPhone,
+                notifications = notifications, search = search, profiles = profiles, moderation = moderation, completion = completion, pushSettings = pushSettings, pushPhone = pushPhone,
                 pushTaps = pushTaps.taps, policies = policies, guidelines = guidelines, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, twoStep = twoStep, usernames = usernames, receivedImages = receivedImages, rulesUpdate = rulesUpdate,
                 accountDeletion = accountDeletion, manageRoom = manageRoom,
                 // Server prefill P1: the process's pending link (from LinkEntryActivity) and its UI state.

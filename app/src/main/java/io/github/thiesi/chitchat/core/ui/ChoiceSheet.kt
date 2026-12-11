@@ -120,12 +120,12 @@ internal fun ChoiceSheet(title: String, tag: String, onDismiss: () -> Unit, modi
  */
 @Composable
 internal fun SheetRow(@DrawableRes icon: Int, label: String, onClick: () -> Unit, tag: String, modifier: Modifier = Modifier,
-    enabled: Boolean = true, destructive: Boolean = false) {
+    enabled: Boolean = true, destructive: Boolean = false, iconTint: Color? = null) {
     val colors = ChitChatTheme.colors
     Row(modifier.fillMaxWidth().testTag(tag).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .heightIn(min = 52.dp).padding(horizontal = SheetEdge, vertical = 8.dp).alpha(if (enabled) 1f else 0.38f),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        val tint: Color = if (destructive) colors.error else colors.textMuted
+        val tint: Color = if (destructive) colors.error else iconTint ?: colors.textMuted
         Icon(painterResource(icon), contentDescription = null, Modifier.size(24.dp), tint = tint)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (destructive) colors.error else colors.text)
     }
