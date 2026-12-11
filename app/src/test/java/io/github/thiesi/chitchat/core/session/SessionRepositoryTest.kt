@@ -4698,6 +4698,9 @@ class SessionRepositoryTest {
         val finish = take()
         assertEquals("/api/v1/account/mfa/register-finish.php", finish.url.encodedPath)
         assertEquals("""{"label":"My phone","credential":${Phone.ANSWER}}""", finish.body!!.utf8())
+        // An account that has codes keeps them: the server then answers with an empty list, never without one.
+        server.enqueue(json("""{"mfa":{},"recovery_codes":[]}""", 201))
+        assertEquals(0, access.addPasskey("Tablet", credential).values.size)
     }
 
     private class MemoryVault : SessionVault {
