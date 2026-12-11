@@ -121,7 +121,7 @@ internal fun NotificationCenterScreen(model: NotificationCenterViewModel, expect
             }
             items(value.notifications, key = { "notification:${it.id}" }) { item ->
                 val destination = expected.server?.let { notificationDestination(it, item.link) }
-                val supported = destination != null && (destination != NotificationDestination.Registration || expected.user?.guest == true) &&
+                val supported = destination != null && destination != NotificationDestination.Registration &&
                     (destination !is NotificationDestination.Direct || destination.peerId != expected.user?.id)
                 NotificationRow(item, read = value.isRead(item), time = listTime(item.createdAt, expected.chatPolicy?.display),
                     pending = when { item.link == null || supported && onOpen != null -> null
