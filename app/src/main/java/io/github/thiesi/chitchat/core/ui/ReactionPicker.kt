@@ -57,7 +57,7 @@ internal fun MessageReactionPicker(requestKey: Any, messageId: Long, groups: Lis
                     // above drawn as padding only while it's drawn, so with no notice the picker is identical to main.
                     Column { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
-                        unknownMessageId != null -> Text(stringResource(R.string.reaction_unconfirmed, unknownMessageId.toString()))
+                        unknownMessageId != null -> Text(stringResource(R.string.reaction_unconfirmed) + " " + stringResource(R.string.unsure_check_first))
                         groups == null -> Text(stringResource(R.string.message_actions_unavailable))
                         checked || changed -> Text(stringResource(R.string.reaction_review_needed))
                         else -> Text(stringResource(R.string.reaction_choice_explanation))

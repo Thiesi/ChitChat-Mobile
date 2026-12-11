@@ -279,7 +279,7 @@ class ConversationJourneyTest {
         compose.waitUntil(5_000) { model.state.value.uncertainSend }
         compose.onNodeWithTag("conversation_send").assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithContentDescription("Room details").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Allow another send despite duplicate risk").assertDoesNotExist()
+        compose.onNodeWithText("Allow sending again").assertDoesNotExist()
         compose.runOnIdle { fake.sendFailure = null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         fun detailsText(id: Int) = compose.onNode(hasText(context.getString(id)) and hasAnyAncestor(isDialog()))
@@ -326,7 +326,7 @@ class ConversationJourneyTest {
     @Test fun mutedRoomShowsReasonAndCannotPost() {
         fake.mute = RoomMute(1, "room", 42, null, "Fixture moderation reason")
         content()
-        compose.onNodeWithText("Posting muted: Fixture moderation reason", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("You can’t post here right now: Fixture moderation reason", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("conversation_composer").assertIsDisplayed().performTextInput("Blocked fixture")
         compose.onNodeWithTag("conversation_send").assertIsDisplayed().assertIsNotEnabled()
         compose.runOnIdle { assertEquals(0, fake.sends) }
