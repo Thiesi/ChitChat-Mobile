@@ -1680,9 +1680,13 @@ class SessionRepository internal constructor(
      * policy: no session-wide wait, and while the server's wait runs the same policy is refused locally (a typed 429
      * with [ApiFailure.localGate], no request). An unknown wait sets no gate. Every other failure, a proxy's 429 included,
      * takes the unchanged session-wide path; so does everything from a call site without a budget.
+     *
+     * [decoration] is for a picture beside a name only: a 429 or 503 for it, whoever sent it, sets no session-wide wait and
+     * no error, because a missing picture mustn't hold up a message. The caller must pause by itself. A 401, a redirect and
+     * everything else are handled as for any other call.
      */
     internal suspend fun <T> authorized(access: SessionAccess, budget: RateBudget? = null,
-        alsoGatedBy: RateBudget? = null, operation: suspend SessionHttp.() -> T): T {
+        alsoGatedBy: RateBudget? = null, decoration: Boolean = false, operation: suspend SessionHttp.() -> T): T {
         lock.withLock {
             // #428: a changed identity cancels (account scoping); a flag set on the same session since openAccess is the
             // typed local refusal, so the caller's line names why and its write is definitely not sent.
@@ -1748,7 +1752,8 @@ class SessionRepository internal constructor(
                     // own paths), so the token stays valid: no refresh needed, nothing cleared, nothing resent.
                     // A password change in flight retires the old sign-in itself, so an old request's 401 isn't news.
                     val replacing = failure.status == 401 && passwordMarker != null
-                    if (active != null && !budgeted && !replacing && (failure.status == 401 || failure.status == 429 || failure.status == 503 ||
+                    val skipped = decoration && (failure.status == 429 || failure.status == 503)
+                    if (active != null && !budgeted && !replacing && !skipped && (failure.status == 401 || failure.status == 429 || failure.status == 503 ||
                             failure.code == "csrf_failed" || failure.kind == FailureKind.REDIRECT)) failLocked(active, failure)
                 }
             }
