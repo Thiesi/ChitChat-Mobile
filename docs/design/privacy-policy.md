@@ -29,7 +29,7 @@ Editorial notes for reviewers are in *italic brackets* and aren't part of the pu
 
 ## Privacy policy for the ChitChat Android app
 
-*Last updated: [DATE OF PUBLICATION]*
+*Last updated: 10 December 2026*
 
 ### The short version
 
