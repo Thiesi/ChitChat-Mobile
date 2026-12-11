@@ -79,7 +79,7 @@ internal fun TestChitChatApp(settings: SettingsViewModel, auth: AuthViewModel, a
     policies: io.github.thiesi.chitchat.feature.policies.PolicyDocumentViewModel? = null,
     guidelines: io.github.thiesi.chitchat.feature.policies.GuidelinesViewModel? = null,
     rulesUpdate: io.github.thiesi.chitchat.feature.policies.RulesUpdateViewModel? = null,
-    recoveryKeys: RecoveryKeyViewModel? = null, passwords: PasswordViewModel? = null,
+    recoveryKeys: RecoveryKeyViewModel? = null, passwords: PasswordViewModel? = null, signInPlaces: SignInPlacesViewModel? = null,
     accountDeletion: AccountDeletionViewModel? = null,
     serverLinks: io.github.thiesi.chitchat.core.server.PendingServerLink? = null,
     linkUi: io.github.thiesi.chitchat.app.ServerLinkViewModel? = null,
@@ -95,12 +95,12 @@ internal fun TestChitChatApp(settings: SettingsViewModel, auth: AuthViewModel, a
     if (traceInput) io.github.thiesi.chitchat.testing.ObserveNativeTextInput {
         ChitChatApp(settings, auth, accountModel, rooms, conversations, realtime = realtime, directInbox = directInbox,
             directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion,
-            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, accountDeletion = accountDeletion,
+            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, accountDeletion = accountDeletion,
             serverLinks = serverLinks, linkUi = linkUi, referrer = referrer)
     } else {
         ChitChatApp(settings, auth, accountModel, rooms, conversations, realtime = realtime, directInbox = directInbox,
             directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion,
-            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, accountDeletion = accountDeletion,
+            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, accountDeletion = accountDeletion,
             serverLinks = serverLinks, linkUi = linkUi, referrer = referrer)
     }
 }

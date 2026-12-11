@@ -1,7 +1,8 @@
-# Change password
+# Change password and Where you're signed in
 
-The first account screen from [account-security.md](../design/account-security.md) ("Password"), in Privacy and security.
-Server contract read at b2791a0 (v3.10.0): `password.php`.
+The first two account screens from [account-security.md](../design/account-security.md) ("Password" and "Sessions"),
+both in Privacy and security. Server contracts read at b2791a0 (v3.10.0): `password.php`, `account/sessions/index.php`,
+`revoke.php` and `revoke-others.php`.
 
 ## Change password
 
@@ -28,15 +29,28 @@ Server contract read at b2791a0 (v3.10.0): `password.php`.
     end the session. The outcome above decides.
   - **Signed out meanwhile:** the phone stays signed out, and the fresh sign-in is logged out too.
 
+## Where you're signed in
+
+- **The row** shows only with an actual `capabilities.signed_in_sessions: true`.
+- **The list** is read on every start and decoded all or nothing (one current row, distinct 43-character IDs, real dates,
+  a positive maximum). Labels are other clients' text: one line, control and format characters stripped, never a link.
+  The first line is `device_label` or else `client_hint`. Activity is coarse (last hour, today, yesterday, a date),
+  because the server updates it only every few minutes.
+- **Sign out** on another row and **Sign out everywhere else** each ask first and are one POST; the second goes through
+  `withStepUp`. Whatever the answer, the list is read again and is the truth: an already gone place counts as signed out,
+  a lost answer says so above the fresh list, and a definite refusal reads nothing. Both use the `SESSIONS_MANAGEMENT` budget.
+- Leaving the screen or a genuine background cancels what's running; a configuration change doesn't. A proof dialog still
+  waiting for its code survives a background, so the code can be read in an authenticator app.
+
 ## Not built yet
 
-Where you're signed in (its protocol and decoding are here, its screen follows), Set a password for a provider-only account, and the "You were signed out from another device" wording for a phone that
+Set a password for a provider-only account, and the "You were signed out from another device" wording for a phone that
 someone signed out from elsewhere (it still shows the ordinary ended screen).
 
 ## Evidence
 
 `SessionRepositoryTest` (the change's outcomes, the race with the old sign-in's end, signing out meanwhile),
-`SignInSecurityViewModelTest` (the view model, decoding), `AccountSignInPresentationTest` (the screen and the
+`SignInSecurityViewModelTest` (view models, decoding, activity), `AccountSignInPresentationTest` (both screens and the
 notice, light and dark, at 100% and 200%; captures `account-*` in `recovery-presentation`),
 `RecoveryKeySettingsJourneyTest` (the change through the real root). No live account was used: a
 password change on a real server is the owner's phone check.

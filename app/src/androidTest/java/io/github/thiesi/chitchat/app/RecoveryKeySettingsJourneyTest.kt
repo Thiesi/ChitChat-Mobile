@@ -92,10 +92,11 @@ class RecoveryKeySettingsJourneyTest {
     }
     private val keys = RecoveryKeyViewModel(accounts)
     private val passwords = io.github.thiesi.chitchat.feature.account.PasswordViewModel(accounts)
+    private val places = io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel(accounts)
 
     private fun signedIn(status: RecoveryKeyStatus, undelivered: Boolean = false) {
         compose.runOnUiThread { compose.activity.setContent { Box(Modifier.fillMaxSize()) {
-            TestChitChatApp(settings, auth, recoveryKeys = keys, passwords = passwords)
+            TestChitChatApp(settings, auth, recoveryKeys = keys, passwords = passwords, signInPlaces = places)
         } } }
         compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.ANONYMOUS }
         compose.runOnIdle {
@@ -141,6 +142,7 @@ class RecoveryKeySettingsJourneyTest {
     @Test fun aChangedPasswordLandsOnRoomsWithOneNotice() {
         signedIn(RecoveryKeyStatus.Known(true, newDate))
         openPrivacy()
+        assertFalse("Only a server that lists sign-ins gets the row", exists("places_row"))
         compose.onNodeWithTag("password_row").performScrollTo().performClick()
         compose.waitUntil(5_000) { exists("password_screen") }
         compose.onNodeWithTag("password_current").performScrollTo().performTextReplacement("old-fixture-value")

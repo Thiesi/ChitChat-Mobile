@@ -166,6 +166,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     guidelines: io.github.thiesi.chitchat.feature.policies.GuidelinesViewModel? = null,
     recoveryKeys: io.github.thiesi.chitchat.feature.account.RecoveryKeyViewModel? = null,
     passwords: io.github.thiesi.chitchat.feature.account.PasswordViewModel? = null,
+    signInPlaces: io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel? = null,
     receivedImages: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel? = null,
     rulesUpdate: io.github.thiesi.chitchat.feature.policies.RulesUpdateViewModel? = null,
     accountDeletion: io.github.thiesi.chitchat.feature.account.AccountDeletionViewModel? = null,
@@ -778,6 +779,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 AccountScreen(account, session, auth::refresh, installation = installationLabel(session, state.settings.server?.value),
                                     onRecoveryKey = recoveryKeys?.let { { nav.navigate(RECOVERY_KEY_ROUTE) { launchSingleTop = true } } },
                                     onPassword = passwords?.let { { nav.navigate(PASSWORD_ROUTE) { launchSingleTop = true } } },
+                                    onPlaces = signInPlaces?.let { { nav.navigate(SIGN_IN_PLACES_ROUTE) { launchSingleTop = true } } },
                                     focusExport = focusExport, onExportFocused = { destination.savedStateHandle[FOCUS_EXPORT_KEY] = false })
                                 typingPreferences?.let { TypingPreferenceCard(it, session, auth::refresh) }
                                 // Last in Privacy and security (PL, D2); nothing new starts under the update state.
@@ -809,6 +811,11 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
                                         it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
                                     unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty())
+                            }
+                        }
+                        composable(SIGN_IN_PLACES_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && signInPlaces != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.account.SignInPlacesScreen(signInPlaces, session)
                             }
                         }
                         composable(RECOVERY_KEY_ROUTE) {
@@ -1072,6 +1079,7 @@ private const val DELETE_ACCOUNT_ROUTE = "delete-account"
 private const val FOCUS_EXPORT_KEY = "focus_export"
 private const val SERVER_NEW_ROUTE = "server_new"
 private const val PASSWORD_ROUTE = "password"
+private const val SIGN_IN_PLACES_ROUTE = "sign_in_places"
 private const val FIND_PEOPLE_ROUTE = "find_people"
 // Server documents (O3a2): signed out from Server found, signed in from You (inside the shell).
 private const val POLICY_RULES_ROUTE = "policy/rules"
@@ -1103,6 +1111,7 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
         "account", NOTIFICATION_ACCOUNT_ROUTE -> R.string.you_privacy_security
         RECOVERY_KEY_ROUTE -> R.string.recovery_key_row
         PASSWORD_ROUTE -> R.string.password_change
+        SIGN_IN_PLACES_ROUTE -> R.string.places_title
         DELETE_ACCOUNT_ROUTE -> R.string.delete_account_row
         "notification_settings" -> R.string.notification_settings_title
         FIND_PEOPLE_ROUTE -> R.string.find_people_title
@@ -1125,7 +1134,7 @@ internal val BAR_ROUTES: List<String> = listOf(HOME_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = false) } +
     listOf("server", SERVER_NEW_ROUTE, "settings", YOU_ROUTE, FIND_PEOPLE_ROUTE, "account", DELETE_ACCOUNT_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = true) } +
-    listOf(PASSWORD_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
+    listOf(PASSWORD_ROUTE, SIGN_IN_PLACES_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
         NOTIFICATIONS_ROUTE, SEARCH_ROUTE, "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE, DIRECT_INBOX_ROUTE, DIRECT_THREAD_ROUTE)
 
 /**

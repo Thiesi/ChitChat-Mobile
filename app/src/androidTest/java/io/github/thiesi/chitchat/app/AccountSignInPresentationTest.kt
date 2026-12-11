@@ -25,6 +25,8 @@ import io.github.thiesi.chitchat.core.account.CreatedRecoveryKey
 import io.github.thiesi.chitchat.core.account.PasswordChange
 import io.github.thiesi.chitchat.core.account.PasswordChangedNotice
 import io.github.thiesi.chitchat.core.account.PersonalExport
+import io.github.thiesi.chitchat.core.account.SignInPlace
+import io.github.thiesi.chitchat.core.account.SignInPlaces
 import io.github.thiesi.chitchat.core.account.VerificationMethods
 import io.github.thiesi.chitchat.core.network.SessionUser
 import io.github.thiesi.chitchat.core.session.SessionPhase
@@ -33,17 +35,21 @@ import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.feature.account.PasswordChangedStrip
 import io.github.thiesi.chitchat.feature.account.PasswordScreen
 import io.github.thiesi.chitchat.feature.account.PasswordViewModel
+import io.github.thiesi.chitchat.feature.account.SignInPlacesScreen
+import io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
 import io.github.thiesi.chitchat.testing.showContent
+import java.time.OffsetDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 /**
- * Change password, light and dark at a real font scale of 1 and 2: what it says first, and that a lost answer offers only
- * Check. Captures go to `recovery-presentation`.
+ * Change password and Where you're signed in, light and dark at a real font scale of 1 and 2: what each screen says, that
+ * a sign-out asks first, and that a lost answer offers only Check. Captures go to `recovery-presentation`.
  */
 class AccountSignInPresentationTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -51,10 +57,17 @@ class AccountSignInPresentationTest {
     @After fun reset() { scenario?.close(); FontScaleTestActivity.requestedFontScale = 1f }
 
     private fun text(id: Int, vararg args: Any) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id, *args)
-    private inner class Accounts : AccountOperations {
+    private val phone = place("a", true, "ChitChat app on Android", null)
+    private val laptop = place("b", false, "Firefox on Windows", null)
+    private val tablet = place("c", false, "ChitChat app on Android", "Kitchen tablet")
+    private fun place(id: String, current: Boolean, hint: String, label: String?) = SignInPlace(id, current,
+        OffsetDateTime.parse("2026-11-02T10:00:00+00:00"), OffsetDateTime.parse("2026-11-20T10:00:00+00:00"), hint, label)
+
+    private inner class Accounts(var places: List<SignInPlace> = listOf(phone, laptop, tablet)) : AccountOperations {
         override val session = MutableStateFlow(SessionState(generation = 1, phase = SessionPhase.AUTHENTICATED,
-            user = SessionUser(7, "Viewer", listOf("member"), 1, false), installationName = "The Common Room"))
+            user = SessionUser(7, "Viewer", listOf("member"), 1, false), installationName = "The Common Room", signInPlacesOffered = true))
         var changes = 0
+        val signedOut = mutableListOf<String>()
         override suspend fun open() = object : AccountAccess {
             override fun ensureCurrent() {}
             override suspend fun export(): PersonalExport = error("unused")
@@ -67,6 +80,8 @@ class AccountSignInPresentationTest {
                 session.value = session.value.copy(passwordUnconfirmed = true)
                 return PasswordChange.Unknown
             }
+            override suspend fun signInPlaces() = SignInPlaces(places, 50)
+            override suspend fun signOutPlace(id: String) { signedOut += id; places = places.filterNot { it.id == id } }
         }
     }
 
@@ -77,6 +92,7 @@ class AccountSignInPresentationTest {
         for ((scaleName, scale) in listOf("default" to 1f, "font200" to 2f)) {
             val prefix = "account-${if (dark) "dark" else "light"}-$scaleName"
             password(prefix, scale, dark)
+            places(prefix, scale, dark)
             show(scale, dark) { PasswordChangedStrip(PasswordChangedNotice(pushStopped = true), onNotifications = {}, onDone = {}) }
             compose.onNodeWithTag("password_changed_notifications").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             compose.onNodeWithTag("password_changed_ok").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -114,6 +130,30 @@ class AccountSignInPresentationTest {
     }
 
     private fun enter(tag: String, value: String) = compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(value)
+
+    private fun places(prefix: String, scale: Float, dark: Boolean) {
+        val accounts = Accounts()
+        val model = SignInPlacesViewModel(accounts)
+        val session = accounts.session.value
+        show(scale, dark) { SignInPlacesScreen(model, session) }
+        compose.waitUntil(5_000) { model.state.value.places != null }
+        compose.onNodeWithTag("place_this_phone").assert(hasAnyDescendant(hasText(text(R.string.places_this_phone))) or
+            hasText(text(R.string.places_this_phone)))
+        compose.onNodeWithTag("place_sign_out:a").assertDoesNotExist()
+        compose.onNodeWithText("Kitchen tablet", useUnmergedTree = true).assertExists()
+        capture("$prefix-places", top = "places_screen")
+        for (id in listOf("b", "c")) {
+            compose.onNodeWithTag("place_sign_out:$id").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+            compose.onNodeWithTag("places_dialog_cancel").assertIsDisplayed()
+            compose.onNodeWithTag("places_dialog_confirm").assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) { accounts.signedOut.lastOrNull() == id && model.state.value.let { it.working == null && !it.loading } }
+        }
+        assertEquals(listOf("b", "c"), accounts.signedOut)
+        compose.onNodeWithTag("places_only_here").assertExists()
+        compose.onNodeWithTag("places_sign_out_others").assertDoesNotExist()
+        capture("$prefix-places-empty", top = "places_outcome")
+        assertTrue(model.state.value.places!!.others.isEmpty())
+    }
 
     private fun show(scale: Float, dark: Boolean, content: @Composable () -> Unit) {
         scenario?.close()

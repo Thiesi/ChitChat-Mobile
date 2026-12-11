@@ -56,6 +56,8 @@ class MainActivity : ComponentActivity() {
                 factory = io.github.thiesi.chitchat.feature.account.RecoveryKeyViewModel.factory((application as ChitChatApplication).accounts))
             val passwords: io.github.thiesi.chitchat.feature.account.PasswordViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.feature.account.PasswordViewModel.factory((application as ChitChatApplication).accounts))
+            val signInPlaces: io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel.factory((application as ChitChatApplication).accounts))
             val receivedImages: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel.factory(application,
                     (application as ChitChatApplication).sessions.state, (application as ChitChatApplication).attachmentDownloads,
@@ -125,7 +127,7 @@ class MainActivity : ComponentActivity() {
             ChitChatApp(model, auth, account, rooms, conversations, directInbox = directInbox, directThread = directThread, messageTargets = targets,
                 realtime = (application as ChitChatApplication).realtime, typingPreferences = typing, ignores = ignores,
                 notifications = notifications, search = search, profiles = profiles, completion = completion, pushSettings = pushSettings, pushPhone = pushPhone,
-                pushTaps = pushTaps.taps, policies = policies, guidelines = guidelines, recoveryKeys = recoveryKeys, passwords = passwords, receivedImages = receivedImages, rulesUpdate = rulesUpdate,
+                pushTaps = pushTaps.taps, policies = policies, guidelines = guidelines, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, receivedImages = receivedImages, rulesUpdate = rulesUpdate,
                 accountDeletion = accountDeletion,
                 // Server prefill P1: the process's pending link (from LinkEntryActivity) and its UI state.
                 serverLinks = (application as ChitChatApplication).serverLinks,
