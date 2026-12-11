@@ -199,6 +199,9 @@ fun DirectInboxScreen(model: DirectInboxViewModel, thread: DirectThreadViewModel
                 items(drafts.values.toList(), key = { "draft:${it.peer}" }) { draft ->
                     DraftRow(draft, ready, onOpen = { onSelect(draft.peer) }) { if (isCurrentEntry()) discard = draft }
                 }
+                if (state.inbox == null && state.busy) item(key = "loading") {
+                    io.github.thiesi.chitchat.core.ui.LoadingRows(io.github.thiesi.chitchat.core.theme.Lantern.person, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                }
                 val conversations = state.inbox?.conversations.orEmpty()
                 if (conversations.isNotEmpty() && (drafts.isNotEmpty() || state.results.isNotEmpty()))
                     item(key = "conversations") { ListSection(stringResource(R.string.dm_conversations)) }
@@ -620,7 +623,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                         contentPadding = PaddingValues(horizontal = 16.dp)) {
                         item("older") { if (state.mayHaveOlder) TextButton(onClick = model::older, enabled = !state.busy && !state.stale) {
                             Text(stringResource(R.string.conversation_older))
-                        } }
+                        }
+                        else if (state.busy && !state.loaded && state.messages.isEmpty()) io.github.thiesi.chitchat.core.ui.LoadingBubbles(Modifier.padding(top = 8.dp)) }
                         if (state.loaded && state.messages.isEmpty()) item("empty") {
                             Text(when {
                                 !state.latestWindow || state.newerAvailable -> stringResource(R.string.dm_empty_range)
@@ -936,7 +940,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
 private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadState, attention: DirectAttention?,
     ready: Boolean, inDetails: Boolean = false, dismiss: () -> Unit = {}, onAuthorCheck: (DirectAuthorUnknown) -> Unit,
     onReactionCheck: (DirectReactionUnknown) -> Unit) {
-    if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    // A first load shows its placeholders in the transcript instead.
+    if (state.busy && (state.loaded || inDetails)) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (state.anchorLost) Text(stringResource(R.string.conversation_anchor_unavailable))
     if (state.incompleteRange) Text(stringResource(R.string.conversation_range_unavailable))
     state.error?.let { InlineError(directError(it)) }
