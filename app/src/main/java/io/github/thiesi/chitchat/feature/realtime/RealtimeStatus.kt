@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.realtime
 
-import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.realtime.RealtimeState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.ui.ChoiceSheet
+import io.github.thiesi.chitchat.core.ui.SheetEdge
+import io.github.thiesi.chitchat.core.ui.SheetRow
 import io.github.thiesi.chitchat.core.ui.noBreakDateTime
 import java.time.ZoneId
 import java.time.format.FormatStyle
@@ -62,13 +61,9 @@ fun AnnouncementCard(state: RealtimeState, dismiss: (Long) -> Unit, modifier: Mo
             }
         }
     }
-    if (expanded) AlertDialog(onDismissRequest = { expanded = false },
-        title = { Text(stringResource(R.string.realtime_notice_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(noBreakDateTime(notice.createdAt.atZone(ZoneId.systemDefault()), FormatStyle.SHORT, FormatStyle.SHORT))
-                Text(notice.text)
-            }
-        }, confirmButton = { TextButton(onClick = { dismiss(notice.id) }) { Text(stringResource(R.string.realtime_dismiss_notice)) } },
-        dismissButton = { TextButton(onClick = { expanded = false }) { Text(stringResource(R.string.back)) } }, modifier = Modifier.lanternDialogEdge())
+    if (expanded) ChoiceSheet(stringResource(R.string.realtime_notice_title), "announcement_sheet", { expanded = false },
+        subtitle = noBreakDateTime(notice.createdAt.atZone(ZoneId.systemDefault()), FormatStyle.SHORT, FormatStyle.SHORT)) {
+        Text(notice.text, Modifier.padding(horizontal = SheetEdge, vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
+        SheetRow(R.drawable.ic_check, stringResource(R.string.realtime_dismiss_notice), { dismiss(notice.id) }, "announcement_dismiss")
+    }
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,20 +31,36 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.conversation.MessagePerson
 import io.github.thiesi.chitchat.core.conversation.MessageReaction
 import io.github.thiesi.chitchat.core.formatting.MessageInline
 import io.github.thiesi.chitchat.core.media.AttachmentPickFilters
 import io.github.thiesi.chitchat.core.media.PhotoPickerFilter
 import io.github.thiesi.chitchat.core.media.UploadRateLimit
+import io.github.thiesi.chitchat.core.network.SessionUser
 import io.github.thiesi.chitchat.core.profile.BasicProfile
 import io.github.thiesi.chitchat.core.profile.ProfileSnapshot
 import io.github.thiesi.chitchat.core.reactions.ReactionEmoji
+import io.github.thiesi.chitchat.core.rooms.CreateRoom
+import io.github.thiesi.chitchat.core.rooms.RoomInfo
+import io.github.thiesi.chitchat.core.rooms.RoomOperations
+import io.github.thiesi.chitchat.core.session.SessionPhase
+import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.ui.ReceivedFiles.dm
+import io.github.thiesi.chitchat.core.ui.ReceivedFiles.roomMessage
+import io.github.thiesi.chitchat.feature.conversation.ConversationScreen
+import io.github.thiesi.chitchat.feature.conversation.ConversationViewModel
+import io.github.thiesi.chitchat.feature.direct.DirectThreadScreen
+import io.github.thiesi.chitchat.feature.direct.DirectThreadViewModel
 import io.github.thiesi.chitchat.feature.profile.ProfileDialog
 import io.github.thiesi.chitchat.feature.profile.ProfileState
+import io.github.thiesi.chitchat.feature.rooms.RoomsScreen
+import io.github.thiesi.chitchat.feature.rooms.RoomsViewModel
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
 import io.github.thiesi.chitchat.testing.showContent
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -127,6 +144,30 @@ class ChoiceSheetPresentationTest {
             show(scale, dark) { ProfileDialog(ProfileState(snapshot = ProfileSnapshot(BasicProfile(8, "Maya", "2025-03-14T10:00:00+00:00", "Moderator",
                 false, false, null, false), 42, false)), canRefresh = true, onRefresh = {}, onClose = {}, onReport = {}) }
             capture("$prefix-profile")
+
+            val rooms = RoomsViewModel(Rooms())
+            show(scale, dark) { RoomsScreen(rooms, {}, {}) }
+            compose.waitUntil(5_000) { rooms.state.value.loaded && !rooms.state.value.busy }
+            compose.onNodeWithTag("rooms_directory").performScrollToNode(hasTestTag("room_row:42"))
+            compose.onNodeWithTag("room_row:42").performClick()
+            compose.waitUntil(5_000) { rooms.state.value.selected != null && !rooms.state.value.busy }
+            capture("$prefix-room")
+            compose.runOnIdle { rooms.cancel() }
+
+            // The real screens: a room's and a direct conversation's Details, each opened by its own button.
+            val room = ConversationViewModel(ReceivedRooms(ReceivedFiles.session()).apply { messages = listOf(roomMessage(3, BODY)) })
+            show(scale, dark) { ConversationScreen(room, 42, {}) }
+            compose.waitUntil(5_000) { room.state.value.loaded && !room.state.value.busy }
+            details(R.string.conversation_details, "conversation_details_sheet"); capture("$prefix-details-room")
+            for (tag in listOf("conversation_details_refresh", "conversation_details_pings"))
+                compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(52.dp)
+            compose.runOnIdle { room.cancel() }
+            val direct = DirectThreadViewModel(ReceivedDirects(ReceivedFiles.session()).apply { rows = listOf(dm(3, BODY, null)) })
+            show(scale, dark) { DirectThreadScreen(direct, 8, {}) }
+            compose.waitUntil(5_000) { direct.state.value.loaded && !direct.state.value.busy }
+            details(R.string.dm_details, "dm_details_sheet"); capture("$prefix-details-dm")
+            compose.onNodeWithText(text(R.string.dm_retained_edits)).performScrollTo().assertIsDisplayed()
+            compose.runOnIdle { direct.background() }
         }
     }
 
@@ -140,6 +181,18 @@ class ChoiceSheetPresentationTest {
         MessageReaction(ReactionEmoji.HEART.value, listOf(MessagePerson(7, "Viewer"), MessagePerson(8, "Maya"), MessagePerson(9, "Oskar")), true),
         MessageReaction(ReactionEmoji.LAUGH.value, listOf(MessagePerson(9, "Oskar")), false))
 
+    private class Rooms : RoomOperations {
+        override val session = MutableStateFlow(SessionState(generation = 1, phase = SessionPhase.AUTHENTICATED,
+            user = SessionUser(7, "Viewer", listOf("member"), 1, false)))
+        private val room = RoomInfo(42, "kitchen", "The Kitchen", "Recipes, leftovers and what's in the oven", "public", 16, 900, 8, null, false,
+            "read", 0, activeCount = 3, unreadMentionCount = null, lastActivityAt = null)
+        override suspend fun list() = listOf(room)
+        override suspend fun detail(roomId: Long) = room
+        override suspend fun join(roomId: Long) = room
+        override suspend fun leave(roomId: Long) = Unit
+        override suspend fun create(input: CreateRoom) = room
+    }
+
     private fun show(scale: Float, dark: Boolean, content: @Composable () -> Unit) {
         scenario?.close()
         FontScaleTestActivity.requestedFontScale = scale
@@ -152,6 +205,13 @@ class ChoiceSheetPresentationTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    private fun text(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
+
+    private fun details(label: Int, sheet: String) {
+        compose.onNodeWithContentDescription(text(label)).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(sheet).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun capture(name: String) {

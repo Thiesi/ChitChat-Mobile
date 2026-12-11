@@ -381,7 +381,7 @@ class ReplyComposerJourneyTest {
         hideIme()
         compose.onNodeWithContentDescription(text(if (isRoom) R.string.conversation_details else R.string.dm_details)).performNativeTap()
         dialog(R.string.composer_reply_invalid).performScrollTo().assertIsDisplayed()
-        dialog(if (isRoom) R.string.rooms_close else R.string.dm_close).performNativeTap()
+        dialogTag("sheet_close").performNativeTap()
         assertEquals(1, if (isRoom) api.rooms.sends else api.directs.sends)
         assertEquals("Keep rejected answer", if (isRoom) room.state.value.draft else direct.state.value.draft)
         options(); dialogTag("composer_reply_remove").performScrollTo().performNativeTap()
