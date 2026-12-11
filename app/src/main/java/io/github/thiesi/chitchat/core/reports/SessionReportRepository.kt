@@ -16,7 +16,7 @@ internal class SessionReportRepository(private val sessions: SessionRepository) 
     override suspend fun send(expected: SessionState, target: ReportTarget, category: ReportCategory, details: String?): ReportResult {
         if (category.personOnly && target !is ReportTarget.Person) return ReportResult.Invalid
         // Refused before sending: the session's own 429 wait shows as the wait; anything else is Failed. Nothing was sent.
-        val access = try { sessions.openAccess(expected) } catch (failure: ApiFailure) {
+        val access = try { sessions.openAccess(expected, guests = true) } catch (failure: ApiFailure) {
             return if (failure.status == 429) ReportResult.RateLimited(failure.retryAfterSeconds?.takeIf { it > 0 }) else ReportResult.Failed(failure)
         }
         return try {
@@ -32,7 +32,7 @@ internal class SessionReportRepository(private val sessions: SessionRepository) 
     }
 
     override suspend fun personFacts(expected: SessionState, target: ReportTarget.Person): ReportFacts? {
-        val access = sessions.openAccess(expected)
+        val access = sessions.openAccess(expected, guests = true)
         return sessions.authorized(access) { profile(target.userId, target.roomId) }.report
     }
 }
