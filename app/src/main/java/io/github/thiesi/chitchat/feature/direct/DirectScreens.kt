@@ -354,6 +354,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             val lifecycleState by lifecycle.currentStateAsState()
             val window = LocalWindowInfo.current
             var actions by remember { mutableStateOf<MessageActionSelection?>(null) }
+            // The request behind a tap in the actions' reaction row: its picker stays away while that one change is on its way.
+            var quickReaction by remember { mutableStateOf<DirectReactionRequest?>(null) }
             var replyOptions by remember { mutableStateOf<ComposerReply?>(null) }
             var focusReply by remember { mutableStateOf<ComposerReply?>(null) }
             val composerFocus = remember { FocusRequester() }
@@ -827,6 +829,14 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                             actions = null; focus.clearFocus()
                         }
                     } }, canReact = message?.let { model.canBeginReactions(displayedSession, peer, it) } == true,
+                    quickReactions = message?.takeIf { !it.deleted }?.let { original -> io.github.thiesi.chitchat.core.ui.QuickReactions(original.reactions,
+                        displayedSession.user?.id ?: 0, model.canBeginReactions(displayedSession, peer, original)) { emoji, selected ->
+                        // One explicit Add or Remove through the picker's own path. The picker shows only if it can't be done at once.
+                        if (actions === request && interactive() && model.beginReactions(displayedSession, peer, original)) {
+                            actions = null; focus.clearFocus()
+                            model.state.value.reactionDialog?.request?.let { quickReaction = it; model.setReaction(it, emoji, selected) }
+                        }
+                    } }, excerpt = message?.body,
                     links = links, onOpenLink = { target ->
                         if (actions === request && interactive() && message != null &&
                             model.canUseMessage(displayedSession, peer, message) && links.any { it.target == target }) {
@@ -877,7 +887,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                 R.string.rate_wait_mutations, R.string.rate_wait_mutations_unknown, "author_rate_line", parity = state.mutationLimitRepeats % 2 == 1,
                 drawnPadding = slot.padding, modifier = slot.modifier, onShown = slot.onShown) })
             }
-            state.reactionDialog?.takeIf { paneInteractive() }?.let { dialog ->
+            state.reactionDialog?.takeIf { paneInteractive() && !(state.busy && quickReaction === it.request) }?.let { dialog ->
                 val request = dialog.request
                 val current = model.reactionCurrentRow(request)
                 val pending = state.reactionUnknown?.takeIf { it.peerId == peer && it.messageId == request.original.id }

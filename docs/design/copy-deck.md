@@ -262,6 +262,8 @@ technical-lead sign-off, and the affected tests are listed.
     and guest invite links." (`preview_limit` keeps its prefix), and `profile_read_only` is gone.
   - **Profile pictures** (2026-12-11): both disclosures now read "Not in the app yet: guest invite links."
     (`preview_limit` keeps its prefix), and `profile_read_only` is gone. The picture page's copy is `picture_*`.
+  - **Choice sheets** (2026-12-11): spoken-only labels on the message sheet's reaction row, "Add reaction: {name}" and
+    "Remove your reaction: {name}" (`reaction_quick_*`). A sheet's X is spoken as "Close".
   - **Received files F6** (PL, 2026-11-20): two spoken-only labels on the viewer's image, with no visible copy, hint or
     first-use note. "Show controls" (`viewer_show_controls`) is its click action while the chrome is hidden. "Hide
     controls" (`viewer_hide_controls`) is a custom action while the chrome is shown and can hide.
