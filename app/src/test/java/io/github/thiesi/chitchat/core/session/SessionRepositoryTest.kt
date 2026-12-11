@@ -4230,7 +4230,7 @@ class SessionRepositoryTest {
         assertEquals("Alice", sent(request, "username")); assertFalse(request.body!!.utf8().contains("password"))
         val state = sessions.state.value
         assertEquals(SessionPhase.AUTHENTICATED, state.phase); assertNull(state.pendingSignUp)
-        assertFalse("This account never has a recovery key", state.recoveryKeyUndelivered)
+        assertNull("This account never has a recovery key", state.recoveryKeyUndelivered)
     }
 
     @Test fun aTakenUsernameKeepsTheSignUpAndAnExpiredOneStartsAgain() = runTest {
