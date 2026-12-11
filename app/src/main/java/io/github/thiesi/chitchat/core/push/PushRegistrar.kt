@@ -306,7 +306,8 @@ class PushRegistrar(
                 (apps.installed() + listOfNotNull(apps.google())).any { it.packageName == note.distributor }
         }
         if (!possible) { withContext(io) { local.forgetResume() }; return }
-        withContext(io) { apps.choose(note.distributor) }
+        // Used up before anything is tried, so a start that can't happen now isn't tried again at the next session change.
+        withContext(io) { local.forgetResume(); apps.choose(note.distributor) }
         start(state)
     }
 

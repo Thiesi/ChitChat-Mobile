@@ -83,7 +83,8 @@ class PushRegistrarTest {
         override fun installed() = here.map { PushDistributor(it, it) }
         override fun google() = if (playServices) PushDistributor("app.itself", "Google") else null
         override fun current(): String? = null
-        override fun choose(packageName: String) { chosen += packageName }
+        @Volatile var whenChosen: () -> Unit = {}
+        override fun choose(packageName: String) { whenChosen(); chosen += packageName }
     }
     private class Note(@Volatile var note: PushResume?) : PushResumeStore {
         override fun read() = note
@@ -104,11 +105,12 @@ class PushRegistrarTest {
     /** #437 */
     @Test fun theSamePersonsNextSignInSetsNotificationsUpAgainOnce() = runTest {
         val note = Note(PushResume(origin(), 7, "org.delivery")); val apps = Apps(listOf("org.other", "org.delivery"))
+        var noteLeft: Boolean? = null; apps.whenChosen = { noteLeft = note.note != null }
         returning(note, apps)
         awaitReal { connector.registered.isNotEmpty() }
         assertEquals(listOf("org.delivery"), apps.chosen)
         assertEquals(listOf(vault.record!!.instance to vapid), connector.registered)
-        assertNull(note.note)
+        assertNull(note.note); assertEquals("Used up before the first step, so no failure repeats it", false, noteLeft)
         server.enqueue(json(offered(user))); sessions.refresh()
         kotlinx.coroutines.withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) }
         assertEquals("Once", 1, connector.registered.size)
