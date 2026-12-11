@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.app
 
+import androidx.compose.ui.semantics.SemanticsActions
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -240,7 +241,9 @@ class PasswordResetJourneyTest {
         compose.waitUntil(5_000) { exists("forgot_password") }
         assertFalse("Never the static line", exists("forgot_password_static"))
         assertFalse("Nothing was tapped yet", exists("forgot_password_check_failed"))
-        compose.onNodeWithTag("sign_in_username").performTextReplacement("Alice")
+        // Set without focus: performTextReplacement also asks for the keyboard, and on API 36 it finished opening between
+        // the scroll and the tap, which then missed the moved button (PR #490; the race #298 suspected).
+        compose.onNodeWithTag("sign_in_username").performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Alice")) }
         compose.onNodeWithTag("forgot_password").performScrollTo().performClick()
         compose.waitUntil(5_000) { exists("forgot_password_check_failed") }
         assertEquals("The visit's own and the tap's", 2, sessions.discoveries); assertFalse(exists("reset_form"))
