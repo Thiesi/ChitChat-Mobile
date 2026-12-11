@@ -157,11 +157,14 @@ internal fun ShellBar(tabs: List<ShellTab>, current: ShellTab, unread: Int?, cou
 @Composable
 internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: String?, pushAvailable: Boolean,
     onNotifications: () -> Unit, onAppearance: () -> Unit, onAccount: () -> Unit, onChangeServer: () -> Unit,
-    onLicences: () -> Unit, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null) {
+    onLicences: () -> Unit, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null,
+    onChooseUsername: (() -> Unit)? = null) {
     @Composable fun Row(text: Int, tag: String, onClick: () -> Unit) =
         LanternTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) { Text(stringResource(text)) }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         session.user?.let { user -> ProfileHeader(user.username, user.roles) }
+        if (onChooseUsername != null && session.requiredUsername != null && !session.updateRequired)
+            Row(R.string.username_choose_title, "you_choose_username", onChooseUsername)
         Column {
             if (pushAvailable) Row(R.string.notification_settings_open, "notification_settings_open", onNotifications)
             Row(R.string.appearance, "you_appearance", onAppearance)

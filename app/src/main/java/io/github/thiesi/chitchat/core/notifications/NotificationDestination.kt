@@ -12,6 +12,8 @@ sealed interface NotificationDestination {
     data object DirectInbox : NotificationDestination
     data object Account : NotificationDestination
     data object Registration : NotificationDestination
+    /** `/choose-username.php`: a moderator required a new username (username-change.md). */
+    data object ChooseUsername : NotificationDestination
 }
 
 /** Consume actual server links only. Unknown links never become arbitrary browser/API intents. */
@@ -23,7 +25,7 @@ fun notificationDestination(server: ServerAddress, link: String?): NotificationD
         (raw.isAbsolute && !raw.scheme.equals("https", true)) || (!raw.isAbsolute && !link.startsWith('/'))) return null
     // Do not let URL normalization turn traversal/encoded page paths into recognized routes.
     val path = raw.rawPath.orEmpty().ifEmpty { "/" }
-    if (path !in setOf("/", "/account.php", "/messages.php")) return null
+    if (path !in setOf("/", "/account.php", "/messages.php", "/choose-username.php")) return null
     val origin = server.value.toHttpUrl()
     val url = origin.resolve(link) ?: return null
     if (url.scheme != origin.scheme || url.host != origin.host || url.port != origin.port ||
@@ -34,6 +36,7 @@ fun notificationDestination(server: ServerAddress, link: String?): NotificationD
         ?.toLongOrNull()?.takeIf { it > 0 }
     return when (path) {
         "/account.php" -> NotificationDestination.Account.takeIf { keys.isEmpty() }
+        "/choose-username.php" -> NotificationDestination.ChooseUsername.takeIf { keys.isEmpty() }
         "/messages.php" -> {
             if (keys.isEmpty()) return NotificationDestination.DirectInbox
             if (keys.any { it !in setOf("user_id", "peer_name", "message_id", "with") } ||

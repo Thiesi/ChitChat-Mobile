@@ -116,7 +116,7 @@ fun DeleteAccountScreen(model: AccountDeletionViewModel, session: SessionState, 
     onExportFirst: () -> Unit, onCancel: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) model.leave() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) model.background() }
     DisposableEffect(model) { onDispose { if (activity?.isChangingConfigurations != true) model.leave() } }
     var confirming by rememberSaveable { mutableStateOf(false) }
     val restore = stringResource(R.string.onboarding_restore)

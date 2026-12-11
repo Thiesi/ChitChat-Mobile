@@ -41,6 +41,13 @@ interface AccountAccess {
      * `403 step_up_required` is thrown, for `withStepUp`.
      */
     suspend fun closeAccount(): ClosureResult = error("Not supported by this fixture")
+    /** One `password.php` POST, never resent. Once started it always settles, even if the caller is cancelled. */
+    suspend fun changePassword(current: String, next: String): PasswordChange = error("Not supported by this fixture")
+    /** Where the account is signed in: a GET. */
+    suspend fun signInPlaces(): SignInPlaces = error("Not supported by this fixture")
+    suspend fun signOutPlace(id: String): Unit = error("Not supported by this fixture")
+    /** Throws `403 step_up_required` for `withStepUp`. */
+    suspend fun signOutOtherPlaces(): Int = error("Not supported by this fixture")
 }
 
 interface AccountOperations {
@@ -48,6 +55,8 @@ interface AccountOperations {
     suspend fun open(): AccountAccess
     /** Go there or Not now on "didn't reach this phone": the notice ends for this runtime (PL O4a2b). */
     suspend fun dismissRecoveryKeyNotice(expected: SessionState) {}
+    /** "Password changed" was read: the notice leaves memory. */
+    suspend fun dismissPasswordChanged(expected: SessionState) {}
     /** Check after an Unknown deletion: one session read, never a resend (D1, TL C2). */
     suspend fun checkClosure() {}
     /** Done on a deletion outcome, or starting again after "wasn't deleted": it leaves memory (D1, TL C4). */

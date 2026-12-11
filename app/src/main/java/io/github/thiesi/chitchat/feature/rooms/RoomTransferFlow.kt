@@ -94,6 +94,13 @@ internal class RoomTransferFlow(
         load()
     }
 
+    /** The app stopped: a proof still waiting for its code stays (it may be in an authenticator app); the rest is [retire]. */
+    fun background() {
+        val value = mutable.value
+        if (value?.methods != null && !value.verificationBusy) return
+        retire()
+    }
+
     /** Dialog closed, navigation, background or another account: drop everything and fence late results. */
     fun retire() {
         sequence++; job?.cancel(); job = null

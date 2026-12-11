@@ -42,9 +42,16 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun AccountScreen(model: AccountViewModel, session: SessionState, onRefresh: () -> Unit, installation: String = "",
-    onRecoveryKey: (() -> Unit)? = null, focusExport: Boolean = false, onExportFocused: () -> Unit = {}) {
-    // The sign-in group: the Recovery key row first (recovery-key.md, O4a2b). Nothing new starts under the update state.
-    if (onRecoveryKey != null && !session.updateRequired) RecoveryKeyRow(session, installation, onRecoveryKey)
+    onRecoveryKey: (() -> Unit)? = null, onPassword: (() -> Unit)? = null, onPlaces: (() -> Unit)? = null, focusExport: Boolean = false, onExportFocused: () -> Unit = {}) {
+    // The sign-in group: password, recovery key, where you're signed in. Nothing new starts under the update state. Only an
+    // account with a password has a known recovery-key status (password-recovery.md), so the password row needs it too.
+    if (!session.updateRequired) {
+        if (onPassword != null && session.recoveryKey is io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known)
+            AccountRow(stringResource(R.string.password_change), null, "password_row", onPassword)
+        if (onRecoveryKey != null) RecoveryKeyRow(session, installation, onRecoveryKey)
+        if (onPlaces != null && session.signInPlacesOffered)
+            AccountRow(stringResource(R.string.places_title), stringResource(R.string.places_row), "places_row", onPlaces)
+    }
     // Retire the system picker registration too, not only its network action, on account changes.
     key(session.generation, session.user?.id, session.user?.sessionVersion) { AccountContent(model, session, onRefresh, focusExport, onExportFocused) }
 }

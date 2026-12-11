@@ -94,8 +94,8 @@
     <string name="session_refresh_needed">That didn\'t go through because your session needs a refresh. Tap Refresh session, then try again.</string>
     <!-- #426: where Refresh session isn't on screen (a dialog over the status slot). -->
     <string name="session_refresh_needed_short">That didn\'t go through because your session needs a refresh.</string>
-    <!-- #438: 403 username_change_required; the server offers the change on its website (choose-username.php). -->
-    <string name="username_change_refused">Choose a new username before you write again. You can do that on your server’s website. You can still read everything.</string>
+    <!-- 403 username_change_required: the chooser opens by itself; this line stays at the refused write. -->
+    <string name="username_change_refused">Choose a new username to write. You can still read everything.</string>
     <string name="session_not_ready">Nothing was sent: still connecting to the server. Try again in a moment.</string>
     <!-- #442 (PL): a read refused while the session is still connecting. -->
     <string name="session_not_ready_plain">Still connecting to the server. Try again in a moment.</string>
@@ -372,7 +372,7 @@
     <string name="notifications_refresh">Refresh</string>
     <string name="notifications_latest">Latest</string>
     <string name="notifications_mark_all">Mark all as read</string>
-    <string name="notifications_mark_read">Mark as read</string>
+    <string name="notifications_mark_read">Mark as read: %1$s</string>
     <string name="notifications_unread">Unread</string>
     <string name="notifications_empty">Nothing here yet. Mentions and pings will show up here.</string>
     <string name="notifications_empty_range">Nothing left in this older part. Latest brings you back to the newest.</string>
@@ -808,6 +808,76 @@
     <string name="recovery_key_reset_note">Your old key no longer works, and your other devices were signed out.</string>
     <string name="recovery_key_go_there">Go there</string>
     <string name="recovery_key_not_now">Not now</string>
+
+    <!-- Change password and Where you're signed in (docs/milestones/account-sign-in.md). -->
+    <string name="password_change">Change password</string>
+    <string name="password_change_lead">Changing your password signs you out on all your other devices. Your recovery key keeps working.</string>
+    <string name="password_change_push">Notifications on this phone turn off, and you can turn them on again afterwards.</string>
+    <string name="password_change_drafts">Unsent messages on this phone are cleared.</string>
+    <string name="password_current">Current password</string>
+    <string name="password_current_wrong">That’s not your current password.</string>
+    <string name="password_new_rules">At least 12 characters, without your username in it.</string>
+    <string name="password_show">Show passwords</string>
+    <string name="password_changing">Changing your password…</string>
+    <string name="password_not_changed">Your password wasn’t changed. Try again.</string>
+    <string name="password_unknown_lead">Not sure your password changed.</string>
+    <string name="password_unknown_body">The server’s answer didn’t arrive. Check again once you’re connected.</string>
+    <string name="password_check">Check</string>
+    <string name="password_maybe_changed_lead">Your password may have changed.</string>
+    <string name="password_maybe_changed_body">Sign in with the new one first. If it doesn’t work, use the old one.</string>
+    <string name="password_changed">Password changed. Your other devices were signed out.</string>
+    <string name="password_changed_push">Password changed. Your other devices were signed out, and notifications on this phone are off.</string>
+    <string name="password_changed_ok">OK</string>
+    <string name="password_changed_turn_on">Turn notifications on</string>
+    <string name="places_title">Where you’re signed in</string>
+    <string name="places_row">See your other devices and sign them out</string>
+    <string name="places_lead">Your account is signed in here. This doesn’t show whether a device is online right now.</string>
+    <string name="places_this_phone">This phone</string>
+    <string name="places_only_here">You’re not signed in anywhere else.</string>
+    <string name="places_signed_in">Signed in %1$s</string>
+    <string name="places_active_hour">Active in the last hour · signed in %1$s</string>
+    <string name="places_active_today">Active today · signed in %1$s</string>
+    <string name="places_active_yesterday">Active yesterday · signed in %1$s</string>
+    <string name="places_active_on">Last active %1$s · signed in %2$s</string>
+    <string name="places_sign_out_named">Sign out %1$s</string>
+    <string name="places_signing_out">Signing out…</string>
+    <string name="places_sign_out_title">Sign out %1$s?</string>
+    <string name="places_sign_out_body">It will need to sign in again, and its notifications stop.</string>
+    <string name="places_sign_out_others">Sign out everywhere else</string>
+    <string name="places_sign_out_others_title">Sign out everywhere else?</string>
+    <string name="places_sign_out_others_body">Every other device will need to sign in again, and their notifications stop.</string>
+    <string name="places_step_up_title">Confirm it’s you to sign out your other devices</string>
+    <string name="places_signed_out">Signed out.</string>
+    <string name="places_signed_out_none">Nothing else was signed in.</string>
+    <plurals name="places_signed_out_count">
+        <item quantity="one">Signed out of %1$d other place.</item>
+        <item quantity="other">Signed out of %1$d other places.</item>
+    </plurals>
+    <string name="places_unconfirmed">The server’s answer didn’t arrive. This is how the list looks now.</string>
+    <string name="places_load_failed">Couldn’t load where you’re signed in.</string>
+    <string name="places_try_again">Try again</string>
+    <string name="places_limit">%1$s remembers a limited number of sign-ins (%2$d). A new one can sign out the one you’ve used least recently.</string>
+
+    <!-- Choose a new username (play-readiness.md "Required username change"). -->
+    <string name="username_choose_title">Choose a new username</string>
+    <string name="username_choose_from">From %1$s’s moderators</string>
+    <string name="username_choose_no_reason">%1$s’s moderators asked you to choose a different username.</string>
+    <string name="username_choose_body">For now, your username is %1$s. Choose a new one to keep writing. You can still read everything.</string>
+    <string name="username_choose_previous">Until you choose, you can still sign in with your previous username.</string>
+    <string name="username_choose_field">New username</string>
+    <string name="username_choose_policy">3–32 characters: letters (a–z), numbers, dots, underscores or hyphens. Start with a letter or number.</string>
+    <string name="username_choose_invalid">Use 3–32 letters (a–z), numbers, dots, underscores or hyphens, starting with a letter or number.</string>
+    <string name="username_choose_taken">That username isn’t available. Try a different one.</string>
+    <string name="username_choose_unknown">Not sure your new username was saved.</string>
+    <string name="username_choose_not_changed">Your username wasn’t changed. Try again.</string>
+    <string name="username_choose_save">Save</string>
+    <string name="username_rate_wait">You’ve tried a lot of usernames recently. Try again in %1$s.</string>
+    <string name="username_rate_wait_unknown">You’ve tried a lot of usernames recently. Try again later.</string>
+    <string name="username_banner">Choose a new username to send messages.</string>
+    <string name="username_banner_choose">Choose</string>
+    <string name="username_saved">Your username is now %1$s.</string>
+    <string name="username_not_needed">You don’t need to choose a new username any more.</string>
+    <string name="username_already_chosen">You’ve already chosen a new username.</string>
 
     <!-- Password reset with the recovery key (recovery-key.md "Forgot your password?", O4b2). -->
     <string name="forgot_password">Forgot password?</string>
