@@ -50,6 +50,9 @@ class SignInMethodsViewModel(private val operations: AccountOperations) : ViewMo
     val stepUp = gate.prompt
     private var identity = operations.session.value.identity()
     private var job: Job? = null
+    /** A disconnect is on its way to the server. It's never cut off, only no longer shown once the screen is left. */
+    private var sending = false
+    private var left = false
 
     init {
         viewModelScope.launch {
@@ -62,6 +65,7 @@ class SignInMethodsViewModel(private val operations: AccountOperations) : ViewMo
 
     /** Opening the screen, returning to it, or Try again. */
     fun load() {
+        left = false
         if (mutable.value.working != null || mutable.value.loading || !ready()) return
         begin { read(operations.open()) }
     }
@@ -79,7 +83,11 @@ class SignInMethodsViewModel(private val operations: AccountOperations) : ViewMo
         val methods = mutable.value.methods ?: return
         if (methods.isLast(provider.id) || methods.connected.none { it.provider.id == provider.id }) return
         act(provider) { access ->
-            withStepUp({ access.disconnect(provider.id) }, { gate.await(access) })
+            withStepUp({ sending = true; try { access.disconnect(provider.id) } finally { sending = false } }, {
+                // Refused for want of a proof, so nothing changed, and nobody is here to give one.
+                if (left) { reset(); throw CancellationException("The screen was left") }
+                gate.await(access)
+            })
             MethodsOutcome.Disconnected(provider.label)
         }
     }
@@ -88,7 +96,7 @@ class SignInMethodsViewModel(private val operations: AccountOperations) : ViewMo
 
     /** Cancel, in the dialog or while the browser is waited for: nothing was changed. */
     fun cancel() {
-        if (mutable.value.working == null) return
+        if (mutable.value.working == null || sending) return
         stop()
         mutable.value = mutable.value.copy(working = null)
     }
@@ -99,15 +107,20 @@ class SignInMethodsViewModel(private val operations: AccountOperations) : ViewMo
         leave()
     }
 
+    /** A change already sent still settles, and the list is read again after it. */
     fun leave() {
+        if (sending) { left = true; return }
         stop()
-        mutable.value = SignInMethodsUiState(methods = mutable.value.methods)
+        reset()
     }
+
+    private fun reset() { mutable.value = SignInMethodsUiState(methods = mutable.value.methods) }
 
     private fun ready() = identity != null && operations.session.value.let { it.identity() == identity && !it.updateRequired }
 
     private fun act(provider: SignInProvider, request: suspend (AccountAccess) -> MethodsOutcome) {
         if (mutable.value.working != null || !ready()) return
+        left = false
         job?.cancel() // A list read in flight would show the list from before.
         mutable.value = mutable.value.copy(working = provider.id, loading = false, outcome = null, loadError = null)
         begin {
