@@ -132,6 +132,7 @@ import io.github.thiesi.chitchat.feature.targets.MessageTargetViewModel
 import io.github.thiesi.chitchat.feature.targets.ReplyPreview
 import io.github.thiesi.chitchat.feature.targets.RequestedMessageMarker
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
@@ -356,6 +357,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             var actions by remember { mutableStateOf<MessageActionSelection?>(null) }
             // The request behind a tap in the actions' reaction row: its picker stays away while that one change is on its way.
             var quickReaction by remember { mutableStateOf<DirectReactionRequest?>(null) }
+            // Only for that change: what follows in the picker (checking the history, a fresh choice) is the picker's own.
+            LaunchedEffect(quickReaction) { if (quickReaction != null) { model.state.first { !it.busy }; quickReaction = null } }
             var replyOptions by remember { mutableStateOf<ComposerReply?>(null) }
             var focusReply by remember { mutableStateOf<ComposerReply?>(null) }
             val composerFocus = remember { FocusRequester() }
