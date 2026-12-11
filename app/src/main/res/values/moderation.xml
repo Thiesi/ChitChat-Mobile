@@ -109,6 +109,7 @@
     <!-- Someone else's room message. -->
     <string name="remove_message_action">Remove message…</string>
     <string name="remove_message_title">Remove this message?</string>
+    <string name="remove_message_quote">“%1$s”</string>
     <string name="remove_message_body">It disappears for everyone in the room, together with its file. %1$s is told that a moderator removed it.</string>
     <string name="remove_message_confirm">Remove</string>
     <string name="remove_message_done">Message removed.</string>
