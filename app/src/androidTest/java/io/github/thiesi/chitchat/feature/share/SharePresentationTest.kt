@@ -96,9 +96,10 @@ class SharePresentationTest {
     private fun show(scale: Float, dark: Boolean, guest: Boolean, content: SharedContent, chosen: (String) -> Unit) {
         scenario?.close()
         val sessions = TestSessions()
-        sessions.state.value = SessionState(generation = 1, phase = if (guest) SessionPhase.GUEST else SessionPhase.AUTHENTICATED,
+        val session = SessionState(generation = 1, phase = if (guest) SessionPhase.GUEST else SessionPhase.AUTHENTICATED,
             server = (ServerAddress.parse("https://chat.example.org/") as AddressResult.Valid).address,
             user = SessionUser(7, "Viewer", listOf(if (guest) "guest" else "member"), 1, guest))
+        sessions.state.value = session
         val api = NativeChatFixtures(sessions)
         val rooms = RoomsViewModel(Places(sessions))
         val inbox = DirectInboxViewModel(object : DirectOperations by api.directs {
@@ -112,7 +113,7 @@ class SharePresentationTest {
             it.onActivity { activity ->
                 assertEquals("A real Configuration font scale", scale, activity.resources.configuration.fontScale)
                 activity.showContent { ChitChatTheme(dark = dark) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    ShareScreen(content, sessions.state.value, rooms, inbox, isCurrentEntry = { true }, onRoom = { chosen("r$it") }, onPerson = { chosen("p$it") })
+                    ShareScreen(content, session, rooms, inbox, isCurrentEntry = { true }, onRoom = { chosen("r$it") }, onPerson = { chosen("p$it") })
                 } } }
             }
         }
