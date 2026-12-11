@@ -95,6 +95,7 @@ class ChitChatApplication : Application() {
     private val roomRepository by lazy { SessionRoomRepository(sessionRepository) }
     val rooms: RoomOperations get() = roomRepository
     val roomOwnership: io.github.thiesi.chitchat.core.rooms.RoomOwnershipOperations get() = roomRepository
+    val roomManagement: io.github.thiesi.chitchat.core.rooms.RoomManagementOperations get() = roomRepository
     val conversations: ConversationOperations by lazy { SessionConversationRepository(sessionRepository) }
     internal val attachmentUploads by lazy { io.github.thiesi.chitchat.core.media.SessionAttachmentRepository(sessionRepository) }
     internal val messageMutations by lazy { SessionMessageMutationRepository(sessionRepository) }

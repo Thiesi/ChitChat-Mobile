@@ -81,7 +81,7 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom: (Long) -> Unit,
-    isCurrentEntry: () -> Boolean = { true }) {
+    onManageRoom: ((Long) -> Unit)? = null, isCurrentEntry: () -> Boolean = { true }) {
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
@@ -189,7 +189,8 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
                 io.github.thiesi.chitchat.feature.auth.installationOf(session)) { roomError(it, refreshShown = false) }
         } else RoomDetailDialog(state, model, canMutate,
             session.user?.roles?.any { it in setOf("super_admin", "admin", "chat_admin", "global_moderator") } == true,
-            onOpenRoom) {
+            onOpenRoom, onManageRoom?.takeIf { state.selected?.let { room ->
+                io.github.thiesi.chitchat.core.rooms.canManageRoom(session.user, room) } == true }) {
             RoomSessionFeedback(session, now, onRefreshSession)
         }
     }
@@ -240,7 +241,7 @@ private fun RoomSessionFeedback(session: SessionState, now: Long, onRefresh: () 
 
 @Composable
 private fun RoomDetailDialog(state: RoomsUiState, model: RoomsViewModel, canMutate: Boolean,
-    canReadPrivate: Boolean, onOpenRoom: (Long) -> Unit, sessionFeedback: @Composable () -> Unit) {
+    canReadPrivate: Boolean, onOpenRoom: (Long) -> Unit, onManageRoom: ((Long) -> Unit)?, sessionFeedback: @Composable () -> Unit) {
     val room = state.selected
     ChoiceSheet(room?.name ?: stringResource(R.string.rooms_details), "room_details_sheet", model::closeDetail, busy = state.busy,
         leading = if (room != null) ({ RoomLantern(room.name, room.id, locked = room.visibility == "private") }) else null) {
@@ -274,6 +275,8 @@ private fun RoomDetailDialog(state: RoomsUiState, model: RoomsViewModel, canMuta
                 Text(stringResource(R.string.rooms_reconcile))
             }
         }
+        if (room != null && onManageRoom != null) SheetRow(R.drawable.ic_people, stringResource(R.string.room_manage),
+            { model.closeDetail(); onManageRoom(room.id) }, "room_manage", enabled = !state.busy)
         if (room != null && room.isMember && room.memberRole != "owner") SheetRow(R.drawable.ic_sign_out, stringResource(R.string.rooms_leave),
             { model.confirmLeave(true) }, "room_leave", enabled = canMutate, destructive = true)
     }
@@ -290,14 +293,13 @@ private fun RoomMetadata(room: RoomInfo) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(stringResource(visibilityLabel(room.visibility)))
-        Text(stringResource(when (room.visibility) { "private" -> R.string.rooms_private_help
-            "unlisted" -> R.string.rooms_unlisted_help; else -> R.string.rooms_public_help }),
+        Text(stringResource(visibilityHelp(room.visibility)),
             style = MaterialTheme.typography.bodyMedium, color = quiet)
     }
     Text(stringResource(R.string.rooms_guest_value, stringResource(guestLabel(room.guestAccess))))
     Text(stringResource(R.string.rooms_age_value, room.minimumAge))
     Text(if (room.inactivityTimeoutSeconds == 0) stringResource(R.string.rooms_no_inactivity)
-        else pluralStringResource(R.plurals.rooms_inactivity_value, room.inactivityTimeoutSeconds, room.inactivityTimeoutSeconds))
+        else stringResource(R.string.rooms_inactivity_value, quietTime(room.inactivityTimeoutSeconds)))
     Text(stringResource(R.string.rooms_identifier, room.id, room.key), style = MaterialTheme.typography.bodyMedium, color = quiet)
 }
 
@@ -376,9 +378,11 @@ private fun RoomFeedback(state: RoomsUiState, uncertainShown: Boolean = false) {
     }?.let { Text(stringResource(it)) }
 }
 
-private fun visibilityLabel(value: String) = when (value) { "private" -> R.string.rooms_private
+internal fun visibilityHelp(value: String) = when (value) { "private" -> R.string.rooms_private_help
+    "unlisted" -> R.string.rooms_unlisted_help; else -> R.string.rooms_public_help }
+internal fun visibilityLabel(value: String) = when (value) { "private" -> R.string.rooms_private
     "unlisted" -> R.string.rooms_unlisted; else -> R.string.rooms_public }
-private fun guestLabel(value: String) = when (value) { "read" -> R.string.rooms_guest_read
+internal fun guestLabel(value: String) = when (value) { "read" -> R.string.rooms_guest_read
     "write" -> R.string.rooms_guest_write; else -> R.string.rooms_guest_none }
 
 @Composable
@@ -401,7 +405,7 @@ internal fun roomError(failure: ApiFailure, refreshShown: Boolean = true): Strin
 }
 
 @Composable
-private fun roomErrorCode(code: String?) = stringResource(when (code) {
+internal fun roomErrorCode(code: String?) = stringResource(when (code) {
     "invalid_room_id", "validation_error" -> R.string.rooms_invalid_id
     "room_not_found", "room_forbidden" -> R.string.rooms_unavailable
     "invitation_required" -> R.string.rooms_invitation_required

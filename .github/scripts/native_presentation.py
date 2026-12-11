@@ -136,7 +136,8 @@ RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded
 GUIDELINES_DESTINATION = ROOT / "app/build/reports/androidTests/guidelines-presentation"
 GUIDELINES_NAME = re.compile(r"guidelines-(light|dark)-(default|font200)-((plain|rules|outdated)(-actions)?|create(-dialog)?)[.]png|"
     r"guest-(light|dark)-(default|font200)-(explainer|agreement|you|ended|question)[.]png")
-FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|joined|failed|uncertain)[.]png")
+FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|joined|failed|uncertain)[.]png|"
+    r"manage-room-(light|dark)-(default|font200)-(list|member|remove|unsure|settings|settings-guests|invite)[.]png")
 ONBOARDING_NAME = re.compile(r"onboarding-(light|dark)-(default|font200)-(welcome|address|foundtop|found|failure|found-termsprivacy|found-all)[.]png")
 UPDATE_DESTINATION = ROOT / "app/build/reports/androidTests/update-presentation"
 UPDATE_NAME = re.compile(r"update-(light|dark)-(default|font200)-(setup|session)(-actions)?[.]png")
@@ -474,15 +475,17 @@ def collect_policy():
 
 
 def collect_find_people():
-    # Find your people (O2b): top, a confirmed row, a definite and an uncertain failure; default and 2.0, light and dark.
-    files = list(islice(SOURCE.rglob("ccm-find-people-presentation/*"), 17))
-    if (not files or len(files) > 16 or len({p.name for p in files}) != len(files)
+    # Find your people (O2b): top, a confirmed row, a definite and an uncertain failure; default and 2.0, light and dark (16).
+    # Manage room: the room and its people, one person's choices, removing them, a lost answer, the settings, guests about
+    # to leave, and Invite someone; the same four (28).
+    files = list(islice(SOURCE.rglob("ccm-find-people-presentation/*"), 45))
+    if (not files or len(files) > 44 or len({p.name for p in files}) != len(files)
         or any(FIND_PEOPLE_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous Find your people presentation output")
     FIND_PEOPLE_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, FIND_PEOPLE_DESTINATION / path.name)
-    print(f"Find your people presentation captures collected: {len(files)} of 16.")
+    print(f"Find your people presentation captures collected: {len(files)} of 44.")
 
 
 def collect_guidelines():

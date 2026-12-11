@@ -287,6 +287,8 @@
     <string name="rate_wait_broadcast_short">Send without @room or @here, or try again in %1$s.</string>
     <string name="rate_wait_broadcast_short_unknown">Send without @room or @here, or try again later.</string>
     <!-- #323b3b (PL): message and people search waits, in place of the old search rate line. -->
+    <string name="rate_wait_invites">You\'ve invited a lot of people recently. Try again in %1$s.</string>
+    <string name="rate_wait_invites_unknown">You\'ve invited a lot of people recently. Try again later.</string>
     <string name="rate_wait_search">You\'ve searched a lot recently. Try again in %1$s.</string>
     <string name="rate_wait_search_unknown">You\'ve searched a lot recently. Try again later.</string>
     <!-- #323b2 (PL): edit, delete and reaction waits in their dialogs (full line only). -->
