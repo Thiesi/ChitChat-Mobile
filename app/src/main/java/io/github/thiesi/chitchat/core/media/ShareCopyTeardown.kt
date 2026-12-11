@@ -23,6 +23,8 @@ internal class ShareCopyTeardown(private val push: PushTeardown, private val cop
         return push.retire(origin, userId)
     }
 
+    override fun active() = push.active()
+
     override fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?) {
         push.sessionChanged(origin, userId, signedInAt)
         val current = if (userId != null && signedInAt != null) ShareCopies.accountKey(origin, userId) else null

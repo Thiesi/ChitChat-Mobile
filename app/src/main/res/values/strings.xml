@@ -804,6 +804,27 @@
     <string name="recovery_key_go_there">Go there</string>
     <string name="recovery_key_not_now">Not now</string>
 
+    <!-- Change password (docs/milestones/account-sign-in.md). -->
+    <string name="password_change">Change password</string>
+    <string name="password_change_lead">Changing your password signs you out on all your other devices. Your recovery key keeps working.</string>
+    <string name="password_change_push">Notifications on this phone turn off, and you can turn them on again afterwards.</string>
+    <string name="password_change_drafts">Unsent messages on this phone are cleared.</string>
+    <string name="password_current">Current password</string>
+    <string name="password_current_wrong">That’s not your current password.</string>
+    <string name="password_new_rules">At least 12 characters, without your username in it.</string>
+    <string name="password_show">Show passwords</string>
+    <string name="password_changing">Changing your password…</string>
+    <string name="password_not_changed">Your password wasn’t changed. Try again.</string>
+    <string name="password_unknown_lead">Not sure your password changed.</string>
+    <string name="password_unknown_body">The server’s answer didn’t arrive. Check again once you’re connected.</string>
+    <string name="password_check">Check</string>
+    <string name="password_maybe_changed_lead">Your password may have changed.</string>
+    <string name="password_maybe_changed_body">Sign in with the new one first. If it doesn’t work, use the old one.</string>
+    <string name="password_changed">Password changed. Your other devices were signed out.</string>
+    <string name="password_changed_push">Password changed. Your other devices were signed out, and notifications on this phone are off.</string>
+    <string name="password_changed_ok">OK</string>
+    <string name="password_changed_turn_on">Turn notifications on</string>
+
     <!-- Password reset with the recovery key (recovery-key.md "Forgot your password?", O4b2). -->
     <string name="forgot_password">Forgot password?</string>
     <string name="forgot_password_check_failed">The server didn’t answer. Try again in a moment.</string>
