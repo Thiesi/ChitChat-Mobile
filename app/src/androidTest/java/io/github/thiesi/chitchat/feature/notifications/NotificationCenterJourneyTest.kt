@@ -109,6 +109,8 @@ class NotificationCenterJourneyTest {
         compose.onAllNodesWithText(text(R.string.notifications_link_pending)).onFirst().assertExists()
         compose.onNodeWithText("View message").assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, api.ones.get()); assertEquals(0, api.alls.get()) }
+        // Each entry's button names its entry, so TalkBack never offers the same "Mark as read" twice.
+        at("notification_read:55").assertContentDescriptionEquals("Mark as read: Notice 55")
         click("notification_read:55"); fresh(); readState(55, true)
         compose.runOnIdle { assertEquals(1, api.ones.get()); assertEquals(0, api.alls.get()); assertEquals(7, model.state.value.unreadCount) }
         capture("notification-read.png")

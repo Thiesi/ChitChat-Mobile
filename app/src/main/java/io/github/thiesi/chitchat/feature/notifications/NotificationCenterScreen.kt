@@ -203,7 +203,7 @@ private fun NotificationRow(item: AccountNotification, read: Boolean, time: Stri
             }
         }
         if (!read) IconButton(onClick = onRead, enabled = canRead, modifier = Modifier.padding(end = 4.dp).testTag("notification_read:${item.id}")) {
-            Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.notifications_mark_read))
+            Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.notifications_mark_read, item.title))
         }
     }
 }
