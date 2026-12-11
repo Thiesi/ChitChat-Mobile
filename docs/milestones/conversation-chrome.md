@@ -30,6 +30,9 @@ send rule changed.
   messages is always a part of what the details show.
 - **Check history** is the explicit history check the duplicate-risk choice needs (rooms: `refresh()`, direct messages:
   `latest()`). Neither button of that notice sends anything.
+- The list stays at its very end when the keyboard, a reply or a notice takes space from it (`StayAtEnd`); anywhere else
+  what's being read keeps its place. The pill shows only once nothing of the newest message is in view, and at the end of an
+  older range the list keeps room for it after the last message, so it never takes that message's taps.
 - The pill is the same explicit `latest()` as in the details. It isn't shown in a compact window, is never proof of reading,
   and waits 300 ms so that following a new message doesn't flash it.
 - An empty header measures 0 and gives the wait line nothing (`headerContent` starts at -1, "not measured yet").
