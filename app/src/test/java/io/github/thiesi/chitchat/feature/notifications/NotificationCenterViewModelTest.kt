@@ -220,6 +220,22 @@ class NotificationCenterViewModelTest {
         assertEquals(25, api.pages.last().limit); assertEquals(25, model.state.value.notifications.size)
         assertTrue(model.state.value.loaded); assertFalse(model.state.value.stale)
     }
+    /** #427: the start and the root's first entry both ask for the count. One answer serves both, signed in before or just now. */
+    @Test fun aStartAsksForTheCountOnce() = runTest(dispatcher) {
+        val signedIn = api.session.value
+        api.getGate = CompletableDeferred()
+        model.foreground(center = false); runCurrent(); model.show(signedIn, center = false); runCurrent()
+        api.getGate!!.complete(Unit); runCurrent()
+        assertEquals(1, api.pages.single().limit); assertFalse(model.state.value.countStale)
+        model.show(signedIn, center = false); runCurrent()
+        assertEquals("A later visit asks again", 2, api.pages.size)
+        api.session.value = SessionState(phase = SessionPhase.SIGNED_OUT); runCurrent()
+        model.background(); model.foreground(center = false); runCurrent()
+        api.pages.clear(); api.getGate = CompletableDeferred()
+        api.session.value = signedIn; runCurrent(); model.show(signedIn, center = false); runCurrent()
+        api.getGate!!.complete(Unit); runCurrent()
+        assertEquals("Signing in asks once too", 1, api.pages.size); assertFalse(model.state.value.countStale)
+    }
     @Test fun leavingCenterRetiresAllChoiceAndReadIntentsWithoutClearingTheBoundedBody() = runTest(dispatcher) {
         open(); val selected = choice(); val rows = model.state.value.notifications
         model.show(api.session.value, center = false); runCurrent()

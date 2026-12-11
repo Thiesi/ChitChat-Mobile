@@ -68,10 +68,13 @@ class NotificationCenterViewModel(private val operations: NotificationOperations
     /** Navigation never cancels/replays a read POST. Only the real root entry controls this mode. */
     fun show(expected: SessionState, center: Boolean) {
         if (cleared || expected.noticeIdentity() == null || expected.noticeIdentity() != session.value.noticeIdentity()) return
+        // The root's first entry arrives while the start's own count is still on its way (#427): that answer serves both.
+        val full = centerVisible && centerOwner == expected.noticeIdentity()
+        val counting = !center && !full && belongsTo(expected) && mutable.value.busy && !mutable.value.writing && requested == attempted
         centerVisible = center
         centerOwner = expected.noticeIdentity()
         mutable.value = mutable.value.copy(allChoice = null, stale = true)
-        open(expected)
+        if (!counting) open(expected)
     }
     fun open(expected: SessionState) {
         if (cleared) return
