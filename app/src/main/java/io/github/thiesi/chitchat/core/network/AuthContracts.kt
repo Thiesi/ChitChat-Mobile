@@ -112,7 +112,8 @@ data class InstallationAbout(val paragraphs: List<String>, val language: String?
  */
 internal fun installationAbout(text: kotlinx.serialization.json.JsonElement?, language: kotlinx.serialization.json.JsonElement?): InstallationAbout? {
     fun string(value: kotlinx.serialization.json.JsonElement?) = (value as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
-    val raw = string(text)?.takeIf { it.codePointCount(0, it.length) <= 1000 } ?: return null
+    // A browser form sends its line breaks as CRLF.
+    val raw = string(text)?.takeIf { it.codePointCount(0, it.length) <= 1000 }?.replace("\r\n", "\n")?.replace('\r', '\n') ?: return null
     val paragraphs = raw.split(Regex("\\n[ \\t]*\\n\\s*")).map { part ->
         part.split('\n').map { it.trim(' ', '\t') }.filter(String::isNotEmpty).joinToString("\n")
     }.filter(String::isNotBlank)
