@@ -15,7 +15,10 @@
     <string name="rooms_discoverable">Open rooms</string>
     <string name="rooms_unread">%1$s unread</string>
     <string name="rooms_new">New room</string>
-    <string name="rooms_here_now">%1$d here now</string>
+    <plurals name="rooms_here_now">
+        <item quantity="one">%1$d here now</item>
+        <item quantity="other">%1$d here now</item>
+    </plurals>
     <plurals name="rooms_here_now_spoken">
         <item quantity="one">%1$d person here now</item>
         <item quantity="other">%1$d people here now</item>

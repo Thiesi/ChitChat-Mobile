@@ -212,7 +212,7 @@ private fun RoomRow(room: RoomInfo, preferences: DisplayPreferences?, current: B
     val here = room.activeCount?.takeIf { current && it > 0 }
     val unread = room.unreadCount.takeIf { room.isMember && it > 0 }
     val mentioned = room.isMember && (room.unreadMentionCount ?: 0) > 0
-    val hereText = here?.let { stringResource(R.string.rooms_here_now, it) }
+    val hereText = here?.let { pluralStringResource(R.plurals.rooms_here_now, it, it) }
     val info = room.infoLine.trim().replace('\n', ' ')
     val line = buildAnnotatedString {
         if (hereText != null) {
