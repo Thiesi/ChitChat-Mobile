@@ -1163,7 +1163,7 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
         RECOVERY_KEY_ROUTE -> R.string.recovery_key_row
         PASSWORD_ROUTE -> R.string.password_change
         TWO_STEP_ROUTE -> R.string.two_step_title
-        AUTHENTICATOR_ROUTE -> R.string.authenticator_setup_title
+        AUTHENTICATOR_ROUTE -> R.string.authenticator_title
         SIGN_IN_PLACES_ROUTE -> R.string.places_title
         DELETE_ACCOUNT_ROUTE -> R.string.delete_account_row
         "notification_settings" -> R.string.notification_settings_title

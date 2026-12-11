@@ -140,7 +140,7 @@ private fun KeyPanel(secret: String, account: String, copied: Boolean, onCopy: (
             Text(secret.chunked(4).joinToString(" "), Modifier.testTag("authenticator_key").clearAndSetSemantics { contentDescription = spoken },
                 fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
             Text(account, color = ChitChatTheme.colors.textMuted)
-            LanternOutlinedButton(onClick = onCopy, modifier = Modifier.testTag("authenticator_key_copy")) {
+            LanternOutlinedButton(onClick = onCopy, modifier = Modifier.heightIn(min = 48.dp).testTag("authenticator_key_copy")) {
                 Text(stringResource(R.string.authenticator_key_copy))
             }
             if (copied) Text(stringResource(R.string.authenticator_key_copied), Modifier.testTag("authenticator_key_copied")

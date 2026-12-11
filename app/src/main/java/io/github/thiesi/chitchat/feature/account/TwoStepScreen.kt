@@ -197,7 +197,7 @@ private fun AuthenticatorSection(status: TwoStepStatus, session: SessionState, i
     val colors = ChitChatTheme.colors
     val app = status.authenticator
     Section(stringResource(R.string.authenticator_title), "authenticator_section", actions = {
-        if (app == null) LanternOutlinedButton(onClick = onSetup, enabled = enabled, modifier = Modifier.testTag("authenticator_set_up")) {
+        if (app == null) LanternOutlinedButton(onClick = onSetup, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("authenticator_set_up")) {
             Text(stringResource(R.string.authenticator_set_up))
         } else {
             // A server that can't set one up can't replace one either.

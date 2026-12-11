@@ -898,7 +898,6 @@
     <string name="authenticator_turned_on">Authenticator app turned on.</string>
     <string name="authenticator_removed">Authenticator app removed.</string>
     <string name="authenticator_unavailable">Authenticator codes aren’t available on this server right now. Try again later.</string>
-    <string name="authenticator_setup_title">Set up an authenticator app</string>
     <string name="authenticator_setup_lead">Scan this code with an authenticator app, then enter the 6-digit code it shows.</string>
     <string name="authenticator_setup_replace_lead">Scan this code with the authenticator app on your new phone. Your current one keeps working until you turn this on.</string>
     <string name="authenticator_setup_time">You have 5 minutes to finish.</string>
