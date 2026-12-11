@@ -207,8 +207,8 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
             }
             SessionPhase.GUEST -> Unit // The visit's own screens are in the shell.
             SessionPhase.INVALIDATED -> {
-                // Nothing is lost when only the connection failed: the saved sign-in is still here.
-                Text(stringResource(if (state.retriesAutomatically()) R.string.session_unreachable else R.string.session_not_available),
+                // Nothing is lost when only the server couldn't be asked: the saved sign-in is still here.
+                Text(stringResource(if (state.serverUnreachable()) R.string.session_unreachable else R.string.session_not_available),
                     style = MaterialTheme.typography.titleLarge)
                 // A deletion refused after the session ended for another reason (PL, D2): a caption under the title.
                 io.github.thiesi.chitchat.feature.account.EndedRefusalCaption(state.closure)
