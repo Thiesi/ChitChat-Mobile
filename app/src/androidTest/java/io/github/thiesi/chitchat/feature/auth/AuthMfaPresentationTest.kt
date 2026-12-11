@@ -121,7 +121,10 @@ class AuthMfaPresentationTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                activity.showContent { Box(Modifier.fillMaxSize().testTag("auth_host")) { TestChitChatApp(settings, auth) } }
+                // Setting text can bring a keyboard up at any later moment, and the page then scrolls for it and stays there.
+                // Nothing here is about the keyboard.
+                activity.showContent(setUp = { host -> host.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) }) {
+                    Box(Modifier.fillMaxSize().testTag("auth_host")) { TestChitChatApp(settings, auth) } }
             }
             compose.waitUntil(5_000) { !settings.state.value.loading && exists("onboarding_sign_in") }
             compose.onNodeWithTag("onboarding_sign_in").performScrollTo().performClick()
