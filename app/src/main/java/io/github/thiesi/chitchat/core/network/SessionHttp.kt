@@ -154,6 +154,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.discovery = io.github.thiesi.chitchat.core.session.serverDiscovery(raw.body)
         reply.rules = io.github.thiesi.chitchat.core.policies.userRulesStatus(raw.body)
         reply.recoveryKey = io.github.thiesi.chitchat.core.account.userRecoveryKeyStatus(raw.body)
+        reply.signInPlacesOffered = io.github.thiesi.chitchat.core.account.signInPlacesOffered(raw.body)
         requireValidCsrf(reply.csrfToken)
         reply.user?.let(::requireValidUser)
         reply.ignoredUserIds?.let { incompatibleUnless(it.all { id -> id > 0 } && it.distinct().size == it.size) }
@@ -167,6 +168,30 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         if (restore && ((!reply.mfaRequired && !reply.restored) || (reply.mfaRequired &&
                 (!reply.restorationPending || reply.restored)))) throw ApiFailure(FailureKind.INCOMPATIBLE)
         return reply
+    }
+
+    /**
+     * One `password.php` POST, never resent. The server ends every sign-in of the account, this one included, and answers
+     * with a new one: its cookie, token and session version replace this client's.
+     */
+    suspend fun changePassword(current: String, next: String, csrf: String): AuthReply =
+        auth("password.php", apiJson.encodeToString(PasswordChangeRequest(current, next)), csrf, allowPending = false)
+
+    /** The account's registered sign-ins (signed-in-sessions.md). A GET. */
+    suspend fun signInPlaces(): io.github.thiesi.chitchat.core.account.SignInPlaces =
+        io.github.thiesi.chitchat.core.account.signInPlaces(request("account/sessions/list.php").require200().body)
+
+    /** Signs one other place out. Repeating it is harmless on the server, but nothing here repeats it. */
+    suspend fun revokePlace(id: String, csrf: String) {
+        incompatibleUnless(decode<RevokedPlaceReply>(request("account/sessions/revoke.php",
+            apiJson.encodeToString(RevokePlaceRequest(id)), csrf).require200()).revoked == true)
+    }
+
+    /** Signs every other place out; needs step-up. Returns how many. */
+    suspend fun revokeOtherPlaces(csrf: String): Int {
+        val count = decode<RevokedPlacesReply>(request("account/sessions/revoke-others.php", "{}", csrf).require200()).count
+        incompatibleUnless(count >= 0)
+        return count
     }
 
     suspend fun registrationChallenge(): RegistrationChallenge? {

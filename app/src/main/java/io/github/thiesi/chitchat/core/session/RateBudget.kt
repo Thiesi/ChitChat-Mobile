@@ -107,6 +107,12 @@ enum class RateBudget {
      * before its transaction (:28).
      */
     RECOVERY_KEY_MANAGEMENT,
+
+    /**
+     * `sessions_management`: `public/api/v1/account/sessions/revoke.php:24` and `revoke-others.php:24`, each before the
+     * step-up check and LoginSessionRepository. One shared budget. Listing has none.
+     */
+    SESSIONS_MANAGEMENT,
 }
 
 /**

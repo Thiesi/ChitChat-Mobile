@@ -59,6 +59,7 @@ class RecoveryKeySettingsJourneyTest {
     private val accounts = object : AccountOperations {
         override val session get() = sessions.state
         var posts = 0
+        var changes = 0
         /** The server asks for step-up first (403 step_up_required) while this is set. */
         var stepUp = false
         override suspend fun open(): AccountAccess = object : AccountAccess {
@@ -74,16 +75,27 @@ class RecoveryKeySettingsJourneyTest {
                 sessions.state.value = sessions.state.value.copy(recoveryKey = RecoveryKeyStatus.Known(true, newDate), recoveryKeyUndelivered = null)
                 return CreatedRecoveryKey(RecoveryKey("A7K2-B9QX-C4MZ-D8RT-E2WN-F6HP"), newDate)
             }
+            /** As the server does it: the same person under a fresh sign-in. */
+            override suspend fun changePassword(current: String, next: String): io.github.thiesi.chitchat.core.account.PasswordChange {
+                changes++
+                sessions.state.value = sessions.state.value.let { it.copy(generation = it.generation + 1,
+                    passwordChanged = io.github.thiesi.chitchat.core.account.PasswordChangedNotice(pushStopped = false)) }
+                return io.github.thiesi.chitchat.core.account.PasswordChange.Changed
+            }
+        }
+        override suspend fun dismissPasswordChanged(expected: SessionState) {
+            sessions.state.value = sessions.state.value.copy(passwordChanged = null)
         }
         override suspend fun dismissRecoveryKeyNotice(expected: SessionState) {
             sessions.state.value = sessions.state.value.copy(recoveryKeyUndelivered = null)
         }
     }
     private val keys = RecoveryKeyViewModel(accounts)
+    private val passwords = io.github.thiesi.chitchat.feature.account.PasswordViewModel(accounts)
 
     private fun signedIn(status: RecoveryKeyStatus, undelivered: Boolean = false) {
         compose.runOnUiThread { compose.activity.setContent { Box(Modifier.fillMaxSize()) {
-            TestChitChatApp(settings, auth, recoveryKeys = keys)
+            TestChitChatApp(settings, auth, recoveryKeys = keys, passwords = passwords)
         } } }
         compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.ANONYMOUS }
         compose.runOnIdle {
@@ -124,6 +136,26 @@ class RecoveryKeySettingsJourneyTest {
         compose.runOnIdle { assertFalse("FLAG_SECURE is cleared", secure()); assertNull(keys.state.value.shown) }
         compose.onNodeWithTag("recovery_key_created").assertTextContains("2026", substring = true)
         compose.runOnIdle { assertEquals("Never resent", 1, accounts.posts) }
+    }
+
+    @Test fun aChangedPasswordLandsOnRoomsWithOneNotice() {
+        signedIn(RecoveryKeyStatus.Known(true, newDate))
+        openPrivacy()
+        compose.onNodeWithTag("password_row").performScrollTo().performClick()
+        compose.waitUntil(5_000) { exists("password_screen") }
+        compose.onNodeWithTag("password_current").performScrollTo().performTextReplacement("old-fixture-value")
+        compose.onNodeWithTag("password_new").performScrollTo().performTextReplacement("new-fixture-value")
+        compose.onNodeWithTag("password_confirm").performScrollTo().performTextReplacement("new-fixture-value")
+        // Setting text can bring the keyboard up, and the button is away while it shows (#275); Done puts it down.
+        compose.onNodeWithTag("password_confirm").performImeAction()
+        compose.waitUntil(5_000) { exists("password_submit") }
+        compose.onNodeWithTag("password_submit").performClick()
+        compose.waitUntil(5_000) { exists("password_changed") }
+        assertFalse("The new sign-in starts on Rooms", exists("password_screen"))
+        assertFalse("Notifications weren't on", exists("password_changed_notifications"))
+        compose.onNodeWithTag("password_changed_ok").performClick()
+        compose.waitUntil(5_000) { !exists("password_changed") }
+        compose.runOnIdle { assertEquals(1, accounts.changes) }
     }
 
     @Test fun notSetUpCreatesWithoutADialog() {

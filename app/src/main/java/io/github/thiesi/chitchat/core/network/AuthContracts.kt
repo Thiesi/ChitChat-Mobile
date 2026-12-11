@@ -58,7 +58,28 @@ internal class SessionReply(
     /** `user.recovery_key` (password-recovery.md), attached from the raw body. */
     @kotlinx.serialization.Transient
     var recoveryKey: io.github.thiesi.chitchat.core.account.RecoveryKeyStatus = io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Unknown
+    /** `capabilities.signed_in_sessions` (signed-in-sessions.md), attached from the raw body. */
+    @kotlinx.serialization.Transient
+    var signInPlacesOffered: Boolean = false
 }
+
+/** `POST password.php` (authentication.md). */
+@Serializable
+internal class PasswordChangeRequest(
+    @SerialName("current_password") val currentPassword: String,
+    @SerialName("new_password") val newPassword: String,
+) {
+    override fun toString() = "PasswordChangeRequest(redacted)"
+}
+
+@Serializable
+internal class RevokePlaceRequest(val id: String)
+
+@Serializable
+internal class RevokedPlaceReply(@Serializable(with = StrictJsonBoolean::class) val revoked: Boolean?)
+
+@Serializable
+internal class RevokedPlacesReply(@SerialName("revoked_count") val count: Int)
 
 /**
  * The server's accessibility feedback address (`accessibility_feedback.url`, P-221), presence-gated: an `https` URL
