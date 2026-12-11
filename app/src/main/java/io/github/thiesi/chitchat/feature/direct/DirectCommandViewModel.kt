@@ -65,6 +65,9 @@ class DirectCommandViewModel(private val operations: DirectOperations) : ViewMod
     /** The conversation already holds something unsent. */
     fun unsent(found: DirectCommand) { if (mutable.value === found) mutable.value = found.next(DirectCommandStep.UNSENT) }
 
+    /** The person went on typing: what was looked up belonged to the earlier text, even if they type it again. */
+    fun edited(roomId: Long, draft: String) { if (mutable.value?.let { it.roomId == roomId && it.draft != draft } == true) clear() }
+
     /** Opened, edited, or the room was left: nothing opens later on its own. */
     fun clear() { job?.cancel(); job = null; mutable.value = null }
 
