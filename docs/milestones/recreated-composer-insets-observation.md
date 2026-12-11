@@ -4,6 +4,29 @@ Status: the bounded investigation is stopped under
 [issue69/6728241370](https://github.com/Thiesi/ChitChat-Mobile/issues/69#issuecomment-6728241370).
 PR133's final scope is theme/manifest-guard hygiene; no keyboard fix is claimed.
 
+## Cause and fix (2026-12-11)
+
+`Activity.recreate()` relaunches the Activity but keeps the old window's decor view. On API 35 that decor then pads its
+content by the system bars and the keyboard itself, so Compose reads an IME inset of 0 while the keyboard is up. The
+layout still fits above the keyboard; only the inset Compose sees is wrong.
+
+Measured once each on the pinned API 35 image, with no retry (diagnostic commits 828ec9a2 and 8bbd3d1d, never merged). The
+values are the padding of the decor's content parent with the keyboard shown:
+
+| New Activity through | Hosts | Content parent's padding | Compose IME inset |
+|---|---|---|---|
+| none yet (first launch) | test host, content set in `onCreate` | 0 / 0 | 259 |
+| `Activity.recreate()`, four times each | the same two | 24 / 259 | 0 |
+| none yet, then `recreate()` four times | `MainActivity` | 0 / 0, then 24 / 259 | not measured |
+| text size, rotation and dark mode, there and back | `MainActivity` | 0 / 0 every time | not measured |
+
+Asking for new insets or toggling `decorFitsSystemWindows` after `recreate()` changed nothing.
+
+So the changes people make on a phone build a new decor and aren't affected, and the app itself never calls `recreate()`.
+The journey is about rotation ("Rotation draft"), so it now turns the display and back (`testing/RotateAndBack.kt`). Its
+actions, its positive Compose inset predicate and its 5000 ms deadlines are unchanged. Use that helper for any journey that
+opens the keyboard after a recreation. The sections below are the earlier record and stay as they were written.
+
 ## Final hygiene scope
 
 The Compose library explicitly assigns its ComponentActivity a platform Light theme,
