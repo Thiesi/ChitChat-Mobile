@@ -87,7 +87,7 @@ class AuthMfaPresentationTest {
 
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     private fun fieldText(): String = compose.onNodeWithTag("mfa_code").fetchSemanticsNode().config
-        .getOrElse(androidx.compose.ui.semantics.SemanticsProperties.EditableText) { null }?.text.orEmpty()
+        .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.EditableText)?.text.orEmpty()
 
     /** Enters a fixture code by semantics (no keyboard in a capture fixture, #294) and taps Continue once. */
     private fun submitCode() {

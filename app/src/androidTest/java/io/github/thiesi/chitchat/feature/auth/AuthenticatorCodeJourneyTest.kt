@@ -51,7 +51,7 @@ class AuthenticatorCodeJourneyTest {
 
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     private fun text(tag: String): String = compose.onNodeWithTag(tag).fetchSemanticsNode().config
-        .getOrElse(SemanticsProperties.EditableText) { null }?.text.orEmpty()
+        .getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
     private fun label(tag: String): String = compose.onNodeWithTag(tag).fetchSemanticsNode().config
         .getOrElse(SemanticsProperties.Text) { emptyList() }.joinToString("") { it.text }
 
