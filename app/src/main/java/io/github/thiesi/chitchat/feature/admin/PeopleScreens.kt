@@ -201,7 +201,7 @@ private fun PersonRow(person: DirectoryPerson, session: SessionState, onOpen: (L
     ListRow(person.username, buildAnnotatedString {
         if (role != null) { withStyle(steward) { append(role) }; append(" · ") }
         if (person.ban != null || person.mute != null) withStyle(alert) { append(line) } else append(line)
-    }, listOfNotNull(person.username, role, spoken).joinToString(", "), "person:${person.id}", onClick = { onOpen(person.id) }) {
+    }, listOfNotNull(person.username, role, spoken).joinToString(", "), "person:${person.id}", wholeLine = true, onClick = { onOpen(person.id) }) {
         Pebble(person.username, person.id, size = 48.dp)
     }
 }
