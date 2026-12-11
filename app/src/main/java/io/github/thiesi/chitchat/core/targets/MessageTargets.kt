@@ -6,7 +6,6 @@ import io.github.thiesi.chitchat.core.direct.DirectContext
 import io.github.thiesi.chitchat.core.direct.DirectPage
 import io.github.thiesi.chitchat.core.direct.validatedDirectPrivacy
 import io.github.thiesi.chitchat.core.network.ApiFailure
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.flow.StateFlow
 
@@ -33,7 +32,7 @@ class TargetRequest internal constructor(internal val original: SessionState, va
     fun matches(current: SessionState) = owner != null && owner == current.targetOwner()
 }
 internal data class TargetOwner(val server: String?, val generation: Long, val user: Long, val version: Int)
-internal fun SessionState.targetOwner() = user?.takeIf { phase == SessionPhase.AUTHENTICATED && !it.guest }
+internal fun SessionState.targetOwner() = user?.takeIf { signedIn }
     ?.let { TargetOwner(server?.value, generation, it.id, it.sessionVersion) }
 
 /** GET evidence, not a chat viewport/read proof. Consumers must recheck scope/current policy. */

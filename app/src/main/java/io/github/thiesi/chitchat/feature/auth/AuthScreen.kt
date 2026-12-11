@@ -186,10 +186,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 LanternOutlinedButton(onClick = model::refresh, enabled = !state.busy && !waiting) { Text(stringResource(R.string.refresh_session)) }
                 LanternOutlinedButton(onClick = model::signOut) { Text(stringResource(R.string.sign_out)) }
             }
-            SessionPhase.GUEST -> {
-                Text(stringResource(R.string.guest_detected))
-                LanternOutlinedButton(onClick = model::signOut) { Text(stringResource(R.string.end_guest_visit)) }
-            }
+            SessionPhase.GUEST -> Unit // The visit's own screens are in the shell.
             SessionPhase.INVALIDATED -> {
                 Text(stringResource(R.string.session_not_available), style = MaterialTheme.typography.titleLarge)
                 // A deletion refused after the session ended for another reason (PL, D2): a caption under the title.
