@@ -555,6 +555,11 @@
     <string name="message_search_submit">Search messages</string>
     <string name="message_search_cancel">Cancel search</string>
     <string name="message_search_options">Search details and privacy</string>
+    <string name="message_search_here">Search in this room</string>
+    <string name="message_search_in_room">In %1$s</string>
+    <string name="message_search_in_this_room">In this room</string>
+    <string name="message_search_everywhere">Search everywhere</string>
+    <string name="message_search_room_gone">This room isn’t available any more. Search again to look everywhere.</string>
     <string name="message_search_all">All</string>
     <string name="message_search_rooms">Rooms</string>
     <string name="message_search_direct_scope">Direct</string>
@@ -773,6 +778,8 @@
     <string name="onboarding_create_account">Create my account</string>
     <string name="onboarding_sign_in">I already have one, sign in</string>
     <string name="onboarding_restore">Restore a closed account</string>
+    <!-- The installation's own words for people who aren't signed in (sign_in_description). -->
+    <string name="onboarding_about">About %1$s</string>
     <string name="onboarding_privacy_line">Your server hosts your conversations. Messages are not end-to-end encrypted.</string>
     <string name="onboarding_sign_in_title">Welcome back</string>
     <string name="find_people_title">Find your people</string>

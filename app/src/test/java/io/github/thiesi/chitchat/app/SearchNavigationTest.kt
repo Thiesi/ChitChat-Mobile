@@ -22,6 +22,11 @@ class SearchNavigationTest {
         assertTrue(matchesSearchScope(session, fields.getValue("generation").toLong(), fields.getValue("viewer").toLong(),
             fields.getValue("version").toInt(), fields["server"]))
     }
+    @Test fun aRoomsSearchCarriesOnlyTheRoomsId() {
+        val route = checkNotNull(searchRoute(session, 42))
+        assertEquals(checkNotNull(searchRoute(session)) + "&room=42", route)
+        assertNull(searchRoute(session.copy(phase = SessionPhase.GUEST, user = session.user!!.copy(guest = true)), 42))
+    }
     @Test fun everyChangedOwnershipComponentRejectsARestoredSearchRoute() {
         val originalUser = checkNotNull(session.user)
         for (replacement in listOf(session.copy(generation = 13), session.copy(user = originalUser.copy(id = 8)),

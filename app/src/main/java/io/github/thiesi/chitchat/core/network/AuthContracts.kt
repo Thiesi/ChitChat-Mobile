@@ -48,6 +48,9 @@ internal class SessionReply(
     @SerialName("accessibility_feedback") val accessibilityFeedback: kotlinx.serialization.json.JsonElement? = null,
     /** Read leniently (policies.md): missing means unknown; see [io.github.thiesi.chitchat.core.policies.policyDiscovery]. */
     val policies: kotlinx.serialization.json.JsonElement? = null,
+    /** Read leniently (session.md, ChitChat v3.17.0); see [installationAbout]. */
+    @SerialName("sign_in_description") val about: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("sign_in_description_lang") val aboutLanguage: kotlinx.serialization.json.JsonElement? = null,
 ) {
     /** The server-update facts of this body (server-update.md), attached by [SessionHttp.bootstrap]; never decoded. */
     @kotlinx.serialization.Transient
@@ -99,6 +102,22 @@ internal class RevokedPlaceReply(@Serializable(with = StrictJsonBoolean::class) 
 
 @Serializable
 internal class RevokedPlacesReply(@SerialName("revoked_count") val count: Int)
+
+/** What an installation says about itself to people who aren't signed in: plain text in paragraphs, and its language. */
+data class InstallationAbout(val paragraphs: List<String>, val language: String?)
+
+/**
+ * `sign_in_description` (session.md): the administrator's plain text, at most 1,000 characters. Paragraphs end at blank
+ * lines and a single line break stays one, as on the website; never Markdown, HTML or links. Anything else is no text.
+ */
+internal fun installationAbout(text: kotlinx.serialization.json.JsonElement?, language: kotlinx.serialization.json.JsonElement?): InstallationAbout? {
+    fun string(value: kotlinx.serialization.json.JsonElement?) = (value as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+    val raw = string(text)?.takeIf { it.codePointCount(0, it.length) <= 1000 } ?: return null
+    val paragraphs = raw.split(Regex("\\n[ \\t]*\\n\\s*")).map { part ->
+        part.split('\n').map { it.trim(' ', '\t') }.filter(String::isNotEmpty).joinToString("\n")
+    }.filter(String::isNotBlank)
+    return if (paragraphs.isEmpty()) null else InstallationAbout(paragraphs, string(language)?.takeIf { it == "de" || it == "en" })
+}
 
 /**
  * The server's accessibility feedback address (`accessibility_feedback.url`, P-221), presence-gated: an `https` URL

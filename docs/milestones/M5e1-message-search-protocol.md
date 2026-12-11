@@ -45,12 +45,16 @@ From the [v3.10.0 contract](https://github.com/Thiesi/ChitChat/blob/b2791a0/docs
   two cues, never colour alone, and no underline, because underline means "link". The row's text keeps 4.5:1 on
   `presenceWash` in light, dark and pure black (`LanternTest`). TalkBack reads the excerpt as plain text with no
   added speech.
-- **`room_id`** (protocol only, no native entry point yet). `MessageSearchRequest.roomId` is sent as `room_id` only
+- **`room_id`**, behind **Search in this room** in a room's details. `MessageSearchRequest.roomId` is sent as `room_id` only
   when set.
   - Locally, a non-positive ID, or Direct scope with a room, is a `400 validation_error` that never reaches the
     server.
   - A room the caller can't search answers `404 room_not_found`, which is kept as that typed `ApiFailure`.
   - A filtered response must contain only that room's messages; anything else is `INCOMPATIBLE`.
-  - A "Search in this room" entry from the room details sheet needs its own small design (presentation lead) and
-    follows separately.
+  - The search screen opens with one chip, "In {room}", in place of All, Rooms and Direct. Its ✕ searches everywhere
+    again: the query stays, nothing is sent, and what's shown keeps saying where it was found.
+  - The route carries the room's ID only. The name comes from the room list in memory; without it the chip says "In this
+    room".
+  - `404 room_not_found` ends the room's search, says so and keeps the query. It offers no retry.
+  - Search never looks inside one direct conversation: the server has no such filter.
 

@@ -170,13 +170,15 @@ fun ConversationScreen(model: ConversationViewModel, roomId: Long, onRefreshSess
     onTopic: ((String) -> Unit)? = null,
     /** `/dm`: finds the person; [onDirect] then opens their conversation, or refuses because something unsent is there. */
     directCommands: DirectCommandViewModel? = null, onDirect: ((MessagePerson, String) -> Boolean)? = null,
+    /** Search in this room, offered in Details. */
+    onSearch: (() -> Unit)? = null,
     isCurrentEntry: () -> Boolean = { true }) {
     val session by model.session.collectAsStateWithLifecycle()
     val displayedSession = session
     key(roomId, session.server, session.generation, session.user?.id, session.user?.sessionVersion) {
         LaunchedEffect(roomId) { model.open(roomId, expected = displayedSession) }
         ConversationContent(model, roomId, onRefreshSession, ignores, targets, obscured, onStopped, onProfile, completion, completionEntryId, isCurrentEntry, images, isEntryCurrent, onJoin, onManage,
-            onTopic, directCommands, onDirect)
+            onTopic, directCommands, onDirect, onSearch)
     }
 }
 
@@ -186,7 +188,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     onStopped: ((owner: Any) -> Unit)?, onProfile: ((Long) -> Boolean)?, completion: CompletionViewModel?, completionEntryId: String,
     isCurrentEntry: () -> Boolean, images: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel?, isEntryCurrent: () -> Boolean,
     onJoin: (() -> Unit)?, onManage: (() -> Unit)?, onTopic: ((String) -> Unit)?, directCommands: DirectCommandViewModel?,
-    onDirect: ((MessagePerson, String) -> Boolean)?) {
+    onDirect: ((MessagePerson, String) -> Boolean)?, onSearch: (() -> Unit)?) {
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val displayedSession = session // Freeze callback origin; delegated Flow values can change before recomposition.
@@ -1024,6 +1026,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             if (!state.atLatest || !state.latestWindow || state.newerAvailable) SheetRow(R.drawable.ic_arrow_down,
                 stringResource(if (state.latestWindow && state.newerAvailable) R.string.conversation_jump_new else R.string.conversation_latest),
                 { close(); model.latest() }, "conversation_details_latest", enabled = ready && !state.busy)
+            if (onSearch != null) SheetRow(R.drawable.ic_search, stringResource(R.string.message_search_here), { close(); onSearch() },
+                "conversation_details_search", enabled = state.loaded)
             SheetRow(R.drawable.ic_refresh, stringResource(R.string.conversation_refresh), { close(); model.refresh() },
                 "conversation_details_refresh", enabled = ready && !state.busy)
             SheetRow(R.drawable.ic_ping, stringResource(R.string.conversation_pings), { close(); pingsOpen = true },

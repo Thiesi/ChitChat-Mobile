@@ -119,6 +119,8 @@ data class PublicSession(
     val browserSignIn: Boolean = false,
     /** The server takes passkeys from apps (mfa.md), and this phone can use them. */
     val passkeys: Boolean = false,
+    /** The installation's own words about itself (session.md), or null for none. */
+    val about: io.github.thiesi.chitchat.core.network.InstallationAbout? = null,
 )
 
 data class SessionState(
@@ -2275,7 +2277,8 @@ class SessionRepository internal constructor(
         lockdown.copy(message = lockdown.message?.take(500)),
         io.github.thiesi.chitchat.core.network.accessibilityFeedbackUrl(accessibilityFeedback),
         io.github.thiesi.chitchat.core.policies.policyDiscovery(policies), guestVisitsOffered, browserSignInOffered,
-        passkeys = appPasskeysOffered && this@SessionRepository.passkeys.supported)
+        passkeys = appPasskeysOffered && this@SessionRepository.passkeys.supported,
+        about = io.github.thiesi.chitchat.core.network.installationAbout(about, aboutLanguage))
 
     /** The account scope a request starts in; a refusal counts only if that exact scope is still the current one. */
     private data class RefusalScope(val generation: Long, val userId: Long)

@@ -28,7 +28,9 @@ Welcome) is deferred to the Fable overhaul. Find your people is O2b.
      one, sign in** (`onboarding_sign_in`; the outlined secondary when Create is shown, otherwise the one filled
      primary); **Restore a closed account** (`onboarding_restore`); **Use a different
      server** (`onboarding_other_server`, step 2 with the field empty).
-   - Below the choices: the privacy line, the preview disclosure, and the P-221 accessibility feedback footer.
+   - Below the choices: what the installation says about itself (`sign_in_description`, ChitChat v3.17.0), headed "About
+     {name}", when it has such a text. Plain text in the website's paragraphs, with the language it was written in for
+     TalkBack; Markdown, HTML and addresses stay as typed. Then the privacy line, the preview disclosure, and the P-221 accessibility feedback footer.
    - No guest entry (M7). The privacy-policy link (O3a) and Forgot password (O4b) follow with their slices.
 4. **The forms:** today's sign-in, registration and restore forms (P-53 behaviour unchanged). Flow selection moved to
    Server found. Back (system, or the visible `onboarding_back`) returns to the chooser. Sign in is titled "Welcome

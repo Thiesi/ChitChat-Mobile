@@ -928,15 +928,16 @@ class PresentationGateTests(unittest.TestCase):
             Path("rate-room-send-unknown-light-default.png"), Path("rate-room-conversation-light-default.png"),
             Path("rate-room-send-twoline-light-font200-details.png"), Path("rate-room-send-light-font200-landscape-after-tap.png"),
             Path("rate-broadcast-dark-font200.png"), Path("rate-broadcast-unknown-light-default.png"), Path("rate-fit-log.txt"),
-            Path("rate-search-messages-light-default.png"), Path("rate-search-people-light-default.png")]
+            Path("rate-search-messages-light-default.png"), Path("rate-search-people-light-default.png"),
+            Path("rate-search-room-light-font200.png")]
         self.rate_files(files)
         self.assertEqual(4, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.RATE_DESTINATION / path.name)
-        self.assertEqual(14, self.copy.call_count) # Twelve captures, the fit log and the completion capture.
+        self.assertEqual(15, self.copy.call_count) # Thirteen captures, the fit log and the completion capture.
 
     def test_excess_ambiguous_or_foreign_rate_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"rate-room-send-light-default-{n}.png") for n in range(30)],
+        for files in ([Path(f"rate-room-send-light-default-{n}.png") for n in range(33)],
             [Path("a/rate-room-ping-light-default.png"), Path("b/rate-room-ping-light-default.png")],
             # Not taken: a dark ping, a DM landscape shot, a 150% send.
             [Path("rate-room-ping-dark-default.png")], [Path("rate-dm-send-light-font200-landscape-ime.png")],
@@ -1067,15 +1068,16 @@ class PresentationGateTests(unittest.TestCase):
     def test_onboarding_captures_are_copied_and_keep_the_original_status(self):
         self.results(7)
         files = [Path("onboarding-light-default-welcome.png"), Path("onboarding-dark-font200-found.png"),
-            Path("onboarding-dark-default-found-termsprivacy.png"), Path("onboarding-light-font200-found-all.png")]
+            Path("onboarding-dark-default-found-termsprivacy.png"), Path("onboarding-light-font200-found-all.png"),
+            Path("onboarding-light-default-about.png")]
         self.onboarding_files(files)
         self.assertEqual(7, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.ONBOARDING_DESTINATION / path.name)
-        self.assertEqual(5, self.copy.call_count)
+        self.assertEqual(6, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_onboarding_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"onboarding-light-default-welcome-{n}.png") for n in range(24)],
+        for files in ([Path(f"onboarding-light-default-welcome-{n}.png") for n in range(27)],
             [Path("a/onboarding-dark-default-found.png"), Path("b/onboarding-dark-default-found.png")], [Path("other-app.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.onboarding_files(files)
             self.assertEqual(0, runner.main())

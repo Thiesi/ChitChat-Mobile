@@ -7,7 +7,7 @@ enum class MessageSearchScope(val wireValue: String) { ALL("all"), ROOMS("rooms"
 
 /**
  * Immutable private query, sent only in a POST body. The server normalizes/validates its syntax.
- * [roomId] (v3.10.0, #283) limits the search to one room with scope All or Rooms; protocol only, no native entry yet.
+ * [roomId] (v3.10.0, #283) limits the search to one room with scope All or Rooms.
  */
 class MessageSearchRequest(val query: String, val scope: MessageSearchScope = MessageSearchScope.ALL,
     val limit: Int = 25, val offset: Int = 0, val roomId: Long? = null)
