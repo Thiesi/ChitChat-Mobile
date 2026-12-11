@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasText
@@ -133,9 +134,11 @@ class AuthenticatorCodeJourneyTest {
         compose.onNodeWithTag("reset_key").performScrollTo().performTextReplacement("a7k2b9qx-c4mz-d8rt-e2wn-f6hp")
         compose.onNodeWithTag("reset_password").performScrollTo().performTextReplacement("a new fixture password")
         compose.onNodeWithTag("reset_confirmation").performScrollTo().performTextReplacement("a new fixture password")
-        compose.waitUntil(5_000) { exists("reset_submit") }
+        // O4b2: the reset form's action block is absent while the IME is up, so the keyboard closes first (as
+        // PasswordResetJourneyTest.fillAndSubmit).
         Espresso.closeSoftKeyboard()
-        compose.onNodeWithTag("reset_submit").performClick()
+        compose.waitUntil(5_000) { exists("reset_submit") }
+        compose.onNodeWithTag("reset_submit").assertIsEnabled().performClick()
         compose.waitUntil(5_000) { exists("reset_mfa") }
     }
 
