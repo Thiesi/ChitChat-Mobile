@@ -74,9 +74,9 @@ jobs:
 
   journey:
     runs-on: ubuntu-latest
-    # 60 (#352): the unfiltered suite now takes 36–44 minutes, and a limit that cancels a finished suite before its
-    # results exist is no gate (docs/build-test-release.md, "Native job time limits").
-    timeout-minutes: 60
+    # 90 (#352): the unfiltered suite takes 45–56 minutes, and a limit that cancels a suite before its results exist is
+    # no gate (docs/build-test-release.md, "Native job time limits").
+    timeout-minutes: 90
     env:
       NATIVE_API: '35'
     steps:
@@ -133,8 +133,8 @@ jobs:
   api36-observation:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    # 60, as the journey above (#352: run 45328723298 was cancelled 14 s after "691/691 completed").
-    timeout-minutes: 60
+    # 90, as the journey above (#352: run 45328723298 was cancelled 14 s after "691/691 completed").
+    timeout-minutes: 90
     continue-on-error: true
     env:
       NATIVE_API: '36'
