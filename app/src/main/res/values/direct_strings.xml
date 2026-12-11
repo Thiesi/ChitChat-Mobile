@@ -20,7 +20,7 @@
     <string name="dm_allow_duplicate">Allow sending again</string>
     <string name="dm_read_failed">Not sure this conversation was marked as read. Check the latest messages, then try again.</string>
     <string name="dm_retry_read">Mark as read again</string>
-    <string name="dm_additional_read">Messages you haven’t seen here may have been marked as read too, so check further up. “New here” is this app’s own marker, not the server’s unread count.</string>
+    <string name="dm_additional_read">Messages you haven’t seen here may have been marked as read too, so check further up. The count of new messages here is this app’s own.</string>
     <string name="dm_checked_additional">I’ve checked</string>
     <string name="dm_read_policy">This conversation is marked as read only when the newest message is on your screen. That covers every message from this person, not just the ones you see.</string>
     <string name="dm_no_push">Direct message alerts are optional. You can choose them in Account → Notifications.</string>
