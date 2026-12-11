@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
                 // Server prefill P2: the Play referrer, read once on first launch, into the same pending link.
                 referrer = (application as ChitChatApplication).referrerPrefill,
                 linkUi = viewModel<io.github.thiesi.chitchat.app.ServerLinkViewModel>(),
-                pictures = pictures.pictures, ownPicture = ownPicture,
+                pictures = pictures.pictures, ownPicture = ownPicture, passkeys = (application as ChitChatApplication).passkeys,
                 onThemeChanged = { dark ->
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },

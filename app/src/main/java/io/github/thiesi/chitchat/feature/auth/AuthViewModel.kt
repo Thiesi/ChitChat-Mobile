@@ -144,6 +144,12 @@ class AuthViewModel(
         operation = viewModelScope.launch { sessions.completeResetTotp(code) }
     }
 
+    /** The same for the pending reset. */
+    fun completeResetPasskey() {
+        if (operation?.isActive == true) return
+        operation = viewModelScope.launch { sessions.completeResetPasskey() }
+    }
+
     /** Stop on "Stop resetting your password?": `cancel.php` once. */
     fun cancelReset() {
         if (operation?.isActive == true) return
@@ -201,6 +207,12 @@ class AuthViewModel(
     fun totp(code: String) {
         if (operation?.isActive == true) return
         operation = viewModelScope.launch { sessions.completeTotp(code) }
+    }
+
+    /** The pending sign-in with a passkey: the phone's own window opens, and one answer goes to the server. */
+    fun passkey() {
+        if (operation?.isActive == true) return
+        operation = viewModelScope.launch { sessions.completePasskey() }
     }
 
     fun refresh() {

@@ -463,16 +463,16 @@ class PresentationGateTests(unittest.TestCase):
             Path("recovery-dark-default-dialog.png"), Path("recovery-light-font200-display-end.png"),
             Path("recovery-light-font200-display-api32-end.png"), Path("recovery-dark-default-notset.png"),
             Path("recovery-light-font200-notice.png"), Path("account-dark-font200-places-empty.png"),
-            Path("twostep-light-font200-setup-key.png"), Path("twostep-dark-default-codes.png"),
+            Path("twostep-light-font200-setup-key.png"), Path("twostep-dark-default-codes.png"), Path("twostep-dark-font200-passkey-name.png"),
             Path("methods-dark-font200-confirm-waiting.png"), Path("methods-light-default-set-password.png")]
         self.recovery_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.RECOVERY_DESTINATION / path.name)
-        self.assertEqual(13, self.copy.call_count)
+        self.assertEqual(14, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_recovery_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"recovery-light-default-display-{n}.png") for n in range(99)],
+        for files in ([Path(f"recovery-light-default-display-{n}.png") for n in range(107)],
             [Path("a/recovery-dark-default-dialog.png"), Path("b/recovery-dark-default-dialog.png")],
             [Path("recovery-dark-default-dialog-api32.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.recovery_files(files)
@@ -612,24 +612,24 @@ class PresentationGateTests(unittest.TestCase):
             self.assertEqual(0, runner.main())
             self.assertFalse(any(call.args[1].parent == runner.A11Y_NODES_DESTINATION for call in self.copy.call_args_list), name)
 
-    # Every capture the step-up presentation test writes (22 before #436) plus #436 T2's 6.
+    # Every capture the step-up presentation test writes (22 before #436) plus #436 T2's 6 and a passkey's 2.
     ALL_STEP_UP = ([f"stepup-{t}-{s}-{k}.png" for t in ("light", "dark") for s in ("default", "font200")
             for k in ("export", "replace", "create", "transfer", "recovery", "totp")]
         + [f"stepup-light-font200-landscape-{e}.png" for e in ("top", "end")]
-        + [f"stepup-light-{s}-totp-unavailable-nocodes.png" for s in ("default", "font200")])
+        + [f"stepup-light-{s}-{k}.png" for s in ("default", "font200") for k in ("totp-unavailable-nocodes", "passkey")])
 
-    def test_all_twenty_eight_step_up_captures_are_accepted(self):
+    def test_all_thirty_step_up_captures_are_accepted(self):
         self.results(5)
         files = [Path(name) for name in self.ALL_STEP_UP]
-        self.assertEqual(28, len(files)); self.assertEqual(28, len(set(self.ALL_STEP_UP)))
+        self.assertEqual(30, len(files)); self.assertEqual(30, len(set(self.ALL_STEP_UP)))
         self.step_up_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.STEP_UP_DESTINATION / path.name)
-        self.assertEqual(29, self.copy.call_count)
+        self.assertEqual(31, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_step_up_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"stepup-light-default-export-{n}.png") for n in range(29)],
+        for files in ([Path(f"stepup-light-default-export-{n}.png") for n in range(31)],
             [Path(name) for name in self.ALL_STEP_UP] + [Path("stepup-light-default-export-extra.png")],
             [Path("a/stepup-dark-default-export.png"), Path("b/stepup-dark-default-export.png")],
             [Path("stepup-dark-default-delete.png")], [Path("stepup-dark-font200-landscape-top.png")], [Path("other.png")],
@@ -732,16 +732,16 @@ class PresentationGateTests(unittest.TestCase):
         + [f"reset-{t}-default-{k}.png" for t in ("light", "dark") for k in ("stop", "cancelled")]
         + [f"reset-{t}-font200-{k}.png" for t in ("light", "dark") for k in ("passkey", "failed", "unknown", "cancel-unknown")]
         + [f"reset-light-{s}-429-known.png" for s in ("default", "font200")]
-        + [f"reset-light-{s}-mfa-totp.png" for s in ("default", "font200")]) # #436 T2
+        + [f"reset-light-{s}-mfa-{k}.png" for s in ("default", "font200") for k in ("totp", "passkey")]) # #436 T2, passkeys
 
-    def test_all_twenty_eight_reset_captures_are_accepted(self):
+    def test_all_thirty_reset_captures_are_accepted(self):
         self.results(5)
         files = [Path(name) for name in self.ALL_RESET]
-        self.assertEqual(28, len(files)); self.assertEqual(28, len(set(self.ALL_RESET)))
+        self.assertEqual(30, len(files)); self.assertEqual(30, len(set(self.ALL_RESET)))
         self.reset_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.RESET_DESTINATION / path.name)
-        self.assertEqual(29, self.copy.call_count)
+        self.assertEqual(31, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_reset_output_is_rejected_before_copy(self):
         self.results(0)
@@ -975,17 +975,17 @@ class PresentationGateTests(unittest.TestCase):
         + [f"auth-{t}-{s}-register-429-{w}.png" for t in ("light", "dark") for s in ("default", "font200") for w in ("known", "unknown")]
         + [f"auth-light-{s}-register-429-ended.png" for s in ("default", "font200")]
         # #436 T2: the authenticator step and its three light states.
-        + [f"auth-{t}-{s}-mfa-totp.png" for t in ("light", "dark") for s in ("default", "font200")]
+        + [f"auth-{t}-{s}-mfa-{k}.png" for k in ("totp", "passkey") for t in ("light", "dark") for s in ("default", "font200")]
         + [f"auth-light-{s}-mfa-totp-{k}.png" for s in ("default", "font200") for k in ("switched", "invalid", "unavailable")])
 
-    def test_all_fifty_four_auth_captures_are_accepted(self):
+    def test_all_fifty_eight_auth_captures_are_accepted(self):
         self.results(5)
         files = [Path(name) for name in self.ALL_AUTH]
-        self.assertEqual(54, len(files)); self.assertEqual(54, len(set(self.ALL_AUTH)))
+        self.assertEqual(58, len(files)); self.assertEqual(58, len(set(self.ALL_AUTH)))
         self.auth_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.AUTH_DESTINATION / path.name)
-        self.assertEqual(55, self.copy.call_count)
+        self.assertEqual(59, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_auth_output_is_rejected_before_copy(self):
         self.results(0)

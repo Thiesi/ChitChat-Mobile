@@ -110,6 +110,12 @@ enum class RateBudget {
     MFA_RECOVERY,
 
     /**
+     * `mfa_assertion`: `src/Auth/MfaService.php:214` (a passkey's options) and `:238` (its answer), each before its work.
+     * Only confirming while signed in is mapped; a pending sign-in or reset has no account session to keep it with.
+     */
+    MFA_ASSERTION,
+
+    /**
      * `recovery_key_management`: `public/api/v1/account/recovery-key.php:22` via `src/Auth/RecoveryKeyService.php:27`,
      * before its transaction (:28).
      */
@@ -131,8 +137,8 @@ enum class RateBudget {
     USERNAME_CHANGE,
 
     /**
-     * `mfa_management`: `src/Auth/MfaService.php:474` (recovery codes), `:499` (rename), `:519` (remove) and
-     * `src/Auth/Totp/TotpService.php` `managementAttempt` (begin, cancel, remove), each before its work. Confirm also
+     * `mfa_management`: `src/Auth/MfaService.php:120` and `:153` (adding a passkey), `:474` (recovery codes), `:499`
+     * (rename), `:519` (remove) and `src/Auth/Totp/TotpService.php` `managementAttempt` (begin, cancel, remove), each before its work. Confirm also
      * spends the two code-verification policies, so it stays unmapped.
      */
     MFA_MANAGEMENT,
