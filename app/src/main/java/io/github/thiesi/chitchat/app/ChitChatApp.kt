@@ -833,7 +833,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 val reviews = reportQueue != null && !session.updateRequired &&
                                     io.github.thiesi.chitchat.core.moderation.mayReviewReports(session.user, known)
                                 val started = it.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
-                                LaunchedEffect(reviews, started) { if (reviews && started) reportQueue?.count() }
+                                LaunchedEffect(reviews, started) { if (reviews && started) reportQueue.count() }
                                 YouScreen(session, auth, state.settings.server?.value, pushSettings != null,
                                     openReports = reportQueue?.state?.collectAsStateWithLifecycle()?.value?.open?.takeIf { _ -> reviews },
                                     steward = io.github.thiesi.chitchat.feature.admin.StewardRoutes(

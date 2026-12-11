@@ -64,8 +64,9 @@ class ModerationViewModelTest {
         val model = ModerationViewModel(server, server); advanceUntilIdle()
         val session = server.session.value
         assertFalse(model.open(session, server.person(id = 7), "room"))
-        assertFalse(model.open(session, ProfileSnapshot(server.person().profile, 43, true), "room"))
         assertFalse(model.open(session.copy(generation = 2), server.person(), "room"))
+        server.picture = false
+        assertFalse(model.open(session, ProfileSnapshot(server.person().profile, 43, true), "room"))
         assertFalse(model.state.value.open)
     }
 
