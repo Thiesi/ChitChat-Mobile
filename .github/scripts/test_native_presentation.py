@@ -1012,15 +1012,16 @@ class PresentationGateTests(unittest.TestCase):
     def test_rules_captures_are_copied_and_keep_the_original_status(self):
         self.results(5)
         files = [Path("rules-light-default-dialog.png"), Path("rules-dark-font200-dialog-expanded.png"),
-            Path("rules-light-font200-banner.png"), Path("rules-dark-font200-banner-offline.png")]
+            Path("rules-light-font200-banner.png"), Path("rules-dark-font200-banner-offline.png"),
+            Path("username-dark-font200-taken.png")]
         self.rules_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.RULES_DESTINATION / path.name)
-        self.assertEqual(5, self.copy.call_count)
+        self.assertEqual(6, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_rules_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"rules-light-default-dialog-{n}.png") for n in range(13)],
+        for files in ([Path(f"rules-light-default-dialog-{n}.png") for n in range(25)],
             [Path("a/rules-dark-default-dialog.png"), Path("b/rules-dark-default-dialog.png")],
             [Path("rules-dark-default-banner.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.rules_files(files)

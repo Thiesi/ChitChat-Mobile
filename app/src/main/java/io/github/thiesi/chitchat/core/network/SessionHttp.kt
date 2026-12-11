@@ -1,5 +1,7 @@
 package io.github.thiesi.chitchat.core.network
 
+import io.github.thiesi.chitchat.core.policies.isRulesRefusal
+import io.github.thiesi.chitchat.core.policies.isUsernameChangeRefusal
 import io.github.thiesi.chitchat.core.server.ServerAddress
 import io.github.thiesi.chitchat.core.session.OriginCookieJar
 import io.github.thiesi.chitchat.core.account.PersonalExport
@@ -1080,7 +1082,6 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
          * waits for the answer.
          */
         internal const val RETIRED_CALL_SECONDS = 15L
-        internal const val RULES_ACCEPTANCE_REQUIRED = "rules_acceptance_required"
         /** A download whose length isn't the file the metadata describes (F1): never shown, saved or shared. */
         internal const val LENGTH_MISMATCH = "length_mismatch"
         // PHP escapes Unicode: 100 x 4000 supplementary characters plus full quoted bodies

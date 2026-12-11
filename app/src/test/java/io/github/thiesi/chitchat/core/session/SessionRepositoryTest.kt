@@ -3836,6 +3836,62 @@ class SessionRepositoryTest {
         assertEquals(FailureKind.INCOMPATIBLE, (runCatching { access.signOutPlace(id) }.exceptionOrNull() as ApiFailure).kind)
     }
 
+    // Choose a new username (username-change.md).
+    private val renamedUser = """{"id":7,"username":"member-k7q2xm","roles":["member"],"session_version":2,"guest":false,
+        "username_change":{"required":true,"required_at":"2026-11-12T10:00:00+00:00","reason":" It was reported. ","sign_in_with_previous_username":true}}"""
+
+    @Test fun aRequiredUsernameComesFromTheSessionAndOnlyAnActualTrueRequiresIt() = runTest {
+        login()
+        assertNull(sessions.state.value.requiredUsername)
+        server.enqueue(json(bootstrapBody(renamedUser, b))); sessions.refresh()
+        val required = checkNotNull(sessions.state.value.requiredUsername)
+        assertEquals("It was reported.", required.reason); assertTrue(required.previousSignsIn)
+        assertEquals("member-k7q2xm", sessions.state.value.user?.username)
+        assertFalse("The moderator's text is never printed", sessions.state.value.toString().contains("reported"))
+        for (change in listOf("null", "{}", """{"required":"true","reason":"x"}""", """{"required":false,"reason":"x"}""", "[]")) {
+            server.enqueue(json(bootstrapBody(user.dropLast(1) + ""","username_change":$change}""", b))); sessions.refresh()
+            assertNull(change, sessions.state.value.requiredUsername)
+        }
+    }
+
+    @Test fun aChosenUsernameIsAdoptedIntoTheSameSession() = runTest {
+        login(); server.enqueue(json(bootstrapBody(renamedUser, b))); sessions.refresh(); drain()
+        val before = sessions.state.value
+        server.enqueue(json("""{"user":{"id":7,"username":"Rowan","roles":["member"],"session_version":2,"guest":false,"username_change":null}}"""))
+        assertEquals(io.github.thiesi.chitchat.core.account.UsernameChoice.Saved("Rowan"), sessions.chooseUsername("Rowan", before))
+        val post = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("/api/v1/account/username.php", post.url.encodedPath)
+        assertEquals("""{"username":"Rowan"}""", post.body?.utf8()); assertEquals(b, post.headers["X-CSRF-Token"])
+        val after = sessions.state.value
+        assertEquals("Rowan", after.user?.username); assertNull(after.requiredUsername)
+        assertEquals(before.generation, after.generation); assertEquals(before.user?.sessionVersion, after.user?.sessionVersion)
+    }
+
+    @Test fun usernameRefusalsAreTypedAndALostAnswerIsUnknownNeverResent() = runTest {
+        login(); server.enqueue(json(bootstrapBody(renamedUser, b))); sessions.refresh(); drain()
+        for ((reply, expected) in listOf(error("invalid_username", 400) to io.github.thiesi.chitchat.core.account.UsernameChoice.Invalid,
+            error("username_taken", 409) to io.github.thiesi.chitchat.core.account.UsernameChoice.Taken,
+            error("username_change_not_required", 409) to io.github.thiesi.chitchat.core.account.UsernameChoice.NotRequired,
+            error("server_error", 500) to io.github.thiesi.chitchat.core.account.UsernameChoice.Unknown)) {
+            server.enqueue(reply)
+            assertEquals(expected, sessions.chooseUsername("Rowan", sessions.state.value))
+            assertEquals("One request", 1, requests("/api/v1/account/username.php"))
+            assertNotNull("Still required until a session read says otherwise", sessions.state.value.requiredUsername)
+        }
+    }
+
+    @Test fun aWriteRefusedForTheUsernameIsCountedOnceAndFencedToItsSession() = runTest {
+        signedInWithAccess()
+        val api = apis.last()
+        api.onUsernameRefused?.invoke("another scope")
+        withContext(Dispatchers.Default) { settled() }
+        assertEquals(0L, sessions.state.value.usernameRefusal)
+        server.enqueue(error("username_change_required", 403)); sessions.acceptRules(4, sessions.state.value)
+        withContext(Dispatchers.Default) { withTimeout(5_000) { sessions.state.first { it.usernameRefusal > 0 } } }
+        assertEquals(1L, sessions.state.value.usernameRefusal)
+        assertFalse("Not the rules", sessions.state.value.rulesRefused)
+    }
+
     private class MemoryVault : SessionVault {
         var saved: SavedSession? = null
         var failWrites = false
