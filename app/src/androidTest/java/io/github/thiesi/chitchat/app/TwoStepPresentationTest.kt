@@ -38,6 +38,7 @@ import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.feature.account.AuthenticatorSetupScreen
+import io.github.thiesi.chitchat.feature.account.SetupProblem
 import io.github.thiesi.chitchat.feature.account.TwoStepScreen
 import io.github.thiesi.chitchat.feature.account.TwoStepViewModel
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
@@ -125,8 +126,9 @@ class TwoStepPresentationTest {
         capture("$prefix-setup-key", top = "authenticator_key_panel")
         compose.onNodeWithTag("authenticator_turn_on").performScrollTo().assertIsNotEnabled()
         accounts.confirmFailure = ApiFailure(FailureKind.HTTP, 403, "invalid_totp")
+        // The button leaves while the keyboard is up (#275), so the keyboard's Done submits.
         compose.onNodeWithTag("authenticator_code").performScrollTo().performTextReplacement("123 456")
-        compose.onNodeWithTag("authenticator_turn_on").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithTag("authenticator_code").performImeAction()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("authenticator_code_wrong", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         capture("$prefix-setup-wrong", top = "authenticator_code")
 
@@ -134,9 +136,14 @@ class TwoStepPresentationTest {
         scenario!!.moveToState(Lifecycle.State.CREATED); scenario!!.moveToState(Lifecycle.State.RESUMED)
         compose.onNodeWithTag("authenticator_qr").assertExists()
         compose.runOnIdle { assertNotNull(model.state.value.setup); assertEquals(0, accounts.calls.count { it == "cancel" }) }
-        accounts.confirmFailure = null
+        // Any other refusal keeps the code, and the button is back to send it again.
+        accounts.confirmFailure = ApiFailure(FailureKind.HTTP, 429, "rate_limited")
         compose.onNodeWithTag("authenticator_code").performScrollTo().performTextReplacement("654321")
-        compose.onNodeWithTag("authenticator_turn_on").performScrollTo().performClick()
+        compose.onNodeWithTag("authenticator_code").performImeAction()
+        compose.waitUntil(5_000) { model.state.value.setup?.problem is SetupProblem.Failed }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("authenticator_turn_on").fetchSemanticsNodes().isNotEmpty() }
+        accounts.confirmFailure = null
+        compose.onNodeWithTag("authenticator_turn_on").performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(5_000) { model.state.value.codes != null }
         compose.runOnIdle { assertNull(model.state.value.setup); assertEquals(codes, model.state.value.codes!!.values); assertEquals(0, accounts.calls.count { it == "cancel" }) }
     }
