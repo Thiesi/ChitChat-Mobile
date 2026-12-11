@@ -17,6 +17,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 fun SessionState.retriesAutomatically(): Boolean = phase == SessionPhase.INVALIDATED && !storageWarning &&
     error?.kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT)
 
+/** The server couldn't be asked, so nothing says this sign-in ended: no connection, an unsafe one, or a busy or failing server. */
+fun SessionState.serverUnreachable(): Boolean = phase == SessionPhase.INVALIDATED && !storageWarning && error?.let {
+    it.kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT, FailureKind.TLS) || it.status == 429 || (it.status ?: 0) >= 500
+} == true
+
 /**
  * #430: the phone reconnecting, as edges only. It holds nothing until the first availability value after each start of
  * the process's foreground period, and that value is the baseline, never an edge. Only a later change from unavailable to

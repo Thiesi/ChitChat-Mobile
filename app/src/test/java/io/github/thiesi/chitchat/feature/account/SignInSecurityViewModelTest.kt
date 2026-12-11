@@ -182,6 +182,32 @@ class SignInSecurityViewModelTest {
         }
     }
 
+    /** Leaving never cuts off a change that was sent: it settles, and the list is read again. */
+    @Test fun aSentDisconnectSettlesAfterTheScreenIsLeft() = runTest(dispatcher) {
+        val model = SignInMethodsViewModel(fake); advanceUntilIdle()
+        fake.hasPassword = true; fake.verified = true; model.load(); advanceUntilIdle()
+        for (leave in listOf(model::leave, model::background)) {
+            fake.disconnectHold = CompletableDeferred()
+            val reads = fake.methodReads; val posts = fake.disconnects
+            model.disconnect(GOOGLE); advanceUntilIdle()
+            leave(); model.cancel(); advanceUntilIdle()
+            assertEquals("Still on its way", "google", model.state.value.working)
+            fake.disconnectHold!!.complete(Unit); advanceUntilIdle()
+            assertEquals(MethodsOutcome.Disconnected("Google"), model.state.value.outcome); assertNull(model.state.value.working)
+            assertEquals("Sent once", posts + 1, fake.disconnects); assertEquals("Read again", reads + 1, fake.methodReads)
+        }
+        // Refused for want of a proof with nobody there to give one: nothing changed, and no question waits.
+        fake.verified = false; fake.disconnectHold = CompletableDeferred()
+        val posts = fake.disconnects
+        model.disconnect(GOOGLE); advanceUntilIdle(); model.leave()
+        fake.disconnectHold!!.complete(Unit); advanceUntilIdle()
+        assertNull(model.stepUp.value); assertNull(model.state.value.working); assertNull(model.state.value.outcome)
+        assertEquals(posts + 1, fake.disconnects)
+        fake.disconnectHold = null
+        model.load(); advanceUntilIdle(); model.disconnect(GOOGLE); advanceUntilIdle()
+        assertNotNull("Back on the screen, it asks again", model.stepUp.value)
+    }
+
     /** The browser takes as long as the person does: the dialog stays usable, a refusal stays in it, and one at a time. */
     @Test fun confirmingInTheBrowserKeepsTheDialogOpen() = runTest(dispatcher) {
         fake.providers = listOf(GOOGLE); fake.password = false
@@ -258,6 +284,7 @@ class SignInSecurityViewModelTest {
         var hasPassword = false
         var connects = 0; var disconnects = 0; var methodReads = 0; var confirms = 0; var sets = 0
         var disconnectFailure: ApiFailure? = null
+        var disconnectHold: CompletableDeferred<Unit>? = null
         var confirmHold: CompletableDeferred<Unit>? = null
         private fun proven() { if (!verified) throw ApiFailure(FailureKind.HTTP, 403, "step_up_required") }
         override suspend fun open() = object : AccountAccess {
@@ -266,7 +293,7 @@ class SignInSecurityViewModelTest {
             override suspend fun verificationMethods() = VerificationMethods(false, password, 0, providers = providers)
             override suspend fun confirmInBrowser(provider: String) { confirms++; confirmHold?.await(); verified = true }
             override suspend fun connect(provider: String) { proven(); connects++; hold?.await() }
-            override suspend fun disconnect(provider: String) { disconnects++; proven(); disconnectFailure?.let { throw it } }
+            override suspend fun disconnect(provider: String) { disconnects++; disconnectHold?.await(); proven(); disconnectFailure?.let { throw it } }
             override suspend fun signInMethods(): SignInMethods { methodReads++; return signInMethods(methods(hasPassword)) }
             override suspend fun setPassword(next: String): PasswordChange { sets++; proven(); return PasswordChange.Changed }
             override suspend fun verifyPassword(password: String) {

@@ -516,6 +516,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             is ComposerIntent.Refused -> model.refuseCommand(displayedSession, roomId, intent.code)
         }
     }
+    LaunchedEffect(state.draft) { directCommands?.edited(roomId, state.draft) }
     LaunchedEffect(directCommand) {
         val found = directCommand?.takeIf { it.step == DirectCommandStep.FOUND } ?: return@LaunchedEffect
         val person = found.person ?: return@LaunchedEffect
