@@ -1,12 +1,24 @@
 package io.github.thiesi.chitchat.feature.notifications
 
+import io.github.thiesi.chitchat.core.ui.listTime
+import io.github.thiesi.chitchat.core.ui.WarningNotice
+import io.github.thiesi.chitchat.core.ui.PullRefreshList
+import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
 import androidx.compose.material3.MaterialTheme
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
-import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
@@ -21,10 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -39,7 +48,6 @@ import io.github.thiesi.chitchat.core.notifications.NotificationDestination
 import io.github.thiesi.chitchat.core.notifications.notificationDestination
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.ui.InlineError
-import io.github.thiesi.chitchat.core.ui.messageTime
 import kotlinx.coroutines.delay
 
 /** Root lifecycle, never a back-stack pane's disposal, owns synchronization. */
@@ -75,73 +83,69 @@ internal fun NotificationCenterScreen(model: NotificationCenterViewModel, expect
     // Session and stale notices live in the status slot under the top bar (S1b).
     io.github.thiesi.chitchat.feature.status.ReportScreenStatus(syncing = false,
         stale = value.loaded && value.stale && !value.incompleteRange)
-    LazyColumn(Modifier.fillMaxSize().testTag("notification_list"), state = list,
-        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "controls") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NotificationCount(value)
-                Text(stringResource(R.string.notifications_read_scope), style = MaterialTheme.typography.bodySmall)
-                if (value.busy) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(stringResource(if (value.writing) R.string.notifications_writing else R.string.notifications_loading))
-                }
-                value.error?.let { InlineError(notificationError(it)) }
-                if (value.unknownRead) Text(stringResource(R.string.notifications_unknown_read),
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                if (value.incompleteRange) Text(stringResource(R.string.notifications_incomplete))
-                if (!value.latestWindow) Text(stringResource(R.string.notifications_historical))
-                LanternOutlinedButton(onClick = { if (isCurrentEntry()) model.refresh(expected) }, enabled = canGet,
-                    modifier = Modifier.fillMaxWidth().testTag("notifications_refresh")) { Text(stringResource(R.string.notifications_refresh)) }
-                if (!value.latestWindow || value.incompleteRange) LanternOutlinedButton(onClick = {
-                    if (isCurrentEntry()) model.latest(expected)
-                }, enabled = canGet, modifier = Modifier.fillMaxWidth().testTag("notifications_latest")) { Text(stringResource(R.string.notifications_latest)) }
-                TextButton(onClick = { if (isCurrentEntry()) model.requestAll(expected) },
-                    enabled = canRead && (value.unreadCount ?: 0) > 0,
-                    modifier = Modifier.fillMaxWidth().testTag("notifications_all")) { Text(stringResource(R.string.notifications_mark_all)) }
-                if (value.loaded && value.notifications.isEmpty()) Text(stringResource(
-                    if (value.latestWindow) R.string.notifications_empty else R.string.notifications_empty_range))
-            }
-        }
-        items(value.notifications, key = { "notification:${it.id}" }) { item ->
-            val read = value.isRead(item)
-            val status = stringResource(if (read) R.string.notifications_read else R.string.notifications_unread)
-            Card(Modifier.fillMaxWidth().testTag("notification:${item.id}").semantics { stateDescription = status }, shape = MaterialTheme.shapes.large, border = lanternSurfaceBorder()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(item.title, style = MaterialTheme.typography.titleMedium)
-                    Text(status, style = MaterialTheme.typography.labelMedium)
-                    Text(messageTime(item.createdAt, expected.chatPolicy?.display), style = MaterialTheme.typography.bodySmall)
-                    Text(item.message)
-                    item.details.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    val destination = expected.server?.let { notificationDestination(it, item.link) }
-                    val supported = destination != null && destination != NotificationDestination.Registration &&
-                        (destination !is NotificationDestination.Direct || destination.peerId != expected.user?.id)
-                    if (item.link != null) {
-                        if (supported && onOpen != null) TextButton(onClick = {
-                            if (isCurrentEntry() && model.belongsTo(expected) && model.state.value.notifications.any { it === item })
-                                onOpen(item, checkNotNull(destination))
-                        }, enabled = canGet, modifier = Modifier.testTag("notification_view:${item.id}")) {
-                            Text(stringResource(R.string.notifications_view))
-                        } else Text(stringResource(if (onOpen == null) R.string.notifications_link_pending else
-                            R.string.notifications_link_unsupported), style = MaterialTheme.typography.bodySmall)
+    PullRefreshList(value.busy, { model.state.value.busy }, enabled = canGet && !value.unknownRead,
+        onRefresh = { if (isCurrentEntry()) model.refresh(expected) }) {
+        LazyColumn(Modifier.fillMaxSize().testTag("notification_list"), state = list) {
+            item(key = "controls") {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (value.busy) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                        if (value.writing) Text(stringResource(R.string.notifications_writing), Modifier.padding(horizontal = 16.dp))
                     }
-                    if (!read) TextButton(onClick = { if (isCurrentEntry()) model.markRead(expected, item.id) },
-                        enabled = canRead, modifier = Modifier.testTag("notification_read:${item.id}")) {
-                        Text(stringResource(R.string.notifications_mark_read))
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NotificationCount(value)
+                        value.error?.let { InlineError(notificationError(it)) }
                     }
+                    // Until this is checked no read choice is offered, and pulling never counts as the check.
+                    if (value.unknownRead) WarningNotice(stringResource(R.string.notifications_unknown_read),
+                        stringResource(R.string.notifications_unknown_read_body)) {
+                        TextButton(onClick = { if (isCurrentEntry()) model.refresh(expected) }, enabled = canGet,
+                            modifier = Modifier.testTag("notifications_refresh")) { Text(stringResource(R.string.notifications_check)) }
+                    }
+                    if (value.incompleteRange) Text(stringResource(R.string.notifications_incomplete), Modifier.padding(horizontal = 16.dp))
+                    if (!value.latestWindow) Text(stringResource(R.string.notifications_historical), Modifier.padding(horizontal = 16.dp))
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                        TextButton(onClick = { if (isCurrentEntry()) model.requestAll(expected) },
+                            enabled = canRead && (value.unreadCount ?: 0) > 0,
+                            modifier = Modifier.testTag("notifications_all")) { Text(stringResource(R.string.notifications_mark_all)) }
+                        // The same refresh as pulling, for a keyboard, a switch or TalkBack.
+                        if (!value.unknownRead) TextButton(onClick = { if (isCurrentEntry()) model.refresh(expected) }, enabled = canGet,
+                            modifier = Modifier.testTag("notifications_refresh")) { Text(stringResource(R.string.notifications_refresh)) }
+                        if (!value.latestWindow || value.incompleteRange) TextButton(onClick = {
+                            if (isCurrentEntry()) model.latest(expected)
+                        }, enabled = canGet, modifier = Modifier.testTag("notifications_latest")) { Text(stringResource(R.string.notifications_latest)) }
+                    }
+                    if (value.loaded && value.notifications.isEmpty()) Text(stringResource(
+                        if (value.latestWindow) R.string.notifications_empty else R.string.notifications_empty_range), Modifier.padding(horizontal = 16.dp))
                 }
             }
-        }
-        item(key = "older") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (value.busy && value.notifications.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (value.notifications.isNotEmpty() && (value.stale || value.error != null)) {
-                    Text(stringResource(R.string.notifications_stale))
-                    LanternOutlinedButton(onClick = { if (isCurrentEntry()) model.refresh(expected) }, enabled = canGet,
-                        modifier = Modifier.fillMaxWidth().testTag("notifications_footer_refresh")) { Text(stringResource(R.string.notifications_refresh)) }
+            items(value.notifications, key = { "notification:${it.id}" }) { item ->
+                val destination = expected.server?.let { notificationDestination(it, item.link) }
+                val supported = destination != null && destination != NotificationDestination.Registration &&
+                    (destination !is NotificationDestination.Direct || destination.peerId != expected.user?.id)
+                NotificationRow(item, read = value.isRead(item), time = listTime(item.createdAt, expected.chatPolicy?.display),
+                    pending = when { item.link == null || supported && onOpen != null -> null
+                        onOpen == null -> R.string.notifications_link_pending
+                        else -> R.string.notifications_link_unsupported },
+                    canOpen = canGet, canRead = canRead,
+                    onOpen = if (!supported || onOpen == null) null else ({
+                        if (isCurrentEntry() && model.belongsTo(expected) && model.state.value.notifications.any { it === item })
+                            onOpen(item, checkNotNull(destination))
+                    }), onRead = { if (isCurrentEntry()) model.markRead(expected, item.id) })
+            }
+            item(key = "older") {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (value.busy && value.notifications.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (value.notifications.isNotEmpty() && (value.stale || value.error != null)) {
+                        Text(stringResource(R.string.notifications_stale))
+                        LanternOutlinedButton(onClick = { if (isCurrentEntry()) model.refresh(expected) }, enabled = canGet,
+                            modifier = Modifier.fillMaxWidth().testTag("notifications_footer_refresh")) { Text(stringResource(R.string.notifications_refresh)) }
+                    }
+                    if (value.mayHaveOlder) LanternOutlinedButton(onClick = { if (isCurrentEntry()) model.older(expected) },
+                        enabled = canGet && value.loaded && !value.stale,
+                        modifier = Modifier.fillMaxWidth().testTag("notifications_more")) { Text(stringResource(R.string.notifications_more)) }
+                    Text(stringResource(R.string.notifications_read_scope), style = MaterialTheme.typography.bodySmall, color = ChitChatTheme.colors.textMuted)
                 }
-                if (value.mayHaveOlder) LanternOutlinedButton(onClick = { if (isCurrentEntry()) model.older(expected) },
-                    enabled = canGet && value.loaded && !value.stale,
-                    modifier = Modifier.fillMaxWidth().testTag("notifications_more")) { Text(stringResource(R.string.notifications_more)) }
             }
         }
     }
@@ -152,6 +156,52 @@ internal fun NotificationCenterScreen(model: NotificationCenterViewModel, expect
             confirmButton = { TextButton(onClick = { if (isCurrentEntry()) model.confirmAll(choice) },
                 enabled = canRead, modifier = Modifier.testTag("notifications_all_confirm")) { Text(stringResource(R.string.notifications_mark_all)) } },
             dismissButton = { TextButton(onClick = { if (isCurrentEntry()) model.cancelAll(choice) }) { Text(stringResource(R.string.cancel)) } }, modifier = Modifier.lanternDialogEdge())
+    }
+}
+
+/** What a kind looks like. The words always say it too, so an unknown kind only loses its picture. */
+internal fun notificationIcon(kind: String): Int = when {
+    kind == "mentioned" -> R.drawable.ic_mention
+    kind == "pinged" -> R.drawable.ic_ping
+    kind == "direct_message_received" -> R.drawable.ic_nav_direct
+    kind == "privacy_policy_updated" -> R.drawable.ic_document
+    kind.startsWith("room_") -> R.drawable.ic_nav_rooms
+    else -> R.drawable.ic_info
+}
+
+/**
+ * One notification, in the server's own words and never cut: some of them, such as a moderator's reason, can be read
+ * nowhere else. A tap opens what it's about and marks nothing read; that has its own button. An unread one has a tint and
+ * a dot, and TalkBack hears "Unread" first.
+ */
+@Composable
+private fun NotificationRow(item: AccountNotification, read: Boolean, time: String?, pending: Int?, canOpen: Boolean, canRead: Boolean,
+    onOpen: (() -> Unit)?, onRead: () -> Unit) {
+    val colors = ChitChatTheme.colors
+    val unread = stringResource(R.string.notifications_unread)
+    Row(Modifier.fillMaxWidth().then(if (read) Modifier else Modifier.background(colors.signature.copy(alpha = 0.07f)))
+        .testTag("notification:${item.id}"), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f)
+            .then(if (onOpen == null) Modifier else Modifier.clickable(enabled = canOpen, role = Role.Button,
+                onClickLabel = stringResource(R.string.notifications_view), onClick = onOpen).testTag("notification_view:${item.id}"))
+            .semantics(mergeDescendants = true) { if (!read) text = AnnotatedString(unread) }
+            .heightIn(min = 68.dp).padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(40.dp).background(colors.raised, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(notificationIcon(item.kind)), contentDescription = null, tint = colors.text)
+                if (!read) Box(Modifier.align(Alignment.TopEnd).size(12.dp).background(colors.ground, CircleShape).padding(2.dp)
+                    .background(colors.signature, CircleShape).testTag("notification_unread:${item.id}"))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                if (item.message.isNotBlank()) Text(item.message, style = MaterialTheme.typography.bodyMedium)
+                item.details.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted) }
+                if (pending != null) Text(stringResource(pending), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                if (time != null) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+            }
+        }
+        if (!read) IconButton(onClick = onRead, enabled = canRead, modifier = Modifier.padding(end = 4.dp).testTag("notification_read:${item.id}")) {
+            Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.notifications_mark_read))
+        }
     }
 }
 

@@ -8,7 +8,7 @@
 
 [Received files F3](milestones/received-files-f3b.md) shows received photos inline in room and DM transcripts (fixed-size frames, every image state, the GIF badge) and other files as cards, through one app-scoped memory-only loader. [F4](milestones/received-files-f4b.md) adds the full-screen viewer, [F5](milestones/received-files-f5b.md) Save, Share and Open, and [F6](milestones/received-files-f6.md) tap to hide the viewer's chrome. Share-in and provider/live acceptance remain pending.
 
-The [room list](milestones/room-list.md) opens a joined room on one tap and shows who is here now, the last message's time, unread messages and mentions.
+[Rooms, direct messages and Activity](milestones/lists.md) are plain lists: a joined room opens on one tap and shows who is here now, the last message's time, unread messages and mentions; the inbox shows drafts and whether a person can be messaged.
 
 [Message bubbles](milestones/transcript-bubbles.md) restyle the room and DM transcripts: runs, pebbles, day separators and reactions, with the profile and ignore choices also in each room message's actions. Presentation only.
 

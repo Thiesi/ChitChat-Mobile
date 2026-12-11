@@ -136,16 +136,16 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 | `rooms_lookup` (shipped) | Look up room | Open room | — |
 | `rooms_network` (shipped) | Room information could not be confirmed. Check your connection, then refresh. Existing details may be out of date. | Couldn't update the room list. Check your connection, then refresh. | — |
 | `rooms_key_help` / `rooms_invalid_key` (shipped) | …ASCII letters… | 3–48 characters: letters, numbers, underscores or hyphens. Start with a letter or number. | — |
-| `dm_search_help` | Enter 2–32 username characters: letters, numbers, underscore, dot or hyphen. Results follow the server's prefix search. | Type at least 2 letters of a username. | — |
-| `dm_inbox_empty` | No conversations yet. Find someone to start a conversation. | No conversations yet. Tap New message to start one. | — |
-| `dm_inbox_cap` | The server lists at most 100 recent conversations. Find a person to open an older conversation. | Showing your 100 most recent conversations. Use New message to find older ones. | — |
+| `dm_search_help` (shipped) | Enter 2–32 username characters: letters, numbers, underscore, dot or hyphen. Results follow the server's prefix search. | Type the start of a username: at least 2 letters, numbers, dots, hyphens or underscores. | — |
+| `dm_inbox_empty` (shipped) | No conversations yet. Find someone to start a conversation. | No conversations yet. Find someone above to start one. | — |
+| `dm_inbox_cap` (shipped) | The server lists at most 100 recent conversations. Find a person to open an older conversation. | Showing your 100 most recent conversations. Find someone by name to open an older one. | — |
 | `dm_stale` | History or counts may be out of date. Refresh before sending. | This may be out of date. Refresh before sending. | — |
-| `dm_drafts` | Saved drafts on this device session | Drafts | — |
-| `dm_local_attention` | %1$d new here (local attention) | %1$d new since you opened it | — |
-| `notifications_empty` | No notifications. | Nothing here yet. Mentions and pings will show up here. | — |
-| `notifications_more` | Older notifications | Load older | — |
-| `notifications_stale` | These notifications may be out of date. Refresh before changing read state. | This may be out of date. Refresh before marking anything read. | — |
-| `notifications_historical` | Showing an older window. Refresh keeps this range; Latest returns to new notifications. | Showing older activity. Latest brings you back to the newest. | — |
+| `dm_drafts` (shipped) | Saved drafts on this device session | Drafts | — |
+| `dm_local_attention` (shipped) | %1$d new here (local attention) | %1$d new since you opened it | — |
+| `notifications_empty` (shipped) | No notifications. | Nothing here yet. Mentions and pings will show up here. | — |
+| `notifications_more` (shipped) | Older notifications | Load older | — |
+| `notifications_stale` (shipped) | These notifications may be out of date. Refresh before changing read state. | This may be out of date. Refresh before marking anything read. | — |
+| `notifications_historical` (shipped) | Showing an older window. Refresh keeps this range; Latest returns to new notifications. | Showing older activity. Latest brings you back to the newest. | — |
 | `message_search_query` | Search query | Search messages | — |
 | `message_search_limit` / `message_search_validation` | Use 2–200 characters after whitespace normalization, including a letter or number… | Use 2–200 characters, including a letter or number. | — |
 | `message_search_rate` | Too many requests. Please wait, then choose Search or Retry. | Too many searches. Wait a moment, then try again. (unknown delay) / Too many searches. Try again in {wait}. (ChitChat#157) | — |
