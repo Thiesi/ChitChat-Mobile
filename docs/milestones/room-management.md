@@ -23,6 +23,10 @@ room (Super-Administrator, Administrator, Chat Administrator); the server decide
 - **Leaving** drops everything; a change that was already sent still finishes. Nothing about a room's people is stored or
   logged.
 
+- **New room** (for the roles that may create one) uses the same form, full screen over the list. Its short name (the server's
+  room key) follows the room's name until it's typed by hand. The guest choice is kept while the room doesn't qualify, but not
+  sent. A refusal about one field shows under it; a lost answer offers only the check of the list.
+
 Not here yet: an Ownership section in Room settings (the transfer stays in the room's details), and ending guest visits.
 
 Tests: `RoomHttpTest` (the five writes, the snapshot, the lookup), `ManageRoomViewModelTest`, `ManageRoomPresentationTest`

@@ -106,7 +106,7 @@ internal fun RoomFormFields(form: RoomForm, problem: String?, enabled: Boolean, 
     var choosingQuiet by rememberSaveable { mutableStateOf(false) }
     AccountRow(stringResource(R.string.room_quiet), quietChoice(form.quietSeconds), "room_quiet") { if (enabled) choosingQuiet = true }
     Text(stringResource(R.string.room_quiet_help), style = MaterialTheme.typography.bodyMedium, color = quiet)
-    if (problem != null && problem !in FIELD_PROBLEMS) InlineError(roomErrorCode(problem))
+    if (problem != null && problem !in ROOM_FIELD_PROBLEMS) InlineError(roomErrorCode(problem))
     if (choosingQuiet) ChoiceSheet(stringResource(R.string.room_quiet), "room_quiet_sheet", { choosingQuiet = false }) {
         Column(Modifier.padding(horizontal = SheetEdge)) {
             // A time that was set elsewhere keeps its place among the usual ones.
@@ -150,4 +150,5 @@ private fun quietChoice(seconds: Int) = if (seconds == 0) stringResource(R.strin
 
 /** Off, then the usual times between the server's two minutes and one day. */
 private val QUIET_TIMES = listOf(0, 300, 900, 1_800, 3_600, 7_200, 28_800, 86_400)
-private val FIELD_PROBLEMS = setOf("invalid_room_name", "invalid_room_info", "invalid_minimum_age")
+/** The refusal codes [RoomFormFields] shows under the field they are about. */
+internal val ROOM_FIELD_PROBLEMS = setOf("invalid_room_name", "invalid_room_info", "invalid_minimum_age")

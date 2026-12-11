@@ -15,17 +15,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.network.SessionUser
+import io.github.thiesi.chitchat.core.rooms.CreateRoom
 import io.github.thiesi.chitchat.core.rooms.RoomCandidate
 import io.github.thiesi.chitchat.core.rooms.RoomInfo
 import io.github.thiesi.chitchat.core.rooms.RoomInvitation
 import io.github.thiesi.chitchat.core.rooms.RoomManagementOperations
 import io.github.thiesi.chitchat.core.rooms.RoomMember
+import io.github.thiesi.chitchat.core.rooms.RoomOperations
 import io.github.thiesi.chitchat.core.rooms.RoomSettings
 import io.github.thiesi.chitchat.core.rooms.RoomSnapshot
 import io.github.thiesi.chitchat.core.session.SessionPhase
@@ -58,7 +61,7 @@ class ManageRoomPresentationTest {
     private fun presentation(dark: Boolean) {
         for ((scaleName, scale) in listOf("default" to 1f, "font200" to 2f)) {
             val prefix = "manage-room-${if (dark) "dark" else "light"}-$scaleName"
-            people(prefix, scale, dark); settings(prefix, scale, dark); invite(prefix, scale, dark)
+            people(prefix, scale, dark); settings(prefix, scale, dark); invite(prefix, scale, dark); create(prefix, scale, dark)
         }
     }
 
@@ -137,6 +140,29 @@ class ManageRoomPresentationTest {
         assertEquals(listOf("invite 30"), room.sent)
     }
 
+    /** The short name follows the room's name, and one that's taken says so under its own field. */
+    private fun create(prefix: String, scale: Float, dark: Boolean) {
+        val rooms = Rooms(); val model = RoomsViewModel(rooms)
+        show(scale, dark) {
+            val state = model.state.collectAsStateWithLifecycle().value
+            CreateRoomDialog(state, model, canMutate = !state.busy && !state.mutationUncertain, hasCreateRole = true) {}
+        }
+        compose.runOnIdle { model.refresh() }
+        compose.waitUntil(5_000) { model.state.value.loaded && !model.state.value.busy }
+        compose.runOnIdle { model.showCreate() }
+        compose.onNodeWithTag("room_name").performTextReplacement("Evening reading")
+        compose.onNodeWithTag("room_name").performImeAction()
+        compose.onNodeWithTag("room_key").performScrollTo().assertTextContains("evening-reading")
+        compose.onNodeWithTag("room_name").performScrollTo()
+        captureScreen("$prefix-create")
+        compose.onNodeWithTag("create_room_submit").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitUntil(5_000) { model.state.value.error != null && !model.state.value.busy }
+        compose.onNodeWithText(text(R.string.rooms_key_taken)).performScrollTo().assertIsDisplayed()
+        captureScreen("$prefix-create-taken")
+        compose.onNodeWithTag("create_room_cancel").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.runOnIdle { assertNull(model.state.value.draft); assertEquals(1, rooms.creates) }
+    }
+
     private fun row(tag: String, list: String = "manage_room"): SemanticsNodeInteraction {
         compose.onNodeWithTag(list).performScrollToNode(hasTestTag(tag))
         return compose.onNodeWithTag(tag)
@@ -171,6 +197,17 @@ class ManageRoomPresentationTest {
         try {
             java.io.File(folder, "$name.png").outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
         } finally { bitmap.recycle() }
+    }
+
+    private class Rooms : RoomOperations {
+        override val session = MutableStateFlow(SessionState(generation = 1, phase = SessionPhase.AUTHENTICATED,
+            user = SessionUser(7, "Viewer", listOf("chat_admin"), 1, false)))
+        var creates = 0
+        override suspend fun list() = emptyList<RoomInfo>()
+        override suspend fun detail(roomId: Long): RoomInfo = error("unused")
+        override suspend fun join(roomId: Long): RoomInfo = error("unused")
+        override suspend fun leave(roomId: Long) = error("unused")
+        override suspend fun create(input: CreateRoom): RoomInfo { creates++; throw ApiFailure(FailureKind.HTTP, 409, "room_key_taken") }
     }
 
     private class Room(var settings: RoomSettings = RoomSettings("Evening reading", "Books, tea and no spoilers", "private", 0, 900, "none")) : RoomManagementOperations {

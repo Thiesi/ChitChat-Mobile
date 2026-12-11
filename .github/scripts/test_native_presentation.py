@@ -448,7 +448,7 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_excess_ambiguous_or_foreign_find_people_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"find-people-light-default-top-{n}.png") for n in range(45)],
+        for files in ([Path(f"find-people-light-default-top-{n}.png") for n in range(53)],
             [Path("a/find-people-dark-default-top.png"), Path("b/find-people-dark-default-top.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.find_people_files(files)
             self.assertEqual(0, runner.main())
