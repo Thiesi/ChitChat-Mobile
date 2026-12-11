@@ -41,7 +41,11 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-    lint { warningsAsErrors = true }
+    lint {
+        warningsAsErrors = true
+        // It asks for credentials-play-services-auth below Android 14; passkeys start at 14 here (gradle/libs.versions.toml).
+        disable += "CredentialDependency"
+    }
 }
 
 kotlin { jvmToolchain(17) }
@@ -83,6 +87,10 @@ dependencies {
     implementation(libs.installreferrer)
     implementation(libs.tink)
     implementation(libs.zxing.core)
+    implementation(libs.androidx.credentials) {
+        // Only its classes for apps that store passkeys use this, and it would bring AppCompat and fragments along.
+        exclude(group = "androidx.biometric")
+    }
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
