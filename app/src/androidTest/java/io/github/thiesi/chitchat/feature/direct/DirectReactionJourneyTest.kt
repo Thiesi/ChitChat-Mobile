@@ -100,9 +100,13 @@ class DirectReactionJourneyTest {
             .performScrollTo().assertIsEnabled().performNativeTap()
         settle(); compose.runOnIdle { thread.updateDraft("Kept unsent direct draft") }
     }
-    private fun choose() {
+    private fun sheet() {
         compose.onNodeWithTag("dm_timeline").performScrollToNode(hasTestTag("direct:101"))
         compose.onNodeWithText("Direct reaction fixture").assertIsDisplayed().performNativeTap()
+        compose.onNodeWithTag("message_actions").assertIsDisplayed()
+    }
+    private fun choose() {
+        sheet()
         compose.onNodeWithTag("message_reactions_action").performScrollTo().assertIsEnabled().performNativeTap()
         compose.onNodeWithTag("dm_reactions_dialog").assertIsDisplayed()
     }
@@ -120,7 +124,7 @@ class DirectReactionJourneyTest {
         settle(); assertEquals(before + 1, api.reactions.directWrites.size)
     }
     @After fun cleanup() {
-        api.reactions.gate?.complete(Unit)
+        api.reactions.gate?.complete(Unit); api.directs.historyGate?.complete(Unit)
         compose.waitForIdle()
         if (ime > 0 || nativeInputWindow().imeVisible != false) Espresso.closeSoftKeyboard()
         compose.waitUntil(5_000) { ime == 0 }
@@ -144,6 +148,29 @@ class DirectReactionJourneyTest {
         change(ReactionEmoji.THUMBS_UP, false)
         compose.runOnIdle {
             assertEquals(listOf(Triple(101L, ReactionEmoji.THUMBS_UP.value, true), Triple(101L, ReactionEmoji.THUMBS_UP.value, false)), api.reactions.directWrites.toList())
+            assertEquals("Kept unsent direct draft", thread.state.value.draft); assertEquals(1, api.directs.sends)
+        }
+    }
+
+    /** The message sheet's reaction row: one tap, one request, and an unconfirmed answer recovers in the picker as ever. */
+    @Test fun theRowInTheMessageSheetSendsOneChoiceAndAnUnconfirmedOneOpensThePickersRecovery() {
+        enterThread(); sheet()
+        compose.onNodeWithTag("quick_reaction:THUMBS_UP").assertIsNotSelected().assertHeightIsAtLeast(48.dp).performNativeTap()
+        compose.waitUntil(5_000) { api.reactions.directWrites.size == 1 && selected(ReactionEmoji.THUMBS_UP) }; settle()
+        compose.onNodeWithTag("message_actions").assertDoesNotExist(); compose.onNodeWithTag("dm_reactions_dialog").assertDoesNotExist()
+        compose.runOnIdle { api.reactions.failure = ApiFailure(FailureKind.HTTP, 500, "publication_failed") }
+        sheet(); compose.onNodeWithTag("quick_reaction:HEART").performNativeTap()
+        compose.waitUntil(5_000) { thread.state.value.reactionUnknown != null && !thread.state.value.busy }
+        compose.onNodeWithTag("dm_reactions_dialog").assertIsDisplayed()
+        val history = CompletableDeferred<Unit>()
+        compose.runOnIdle { api.reactions.failure = null; api.directs.historyGate = history }
+        tap("reaction_check_history")
+        compose.waitUntil(5_000) { thread.state.value.busy }; compose.waitForIdle()
+        compose.onNodeWithTag("dm_reactions_dialog").assertIsDisplayed() // Only the quick change itself keeps the picker away.
+        compose.runOnIdle { api.directs.historyGate = null; history.complete(Unit) }
+        settle()
+        compose.runOnIdle {
+            assertEquals(listOf(Triple(101L, ReactionEmoji.THUMBS_UP.value, true), Triple(101L, ReactionEmoji.HEART.value, true)), api.reactions.directWrites.toList())
             assertEquals("Kept unsent direct draft", thread.state.value.draft); assertEquals(1, api.directs.sends)
         }
     }

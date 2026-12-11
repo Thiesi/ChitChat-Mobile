@@ -140,6 +140,7 @@
     <string name="browser_finishing_connect">Connecting %1$s…</string>
     <string name="browser_finishing_confirm">Checking it’s you…</string>
     <string name="browser_open_again">Open the browser again</string>
+    <string name="browser_none">No browser on this phone can open the sign-in page. Install or turn one on, then try again.</string>
     <string name="browser_interrupted_lead">That sign-in didn’t finish</string>
     <string name="browser_interrupted_body">Android closed the app while you were in your browser. Start it again.</string>
     <string name="browser_too_late">That took too long, so the sign-in expired. Start it again.</string>
