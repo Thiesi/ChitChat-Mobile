@@ -3,7 +3,6 @@ package io.github.thiesi.chitchat.feature.auth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -13,6 +12,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.session.SessionState
 
 /**
@@ -29,12 +29,13 @@ internal val AuthenticatorCodeKeyboard = KeyboardOptions(keyboardType = Keyboard
     imeAction = ImeAction.Done)
 
 /**
- * The switch between the authenticator and a recovery code (PL b): a text button with a 48dp target. The caller clears
+ * The switch between the authenticator and a recovery code (PL b): a Lantern text button (28dp corner, so a label
+ * that wraps at 200% is never clipped, P-78 / #397) with a 48dp target. The caller clears
  * its field in [onClick]; nothing here moves focus or asks for the keyboard (#70).
  */
 @Composable
 internal fun MfaSwitch(toRecovery: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled,
+    LanternTextButton(onClick = onClick, enabled = enabled,
         modifier = Modifier.heightIn(min = 48.dp).testTag(if (toRecovery) "mfa_switch_recovery" else "mfa_switch_authenticator")) {
         Text(stringResource(if (toRecovery) R.string.mfa_use_recovery_instead else R.string.mfa_use_authenticator_instead))
     }
