@@ -69,6 +69,55 @@ class DirectStateTest {
         assertFalse(thread.state.value.checkedUnknown); assertEquals("Other peer draft", thread.drafts.value[9]?.body)
         thread.allowDuplicateRisk(); assertTrue(thread.state.value.uncertainSend); assertEquals(1, api.sends)
     }
+    /** `/dm` (room-commands.md): one lookup, the exact name in any case, and never a message. */
+    @Test fun aDirectCommandFindsExactlyThatPersonAndSendsNothing() = runTest(dispatcher) {
+        val command = DirectCommandViewModel(api); runCurrent()
+        command.run(api.session.value, 42, "/dm peer hi", "peer", "hi"); runCurrent()
+        val found = command.state.value!!
+        assertEquals(DirectCommandStep.FOUND, found.step); assertEquals(8L, found.person!!.id); assertEquals("hi", found.message)
+        assertEquals(42L, found.roomId); assertEquals("/dm peer hi", found.draft); assertEquals(0, api.sends)
+        command.unsent(found); assertEquals(DirectCommandStep.UNSENT, command.state.value!!.step)
+        command.run(api.session.value, 42, "/dm Pe", "Pe", ""); runCurrent()
+        assertEquals("The start of a name isn't that person", DirectCommandStep.NOBODY, command.state.value!!.step)
+        command.run(api.session.value, 42, "/dm <x>", "<x>", ""); assertEquals(DirectCommandStep.NOBODY, command.state.value!!.step)
+        api.searchFailure = ApiFailure(FailureKind.NETWORK)
+        command.run(api.session.value, 42, "/dm Peer", "Peer", ""); runCurrent()
+        assertEquals(FailureKind.NETWORK, command.state.value!!.failure!!.kind); assertEquals(0, api.sends)
+    }
+    @Test fun aDirectCommandThatWasLeftOrBelongsToAnotherAccountOpensNothing() = runTest(dispatcher) {
+        val command = DirectCommandViewModel(api); runCurrent()
+        api.searchGate = CompletableDeferred(); api.ignoreCancellation = true
+        command.run(api.session.value, 42, "/dm Peer", "Peer", ""); runCurrent()
+        assertEquals(DirectCommandStep.LOOKING, command.state.value!!.step)
+        command.clear(); api.searchGate!!.complete(Unit); runCurrent(); assertNull(command.state.value)
+        api.searchGate = CompletableDeferred()
+        command.run(api.session.value, 42, "/dm Peer", "Peer", ""); runCurrent()
+        api.session.value = SessionState(generation = 2, phase = SessionPhase.SIGNED_OUT); runCurrent()
+        api.searchGate!!.complete(Unit); runCurrent(); assertNull(command.state.value)
+    }
+    @Test fun anEditDropsTheLookupEvenWhenTheSameTextIsTypedAgain() = runTest(dispatcher) {
+        val command = DirectCommandViewModel(api); runCurrent()
+        api.searchGate = CompletableDeferred(); api.ignoreCancellation = true
+        command.run(api.session.value, 42, "/dm Peer", "Peer", ""); runCurrent()
+        command.edited(42, "/dm Peer"); command.edited(43, "Another room's text")
+        assertEquals(DirectCommandStep.LOOKING, command.state.value!!.step)
+        command.edited(42, "/dm Pee"); assertNull(command.state.value)
+        command.edited(42, "/dm Peer"); api.searchGate!!.complete(Unit); runCurrent()
+        assertNull("Only Send looks somebody up", command.state.value)
+        command.run(api.session.value, 42, "/dm Peer", "Peer", ""); runCurrent()
+        assertEquals("And a new Send still does", DirectCommandStep.FOUND, command.state.value!!.step)
+    }
+    @Test fun aStartedDraftWaitsInItsConversationAndNeverReplacesOne() = runTest(dispatcher) {
+        val session = api.session.value
+        assertTrue(thread.startDraft(session, 8, "Peer", "From the room")); assertEquals(0, api.sends)
+        assertEquals("Peer", thread.drafts.value[8]!!.name)
+        assertFalse("Something unsent is there", thread.startDraft(session, 8, "Peer", "Another"))
+        open(); assertEquals("From the room", thread.state.value.draft); assertEquals(0, api.sends)
+        thread.updateDraft(""); assertTrue("Open and empty", thread.startDraft(session, 8, "Peer", "Again"))
+        assertEquals("Again", thread.state.value.draft); assertEquals("Again", thread.drafts.value[8]!!.body)
+        assertFalse(thread.startDraft(session, 9, "Other", "")); assertFalse(thread.startDraft(session, 7, "Me", "Hi"))
+        api.session.value = session.copy(generation = 2); assertFalse(thread.startDraft(session, 9, "Other", "Hi"))
+    }
     /** Defect in the existing DM navigation path: a navigated-away text send became unknown delivery. Navigation keeps it. */
     @Test fun navigationKeepsATextSendInFlightAndConfirmsIt() = runTest(dispatcher) {
         open(); thread.updateDraft("Sent while leaving"); api.gate = CompletableDeferred(); api.gated = "send"

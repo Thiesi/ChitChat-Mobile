@@ -32,8 +32,16 @@ class ComposerCompletionTest {
         assertEquals("😀 hi @Ann TAIL\nsecond\u0000line", result.text)
         assertEquals("😀 hi @Ann ".length, result.start); assertEquals(result.start, result.end)
     }
-    @Test fun aNonCollapsedSelectionInvalidCaretOrActiveCompositionNeverStartsOrAppliesCompletion() {
-        for (value in listOf(ComposerEdit("@An",1,3), ComposerEdit("@An",-1), ComposerEdit("@An",4), ComposerEdit("@An",3,3,true))) {
+    /** Phone keyboards compose nearly every word, so a name being typed is usually one. */
+    @Test fun aWordTheKeyboardIsStillComposingIsANameLikeAnyOther() {
+        val value=ComposerEdit("Hi @An",6,6,true)
+        assertEquals("An",mentionToken(value)!!.prefix)
+        val chosen=insertMention(value,mentionToken(value)!!,"Ann")!!
+        assertEquals("Hi @Ann ",chosen.text); assertFalse("Taking it ends the composition",chosen.composing)
+        assertNull("Tab's own name cycle still waits",NameCompletionCycle.start(value,listOf("Ann")))
+    }
+    @Test fun aNonCollapsedSelectionOrInvalidCaretNeverStartsOrAppliesCompletion() {
+        for (value in listOf(ComposerEdit("@An",1,3), ComposerEdit("@An",-1), ComposerEdit("@An",4))) {
             assertNull(mentionToken(value)); assertNull(NameCompletionCycle.start(value,listOf("Ann")))
             assertNull(insertMention(value,mentionToken(edit("@An"))!!,"Ann"))
         }
