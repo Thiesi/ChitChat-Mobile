@@ -109,7 +109,7 @@ class AuthJourneyTest {
         compose.onNodeWithText(InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.auth_preview_limit))
             .performScrollTo().assertIsDisplayed()
         compose.openTab("rooms").performClick()
-        compose.onNodeWithText("No rooms are available to this account.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("No rooms yet. When someone opens a room on this server, it shows up here.").performScrollTo().assertIsDisplayed()
         compose.openTab("you").performClick()
         compose.onNodeWithText("Sign out").performScrollTo().assertIsDisplayed()
     }
@@ -117,7 +117,7 @@ class AuthJourneyTest {
     @Test fun logoutWhileViewingRoomsRetiresTheProtectedDestination() {
         content(); enterCredentials()
         shellTab("rooms").performClick()
-        compose.onNodeWithText("No rooms are available to this account.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("No rooms yet. When someone opens a room on this server, it shows up here.").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { auth.signOut() }
         compose.onNodeWithText("Back to sign-in").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").assertDoesNotExist()
@@ -158,7 +158,6 @@ class AuthJourneyTest {
         shellTab("rooms").performClick()
         compose.waitUntil(5_000) { runCatching { compose.onNodeWithText("Fixture Lounge").assertIsDisplayed() }.isSuccess }
         compose.onNodeWithText("Fixture Lounge").performClick()
-        compose.onNodeWithText("Open conversation").performScrollTo().performClick()
         compose.waitUntil(5_000) { runCatching { compose.onNodeWithText("Navigation private fixture").assertIsDisplayed() }.isSuccess }
         compose.onNodeWithTag("conversation_composer").performTextInput("Private unsent draft")
         compose.runOnIdle { auth.signOut() }

@@ -24,6 +24,11 @@ class RoomInfo(
     @SerialName("unread_count") val unreadCount: Int = 0,
     @SerialName("last_read_message_id") val lastReadMessageId: Long? = null,
     val muted: RoomMute? = null,
+    /** List entries of joined rooms only; null or missing means unknown, never nobody. A snapshot of other people active. */
+    @SerialName("active_count") val activeCount: Int? = null,
+    /** The newest message's time, ignored senders included: a time only, never a sender or "new message". */
+    @SerialName("last_activity_at") val lastActivityAt: String? = null,
+    @SerialName("unread_mention_count") val unreadMentionCount: Int? = null,
 ) {
     val isMember get() = memberRole != null
 }

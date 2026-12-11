@@ -111,7 +111,6 @@ class NavShellJourneyTest {
     private fun openRoom() {
         compose.onNodeWithTag("rooms_directory").performScrollToNode(hasText("Room 43"))
         compose.onNodeWithText("Room 43").assertIsDisplayed().performClick()
-        compose.onNode(hasText(text(R.string.rooms_open_conversation)) and hasAnyAncestor(isDialog())).performScrollTo().performClick()
         compose.waitUntil(5_000) { room.state.value.roomId == 43L && room.state.value.loaded && !room.state.value.busy }
     }
     private fun noBack() = compose.onNodeWithTag("nav_back").assertDoesNotExist() // P-76: tab roots have no Back.
