@@ -128,6 +128,20 @@ class MessageMutationProtocolTest {
         assertWrite("rooms/delete-own-message.php", """{"message_id":80}""")
         assertEquals(4, server.requestCount)
     }
+    @Test fun aModeratorsRemovalIsOneRequestAndLeavesOnlyThePlaceholder() = runTest {
+        val expected = login(); val count = server.requestCount
+        for (original in listOf(room(), room(0, sender = 8), room(sender = 8, type = "system"), room(sender = 8, deleted = true)))
+            invalid { repository.removeRoom(expected, original, "") }
+        assertEquals(400, failure { repository.removeRoom(expected, room(sender = 8), "😀".repeat(501)) }.status)
+        assertEquals(count, server.requestCount)
+        server.enqueue(json("""{"status":"deleted"}"""))
+        val result = repository.removeRoom(expected, room(sender = 8), " Spam ")
+        assertWrite("rooms/delete-message.php", """{"message_id":80,"reason":"Spam"}""")
+        assertTrue(result.deleted); assertNull(result.body); assertNull(result.attachment); assertNull(result.replyTo)
+        assertEquals("moderator", result.deletionKind); assertEquals(8L, result.senderId); assertFalse(result.authorActions!!.canModerate)
+        server.enqueue(json("""{"status":"maybe"}"""))
+        assertEquals(FailureKind.INCOMPATIBLE, failure { repository.removeRoom(expected, room(sender = 8), "") }.kind)
+    }
     @Test fun directEditPreservesCanonicalIdentityAndQuoteWithoutSendingPeerOrAuthorFields() = runTest {
         val expected = login(); val original = direct(); server.enqueue(json(metadata(false)))
         val result = repository.editDirect(expected, original, "Corrected private body")

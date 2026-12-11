@@ -11,6 +11,7 @@ import io.github.thiesi.chitchat.core.rooms.CreateRoom
 import io.github.thiesi.chitchat.core.rooms.RoomInfo
 import io.github.thiesi.chitchat.core.rooms.validateRoomCreation
 import io.github.thiesi.chitchat.core.conversation.*
+import io.github.thiesi.chitchat.core.mutations.AuthorMessageActions
 import io.github.thiesi.chitchat.core.direct.*
 import io.github.thiesi.chitchat.core.realtime.PresenceStatus
 import io.github.thiesi.chitchat.core.realtime.PresenceUser
@@ -508,8 +509,12 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
      */
     internal suspend fun profilePicture(userId: Long, ifNoneMatch: String?): io.github.thiesi.chitchat.core.media.PictureReply {
         validateProfileTarget(userId, null)
+        return picture("avatars/show.php?user_id=$userId", ifNoneMatch)
+    }
+
+    private suspend fun picture(path: String, ifNoneMatch: String?): io.github.thiesi.chitchat.core.media.PictureReply {
         if (retiring) throw kotlinx.coroutines.CancellationException("Session retired")
-        val call = images.newCall(Request.Builder().url(origin.resolve("api/v1/avatars/show.php?user_id=$userId")!!)
+        val call = images.newCall(Request.Builder().url(origin.resolve("api/v1/$path")!!)
             .header("Accept", "image/webp").apply { ifNoneMatch?.let { header("If-None-Match", it) } }.build())
         val reply = suspendCancellableCoroutine<io.github.thiesi.chitchat.core.media.PictureReply> { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
@@ -559,8 +564,79 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     }
 
     /** One `account/avatar/remove.php` POST for your own picture. Never resent. */
-    internal suspend fun removeProfilePicture(csrf: String) {
-        incompatibleUnless(decode<PictureRemovedReply>(request("account/avatar/remove.php", "{}", csrf).require200()).status == "removed")
+    internal suspend fun removeProfilePicture(csrf: String, userId: Long? = null) {
+        val body = if (userId == null) "{}" else apiJson.encodeToString(UserRequest(userId))
+        incompatibleUnless(decode<PictureRemovedReply>(request("account/avatar/remove.php", body, csrf).require200()).status == "removed")
+    }
+
+    // Moderating in place (admin.md, guest-access.md, username-change.md): each is one CSRF POST, never resent, and every
+    // refusal stays typed. The server takes the moment something ends, so it's counted from its own clock: a phone whose
+    // clock is wrong must not mute someone for a year.
+    @Volatile private var serverAhead = 0L
+    private fun ends(span: io.github.thiesi.chitchat.core.moderation.ModerationSpan): String? = span.seconds?.let {
+        java.time.Instant.ofEpochMilli(System.currentTimeMillis() + serverAhead).plusSeconds(it).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString() }
+
+    suspend fun mute(userId: Long, roomId: Long?, span: io.github.thiesi.chitchat.core.moderation.ModerationSpan, reason: String, announce: Boolean, csrf: String) {
+        val reply = decode<MuteReply>(request("moderation/mute.php",
+            apiJson.encodeToString(MuteRequest(userId, roomId, ends(span), reason, announce)), csrf).require200())
+        incompatibleUnless(reply.mute.id > 0 && reply.mute.roomId == roomId)
+    }
+    suspend fun unmute(muteId: Long, csrf: String) = confirmed("moderation/unmute.php", apiJson.encodeToString(UnmuteRequest(muteId)), csrf, "unmuted")
+    suspend fun ban(userId: Long, roomId: Long?, span: io.github.thiesi.chitchat.core.moderation.ModerationSpan, reason: String, announce: Boolean, csrf: String) =
+        confirmed("admin/ban.php", apiJson.encodeToString(BanRequest(userId, ends(span), reason, roomId, announce && roomId != null)), csrf, "banned")
+    suspend fun unban(userId: Long, csrf: String) = confirmed("admin/unban.php", apiJson.encodeToString(TargetUserRequest(userId)), csrf, "unbanned")
+    suspend fun signOutPerson(userId: Long, csrf: String) = confirmed("admin/kick.php", apiJson.encodeToString(TargetUserRequest(userId)), csrf, "kicked")
+    suspend fun requireNewUsername(userId: Long, reason: String, csrf: String) {
+        incompatibleUnless(decode<NewNameReply>(request("moderation/require-username-change.php",
+            apiJson.encodeToString(NewNameRequest(userId, reason)), csrf).require200()).user.id == userId)
+    }
+    suspend fun endGuestVisit(userId: Long, csrf: String) = confirmed("moderation/guest-end.php", apiJson.encodeToString(UserRequest(userId)), csrf, "ended")
+    suspend fun blockGuestConnection(userId: Long, seconds: Long, reason: String, csrf: String) =
+        confirmed("moderation/guest-block.php", apiJson.encodeToString(GuestBlockRequest(userId, seconds, reason)), csrf, "blocked")
+    private suspend fun confirmed(path: String, body: String, csrf: String, expected: String) {
+        if (decode<RoomStatusReply>(request(path, body, csrf).require200()).status != expected) throw ApiFailure(FailureKind.INCOMPATIBLE)
+    }
+
+    // Reports (moderation-reports.md). One report can hold as many copies of a message as there were reporters.
+    suspend fun reportCases(filter: io.github.thiesi.chitchat.core.moderation.CaseFilter, before: Long?, limit: Int): io.github.thiesi.chitchat.core.moderation.CasePage {
+        val path = "moderation/cases.php?status=${filter.status?.wire ?: "all"}&limit=$limit" + (before?.let { "&before_id=$it" } ?: "") +
+            (filter.people?.let { "&subject_kind=" + if (it) "user" else "message" } ?: "") + (filter.personId?.let { "&subject_user_id=$it" } ?: "")
+        val page = decode<CasesReply>(request(path).require200()).domain(before)
+        // An older server ignores the person and answers with everyone's reports, which must never pass as theirs.
+        incompatibleUnless(filter.personId == null || page.counts != null && page.cases.all { it.person.id == filter.personId })
+        return page
+    }
+    suspend fun reportCase(id: Long): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail =
+        caseReply(id, request("moderation/case.php?case_id=$id", maxBytes = BULK_MESSAGE_MAX_BYTES))
+    suspend fun reportedPicture(id: Long): ByteArray? = when (val reply = picture("moderation/case-avatar.php?case_id=$id", null)) {
+        is io.github.thiesi.chitchat.core.media.PictureReply.Found -> reply.bytes
+        else -> null
+    }
+    suspend fun claimReport(id: Long, claim: Boolean, csrf: String): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail =
+        caseReply(id, request("moderation/claim.php", apiJson.encodeToString(ClaimRequest(id, claim)), csrf, maxBytes = BULK_MESSAGE_MAX_BYTES))
+    suspend fun closeReport(id: Long, outcome: io.github.thiesi.chitchat.core.moderation.CaseOutcome, note: String?, csrf: String): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail =
+        caseReply(id, request("moderation/resolve.php", apiJson.encodeToString(CloseCaseRequest(id, outcome.status.wire, outcome.wire, note)), csrf,
+            maxBytes = BULK_MESSAGE_MAX_BYTES))
+    private suspend fun caseReply(id: Long, raw: RawReply): io.github.thiesi.chitchat.core.moderation.ReportCaseDetail {
+        raw.require200()
+        return caseDetail(decode<CaseSummaryReply>(raw).case, decode<CaseExtrasReply>(raw).case, id)
+    }
+
+    // Administration (admin.md). The search word goes only into this one address, never anywhere else.
+    suspend fun directory(query: io.github.thiesi.chitchat.core.admin.PeopleQuery, after: String?): io.github.thiesi.chitchat.core.admin.PeoplePage {
+        require(io.github.thiesi.chitchat.core.admin.isUsernamePart(query.search) && (after == null || CURSOR.matches(after)))
+        val path = "admin/users.php?limit=50&sort=${query.sort.wire}" + (if (query.search.isEmpty()) "" else "&search=${query.search}") +
+            (query.filter.wire?.let { "&filter=$it" } ?: "") + (after?.let { "&cursor=$it" } ?: "")
+        return decode<DirectoryReply>(request(path).require200()).domain()
+    }
+    suspend fun serverStatus(): io.github.thiesi.chitchat.core.admin.ServerStatus = decode<StatusReply>(request("admin/system-status.php").require200()).status.domain()
+    suspend fun lockdown(): io.github.thiesi.chitchat.core.admin.Lockdown =
+        decode<LockdownReply>(request("admin/settings/lockdown/get.php").require200()).lockdown.domain()
+    suspend fun setLockdown(on: Boolean, message: String?, signOutOthers: Boolean, csrf: String): io.github.thiesi.chitchat.core.admin.Lockdown {
+        val now = decode<LockdownReply>(request("admin/settings/lockdown/update.php",
+            apiJson.encodeToString(LockdownRequest(on, message, signOutOthers)), csrf).require200()).lockdown.domain()
+        incompatibleUnless(now.on == on)
+        return now
     }
 
     suspend fun profile(userId: Long, roomId: Long?): ProfileSnapshot {
@@ -803,6 +879,32 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         val mutation = decode<RoomMutationReply>(request("rooms/delete-own-message.php",
             apiJson.encodeToString(DeleteMessageRequest(original.id)), csrf).require200()).message
         return ownRoomMutation(original, mutation, deleting = true)
+    }
+
+    /** Someone else's message, as a moderator (`rooms/delete-message.php`). What's left of it here is what the server keeps showing. */
+    suspend fun removeRoomMessage(original: RoomMessage, reason: String, csrf: String, viewer: Long): RoomMessage {
+        require(original.id > 0 && original.roomId > 0 && !original.deleted && original.senderId != viewer && original.type != "system")
+        removeRoomMessage(original.id, reason, csrf)
+        return RoomMessage(original.id, original.roomId, original.senderId, original.username, original.type, null, true, original.createdAt,
+            reactions = original.reactions, editedAt = original.editedAt, deletionKind = "moderator", authorActions = AuthorMessageActions(false, false))
+    }
+    suspend fun removeRoomMessage(messageId: Long, reason: String, csrf: String) {
+        require(messageId > 0)
+        if (io.github.thiesi.chitchat.core.moderation.moderationReasonTooLong(reason)) throw ApiFailure(FailureKind.HTTP, 400, "validation_error")
+        val reply = decode<RemoveMessageReply>(request("rooms/delete-message.php", apiJson.encodeToString(RemoveMessageRequest(messageId, reason.phpTrim())), csrf).require200())
+        incompatibleUnless(reply.status == "deleted")
+    }
+    /** What this account may still do to one reported message. A message the server no longer lists is gone. */
+    suspend fun reportedMessage(roomId: Long, messageId: Long): io.github.thiesi.chitchat.core.moderation.ReportedMessageState {
+        require(roomId > 0 && messageId > 0)
+        val found = decode<MutationsReply>(request("rooms/message-mutations.php?room_id=$roomId&message_ids=$messageId", maxBytes = BULK_MESSAGE_MAX_BYTES).require200()).messages
+        incompatibleUnless(found.size <= 1 && found.all { it.id == messageId })
+        val message = found.singleOrNull()
+        return when {
+            message == null || message.deleted -> io.github.thiesi.chitchat.core.moderation.ReportedMessageState.GONE
+            message.canModerate == true -> io.github.thiesi.chitchat.core.moderation.ReportedMessageState.REMOVABLE
+            else -> io.github.thiesi.chitchat.core.moderation.ReportedMessageState.THERE
+        }
     }
 
     private fun ownRoomMutation(original: RoomMessage, mutation: MessageMutation, deleting: Boolean): RoomMessage {
@@ -1270,6 +1372,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
                             throw httpFailure(it.code, error, it.header("Retry-After"))
                         }
                         if (it.body.contentType()?.subtype != "json") throw ApiFailure(FailureKind.INCOMPATIBLE)
+                        it.headers.getInstant("Date")?.let { at -> serverAhead = at.toEpochMilli() - System.currentTimeMillis() }
                         RawReply(it.code, body, it.header("Date"))
                     }
                     if (continuation.isActive) continuation.resume(reply)

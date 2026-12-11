@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.thiesi.chitchat.core.network.ApiFailure
-import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.rooms.RoomCandidate
 import io.github.thiesi.chitchat.core.rooms.RoomInfo
 import io.github.thiesi.chitchat.core.rooms.RoomInvitation
@@ -20,16 +19,13 @@ import io.github.thiesi.chitchat.core.rooms.validRoomPersonSearch
 import io.github.thiesi.chitchat.core.session.RateBudget
 import io.github.thiesi.chitchat.core.session.RateLimitNotice
 import io.github.thiesi.chitchat.core.session.isRateBudgetRefusal
-import io.github.thiesi.chitchat.core.session.notReadyFailure
-import io.github.thiesi.chitchat.feature.account.AccountIdentity
+import io.github.thiesi.chitchat.feature.account.answerLost
+import io.github.thiesi.chitchat.feature.account.awaitReady
 import io.github.thiesi.chitchat.feature.account.identity
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** The room form as it's being filled in. Guest access is kept as chosen and only counts while the room qualifies. */
 data class RoomForm(val name: String, val info: String, val visibility: String, val minimumAge: String, val quietSeconds: Int, val guests: String) {
@@ -146,7 +142,7 @@ class ManageRoomViewModel(private val operations: RoomManagementOperations) : Vi
 
     private suspend fun read(here: Long) {
         try {
-            awaitSession()
+            session.awaitReady(identity)
             val fresh = operations.snapshot(mutable.value.roomId)
             if (here != visit) return
             val open = mutable.value.outcome?.takeIf { it.result == ChangeResult.UNSURE }
@@ -195,7 +191,7 @@ class ManageRoomViewModel(private val operations: RoomManagementOperations) : Vi
             var sent = false
             var saved: RoomInfo? = null
             try {
-                awaitSession()
+                session.awaitReady(identity)
                 if (here != visit) return@launch
                 sent = true
                 saved = send(value.roomId, change)
@@ -261,7 +257,7 @@ class ManageRoomViewModel(private val operations: RoomManagementOperations) : Vi
         mutable.value = value.copy(searching = true, invalidQuery = false, searchError = null)
         search = viewModelScope.launch {
             try {
-                awaitSession()
+                session.awaitReady(identity)
                 val found = operations.candidates(value.roomId, name)
                 if (here == visit) mutable.value = mutable.value.copy(searching = false, results = found, searchLimit = null)
             } catch (failure: ApiFailure) {
@@ -274,13 +270,6 @@ class ManageRoomViewModel(private val operations: RoomManagementOperations) : Vi
         }
     }
 
-    /** A session update on returning to the app isn't a failure: wait for it, then say what's wrong if anything is. */
-    private suspend fun awaitSession() {
-        val expected: AccountIdentity = identity ?: throw CancellationException("No account")
-        val ready = withTimeoutOrNull(30_000) { session.first { !it.busy || it.identity() != expected } } ?: throw session.value.notReadyFailure()
-        if (ready.identity() != expected) throw CancellationException("Session changed")
-    }
-
     private fun clear() { visit++; reading?.cancel(); search?.cancel(); mutable.value = ManageRoomUi() }
 
     companion object {
@@ -289,7 +278,3 @@ class ManageRoomViewModel(private val operations: RoomManagementOperations) : Vi
         }
     }
 }
-
-/** The change may have happened even though nothing usable came back. */
-private fun ApiFailure.answerLost() = kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT, FailureKind.TLS, FailureKind.REDIRECT,
-    FailureKind.INCOMPATIBLE, FailureKind.TOO_LARGE) || (status ?: 0) >= 500
