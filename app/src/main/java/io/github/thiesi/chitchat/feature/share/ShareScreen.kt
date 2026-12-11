@@ -43,7 +43,7 @@ import io.github.thiesi.chitchat.core.share.SharedContent
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.Lantern
 import io.github.thiesi.chitchat.core.ui.InlineError
-import io.github.thiesi.chitchat.core.ui.LanternTextButton
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.ListRow
 import io.github.thiesi.chitchat.core.ui.ListSection
 import io.github.thiesi.chitchat.core.ui.LoadingRows
