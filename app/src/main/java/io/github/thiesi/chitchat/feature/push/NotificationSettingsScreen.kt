@@ -94,7 +94,7 @@ fun NotificationSettingsScreen(model: NotificationSettingsViewModel, session: Se
                     Column(Modifier.weight(1f)) {
                         Text(if (device.currentSession) stringResource(R.string.push_this_phone)
                             else pushDeviceLabel(device) ?: stringResource(R.string.push_unknown_device), maxLines = 2)
-                        Text(stringResource(R.string.push_device_dates, pushDate(device.createdAt),
+                        Text(stringResource(R.string.push_device_dates, pushDate(device.createdAt, io.github.thiesi.chitchat.core.ui.shownLocale()),
                             device.lastUsedAt?.let(::pushDate) ?: stringResource(R.string.push_never_used)),
                             style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
                     }
@@ -168,8 +168,8 @@ private fun HourChoice(label: String, hour: Int, enabled: Boolean, tag: String, 
     }
 }
 
-internal fun pushDate(value: String): String = runCatching {
-    noBreakDate(OffsetDateTime.parse(value).toLocalDate())
+internal fun pushDate(value: String, locale: java.util.Locale = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT)): String = runCatching {
+    noBreakDate(OffsetDateTime.parse(value).toLocalDate(), locale)
 }.getOrDefault(value)
 
 private fun pushWriteError(failure: ApiFailure) = when {
