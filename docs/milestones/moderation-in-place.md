@@ -40,9 +40,8 @@ The queue of reports opens the same sheet ([reports](report-queue.md)). Not here
 - A report about a room message offers the same, as long as the room still has the message. The report stays open; its number
   is the reason in the log, as on the website.
 
-Tests: `MessageMutationProtocolTest`, `RoomAuthorChangeTest`, `ReportCaseProtocolTest`, `ReportCaseViewModelTest`.
-
-**Delivery.** The question about a message and its ways in follow the sheet.
+Tests: `MessageMutationProtocolTest`, `RoomAuthorChangeTest`, `ReportCaseProtocolTest`, `ReportCaseViewModelTest`,
+`RemoveMessagePresentationTest` (captures `remove-message-*`).
 
 Tests: `ModerationProtocolTest` (every request, the clock, unusable facts), `ModerationViewModelTest`,
 `ModerationPresentationTest` (captures `moderate-person-*` in `find-people-presentation`).

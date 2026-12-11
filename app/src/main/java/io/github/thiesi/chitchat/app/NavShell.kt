@@ -158,7 +158,8 @@ internal fun ShellBar(tabs: List<ShellTab>, current: ShellTab, unread: Int?, cou
 internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: String?, pushAvailable: Boolean,
     onNotifications: () -> Unit, onAppearance: () -> Unit, onAccount: () -> Unit, onChangeServer: () -> Unit,
     onLicences: () -> Unit, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null,
-    onChooseUsername: (() -> Unit)? = null, onPicture: (() -> Unit)? = null, onInvite: (() -> Unit)? = null) {
+    onChooseUsername: (() -> Unit)? = null, onPicture: (() -> Unit)? = null, onInvite: (() -> Unit)? = null,
+    openReports: io.github.thiesi.chitchat.feature.moderation.OpenReports? = null, onReports: () -> Unit = {}) {
     @Composable fun Row(text: Int, tag: String, onClick: () -> Unit) =
         LanternTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) { Text(stringResource(text)) }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -173,6 +174,7 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
             Row(R.string.you_privacy_security, "you_account", onAccount)
             if (onInvite != null) Row(R.string.invite_title, "you_invite", onInvite)
         }
+        if (openReports != null && !session.updateRequired) io.github.thiesi.chitchat.feature.moderation.ReportsEntry(openReports, session, onReports)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.saved_server), style = MaterialTheme.typography.titleMedium)
             server?.let { Text(it) }
