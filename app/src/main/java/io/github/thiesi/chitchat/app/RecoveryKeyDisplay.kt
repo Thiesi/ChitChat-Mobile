@@ -222,7 +222,7 @@ private fun KeyCard(key: RecoveryKey) {
     }
 }
 
-/** The codes, numbered, one per line and whole at any text size; TalkBack spells each one. */
+/** The codes, numbered and whole at any text size: a long one wraps between its groups. TalkBack spells each one. */
 @Composable
 private fun CodesCard(codes: RecoveryCodes) {
     Surface(color = ChitChatTheme.colors.raised, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().testTag("recovery_codes_card")) {
@@ -232,7 +232,7 @@ private fun CodesCard(codes: RecoveryCodes) {
                 Row(Modifier.testTag("recovery_code_${index + 1}").clearAndSetSemantics { contentDescription = spoken },
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("${index + 1}.", color = ChitChatTheme.colors.textMuted)
-                    Text(code, fontFamily = FontFamily.Monospace, color = ChitChatTheme.colors.text)
+                    Text(code.replace("-", "-\u200B"), fontFamily = FontFamily.Monospace, color = ChitChatTheme.colors.text)
                 }
             }
         }

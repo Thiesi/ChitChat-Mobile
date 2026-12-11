@@ -1472,7 +1472,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
             anchor = if (!automatic && !reset) anchor?.copy(revision = sequence) else null, unreadDividerId = divider,
             readCursor = maxOf(value.readCursor, context.room.lastReadMessageId ?: 0), readError = null,
             reconciledAfterUncertain = value.uncertainSend && (value.reconciledAfterUncertain || explicitReconciliation),
-            notice = if (reset) "latest_reset" else value.notice,
+            notice = if (reset && viewport != null) "latest_reset" else value.notice, // Without a reported position, none was lost.
             syncError = null, newerAvailable = false, anchorUnavailable = false)
         appliedSync = maxOf(appliedSync, revision); attemptedSync = maxOf(attemptedSync, revision)
         selectPresence()
