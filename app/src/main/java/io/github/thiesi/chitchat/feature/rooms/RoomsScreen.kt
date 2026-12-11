@@ -5,7 +5,6 @@ import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
 import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
-import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +22,29 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import io.github.thiesi.chitchat.core.ui.CountBadge
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
-import androidx.compose.material3.Card
+import io.github.thiesi.chitchat.core.ui.unreadText
+import io.github.thiesi.chitchat.core.ui.listTime
+import io.github.thiesi.chitchat.core.ui.WarningNotice
+import io.github.thiesi.chitchat.core.ui.RoomLantern
+import io.github.thiesi.chitchat.core.ui.MentionMark
+import io.github.thiesi.chitchat.core.ui.ListSection
+import io.github.thiesi.chitchat.core.ui.ListRow
+import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.conversation.DisplayPreferences
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,6 +81,7 @@ import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.DialogScrollBody
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom: (Long) -> Unit,
     isCurrentEntry: () -> Boolean = { true }) {
@@ -86,55 +108,77 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
     val canMutate = ready && !state.busy && !state.stale && !state.mutationUncertain
     val directory = androidx.compose.foundation.lazy.rememberLazyListState()
     io.github.thiesi.chitchat.core.ui.OnTabReselect { directory.animateScrollToItem(0) }
-    LazyColumn(Modifier.fillMaxWidth().testTag("rooms_directory"), directory, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.rooms_title), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.rooms_slice_disclosure), style = MaterialTheme.typography.bodySmall)
-                // Session, syncing and stale notices live in the status slot under the top bar (S1b).
-                io.github.thiesi.chitchat.feature.status.ReportScreenStatus(syncing = state.syncing, stale = state.stale && state.loaded)
-                if (!state.detailOpen && state.draft == null) RoomFeedback(state)
-                if (state.busy) {
-                    CircularProgressIndicator()
-                    TextButton(onClick = model::cancelRequest) { Text(stringResource(R.string.cancel)) }
+    val joined = state.rooms.filter { it.isMember }
+    val invitations = state.rooms.filter { !it.isMember && it.invited }
+    val open = state.rooms.filter { !it.isMember && !it.invited }
+    val canCreate = canCreateRooms(session.user)
+    // Pulling is a plain refresh. While a change is unconfirmed only its own button checks the list.
+    val pull = rememberPullToRefreshState()
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(pulled, state.busy) { if (pulled && !model.state.value.busy) pulled = false }
+    val rowsEnabled = ready && !state.busy
+    Box(Modifier.fillMaxSize().pullToRefresh(isRefreshing = pulled, state = pull, enabled = rowsEnabled && !state.mutationUncertain) {
+        pulled = true
+        model.refresh()
+    }) {
+        LazyColumn(Modifier.fillMaxSize().testTag("rooms_directory"), directory) {
+            item(key = "header") {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Session, syncing and stale notices live in the status slot under the top bar (S1b).
+                    io.github.thiesi.chitchat.feature.status.ReportScreenStatus(syncing = state.syncing, stale = state.stale && state.loaded)
+                    if (state.busy) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LinearProgressIndicator(Modifier.weight(1f))
+                        TextButton(onClick = model::cancelRequest) { Text(stringResource(R.string.cancel)) }
+                    }
+                    if (state.mutationUncertain) WarningNotice(stringResource(R.string.rooms_unconfirmed_lead),
+                        stringResource(R.string.rooms_unconfirmed_body), Modifier.testTag("rooms_unconfirmed")) {
+                        TextButton(onClick = model::refresh, enabled = rowsEnabled) { Text(stringResource(R.string.rooms_reconcile)) }
+                    }
+                    if (!state.detailOpen && state.draft == null) Column(Modifier.padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) { RoomFeedback(state, uncertainShown = true) }
                 }
-                LanternOutlinedButton(onClick = model::refresh, enabled = ready && !state.busy, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(if (state.mutationUncertain) R.string.rooms_reconcile else R.string.rooms_refresh))
-                }
-                if (canCreateRooms(session.user)) PrimaryButton(onClick = model::showCreate, enabled = canMutate) {
-                    Text(stringResource(R.string.rooms_create))
-                }
-                if (state.loaded && state.rooms.isEmpty()) Text(stringResource(R.string.rooms_empty))
             }
-        }
-        items(state.rooms, key = { it.id }) { room ->
-            Card(onClick = { model.select(room.id) }, enabled = ready && !state.busy,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.large, border = lanternSurfaceBorder()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(room.name, style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(when { room.isMember -> R.string.rooms_joined
-                        room.invited -> R.string.rooms_invited; else -> R.string.rooms_discoverable }))
-                    if (room.infoLine.isNotBlank()) Text(room.infoLine)
-                    Text(stringResource(visibilityLabel(room.visibility)))
-                    if (room.unreadCount > 0) CountBadge {
-                        Text(stringResource(R.string.rooms_unread, if (room.unreadCount >= 100) "99+" else room.unreadCount.toString()))
+            if (joined.isNotEmpty() || canCreate) item(key = "joined") {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    ListSection(stringResource(R.string.rooms_joined), Modifier.align(Alignment.CenterVertically))
+                    if (canCreate) TextButton(onClick = model::showCreate, enabled = canMutate, modifier = Modifier.padding(end = 4.dp)
+                        .testTag("rooms_new")) { Text(stringResource(R.string.rooms_new)) }
+                }
+            }
+            items(joined, key = { it.id }) { room ->
+                // Opening is a departure with its own guards, so a list refresh never blocks it.
+                RoomRow(room, session.chatPolicy?.display, current = !state.stale, enabled = session.phase == SessionPhase.AUTHENTICATED,
+                    onDetails = { if (rowsEnabled) model.select(room.id) }) { onOpenRoom(room.id) }
+            }
+            if (joined.isNotEmpty()) item(key = "hint") {
+                Text(stringResource(R.string.rooms_details_hint), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall, color = ChitChatTheme.colors.textMuted)
+            }
+            if (invitations.isNotEmpty()) item(key = "invitations") { ListSection(stringResource(R.string.rooms_invited)) }
+            items(invitations, key = { it.id }) { room -> RoomRow(room, null, current = false, enabled = rowsEnabled) { model.select(room.id) } }
+            if (open.isNotEmpty()) item(key = "open") { ListSection(stringResource(R.string.rooms_discoverable)) }
+            items(open, key = { it.id }) { room -> RoomRow(room, null, current = false, enabled = rowsEnabled) { model.select(room.id) } }
+            item(key = "footer") {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.loaded && state.rooms.isEmpty()) Text(stringResource(R.string.rooms_empty))
+                    Text(stringResource(R.string.rooms_lookup_hint), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall,
+                        color = ChitChatTheme.colors.textMuted)
+                    OutlinedTextField(value = state.lookup, onValueChange = model::updateLookup,
+                        label = { Text(stringResource(R.string.rooms_lookup_id)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth().testTag("rooms_lookup"), shape = MaterialTheme.shapes.medium)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = model::lookup, enabled = rowsEnabled && state.lookup.isNotBlank()) {
+                            Text(stringResource(R.string.rooms_lookup))
+                        }
+                        // The same refresh as pulling, for a keyboard, a switch or TalkBack.
+                        if (!state.mutationUncertain) TextButton(onClick = model::refresh, enabled = rowsEnabled,
+                            modifier = Modifier.testTag("rooms_refresh")) { Text(stringResource(R.string.rooms_refresh)) }
                     }
                 }
             }
         }
-        item {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.rooms_presence_disclosure))
-                OutlinedTextField(value = state.lookup, onValueChange = model::updateLookup,
-                    label = { Text(stringResource(R.string.rooms_lookup_id)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), enabled = !state.busy,
-                    modifier = Modifier.fillMaxWidth().testTag("rooms_lookup"), shape = MaterialTheme.shapes.medium)
-                Text(stringResource(R.string.rooms_lookup_hint), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = model::lookup, enabled = ready && !state.busy && state.lookup.isNotBlank()) {
-                    Text(stringResource(R.string.rooms_lookup))
-                }
-            }
-        }
+        PullToRefreshDefaults.Indicator(pull, isRefreshing = pulled, modifier = Modifier.align(Alignment.TopCenter))
     }
     if (state.draft != null) CreateRoomDialog(state, model, canMutate && canCreateRooms(session.user), canCreateRooms(session.user)) {
         RoomSessionFeedback(session, now, onRefreshSession)
@@ -155,6 +199,42 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
             onOpenRoom) {
             RoomSessionFeedback(session, now, onRefreshSession)
         }
+    }
+}
+
+/**
+ * One room. [current] is false while the list may be out of date: "here now" is a snapshot and is never shown as current
+ * then, while the unread count and the mention mark are a backlog and stay.
+ */
+@Composable
+private fun RoomRow(room: RoomInfo, preferences: DisplayPreferences?, current: Boolean, enabled: Boolean,
+    onDetails: (() -> Unit)? = null, onClick: () -> Unit) {
+    val here = room.activeCount?.takeIf { current && it > 0 }
+    val unread = room.unreadCount.takeIf { room.isMember && it > 0 }
+    val mentioned = room.isMember && (room.unreadMentionCount ?: 0) > 0
+    val hereText = here?.let { pluralStringResource(R.plurals.rooms_here_now, it, it) }
+    val info = room.infoLine.trim().replace('\n', ' ')
+    val line = buildAnnotatedString {
+        if (hereText != null) {
+            withStyle(SpanStyle(color = ChitChatTheme.colors.text, fontWeight = FontWeight.SemiBold)) { append(hereText) }
+            if (info.isNotEmpty()) append(" · ")
+        }
+        append(info)
+    }
+    val spoken = listOfNotNull(room.name,
+        stringResource(R.string.rooms_private).takeIf { room.visibility == "private" },
+        here?.let { pluralStringResource(R.plurals.rooms_here_now_spoken, it, it) },
+        info.ifEmpty { null },
+        listTime(room.lastActivityAt, preferences, spoken = true)?.let { stringResource(R.string.rooms_last_message_spoken, it) },
+        unread?.let { stringResource(R.string.rooms_unread, unreadText(it)) },
+        stringResource(R.string.rooms_mentioned).takeIf { mentioned }).joinToString(", ")
+    ListRow(room.name, line, spoken, "room_row:${room.id}", time = listTime(room.lastActivityAt, preferences), enabled = enabled,
+        onLongClickLabel = onDetails?.let { stringResource(R.string.rooms_details) }, onLongClick = onDetails, onClick = onClick,
+        badges = if (unread == null && !mentioned) null else ({
+            if (mentioned) MentionMark("room_mention:${room.id}")
+            if (unread != null) CountBadge { Text(unreadText(unread)) }
+        })) {
+        RoomLantern(room.name, room.id, lively = here != null, locked = room.visibility == "private")
     }
 }
 
@@ -217,7 +297,11 @@ private fun RoomMetadata(room: RoomInfo) {
     Text(if (room.inactivityTimeoutSeconds == 0) stringResource(R.string.rooms_no_inactivity)
         else pluralStringResource(R.plurals.rooms_inactivity_value, room.inactivityTimeoutSeconds, room.inactivityTimeoutSeconds))
     Text(stringResource(R.string.rooms_guest_value, stringResource(guestLabel(room.guestAccess))))
-    room.memberRole?.let { Text(stringResource(R.string.rooms_role_value, it)) }
+    room.memberRole?.let { role ->
+        val label = when (role) { "owner" -> R.string.rooms_role_owner; "moderator" -> R.string.rooms_role_moderator
+            "member" -> R.string.rooms_role_member; else -> null }
+        Text(stringResource(R.string.rooms_role_value, label?.let { stringResource(it) } ?: role))
+    }
 }
 
 @Composable
@@ -280,14 +364,19 @@ private fun RoomChoices(title: Int, choices: List<String>, selected: String, ena
 }
 
 @Composable
-private fun RoomFeedback(state: RoomsUiState) {
+private fun RoomFeedback(state: RoomsUiState, uncertainShown: Boolean = false) {
     state.validation?.let { InlineError(roomErrorCode(it)) }
     state.error?.let { InlineError(roomError(it)) }
     state.syncError?.let { InlineError(roomError(it)) }
-    if (state.mutationUncertain) Text(stringResource(R.string.rooms_unconfirmed))
-    state.notice?.let { Text(stringResource(when (it) { "created" -> R.string.rooms_created
-        "joined" -> R.string.rooms_join_success; "left" -> R.string.rooms_leave_success
-        "cancelled" -> R.string.rooms_cancelled; else -> R.string.rooms_unconfirmed })) }
+    // Said once: by the list's own notice where there is one, otherwise here.
+    if (!uncertainShown && (state.mutationUncertain || state.notice == "unconfirmed")) Text(stringResource(R.string.rooms_unconfirmed))
+    when (state.notice) {
+        "created" -> R.string.rooms_created
+        "joined" -> R.string.rooms_join_success
+        "left" -> R.string.rooms_leave_success
+        "cancelled" -> R.string.rooms_cancelled
+        else -> null
+    }?.let { Text(stringResource(it)) }
 }
 
 private fun visibilityLabel(value: String) = when (value) { "private" -> R.string.rooms_private
