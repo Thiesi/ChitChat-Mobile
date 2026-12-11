@@ -55,7 +55,7 @@ internal fun RemoveMessageDialog(dialog: RoomAuthorDialog, name: String, targetC
                     else -> {
                         Text(stringResource(R.string.remove_message_body, name))
                         dialog.request.original.body?.takeIf { it.isNotBlank() }?.let {
-                            Text(messageExcerpt(it), style = MaterialTheme.typography.bodyMedium, color = ChitChatTheme.colors.textMuted) }
+                            Text(stringResource(R.string.remove_message_quote, messageExcerpt(it)), style = MaterialTheme.typography.bodyMedium, color = ChitChatTheme.colors.textMuted) }
                         Reason(dialog, name, !busy, onReason)
                     }
                 }
