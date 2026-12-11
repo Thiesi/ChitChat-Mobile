@@ -8,11 +8,13 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.thiesi.chitchat.core.account.AccountAccess
 import io.github.thiesi.chitchat.core.account.AccountOperations
 import io.github.thiesi.chitchat.core.account.AuthenticatorSetup
+import io.github.thiesi.chitchat.core.account.PasskeyProblem
 import io.github.thiesi.chitchat.core.account.RecoveryCodes
 import io.github.thiesi.chitchat.core.account.SignInRenewal
 import io.github.thiesi.chitchat.core.account.StepUpProof
 import io.github.thiesi.chitchat.core.account.TwoStepStatus
 import io.github.thiesi.chitchat.core.account.authenticatorCode
+import io.github.thiesi.chitchat.core.account.passkeyProblem
 import io.github.thiesi.chitchat.core.account.withStepUp
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
@@ -29,6 +31,11 @@ sealed interface TwoStepOutcome {
     /** It's on, but the answer with the account's first recovery codes was lost. */
     data object OnWithoutCodes : TwoStepOutcome
     data object AuthenticatorRemoved : TwoStepOutcome
+    data object PasskeyAdded : TwoStepOutcome
+    /** It's there, but the answer with the account's first recovery codes was lost. */
+    data object PasskeyWithoutCodes : TwoStepOutcome
+    /** Nothing changed on the server. */
+    data class PasskeyNotAdded(val problem: PasskeyProblem) : TwoStepOutcome
     data object PasskeyRenamed : TwoStepOutcome
     data object PasskeyRemoved : TwoStepOutcome
     /** Removing it would leave no second step: the note beside it says what to do instead. */
@@ -171,9 +178,32 @@ class TwoStepViewModel(private val operations: AccountOperations) : ViewModel() 
         }
     }
 
+    /**
+     * A new passkey: the phone saves it in its own window, then the server gets it once. If that answer is lost, the list
+     * says whether it's there.
+     */
+    fun addPasskey(label: String) {
+        val before = mutable.value.status ?: return
+        val name = passkeyName(label) ?: return
+        if (!before.passkeysOffered) return
+        act({ failure -> failure.passkeyProblem()?.let { TwoStepOutcome.PasskeyNotAdded(it) } ?: TwoStepOutcome.Failed(failure) }) { access ->
+            val credential = withStepUp({ access.createPasskey() }, { gate.await(access) })
+            try {
+                val codes = withStepUp({ access.addPasskey(name, credential) }, { gate.await(access) })
+                mutable.value = mutable.value.copy(codes = codes.takeIf { it.values.isNotEmpty() }, codesReplaced = false)
+                if (!before.enabled && codes.values.isEmpty()) TwoStepOutcome.PasskeyWithoutCodes else TwoStepOutcome.PasskeyAdded
+            } catch (failure: ApiFailure) {
+                if (!failure.maybeSent() || failure.passkeyProblem() != null) throw failure
+                val now = try { access.twoStepStatus() } catch (_: ApiFailure) { null }
+                if (!before.enabled && now?.enabled == true) TwoStepOutcome.PasskeyWithoutCodes else TwoStepOutcome.Unconfirmed
+            }
+        }
+    }
+
+    private fun passkeyName(label: String) = label.trim().takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) <= PASSKEY_NAME_MAX }
+
     fun renamePasskey(id: Long, label: String) {
-        val name = label.trim()
-        if (name.isEmpty() || name.codePointCount(0, name.length) > PASSKEY_NAME_MAX) return
+        val name = passkeyName(label) ?: return
         act(::refused) { access -> withStepUp({ access.renamePasskey(id, name) }, { gate.await(access) }); TwoStepOutcome.PasskeyRenamed }
     }
 

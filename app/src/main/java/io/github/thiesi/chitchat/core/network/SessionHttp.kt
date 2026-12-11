@@ -185,6 +185,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.guestVisitsOffered = io.github.thiesi.chitchat.core.session.guestVisitsOffered(raw.body)
         reply.visitEnds = io.github.thiesi.chitchat.core.session.guestVisitEnd(raw.body)
         reply.browserSignInOffered = io.github.thiesi.chitchat.core.session.browserSignInOffered(raw.body)
+        reply.appPasskeysOffered = io.github.thiesi.chitchat.core.account.appPasskeysOffered(raw.body)
         reply.pendingSignUp = io.github.thiesi.chitchat.core.session.pendingSignUp(raw.body)
         requireValidCsrf(reply.csrfToken)
         reply.user?.let(::requireValidUser)
@@ -241,6 +242,38 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     }
 
     suspend fun removeAuthenticator(csrf: String) { request("account/mfa/totp/remove.php", "{}", csrf).require200() }
+
+    // A passkey takes two POSTs with the phone's own window in between (mfa.md); neither is ever resent.
+    /** The server's one-use question for the phone. */
+    suspend fun passkeyOptions(step: io.github.thiesi.chitchat.core.account.PasskeyStep, csrf: String): String =
+        io.github.thiesi.chitchat.core.account.passkeyOptions(request(step.path, "{}", csrf).require200().body, step, origin.host)
+
+    private fun passkeyAnswer(credential: String, label: String? = null): String {
+        val answer = try { apiJson.parseToJsonElement(credential) as? JsonObject } catch (_: SerializationException) { null }
+            ?: throw io.github.thiesi.chitchat.core.account.passkeyRefusal(io.github.thiesi.chitchat.core.account.PASSKEY_FAILED)
+        return JsonObject(listOfNotNull(label?.let { "label" to JsonPrimitive(it) }, "credential" to answer).toMap()).toString()
+    }
+
+    /** The answer for the pending sign-in or restoration. */
+    suspend fun passkeySignIn(credential: String, csrf: String): AuthReply =
+        auth("mfa/login-finish.php", passkeyAnswer(credential), csrf, allowPending = false)
+
+    /** The answer for the pending reset. */
+    suspend fun resetMfaPasskey(credential: String, csrf: String): AuthReply =
+        completedReset(request("password-reset/mfa-finish.php", passkeyAnswer(credential), csrf).require200())
+
+    /** The answer that confirms it's the person; only an active step-up with method "passkey" counts. */
+    suspend fun verifyPasskey(credential: String, csrf: String) {
+        val reply = decode<TotpStepUpReply>(request("mfa/step-up-finish.php", passkeyAnswer(credential), csrf).require200())
+        requireActiveStepUp(reply.security.status, "passkey")
+    }
+
+    /** Adds the phone's new passkey. The account's first recovery codes come only with this answer. */
+    suspend fun addPasskey(label: String, credential: String, csrf: String): io.github.thiesi.chitchat.core.account.RecoveryCodes {
+        val raw = request("account/mfa/register-finish.php", passkeyAnswer(credential, label), csrf)
+        if (raw.status != 201) throw ApiFailure(FailureKind.INCOMPATIBLE)
+        return io.github.thiesi.chitchat.core.account.recoveryCodes(raw.body)
+    }
 
     suspend fun renamePasskey(id: Long, label: String, csrf: String) {
         request("account/mfa/rename.php", apiJson.encodeToString(RenamePasskeyRequest(id, label)), csrf).require200()
@@ -682,7 +715,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         // A list this app can't read takes the browser away, never the password.
         val connected = try { io.github.thiesi.chitchat.core.account.signInMethods(raw.body).connected } catch (_: ApiFailure) { emptyList() }
         return VerificationMethods(mfa.enabled, identities.hasPassword, mfa.remaining, totpUsable = mfa.enabled && mfa.totpUsable,
-            providers = if (mfa.enabled) emptyList() else connected.map { it.provider })
+            providers = if (mfa.enabled) emptyList() else connected.map { it.provider }, passkeyUsable = mfa.enabled && mfa.passkeyUsable)
     }
 
     suspend fun verifyPassword(password: String, csrf: String) {

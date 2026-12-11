@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.account
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,6 +38,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.account.Passkey
+import io.github.thiesi.chitchat.core.account.PasskeyProblem
 import io.github.thiesi.chitchat.core.account.TwoStepStatus
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.session.SessionState
@@ -52,6 +55,7 @@ import io.github.thiesi.chitchat.core.ui.OnScreenLeft
 import io.github.thiesi.chitchat.core.ui.WarningLine
 import io.github.thiesi.chitchat.core.ui.WarningNotice
 import io.github.thiesi.chitchat.feature.auth.StepUpDialog
+import io.github.thiesi.chitchat.feature.auth.passkeyNotAddedText
 import io.github.thiesi.chitchat.feature.status.waitText
 
 /** Few enough recovery codes to make new ones soon (account-security.md). */
@@ -80,7 +84,7 @@ internal fun twoStepSummary(status: TwoStepStatus): String = if (!status.enabled
     pluralStringResource(R.plurals.two_step_codes_left, status.codesLeft, status.codesLeft)).joinToString(" · ")
 
 /** What's asked before something changes; it survives rotation. */
-private enum class Ask { REMOVE_AUTHENTICATOR, RENAME, REMOVE_PASSKEY, NEW_CODES, TURN_OFF }
+private enum class Ask { REMOVE_AUTHENTICATOR, ADD_PASSKEY, RENAME, REMOVE_PASSKEY, NEW_CODES, TURN_OFF }
 
 /** Two-step sign-in: what's on, and everything the app can change about it. */
 @Composable
@@ -116,6 +120,7 @@ fun TwoStepScreen(model: TwoStepViewModel, session: SessionState, installation: 
             }
             if (appPossible) AuthenticatorSection(status, session, installation, enabled, model::beginSetup) { ask = Ask.REMOVE_AUTHENTICATOR }
             if (status.passkeys.isNotEmpty() || status.passkeysOffered) PasskeySection(status, installation, enabled,
+                onAdd = { ask = Ask.ADD_PASSKEY }.takeIf { status.passkeysOffered && session.public?.passkeys == true },
                 onRename = { askedId = it.id; ask = Ask.RENAME }, onRemove = { askedId = it.id; ask = Ask.REMOVE_PASSKEY })
             if (status.enabled) CodesSection(status, enabled) { ask = Ask.NEW_CODES }
             if (status.enabled && !status.required) LanternTextButton(onClick = { ask = Ask.TURN_OFF }, enabled = enabled,
@@ -131,7 +136,12 @@ fun TwoStepScreen(model: TwoStepViewModel, session: SessionState, installation: 
             stringResource(R.string.two_step_remove), { close(); model.removeAuthenticator() }, ::close)
         Ask.REMOVE_PASSKEY -> if (passkey != null) Decision(stringResource(R.string.passkey_remove_title, passkey.label),
             stringResource(R.string.passkey_remove_body), stringResource(R.string.two_step_remove), { close(); model.removePasskey(passkey.id) }, ::close)
-        Ask.RENAME -> if (passkey != null) RenamePasskey(passkey, { close(); model.renamePasskey(passkey.id, it) }, ::close)
+        // The phone's model, as it's shown in its own settings: the person sees it and can change it before it's sent.
+        Ask.ADD_PASSKEY -> PasskeyName(stringResource(R.string.passkey_add), stringResource(R.string.passkey_add_name_body),
+            remember { Build.MODEL.orEmpty().take(TwoStepViewModel.PASSKEY_NAME_MAX) }, stringResource(R.string.mfa_totp_continue),
+            { close(); model.addPasskey(it) }, ::close)
+        Ask.RENAME -> if (passkey != null) PasskeyName(stringResource(R.string.passkey_rename_title), null, passkey.label,
+            stringResource(R.string.username_choose_save), { close(); model.renamePasskey(passkey.id, it) }, ::close)
         Ask.NEW_CODES -> Decision(stringResource(R.string.two_step_new_codes_title), stringResource(R.string.two_step_new_codes_body),
             stringResource(R.string.two_step_new_codes_confirm), { close(); model.replaceCodes() }, ::close)
         Ask.TURN_OFF -> Decision(stringResource(R.string.two_step_turn_off_title), listOfNotNull(R.string.two_step_turn_off_body,
@@ -158,6 +168,7 @@ private fun Outcome(outcome: TwoStepOutcome) {
     val line = when (outcome) {
         TwoStepOutcome.AuthenticatorOn -> R.string.authenticator_turned_on
         TwoStepOutcome.AuthenticatorRemoved -> R.string.authenticator_removed
+        TwoStepOutcome.PasskeyAdded -> R.string.passkey_added
         TwoStepOutcome.PasskeyRenamed -> R.string.passkey_renamed
         TwoStepOutcome.PasskeyRemoved -> R.string.passkey_removed
         TwoStepOutcome.LastMethod -> R.string.two_step_last_method
@@ -168,6 +179,11 @@ private fun Outcome(outcome: TwoStepOutcome) {
             stringResource(R.string.two_step_codes_missing), Modifier.testTag("two_step_outcome"))
         TwoStepOutcome.CodesLost -> return WarningNotice(stringResource(R.string.two_step_codes_lost_lead),
             stringResource(R.string.two_step_codes_lost_body), Modifier.testTag("two_step_outcome"))
+        TwoStepOutcome.PasskeyWithoutCodes -> return WarningNotice(stringResource(R.string.passkey_added),
+            stringResource(R.string.two_step_codes_missing), Modifier.testTag("two_step_outcome"))
+        // Closing the phone's window is the person's own choice, not an error.
+        is TwoStepOutcome.PasskeyNotAdded -> if (outcome.problem == PasskeyProblem.CANCELLED) passkeyNotAddedText(outcome.problem)
+            else return InlineError(stringResource(passkeyNotAddedText(outcome.problem)))
         is TwoStepOutcome.Failed -> return InlineError(twoStepError(outcome.failure))
     }
     Text(stringResource(line), Modifier.testTag("two_step_outcome").semantics { liveRegion = LiveRegionMode.Polite })
@@ -218,12 +234,18 @@ private fun AuthenticatorSection(status: TwoStepStatus, session: SessionState, i
 }
 
 @Composable
-private fun PasskeySection(status: TwoStepStatus, installation: String, enabled: Boolean, onRename: (Passkey) -> Unit, onRemove: (Passkey) -> Unit) =
-    Section(stringResource(R.string.passkeys_title), "passkeys_section") {
+private fun PasskeySection(status: TwoStepStatus, installation: String, enabled: Boolean, onAdd: (() -> Unit)?,
+    onRename: (Passkey) -> Unit, onRemove: (Passkey) -> Unit) =
+    Section(stringResource(R.string.passkeys_title), "passkeys_section", actions = if (onAdd == null) null else { {
+        LanternOutlinedButton(onClick = onAdd, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("passkey_add")) {
+            Text(stringResource(R.string.passkey_add))
+        }
+    } }) {
+        if (onAdd != null && status.passkeys.isEmpty()) Text(stringResource(R.string.passkeys_about), color = ChitChatTheme.colors.textMuted)
         status.passkeys.forEach { passkey -> PasskeyRow(passkey, enabled, status.canRemovePasskey, { onRename(passkey) }, { onRemove(passkey) }) }
         if (status.passkeys.isNotEmpty() && !status.canRemovePasskey) Text(stringResource(R.string.passkeys_last),
             color = ChitChatTheme.colors.textMuted, style = MaterialTheme.typography.bodySmall)
-        if (status.passkeysOffered) Text(stringResource(R.string.passkeys_add_on_website, installation), color = ChitChatTheme.colors.textMuted)
+        if (onAdd == null && status.passkeysOffered) Text(stringResource(R.string.passkeys_add_on_website, installation), color = ChitChatTheme.colors.textMuted)
     }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -268,15 +290,16 @@ internal fun Decision(title: String, body: String, confirm: String, onConfirm: (
     } })
 
 @Composable
-private fun RenamePasskey(passkey: Passkey, onRename: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by rememberSaveable(passkey.id) { mutableStateOf(passkey.label) }
+private fun PasskeyName(title: String, body: String?, initial: String, confirm: String, onName: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(initial) }
     val trimmed = name.trim()
     val long = trimmed.codePointCount(0, trimmed.length) > TwoStepViewModel.PASSKEY_NAME_MAX
-    FormDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.passkey_rename_title)) }, modifier = Modifier.lanternDialogEdge(),
+    FormDialog(onDismissRequest = onDismiss, title = { Text(title) }, modifier = Modifier.lanternDialogEdge(),
         dismissOnOutsideTap = false,
         dismissButton = { LanternTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-        confirmButton = { LanternTextButton(onClick = { onRename(trimmed) }, enabled = trimmed.isNotEmpty() && !long,
-            modifier = Modifier.testTag("passkey_rename_save")) { Text(stringResource(R.string.username_choose_save)) } }) {
+        confirmButton = { LanternTextButton(onClick = { onName(trimmed) }, enabled = trimmed.isNotEmpty() && !long,
+            modifier = Modifier.testTag("passkey_name_save")) { Text(confirm) } }) {
+        if (body != null) Text(body)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("passkey_name"), label = { Text(stringResource(R.string.passkey_name)) },
             singleLine = true, isError = long, supportingText = if (long) { { Text(stringResource(R.string.passkey_name_long)) } } else null,
             shape = MaterialTheme.shapes.medium)

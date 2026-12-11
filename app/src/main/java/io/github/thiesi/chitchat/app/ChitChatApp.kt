@@ -185,6 +185,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     people: io.github.thiesi.chitchat.feature.admin.PeopleViewModel? = null,
     serverStatus: io.github.thiesi.chitchat.feature.admin.ServerStatusViewModel? = null,
     lockdown: io.github.thiesi.chitchat.feature.admin.LockdownViewModel? = null,
+    passkeys: io.github.thiesi.chitchat.core.account.PasskeyPrompts? = null,
     onThemeChanged: (Boolean) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val session = auth.state.collectAsStateWithLifecycle().value
@@ -231,6 +232,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             session.browser?.takeIf { it.purpose == io.github.thiesi.chitchat.core.session.BrowserPurpose.CONFIRM },
         io.github.thiesi.chitchat.feature.status.LocalScreenStatus provides screenStatus) {
         io.github.thiesi.chitchat.feature.auth.OpenBrowserPage(session.browser?.page)
+        passkeys?.let { io.github.thiesi.chitchat.feature.auth.PasskeyWindow(it) }
         val nav = rememberNavController()
         val activity = LocalActivity.current
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) {

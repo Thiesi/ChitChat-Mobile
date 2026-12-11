@@ -4,6 +4,7 @@ import io.github.thiesi.chitchat.core.account.PasswordChange
 import io.github.thiesi.chitchat.core.account.PasswordChangedNotice
 import io.github.thiesi.chitchat.core.account.SignInRenewal
 import io.github.thiesi.chitchat.core.account.UsernameChoice
+import io.github.thiesi.chitchat.core.account.passkeyProblem
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.AuthReply
 import io.github.thiesi.chitchat.core.network.FailureKind
@@ -80,15 +81,19 @@ private const val BROWSER_SETTLE_MS = 45_000L
  * A pending reset waiting for MFA: not signed in (password-recovery.md). [methods] as the server listed them.
  * [totpUnavailable] (#436): this pending reset's authenticator answered `503 totp_unavailable`, so it isn't offered again.
  */
-data class PendingReset(val methods: List<String>, val expiresAt: String?, val totpUnavailable: Boolean = false)
+data class PendingReset(val methods: List<String>, val expiresAt: String?, val totpUnavailable: Boolean = false,
+    /** As in [PendingMfa]. */
+    val passkeyOffered: Boolean = false)
 
 /**
  * #436: a pending sign-in's or restoration's MFA methods that this app can complete (method names only, from the 202's
  * `methods`, which b2791a0 builds with the same `pendingMethods()` as the bootstrap's `mfa_pending`). Memory only, in this
  * generation's state: cleared when signed in, and gone with the state on sign-out, invalidation or a runtime change.
  * [totpUnavailable]: the authenticator answered `503 totp_unavailable` in this pending sign-in.
+ * [passkeyOffered]: the server takes passkeys from the app and this phone can use them. The server names "passkey" for every
+ * account, so it ends once the server says that this one has none.
  */
-data class PendingMfa(val methods: Set<String>, val totpUnavailable: Boolean = false) {
+data class PendingMfa(val methods: Set<String>, val totpUnavailable: Boolean = false, val passkeyOffered: Boolean = false) {
     val totpOffered get() = "totp" in methods && !totpUnavailable
 }
 
@@ -112,6 +117,8 @@ data class PublicSession(
     val guestVisits: Boolean = false,
     /** The server can finish a sign-in with one of its [providers] in the browser for an app (native-auth.md). */
     val browserSignIn: Boolean = false,
+    /** The server takes passkeys from apps (mfa.md), and this phone can use them. */
+    val passkeys: Boolean = false,
 )
 
 data class SessionState(
@@ -242,6 +249,8 @@ interface SessionController {
     suspend fun completeRecovery(code: String)
     /** #436: the pending sign-in's or restoration's authenticator code; one POST, never resent. */
     suspend fun completeTotp(code: String) {}
+    /** The pending sign-in or restoration, with a passkey in the phone's own window. */
+    suspend fun completePasskey() {}
     suspend fun refresh()
     suspend fun signOut()
     suspend fun selectAuthFlow(flow: AuthFlow)
@@ -269,6 +278,8 @@ interface SessionController {
     suspend fun completeResetRecovery(code: String) {}
     /** #436: the pending reset's authenticator code; one POST, never resent. */
     suspend fun completeResetTotp(code: String) {}
+    /** The pending reset, with a passkey. */
+    suspend fun completeResetPasskey() {}
     /** Cancel reset: `cancel.php`; only an acknowledged cancel means nothing changed (O4b). */
     suspend fun cancelReset() {}
     /** Check after an Unknown deletion: one session read, never a resend (D1, TL C2). */
@@ -310,6 +321,8 @@ class SessionRepository internal constructor(
      * window. The default serves JVM tests. (Before [http], so the trailing-lambda constructions keep binding to it.)
      */
     private val elapsed: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** The phone's passkeys. */
+    internal val passkeys: io.github.thiesi.chitchat.core.account.Passkeys = io.github.thiesi.chitchat.core.account.Passkeys.NONE,
     private val http: (ServerAddress) -> SessionHttp = { SessionHttp(it) },
 ) : SessionController, io.github.thiesi.chitchat.core.policies.PolicyReads, io.github.thiesi.chitchat.core.policies.RulesOperations, io.github.thiesi.chitchat.core.account.UsernameOperations {
     private val lock = Mutex()
@@ -498,6 +511,46 @@ class SessionRepository internal constructor(
         }
     }
 
+    /**
+     * The pending sign-in or restoration with a passkey (mfa.md): the server's question, the phone's window, then one answer,
+     * never resent. Until the answer is sent nothing can have happened, so whatever ends it leaves the sign-in pending and
+     * every other way open. A lost answer takes [completeRecovery]'s path.
+     */
+    override suspend fun completePasskey() {
+        val active = begin(SessionPhase.PENDING_MFA) { it.pendingMfa?.passkeyOffered == true } ?: return
+        var sent = false
+        try {
+            val credential = askPhone(active, io.github.thiesi.chitchat.core.account.PasskeyStep.SIGN_IN)
+            sent = true
+            val reply = active.api.passkeySignIn(credential, active.csrf!!)
+            if (mutable.value.authFlow == AuthFlow.RESTORE && !reply.restored) throw ApiFailure(FailureKind.INCOMPATIBLE)
+            authenticated(active, reply)
+        } catch (failure: ApiFailure) {
+            if (sent && failure.passkeyProblem() == null) failed(active, failure) else passkeyRefused(active, failure)
+        }
+    }
+
+    /** The question from the server and the phone's answer to it. Leaving meanwhile frees the session again. */
+    private suspend fun askPhone(active: Runtime, step: io.github.thiesi.chitchat.core.account.PasskeyStep): String = try {
+        passkeys.use(active.api.passkeyOptions(step, active.csrf!!))
+    } catch (cancelled: CancellationException) {
+        withContext(NonCancellable) { lock.withLock { if (runtime === active) mutable.value = mutable.value.copy(busy = false) } }
+        throw cancelled
+    }
+
+    /** Nothing was proven and nothing changed: what's pending still is, and its token still works. */
+    private suspend fun passkeyRefused(active: Runtime, failure: ApiFailure) = lock.withLock {
+        if (runtime !== active) return@withLock
+        val problem = failure.passkeyProblem()
+        mutable.value = mutable.value.copy(busy = false) // First: a failed reset step would count as one that may have happened.
+        if (problem == null) failLocked(active, failure, keepToken = true)
+        else mutable.value = mutable.value.let {
+            if (!problem.lasting) it.copy(error = failure)
+            else it.copy(error = failure, pendingMfa = it.pendingMfa?.copy(passkeyOffered = false),
+                reset = it.reset.copy(pending = it.reset.pending?.copy(passkeyOffered = false)))
+        }
+    }
+
     override suspend fun selectAuthFlow(flow: AuthFlow) = lock.withLock {
         val current = mutable.value
         val active = runtime ?: return@withLock
@@ -664,7 +717,8 @@ class SessionRepository internal constructor(
                         active.csrf = reply.csrf
                         active.pendingReset = attempt
                         mutable.value = mutable.value.copy(busy = false,
-                            reset = mutable.value.reset.copy(pending = PendingReset(reply.methods, reply.expiresAt)))
+                            reset = mutable.value.reset.copy(pending = PendingReset(reply.methods, reply.expiresAt,
+                                passkeyOffered = "passkey" in reply.methods && mutable.value.public?.passkeys == true)))
                     }
                 }
             }
@@ -728,6 +782,34 @@ class SessionRepository internal constructor(
                     }
                 }
             }
+        }
+    }
+
+    /** The pending reset's passkey: like [completePasskey], and its answer settles like [completeResetTotp]'s code. */
+    override suspend fun completeResetPasskey() {
+        val pending = lock.withLock {
+            val active = runtime ?: return@withLock null
+            val current = mutable.value
+            if (current.phase != SessionPhase.ANONYMOUS || current.busy || current.reset.pending?.passkeyOffered != true ||
+                active.csrf == null || current.refreshRequired || clock.millis() < current.retryAtMillis) return@withLock null
+            mutable.value = current.copy(busy = true, error = null)
+            active to active.pendingReset
+        } ?: return
+        val (active, attempt) = pending
+        var sent = false
+        try {
+            val credential = askPhone(active, io.github.thiesi.chitchat.core.account.PasskeyStep.RESET)
+            sent = true
+            authenticated(active, active.api.resetMfaPasskey(credential, active.csrf!!), reset = true)
+        } catch (failure: ApiFailure) {
+            if (failure.status == 409 && failure.code == "reset_not_pending") lock.withLock {
+                if (runtime === active) {
+                    active.pendingReset = null
+                    mutable.value = mutable.value.copy(busy = false, error = null,
+                        reset = mutable.value.reset.copy(pending = null, outcome = ResetOutcome.EXPIRED))
+                }
+            } else if (sent && failure.passkeyProblem() == null) resetFailed(active, failure, attempt, keepPending = true)
+            else passkeyRefused(active, failure)
         }
     }
 
@@ -1351,7 +1433,8 @@ class SessionRepository internal constructor(
         mutable.value = mutable.value.copy(browser = null, pendingSignUp = null, browserInterrupted = false)
         if (reply.mfaRequired) {
             mutable.value = mutable.value.copy(phase = SessionPhase.PENDING_MFA, user = null, busy = true,
-                pendingMfa = PendingMfa(reply.methods.filter { it in io.github.thiesi.chitchat.core.network.SUPPORTED_MFA_METHODS }.toSet()),
+                pendingMfa = PendingMfa(reply.methods.filter { it in io.github.thiesi.chitchat.core.network.SUPPORTED_MFA_METHODS }.toSet(),
+                    passkeyOffered = "passkey" in reply.methods && mutable.value.public?.passkeys == true),
                 error = null, recoveryCodesRemaining = null, chatPolicy = null, privacy = null, shareTyping = null,
                 attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown)
             persist(active, null)
@@ -1885,8 +1968,8 @@ class SessionRepository internal constructor(
                     // unread, and this sign-in is fine.
                     if (active != null && (failure.status == 401 || failure.code == "csrf_failed") &&
                         (active.replacingSession || active.csrf != null && active.csrf != sentWith)) throw busyRefusal()
-                    // An operator's setting for browser sign-in says nothing about the rest of the server.
-                    val notHere = failure.browserProblem() == BrowserProblem.NOT_HERE
+                    // An operator's setting for browser sign-in or passkeys says nothing about the rest of the server.
+                    val notHere = failure.browserProblem() == BrowserProblem.NOT_HERE || failure.passkeyProblem()?.lasting == true
                     if (active != null && !budgeted && !replacing && !notHere && (failure.status == 401 || failure.status == 429 || failure.status == 503 ||
                             failure.code == "csrf_failed" || failure.kind == FailureKind.REDIRECT)) failLocked(active, failure)
                 }
@@ -2149,7 +2232,8 @@ class SessionRepository internal constructor(
     private fun SessionReply.publicSession() = PublicSession(registrationEnabled, providers,
         lockdown.copy(message = lockdown.message?.take(500)),
         io.github.thiesi.chitchat.core.network.accessibilityFeedbackUrl(accessibilityFeedback),
-        io.github.thiesi.chitchat.core.policies.policyDiscovery(policies), guestVisitsOffered, browserSignInOffered)
+        io.github.thiesi.chitchat.core.policies.policyDiscovery(policies), guestVisitsOffered, browserSignInOffered,
+        passkeys = appPasskeysOffered && this@SessionRepository.passkeys.supported)
 
     /** The account scope a request starts in; a refusal counts only if that exact scope is still the current one. */
     private data class RefusalScope(val generation: Long, val userId: Long)

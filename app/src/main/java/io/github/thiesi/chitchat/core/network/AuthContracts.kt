@@ -75,6 +75,9 @@ internal class SessionReply(
     /** `capabilities.native_auth_handoff` and `pending_sign_up` (native-auth.md), attached from the raw body. */
     @kotlinx.serialization.Transient
     var browserSignInOffered: Boolean = false
+    /** `capabilities.native_passkey_origins` (mfa.md), attached from the raw body. */
+    @kotlinx.serialization.Transient
+    var appPasskeysOffered: Boolean = false
     @kotlinx.serialization.Transient
     var pendingSignUp: SignInProvider? = null
 }
@@ -287,7 +290,10 @@ internal class TotpRequest(val code: String) {
     override fun toString() = "TotpRequest(redacted)"
 }
 
-/** The MFA methods this app can complete (#436): a pending 202 must list at least one. Passkeys wait for B1. */
+/**
+ * The MFA methods this app can always complete (#436): a pending 202 must list at least one. "passkey" isn't here, because
+ * the server lists it for every account, has it or not, and not every phone can use one (see PendingMfa.passkeyOffered).
+ */
 internal val SUPPORTED_MFA_METHODS = setOf("recovery_code", "totp")
 
 @Serializable

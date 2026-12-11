@@ -32,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.account.passkeyProblem
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.session.SessionState
@@ -153,6 +154,7 @@ internal fun accountError(failure: ApiFailure, refreshShown: Boolean = true): St
 internal fun accountErrorRes(failure: ApiFailure, refreshShown: Boolean = true): Int = when {
     // #442 (PL): every caller is a POST or its step-up (Replace or Create key, Delete account); nothing was sent.
     failure.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready
+    failure.passkeyProblem() != null -> io.github.thiesi.chitchat.feature.auth.passkeyText(failure.passkeyProblem()!!)
     failure.kind == FailureKind.EXPIRED || failure.status == 401 -> R.string.session_not_available
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error

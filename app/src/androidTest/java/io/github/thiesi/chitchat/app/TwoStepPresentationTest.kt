@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.account.AccountAccess
@@ -33,7 +34,9 @@ import io.github.thiesi.chitchat.core.account.TwoStepStatus
 import io.github.thiesi.chitchat.core.account.VerificationMethods
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.network.Lockdown
 import io.github.thiesi.chitchat.core.network.SessionUser
+import io.github.thiesi.chitchat.core.session.PublicSession
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
@@ -82,6 +85,12 @@ class TwoStepPresentationTest {
                 calls += "confirm"; confirmFailure?.let { throw it }; status = app(); return RecoveryCodes(codes)
             }
             override suspend fun cancelAuthenticator(setup: AuthenticatorSetup) { calls += "cancel" }
+            override suspend fun createPasskey(): String { calls += "create"; return "{}" }
+            override suspend fun addPasskey(label: String, credential: String): RecoveryCodes {
+                calls += "add $label"
+                status = TwoStepStatus(true, false, true, 10, null, listOf(Passkey(5, label, true, "2026-12-11T10:00:00+00:00", null)))
+                return RecoveryCodes(codes)
+            }
             override suspend fun removePasskey(id: Long) { calls += "passkey $id"; status = app() }
         }
     }
@@ -97,6 +106,7 @@ class TwoStepPresentationTest {
             setup(prefix, scale, dark)
             managed(prefix, scale, dark)
             display(prefix, scale, dark)
+            passkeys(prefix, scale, dark)
         }
     }
 
@@ -172,6 +182,28 @@ class TwoStepPresentationTest {
         compose.onNodeWithTag("two_step_outcome").assertExists()
     }
 
+    /** The first passkey from the phone: its section, its name, and the recovery codes that come with it. */
+    private fun passkeys(prefix: String, scale: Float, dark: Boolean) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val accounts = Accounts(TwoStepStatus(false, false, true, 0, null, emptyList()))
+        val model = TwoStepViewModel(accounts)
+        val session = accounts.session.value.copy(public = PublicSession(false, emptyList(), Lockdown(false), passkeys = true))
+        show(scale, dark) { TwoStepScreen(model, session, "The Common Room", pushOn = true, unsentDrafts = false) {} }
+        compose.waitUntil(5_000) { model.state.value.status != null && !model.state.value.loading }
+        compose.onNodeWithText(context.getString(R.string.passkeys_add_on_website, "The Common Room")).assertDoesNotExist()
+        capture("$prefix-passkey-add", top = "passkeys_section")
+        compose.onNodeWithTag("passkey_add").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithTag("passkey_name").assertTextContains(android.os.Build.MODEL)
+        compose.onNodeWithTag("passkey_name").performTextReplacement("My phone")
+        Espresso.closeSoftKeyboard()
+        capture("$prefix-passkey-name", node = compose.onNode(isDialog()))
+        compose.onNodeWithTag("passkey_name_save").performScrollTo().performClick()
+        compose.waitUntil(5_000) { model.state.value.let { it.codes != null && !it.working && !it.loading } }
+        compose.runOnIdle { assertEquals(listOf("create", "add My phone"), accounts.calls) }
+        compose.onNodeWithTag("two_step_outcome").assertExists()
+        compose.onNodeWithTag("passkey:5").performScrollTo().assertIsDisplayed()
+    }
+
     private fun display(prefix: String, scale: Float, dark: Boolean) {
         var saved = 0
         show(scale, dark, scroll = false) { RecoveryCodesDisplay(RecoveryCodes(codes), replaced = true, installation = "The Common Room",
@@ -204,7 +236,7 @@ class TwoStepPresentationTest {
         compose.waitForIdle()
     }
 
-    private fun capture(name: String, top: String? = null) {
+    private fun capture(name: String, top: String? = null, node: SemanticsNodeInteraction = compose.onNodeWithTag("two_step_host")) {
         top?.let { compose.onNodeWithTag(it).performScrollTo() }
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -213,7 +245,7 @@ class TwoStepPresentationTest {
         val folder = java.io.File(output, "ccm-recovery-presentation")
         check(folder.isDirectory || folder.mkdirs())
         // A fixture secret under FLAG_SECURE: only this test's own draw of the host can see it.
-        val bitmap = compose.onNodeWithTag("two_step_host").captureToImage().asAndroidBitmap()
+        val bitmap = node.captureToImage().asAndroidBitmap()
         try {
             java.io.File(folder, "$name.png").outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
         } finally { bitmap.recycle() }

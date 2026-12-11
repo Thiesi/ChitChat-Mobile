@@ -6,6 +6,7 @@ import io.github.thiesi.chitchat.core.account.AccountAccess
 import io.github.thiesi.chitchat.core.account.AccountOperations
 import io.github.thiesi.chitchat.core.account.AuthenticatorSetup
 import io.github.thiesi.chitchat.core.account.CreatedRecoveryKey
+import io.github.thiesi.chitchat.core.account.PasskeyProblem
 import io.github.thiesi.chitchat.core.account.PersonalExport
 import io.github.thiesi.chitchat.core.account.RecoveryCodes
 import io.github.thiesi.chitchat.core.account.SignInRenewal
@@ -195,6 +196,43 @@ class TwoStepViewModelTest {
         assertEquals("rename 4 Desk key", fake.calls.single { it.startsWith("rename") })
     }
 
+    @Test fun theFirstPasskeyBringsTheCodesAndIsSentOnce() = runTest(dispatcher) {
+        val model = loaded()
+        model.addPasskey("  "); model.addPasskey("x".repeat(81)); advanceUntilIdle()
+        assertEquals("No name, no passkey", 0, fake.count("create"))
+        fake.stepUp = true
+        model.addPasskey(" My phone "); advanceUntilIdle()
+        assertNotNull("Asks who you are first", model.stepUp.value)
+        fake.status = STATUS_BOTH
+        model.verify("yes", StepUpProof.PASSWORD); advanceUntilIdle()
+        assertEquals(listOf("create", "create", "add My phone answer"), fake.calls.filterNot { it == "status" })
+        assertEquals(TwoStepOutcome.PasskeyAdded, model.state.value.outcome)
+        assertEquals(CODES, model.state.value.codes!!.values); assertFalse(model.state.value.codesReplaced)
+        assertEquals(1, model.state.value.status!!.passkeys.size)
+    }
+
+    @Test fun aPasskeyThatWasNotAddedSaysWhy() = runTest(dispatcher) {
+        val model = loaded()
+        for ((code, problem) in listOf("passkey_cancelled" to PasskeyProblem.CANCELLED, "passkey_exists_here" to PasskeyProblem.EXISTS)) {
+            fake.createFailure = ApiFailure(FailureKind.HTTP, code = code)
+            model.addPasskey("My phone"); advanceUntilIdle()
+            assertEquals(TwoStepOutcome.PasskeyNotAdded(problem), model.state.value.outcome)
+        }
+        assertEquals("The server never heard of it", 0, fake.count("add"))
+        fake.createFailure = null
+        fake.addFailure = http(403, "webauthn_origin_mismatch")
+        model.addPasskey("My phone"); advanceUntilIdle()
+        assertEquals(TwoStepOutcome.PasskeyNotAdded(PasskeyProblem.UNAVAILABLE), model.state.value.outcome)
+        // A lost answer: the account's first codes are gone if it was added, and the status says whether it was.
+        fake.addFailure = ApiFailure(FailureKind.TIMEOUT)
+        model.addPasskey("My phone"); advanceUntilIdle()
+        assertEquals(TwoStepOutcome.Unconfirmed, model.state.value.outcome)
+        fake.onAdd = { fake.status = STATUS_BOTH }
+        model.addPasskey("My phone"); advanceUntilIdle()
+        assertEquals(TwoStepOutcome.PasskeyWithoutCodes, model.state.value.outcome)
+        assertNull(model.state.value.codes); assertEquals(3, fake.count("add"))
+    }
+
     @Test fun cancellingTheProofSendsNothingMoreAndTurningOffSettles() = runTest(dispatcher) {
         fake.status = STATUS_APP; fake.stepUp = true
         val model = loaded()
@@ -264,6 +302,7 @@ class TwoStepViewModelTest {
         var hold: CompletableDeferred<Unit>? = null
         var statusFailure: ApiFailure? = null; var beginFailure: ApiFailure? = null; var confirmFailure: ApiFailure? = null
         var codesFailure: ApiFailure? = null; var removeFailure: ApiFailure? = null
+        var createFailure: ApiFailure? = null; var addFailure: ApiFailure? = null; var onAdd: () -> Unit = {}
         var renewal: SignInRenewal = SignInRenewal.Renewed
         private var setups = 0
         override suspend fun open() = object : AccountAccess {
@@ -286,6 +325,10 @@ class TwoStepViewModelTest {
             }
             override suspend fun cancelAuthenticator(setup: AuthenticatorSetup) = call("cancel ${setup.id}")
             override suspend fun removeAuthenticator() = call("remove", removeFailure)
+            override suspend fun createPasskey(): String { call("create", createFailure); return "answer" }
+            override suspend fun addPasskey(label: String, credential: String): RecoveryCodes {
+                onAdd(); call("add $label $credential", addFailure); return RecoveryCodes(CODES)
+            }
             override suspend fun renamePasskey(id: Long, label: String) = call("rename $id $label")
             override suspend fun removePasskey(id: Long) = call("passkey $id")
             override suspend fun replaceRecoveryCodes(): RecoveryCodes { call("codes", codesFailure); return RecoveryCodes(CODES) }
