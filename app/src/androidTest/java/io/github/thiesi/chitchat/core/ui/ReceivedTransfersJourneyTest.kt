@@ -23,6 +23,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
@@ -120,12 +123,15 @@ class ReceivedTransfersJourneyTest {
      */
     private fun openActions(messageId: Long, semantics: Boolean = false, longPressFrame: Long? = null) {
         val label = text(R.string.message_actions)
+        // Three bubbles don't fit this window, so the row comes into view first, as a person would scroll to it.
+        compose.onNodeWithTag("conversation_timeline").performScrollToNode(hasTestTag("message:$messageId"))
         val node = compose.onNode(SemanticsMatcher("actions") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == label } and
             hasAnyAncestor(hasTestTag("message:$messageId")))
         when {
-            longPressFrame != null -> compose.onNodeWithTag("attachment_frame:$longPressFrame").performTouchInput { longClick() }
+            longPressFrame != null -> compose.onNodeWithTag("attachment_frame:$longPressFrame").performScrollTo().performTouchInput { longClick() }
             semantics -> node.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-            else -> node.performClick()
+            // The bubble's own edge: its middle can be one of the file card's buttons, which keep their taps.
+            else -> node.performScrollTo().performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, 4.dp.toPx())) }
         }
         compose.waitUntil(5_000) { !absent("message_actions") }
     }

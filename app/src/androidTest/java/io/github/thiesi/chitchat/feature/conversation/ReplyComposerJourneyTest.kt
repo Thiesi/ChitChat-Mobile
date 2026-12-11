@@ -43,6 +43,7 @@ import io.github.thiesi.chitchat.testing.NativeChatFixtures
 import io.github.thiesi.chitchat.testing.nativeInputWindow
 import io.github.thiesi.chitchat.testing.nativeImeServerAfterFailure
 import io.github.thiesi.chitchat.testing.NativeTextInputTrace
+import io.github.thiesi.chitchat.testing.rotateAndBack
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -411,7 +412,7 @@ class ReplyComposerJourneyTest {
             val oldRoom = room; val oldDirect = direct
             val original = if (isRoom) room.state.value.composerReply else direct.state.value.composerReply
             val oldOptions = compose.onNodeWithTag("composer_reply_options").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
-            compose.activityRule.scenario.recreate()
+            compose.activityRule.scenario.rotateAndBack() // Rotation's new window, which recreate() doesn't build.
             compose.activityRule.scenario.onActivity { install(it) }
             compose.waitUntil(5_000) { if (isRoom) room.state.value.loaded && !room.state.value.busy && !room.state.value.stale
                 else direct.state.value.loaded && !direct.state.value.busy && !direct.state.value.stale }
