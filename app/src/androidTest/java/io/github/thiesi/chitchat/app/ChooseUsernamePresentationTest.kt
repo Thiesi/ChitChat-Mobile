@@ -98,12 +98,13 @@ class ChooseUsernamePresentationTest {
             compose.waitUntil(5_000) { exists("you_choose_username") }
             compose.onNodeWithTag("you_choose_username").performScrollTo().performClick()
             compose.waitUntil(5_000) { exists("choose_username") }
+            // Typing opens the keyboard, which moves Save: the keyboard's Done submits until it stands still.
             compose.onNodeWithTag("choose_username_field").performScrollTo().performTextReplacement("no spaces allowed")
-            compose.onNodeWithTag("choose_username_save").performScrollTo().performClick()
+            compose.onNodeWithTag("choose_username_field").performImeAction()
             compose.onNodeWithText(text(R.string.username_choose_invalid), useUnmergedTree = true).assertExists()
             compose.runOnIdle { assertEquals("A typo costs no request", emptyList<String>(), sent) }
             compose.onNodeWithTag("choose_username_field").performScrollTo().performTextReplacement("Taken.name")
-            compose.onNodeWithTag("choose_username_save").performScrollTo().performClick()
+            compose.onNodeWithTag("choose_username_field").performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.username_choose_taken), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("choose_username_field").performScrollTo()
             capture("$prefix-taken", "choose_username")
