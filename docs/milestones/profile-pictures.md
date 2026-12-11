@@ -6,8 +6,9 @@ conversation bar.
 
 ## Other people's pictures
 
-- **Where:** every `Pebble` (messages, lists, the conversation bar, You's header, a person's card, a report). Someone
-  ignored has neither a picture nor an identity color, and nothing is asked for.
+- **Where:** every `Pebble` (messages, lists, the conversation bar, You's header, a person's card, a report).
+  Someone you ignore has neither a picture nor an identity color in a room's messages, and nothing is asked for there.
+  Ignoring is for rooms only, so direct messages show the picture. So does a card or a report: you opened it yourself.
 - **What the server says:** messages and lists don't tell who has a picture. A place that shows asks
   `avatars/show.php?user_id=N` once; a 404 means the initial. There's no limiter on that route at the minimum server.
 - **`ProfilePictures`** (memory only, main thread) keeps one entry per account: at most 64 pictures that aren't on screen,
