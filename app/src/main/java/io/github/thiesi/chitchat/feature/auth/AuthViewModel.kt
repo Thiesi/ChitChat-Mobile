@@ -155,22 +155,15 @@ class AuthViewModel(
         operation = viewModelScope.launch { sessions.register(username, password, birthDate) }
     }
 
-    private val opening = kotlinx.coroutines.flow.MutableStateFlow<io.github.thiesi.chitchat.core.session.BrowserPage?>(null)
-    /** The page to open in the browser now, taken once. */
-    val browserPage: StateFlow<io.github.thiesi.chitchat.core.session.BrowserPage?> = opening
-    fun takeBrowserPage(page: io.github.thiesi.chitchat.core.session.BrowserPage) = opening.compareAndSet(page, null)
-
     /** Signs in, signs up or restores an account with another service, in the browser. */
     fun continueWith(provider: String, restore: Boolean = false) {
         if (operation?.isActive == true) return
         preparation?.cancel()
         operation = viewModelScope.launch {
-            sessions.startBrowser(provider, restore)?.let { opening.value = it }
+            sessions.startBrowser(provider, restore)
             prepareIdleRegistration()
         }
     }
-
-    fun openBrowserAgain() { state.value.browser?.page?.let { opening.value = it } }
 
     /** The browser came back with [back]. It waits for what is running, so nothing it brought is lost. */
     fun browserReturned(back: io.github.thiesi.chitchat.core.session.BrowserReturn) {
