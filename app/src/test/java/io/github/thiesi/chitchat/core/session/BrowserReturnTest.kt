@@ -1,5 +1,7 @@
 package io.github.thiesi.chitchat.core.session
 
+import io.github.thiesi.chitchat.core.server.AddressResult
+import io.github.thiesi.chitchat.core.server.ServerAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -37,6 +39,20 @@ class BrowserReturnTest {
         pending.offer(null); assertNull(pending.state.value)
         pending.offer(back); assertNotNull(pending.state.value)
         assertTrue(pending.take(back)); assertFalse(pending.take(back)); assertNull(pending.state.value)
+    }
+
+    /** Java's own address type finds no host in a name with an underscore, so two of those would look alike to it. */
+    @Test fun onlyTheChosenServersPageIsOpened() {
+        for (host in listOf("chat.example.test", "chat.example.test:8443", "my_chat.example.test", "my_chat.example.test:8443")) {
+            val server = (ServerAddress.parse("https://$host") as AddressResult.Valid).address
+            val page = "https://$host/native-auth.php?transaction_id=$transaction&entry=fixture"
+            assertEquals(page, browserPage(server, page)?.url)
+            for (url in listOf("https://other_chat.example.test/native-auth.php", "https://elsewhere.example/native-auth.php",
+                "https://$host.elsewhere.example/native-auth.php", "https://$host@elsewhere.example/native-auth.php",
+                "https://me@$host/native-auth.php", "http://$host/native-auth.php", "https://${host.substringBefore(':')}:1/native-auth.php",
+                "https://$host/other.php", "https://$host/native-auth.php/more", "https://$host/native-auth.php#part", "https:///native-auth.php", "native-auth.php"))
+                assertNull("$host: $url", browserPage(server, url))
+        }
     }
 
     @Test fun aSignUpNeedsANameToShow() {
