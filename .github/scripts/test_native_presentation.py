@@ -1044,7 +1044,7 @@ class PresentationGateTests(unittest.TestCase):
         self.guidelines_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.GUIDELINES_DESTINATION / path.name)
-        self.assertEqual(6, self.copy.call_count)
+        self.assertEqual(7, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_guidelines_output_is_rejected_before_copy(self):
         self.results(0)
