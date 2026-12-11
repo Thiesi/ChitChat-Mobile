@@ -67,6 +67,24 @@ class ResetPresentationTest {
                 capture("reset-light-$name-429-known") }
     }
 
+    /**
+     * #436 T2 (PL b, c, f): the MFA step's authenticator view when the pending reset lists `totp`: "Authenticator code"
+     * with no recovery-only lines, "Reset password" pinned, and the switch to a recovery code (light, default and 200%).
+     */
+    @Test fun authenticatorView() {
+        for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f))
+            scene(false, fontScale, mfa = listOf("passkey", "recovery_code", "totp")) { toForm(); submit()
+                compose.waitUntil(5_000) { exists("reset_mfa") }
+                compose.onNodeWithTag("reset_mfa_title").assertIsDisplayed()
+                compose.onNodeWithText(context.getString(io.github.thiesi.chitchat.R.string.authenticator_code)).assertExists()
+                compose.onNodeWithText(context.getString(io.github.thiesi.chitchat.R.string.reset_mfa_code_warning)).assertDoesNotExist()
+                compose.onNodeWithTag("reset_mfa_use_code").assertTextEquals(context.getString(io.github.thiesi.chitchat.R.string.reset_submit))
+                // PL, TL: at 200% scrolled to the switch, so its label is in the frame (J1); default stays as it is.
+                if (name == "font200") compose.onNodeWithTag("mfa_switch_recovery").performScrollTo().assertIsDisplayed()
+                else compose.onNodeWithTag("mfa_switch_recovery").assertExists()
+                capture("reset-light-$name-mfa-totp") }
+    }
+
     /** TL J2: a 30 s server wait reads "less than a minute"; no server wait shows the unknown form from the refusal on. */
     @Test fun rateLimitedWordsNeverTick() {
         scene(false, 1f, reply = refused(30)) { toForm(); submit()

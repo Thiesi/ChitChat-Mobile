@@ -148,7 +148,8 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
             RoomTransferPicker(active, enabled = canMutate, onFilter = model::filterTransfer, onChoose = model::chooseTransferTarget,
                 onClose = model::closeTransferPicker, onCheckRoom = model::checkTransferRoom) { roomError(it, refreshShown = false) }
             if (active.confirming) RoomTransferConfirm(active, model::confirmTransfer, model::cancelTransferConfirm)
-            RoomTransferStepUp(active, model::verifyTransfer, model::cancelTransferVerification) { roomError(it, refreshShown = false) }
+            RoomTransferStepUp(active, model::verifyTransfer, model::cancelTransferVerification,
+                io.github.thiesi.chitchat.feature.auth.installationOf(session)) { roomError(it, refreshShown = false) }
         } else RoomDetailDialog(state, model, canMutate,
             session.user?.roles?.any { it in setOf("super_admin", "admin", "chat_admin", "global_moderator") } == true,
             onOpenRoom) {
@@ -309,6 +310,7 @@ internal fun roomError(failure: ApiFailure, refreshShown: Boolean = true): Strin
     failure.code == LocalRefusal.SESSION_NOT_READY -> stringResource(R.string.session_not_ready)
     failure.code == "step_up_invalid_credentials" -> stringResource(R.string.step_up_wrong_password)
     failure.code == "invalid_recovery_code" -> stringResource(R.string.invalid_recovery_code)
+    failure.code == "invalid_totp" -> stringResource(R.string.invalid_totp) // #436
     else -> roomErrorCode(failure.code)
 }
 

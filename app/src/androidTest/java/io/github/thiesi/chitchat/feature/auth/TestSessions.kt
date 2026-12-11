@@ -21,6 +21,12 @@ class TestSessions : SessionController {
     override val state = MutableStateFlow(SessionState())
     var failNextLogin = false
     var requireMfa = false
+    /** #436: the pending sign-in's methods (names only, as SessionRepository keeps them); null keeps today's fixture. */
+    var mfaMethods: Set<String>? = null
+    /** #436: authenticator codes that reached this fake (a count only, never the code). */
+    @Volatile var totps = 0
+    /** #436: shapes the next authenticator answer (a refusal); by default it signs in. */
+    var nextTotp: ((SessionState) -> SessionState)? = null
     @Volatile var logins = 0
     var nextLoginCompletion: CompletableDeferred<Unit>? = null
     var recoveries = 0
@@ -70,7 +76,8 @@ class TestSessions : SessionController {
             failNextLogin = false
             state.value = state.value.copy(error = ApiFailure(FailureKind.HTTP, 401, "invalid_credentials"))
         } else if (requireMfa) state.value = state.value.copy(phase = SessionPhase.PENDING_MFA, error = null,
-            authFlow = if (restore) AuthFlow.RESTORE else AuthFlow.SIGN_IN)
+            authFlow = if (restore) AuthFlow.RESTORE else AuthFlow.SIGN_IN,
+            pendingMfa = mfaMethods?.let { io.github.thiesi.chitchat.core.session.PendingMfa(it) })
         else { success(username); state.value = state.value.copy(accountRestored = restore) }
     }
     override suspend fun completeRecovery(code: String) {
@@ -78,6 +85,18 @@ class TestSessions : SessionController {
         val restored = state.value.authFlow == AuthFlow.RESTORE
         success("Alice")
         state.value = state.value.copy(accountRestored = restored)
+    }
+    override suspend fun completeTotp(code: String) {
+        totps++
+        val shape = nextTotp?.also { nextTotp = null }
+        if (shape != null) { state.value = shape(state.value); return }
+        val restored = state.value.authFlow == AuthFlow.RESTORE
+        success("Alice")
+        state.value = state.value.copy(accountRestored = restored, pendingMfa = null)
+    }
+    override suspend fun completeResetTotp(code: String) {
+        totps++
+        state.value = (nextResetCode?.also { nextResetCode = null } ?: ::resetCompleted)(state.value)
     }
     private fun success(username: String) {
         state.value = state.value.copy(phase = SessionPhase.AUTHENTICATED, error = null,

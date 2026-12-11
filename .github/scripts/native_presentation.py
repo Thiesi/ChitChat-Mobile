@@ -72,8 +72,8 @@ RECOVERY_DESTINATION = ROOT / "app/build/reports/androidTests/recovery-presentat
 STEP_UP_DESTINATION = ROOT / "app/build/reports/androidTests/step-up-presentation"
 DELETION_DESTINATION = ROOT / "app/build/reports/androidTests/deletion-presentation"
 DELETION_NAME = re.compile(r"deletion-(light|dark)-(default|font200)-(row|explanation|explanation-actions|dialog|stepup|unknown|notdeleted|waiting|endedunknown|checkfailed|signedout|scheduled|scheduled-longdate|endedrefusal)[.]png")
-STEP_UP_NAME = re.compile(r"stepup-(?:(light|dark)-(default|font200)-(export|replace|create|transfer|recovery)|"
-    r"light-font200-landscape-(top|end))[.]png")
+STEP_UP_NAME = re.compile(r"stepup-(?:(light|dark)-(default|font200)-(export|replace|create|transfer|recovery|totp)|"
+    r"light-font200-landscape-(top|end)|light-(default|font200)-totp-unavailable-nocodes)[.]png")
 RECOVERY_NAME = re.compile(r"recovery-(light|dark)-(default|font200)-(display(-api32|-reset)?(-end)?|dialog|exists|notset|notice)[.]png")
 RESET_DESTINATION = ROOT / "app/build/reports/androidTests/reset-presentation"
 REPORT_DESTINATION = ROOT / "app/build/reports/androidTests/report-presentation"
@@ -119,13 +119,14 @@ AUTHOR_NAME = re.compile(r"author-edit-(?:room-(?:light|dark)-(?:default|font200
     r"room-light-(?:default|font200)-first|room-dark-font200-first|room-light-font150-(?:unknown|reviewed)|"
     r"room-light-font200-editing-landscape|dm-light-default-reviewed)[.]png")
 RESET_NAME = re.compile(r"reset-(light|dark)-(default|font200)-(signin-forgot|form|mfa|stop|cancelled|passkey|failed|unknown|cancel-unknown)[.]png|"
-    r"reset-light-(default|font200)-429-known[.]png")
+    r"reset-light-(default|font200)-(429-known|mfa-totp)[.]png")
 AUTH_DESTINATION = ROOT / "app/build/reports/androidTests/auth-presentation"
 AUTH_NAME = re.compile(r"auth-(light|dark)-((default|font200)-(signin|create)-keyboard|font200-create-block|"
     r"font200-consent-(before-first-tap|after-first-tap|scrolled-to-create|submitted-find-your-people)|"
     r"(default|font200)-create-termsprivacy-block|font200-create-all-block|font200-consent-(termsprivacy|all)-before-first-tap|"
     r"(default|font200)-create-refused-username|(default|font200)-register-429-(known|unknown))[.]png|"
     r"auth-light-(default|font200)-(create-refused-block|register-429-ended)[.]png|"
+    r"auth-(light|dark)-(default|font200)-mfa-totp[.]png|auth-light-(default|font200)-mfa-totp-(switched|invalid|unavailable)[.]png|"
     r"auth-invalidated-network-((light|dark)-(default|font200)|(light|dark)-font200-actions|endedrefusal-light-default)[.]png")
 RULES_DESTINATION = ROOT / "app/build/reports/androidTests/rules-presentation"
 RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded)?|font200-banner(-offline)?)[.]png")
@@ -511,14 +512,16 @@ def collect_auth():
     # refusal caption above it (light, default); at 2.0 also scrolled to Clear local session (light and dark, PL).
     # #445: register()'s own 429 in the block, a known and an unknown wait (light and dark, default and 2.0), and the
     # wait ended with the fresh check preparing (light, default and 2.0).
-    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 45))
-    if (not files or len(files) > 44 or len({p.name for p in files}) != len(files)
+    # #436 T2: the authenticator step (light and dark, default and 2.0), switched to a recovery code, a wrong code and the
+    # authenticator unavailable (light, default and 2.0).
+    files = list(islice(SOURCE.rglob("ccm-auth-presentation/*"), 55))
+    if (not files or len(files) > 54 or len({p.name for p in files}) != len(files)
         or any(AUTH_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous auth presentation output")
     AUTH_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, AUTH_DESTINATION / path.name)
-    print(f"Auth presentation captures collected: {len(files)} of 44.")
+    print(f"Auth presentation captures collected: {len(files)} of 54.")
 
 
 def collect_recovery():
@@ -537,14 +540,16 @@ def collect_recovery():
 def collect_step_up():
     # Each step-up caller's own title (export, Replace key, Create key, room transfer) and the recovery-code warning, at
     # default and 200%, light and dark (20), plus the form-dialog scaffold's 200% landscape top and end (2).
-    files = list(islice(SOURCE.rglob("ccm-step-up-presentation/*"), 23))
-    if (not files or len(files) > 22 or len({p.name for p in files}) != len(files)
+    # #436 T2: the authenticator view (light and dark, default and 2.0) and the authenticator unavailable with no recovery
+    # codes left (light, default and 2.0).
+    files = list(islice(SOURCE.rglob("ccm-step-up-presentation/*"), 29))
+    if (not files or len(files) > 28 or len({p.name for p in files}) != len(files)
         or any(STEP_UP_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous step-up presentation output")
     STEP_UP_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, STEP_UP_DESTINATION / path.name)
-    print(f"Step-up presentation captures collected: {len(files)} of 22.")
+    print(f"Step-up presentation captures collected: {len(files)} of 28.")
 
 
 def collect_deletion():
@@ -583,14 +588,15 @@ def collect_files():
 def collect_reset():
     # O4b2: step 4a with Forgot password?, the reset form, the MFA step and its outcomes; light and dark.
     # #476: the 429 line with the server's wait in #323's words (light, default and 2.0).
-    files = list(islice(SOURCE.rglob("ccm-reset-presentation/*"), 27))
-    if (not files or len(files) > 26 or len({p.name for p in files}) != len(files)
+    # #436 T2: the MFA step's authenticator view (light, default and 2.0).
+    files = list(islice(SOURCE.rglob("ccm-reset-presentation/*"), 29))
+    if (not files or len(files) > 28 or len({p.name for p in files}) != len(files)
         or any(RESET_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous reset presentation output")
     RESET_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, RESET_DESTINATION / path.name)
-    print(f"Reset presentation captures collected: {len(files)} of 26.")
+    print(f"Reset presentation captures collected: {len(files)} of 28.")
 
 
 def collect_report():

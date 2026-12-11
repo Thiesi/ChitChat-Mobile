@@ -608,11 +608,29 @@ class PresentationGateTests(unittest.TestCase):
             self.assertEqual(0, runner.main())
             self.assertFalse(any(call.args[1].parent == runner.A11Y_NODES_DESTINATION for call in self.copy.call_args_list), name)
 
+    # Every capture the step-up presentation test writes (22 before #436) plus #436 T2's 6.
+    ALL_STEP_UP = ([f"stepup-{t}-{s}-{k}.png" for t in ("light", "dark") for s in ("default", "font200")
+            for k in ("export", "replace", "create", "transfer", "recovery", "totp")]
+        + [f"stepup-light-font200-landscape-{e}.png" for e in ("top", "end")]
+        + [f"stepup-light-{s}-totp-unavailable-nocodes.png" for s in ("default", "font200")])
+
+    def test_all_twenty_eight_step_up_captures_are_accepted(self):
+        self.results(5)
+        files = [Path(name) for name in self.ALL_STEP_UP]
+        self.assertEqual(28, len(files)); self.assertEqual(28, len(set(self.ALL_STEP_UP)))
+        self.step_up_files(files)
+        self.assertEqual(5, runner.main()); self.assert_once()
+        for path in files: self.copy.assert_any_call(path, runner.STEP_UP_DESTINATION / path.name)
+        self.assertEqual(29, self.copy.call_count)
+
     def test_excess_ambiguous_or_foreign_step_up_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"stepup-light-default-export-{n}.png") for n in range(23)],
+        for files in ([Path(f"stepup-light-default-export-{n}.png") for n in range(29)],
+            [Path(name) for name in self.ALL_STEP_UP] + [Path("stepup-light-default-export-extra.png")],
             [Path("a/stepup-dark-default-export.png"), Path("b/stepup-dark-default-export.png")],
-            [Path("stepup-dark-default-delete.png")], [Path("stepup-dark-font200-landscape-top.png")], [Path("other.png")]):
+            [Path("stepup-dark-default-delete.png")], [Path("stepup-dark-font200-landscape-top.png")], [Path("other.png")],
+            # #436 T2: the unavailable frame is light only, and only with no codes left.
+            [Path("stepup-dark-default-totp-unavailable-nocodes.png")], [Path("stepup-light-default-totp-unavailable.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.step_up_files(files)
             self.assertEqual(0, runner.main())
             self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()
@@ -709,23 +727,26 @@ class PresentationGateTests(unittest.TestCase):
     ALL_RESET = ([f"reset-{t}-{s}-{k}.png" for t in ("light", "dark") for s in ("default", "font200") for k in ("signin-forgot", "form", "mfa")]
         + [f"reset-{t}-default-{k}.png" for t in ("light", "dark") for k in ("stop", "cancelled")]
         + [f"reset-{t}-font200-{k}.png" for t in ("light", "dark") for k in ("passkey", "failed", "unknown", "cancel-unknown")]
-        + [f"reset-light-{s}-429-known.png" for s in ("default", "font200")])
+        + [f"reset-light-{s}-429-known.png" for s in ("default", "font200")]
+        + [f"reset-light-{s}-mfa-totp.png" for s in ("default", "font200")]) # #436 T2
 
-    def test_all_twenty_six_reset_captures_are_accepted(self):
+    def test_all_twenty_eight_reset_captures_are_accepted(self):
         self.results(5)
         files = [Path(name) for name in self.ALL_RESET]
-        self.assertEqual(26, len(files)); self.assertEqual(26, len(set(self.ALL_RESET)))
+        self.assertEqual(28, len(files)); self.assertEqual(28, len(set(self.ALL_RESET)))
         self.reset_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.RESET_DESTINATION / path.name)
-        self.assertEqual(27, self.copy.call_count)
+        self.assertEqual(29, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_reset_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"reset-light-default-form-{n}.png") for n in range(25)],
+        for files in ([Path(f"reset-light-default-form-{n}.png") for n in range(27)],
             [Path(name) for name in self.ALL_RESET] + [Path("reset-light-default-form-extra.png")],
             # #476: the 429 frames are light only, and only the known form is captured.
             [Path("reset-dark-default-429-known.png")], [Path("reset-light-default-429-unknown.png")],
+            # #436 T2: the authenticator view is light only.
+            [Path("reset-dark-default-mfa-totp.png")], [Path("reset-light-default-mfa-totp-switched.png")],
             [Path("a/reset-dark-default-mfa.png"), Path("b/reset-dark-default-mfa.png")],
             [Path("reset-dark-default-key.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.reset_files(files)
@@ -948,16 +969,19 @@ class PresentationGateTests(unittest.TestCase):
         + [f"auth-invalidated-network-{t}-font200-actions.png" for t in ("light", "dark")]
         + ["auth-invalidated-network-endedrefusal-light-default.png"]
         + [f"auth-{t}-{s}-register-429-{w}.png" for t in ("light", "dark") for s in ("default", "font200") for w in ("known", "unknown")]
-        + [f"auth-light-{s}-register-429-ended.png" for s in ("default", "font200")])
+        + [f"auth-light-{s}-register-429-ended.png" for s in ("default", "font200")]
+        # #436 T2: the authenticator step and its three light states.
+        + [f"auth-{t}-{s}-mfa-totp.png" for t in ("light", "dark") for s in ("default", "font200")]
+        + [f"auth-light-{s}-mfa-totp-{k}.png" for s in ("default", "font200") for k in ("switched", "invalid", "unavailable")])
 
-    def test_all_forty_four_auth_captures_are_accepted(self):
+    def test_all_fifty_four_auth_captures_are_accepted(self):
         self.results(5)
         files = [Path(name) for name in self.ALL_AUTH]
-        self.assertEqual(44, len(files)); self.assertEqual(44, len(set(self.ALL_AUTH)))
+        self.assertEqual(54, len(files)); self.assertEqual(54, len(set(self.ALL_AUTH)))
         self.auth_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.AUTH_DESTINATION / path.name)
-        self.assertEqual(45, self.copy.call_count)
+        self.assertEqual(55, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_auth_output_is_rejected_before_copy(self):
         self.results(0)
@@ -966,6 +990,8 @@ class PresentationGateTests(unittest.TestCase):
             # #445: the ended frame is light only; no other 429 state is captured.
             [Path("auth-dark-default-register-429-ended.png")], [Path("auth-light-default-register-429-pending.png")],
             [Path("auth-light-default-register-503-known.png")],
+            # #436 T2: the three states are light only; no other authenticator state is captured.
+            [Path("auth-dark-default-mfa-totp-invalid.png")], [Path("auth-light-default-mfa-totp-expired.png")],
             [Path("a/auth-dark-default-signin-keyboard.png"), Path("b/auth-dark-default-signin-keyboard.png")],
             [Path("auth-dark-default-create-block.png")], [Path("auth-light-default-create-all-block.png")],
             [Path("auth-light-font200-consent-terms-before-first-tap.png")], [Path("other.png")],

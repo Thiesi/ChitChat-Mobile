@@ -179,10 +179,10 @@ internal fun RoomTransferConfirm(transfer: RoomTransferUi, onConfirm: () -> Unit
 
 @Composable
 internal fun RoomTransferStepUp(transfer: RoomTransferUi, onVerify: (String, io.github.thiesi.chitchat.core.account.StepUpProof) -> Unit, onCancel: () -> Unit,
-    errorText: @Composable (ApiFailure) -> String) {
+    installation: String = "", errorText: @Composable (ApiFailure) -> String) {
     val methods = transfer.methods ?: return
     StepUpDialog(stringResource(R.string.rooms_transfer_step_up_title), methods, transfer.verificationBusy,
-        transfer.error?.let { errorText(it) }, onVerify, onCancel)
+        transfer.error?.let { errorText(it) }, onVerify, onCancel, failure = transfer.error, installation = installation)
 }
 
 private fun roleLabel(role: String) = when (role) {

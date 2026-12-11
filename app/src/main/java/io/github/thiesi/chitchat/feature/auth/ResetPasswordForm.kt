@@ -202,8 +202,10 @@ private fun ResetForm(state: SessionState, model: AuthViewModel, enabled: Boolea
 }
 
 /**
- * One more step: the pending reset's MFA (recovery-key.md). Only the recovery code is offered; a passkey-only reset can
- * only be cancelled (B1). Cancel reset and Back ask "Stop resetting your password?" first.
+ * One more step: the pending reset's MFA (recovery-key.md). The authenticator code first when the reset lists `totp` and it
+ * hasn't answered unavailable (#436, PL b–f: "Authenticator code", "Reset password"), with a switch to the recovery code
+ * and back; otherwise today's recovery code. A passkey-only reset can only be cancelled (B1). Cancel reset and Back ask
+ * "Stop resetting your password?" first.
  */
 @Composable
 private fun ResetMfaStep(state: SessionState, model: AuthViewModel, enabled: Boolean) {
@@ -213,23 +215,36 @@ private fun ResetMfaStep(state: SessionState, model: AuthViewModel, enabled: Boo
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { code = "" }
     BackHandler(enabled = !stopping) { stopping = true }
     val canCode = "recovery_code" in pending.methods
+    val canTotp = "totp" in pending.methods && !pending.totpUnavailable
+    var recoveryChosen by rememberSaveable { mutableStateOf(false) }
+    val authenticator = canTotp && (!recoveryChosen || !canCode)
     Column(Modifier.testTag("reset_mfa"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ScreenTitle(stringResource(R.string.reset_mfa_title), "reset_mfa_title")
         Text(stringResource(R.string.reset_mfa_lead))
         resetDeadline(pending.expiresAt)?.let { Text(stringResource(R.string.reset_mfa_deadline, it), Modifier.testTag("reset_mfa_deadline")) }
-        if (canCode) {
-            OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth().testTag("reset_mfa_code"),
-                label = { Text(stringResource(R.string.reset_mfa_code_label)) }, enabled = enabled, singleLine = true,
-                supportingText = { Text(stringResource(R.string.reset_mfa_code_not_key)) },
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done), shape = MaterialTheme.shapes.medium)
-            Text(stringResource(R.string.reset_mfa_code_warning), color = ChitChatTheme.colors.textMuted)
+        if (canCode || authenticator) {
+            // One field in both views, so a switch keeps focus where it is (#70); PL f: the not-your-key line and the
+            // warning are the recovery code's only.
+            OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth().testTag("reset_mfa_code")
+                .then(if (authenticator) Modifier.semantics { contentType = AuthenticatorCodeContentType } else Modifier),
+                label = { Text(stringResource(if (authenticator) R.string.authenticator_code else R.string.reset_mfa_code_label)) },
+                enabled = enabled, singleLine = true,
+                supportingText = if (authenticator) null else { { Text(stringResource(R.string.reset_mfa_code_not_key)) } },
+                keyboardOptions = if (authenticator) AuthenticatorCodeKeyboard
+                    else KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done), shape = MaterialTheme.shapes.medium)
+            if (!authenticator) Text(stringResource(R.string.reset_mfa_code_warning), color = ChitChatTheme.colors.textMuted)
             // Pinned above the keyboard like Sign in, so it never sits under the IME at large text (PL, #294).
             io.github.thiesi.chitchat.core.ui.PinnedAction {
-                PrimaryButton(onClick = { val entered = code; code = ""; model.completeResetRecovery(entered) },
-                    enabled = enabled && code.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("reset_mfa_use_code")) {
-                    Text(stringResource(R.string.use_recovery_code))
+                PrimaryButton(onClick = {
+                    val entered = code; code = ""
+                    if (authenticator) model.completeResetTotp(entered) else model.completeResetRecovery(entered)
+                }, enabled = enabled && code.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("reset_mfa_use_code")) {
+                    Text(stringResource(if (authenticator) R.string.reset_submit else R.string.use_recovery_code))
                 }
             }
+            // PL b: in flow after the pinned action's place; a switch clears the field, nothing else.
+            if (authenticator && canCode) MfaSwitch(toRecovery = true, enabled = !state.busy) { code = ""; recoveryChosen = true }
+            if (!authenticator && canTotp) MfaSwitch(toRecovery = false, enabled = !state.busy) { code = ""; recoveryChosen = false }
         } else Text(stringResource(R.string.reset_mfa_passkey_only), Modifier.testTag("reset_mfa_passkey_only"))
         TextButton(onClick = { stopping = true }, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reset_cancel")) {
             Text(stringResource(R.string.reset_cancel))

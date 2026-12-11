@@ -128,6 +128,12 @@ class AuthViewModel(
         operation = viewModelScope.launch { sessions.completeResetRecovery(code) }
     }
 
+    /** #436: the pending reset's authenticator code, one POST, never resent. */
+    fun completeResetTotp(code: String) {
+        if (operation?.isActive == true) return
+        operation = viewModelScope.launch { sessions.completeResetTotp(code) }
+    }
+
     /** Stop on "Stop resetting your password?": `cancel.php` once. */
     fun cancelReset() {
         if (operation?.isActive == true) return
@@ -142,6 +148,12 @@ class AuthViewModel(
     fun recovery(code: String) {
         if (operation?.isActive == true) return
         operation = viewModelScope.launch { sessions.completeRecovery(code) }
+    }
+
+    /** #436: the pending sign-in's authenticator code, one POST, never resent. */
+    fun totp(code: String) {
+        if (operation?.isActive == true) return
+        operation = viewModelScope.launch { sessions.completeTotp(code) }
     }
 
     fun refresh() {
