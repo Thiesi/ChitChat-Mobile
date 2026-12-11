@@ -103,7 +103,8 @@ class TwoStepPresentationTest {
         val accounts = Accounts(TwoStepStatus(false, false, true, 0, null, emptyList()))
         val model = TwoStepViewModel(accounts)
         var opened = 0
-        show(scale, dark) { TwoStepScreen(model, accounts.session.value, "The Common Room", pushOn = true, unsentDrafts = false) { opened++ } }
+        val session = accounts.session.value
+        show(scale, dark) { TwoStepScreen(model, session, "The Common Room", pushOn = true, unsentDrafts = false) { opened++ } }
         compose.waitUntil(5_000) { model.state.value.status != null && !model.state.value.loading }
         compose.onNodeWithTag("two_step_turn_off").assertDoesNotExist()
         capture("$prefix-off", top = "two_step_screen")
@@ -113,7 +114,8 @@ class TwoStepPresentationTest {
         compose.runOnIdle { assertEquals("Opened once", 1, opened); assertTrue(model.state.value.setup!!.opened) }
 
         val copied = mutableListOf<String>()
-        show(scale, dark) { AuthenticatorSetupScreen(model, accounts.session.value, "The Common Room", copy = { copied += it; true }, onDone = {}) }
+        val session = accounts.session.value
+        show(scale, dark) { AuthenticatorSetupScreen(model, session, "The Common Room", copy = { copied += it; true }, onDone = {}) }
         scenario!!.onActivity { assertTrue("Out of screenshots", it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) }
         compose.onNodeWithTag("authenticator_qr").performScrollTo().assertIsDisplayed().assertWidthIsAtLeast(200.dp).assertHeightIsAtLeast(200.dp)
         capture("$prefix-setup", top = "authenticator_setup")
@@ -144,7 +146,8 @@ class TwoStepPresentationTest {
         val accounts = Accounts(TwoStepStatus(true, false, true, 2, Authenticator(true, "2026-12-01T10:00:00+00:00", null),
             listOf(Passkey(4, "Laptop key", true, "2026-11-02T10:00:00+00:00", null))))
         val model = TwoStepViewModel(accounts)
-        show(scale, dark) { TwoStepScreen(model, accounts.session.value, "The Common Room", pushOn = true, unsentDrafts = true) {} }
+        val session = accounts.session.value
+        show(scale, dark) { TwoStepScreen(model, session, "The Common Room", pushOn = true, unsentDrafts = true) {} }
         compose.waitUntil(5_000) { model.state.value.status != null && !model.state.value.loading }
         capture("$prefix-on", top = "two_step_screen")
         compose.onNodeWithTag("two_step_codes_few").assertExists()
