@@ -138,15 +138,13 @@ class ProfilePicturesTest {
             assertEquals(PictureReply.NotModified, pictures.load(8, state, "\"v1\""))
             assertEquals("\"v1\"", take().headers["If-None-Match"])
 
-            server.enqueue(json("""{"error":{"code":"avatar_not_found","message":"x"}}""", 404))
+            server.enqueue(MockResponse.Builder().code(404).build()) // The server sends no body with it.
             assertEquals(PictureReply.None, pictures.load(9, state, null)); take()
 
             for (bad in listOf(file(ByteArray(ProfilePictures.MAX_BYTES.toInt() + 1), "image/webp"), file(byteArrayOf(1), "text/html"))) {
                 server.enqueue(bad)
                 assertEquals(FailureKind.INCOMPATIBLE, failure { pictures.load(8, state, null) }.kind); take()
             }
-            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "https://elsewhere.example/").build())
-            assertEquals("Never followed", FailureKind.REDIRECT, failure { pictures.load(8, state, null) }.kind); take()
 
             val own = io.github.thiesi.chitchat.feature.picture.SessionOwnPicture(sessions)
             server.enqueue(json("""{"avatar":{"has_avatar":true,"avatar_version":6}}"""))
@@ -161,10 +159,14 @@ class ProfilePicturesTest {
             own.remove(state)
             take().let { sent -> assertEquals("/api/v1/account/avatar/remove.php", sent.target); assertEquals("{}", sent.body?.utf8()) }
 
-            // Last: an unmapped wait, then the upload's own one, which stays with the upload.
+            // The upload's own wait stays with the upload.
             server.enqueue(json("""{"error":{"code":"rate_limited","message":"x","retry_after_seconds":30}}""", 429))
             assertEquals(429, failure { own.upload(state, byteArrayOf(1)) }.status); take()
             assertEquals("The rest of the app isn't held up", 0L, sessions.state.value.retryAtMillis)
+
+            // Last, because a redirect ends the session, as it does everywhere in the app.
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "https://elsewhere.example/").build())
+            assertEquals("Never followed", FailureKind.REDIRECT, failure { pictures.load(8, state, null) }.kind)
         } finally { clients.forEach(SessionHttp::close); server.close() }
     }
 

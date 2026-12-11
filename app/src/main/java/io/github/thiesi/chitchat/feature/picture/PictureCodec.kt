@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
+import androidx.core.graphics.createBitmap
 import io.github.thiesi.chitchat.core.media.AndroidImageDecoding
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -55,7 +56,7 @@ internal class AndroidPictureCodec(private val resolver: ContentResolver) : Pict
         val source = picture.bitmap ?: return@withContext null
         val size = min(OUTPUT_SIDE, crop.side.roundToInt().coerceAtLeast(1))
         try {
-            val square = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val square = createBitmap(size, size)
             try {
                 // JPEG has no transparency: what was see-through becomes white, not black.
                 Canvas(square).apply {
