@@ -167,6 +167,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     recoveryKeys: io.github.thiesi.chitchat.feature.account.RecoveryKeyViewModel? = null,
     passwords: io.github.thiesi.chitchat.feature.account.PasswordViewModel? = null,
     signInPlaces: io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel? = null,
+    twoStep: io.github.thiesi.chitchat.feature.account.TwoStepViewModel? = null,
     usernames: io.github.thiesi.chitchat.feature.account.UsernameViewModel? = null,
     receivedImages: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel? = null,
     rulesUpdate: io.github.thiesi.chitchat.feature.policies.RulesUpdateViewModel? = null,
@@ -514,8 +515,12 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
         val recoveryUi = recoveryKeys?.state?.collectAsStateWithLifecycle()?.value
         val keyOverlay = recoveryUi?.shown?.takeIf { session.phase == SessionPhase.AUTHENTICATED && !session.updateRequired &&
             session.registrationRecoveryKey == null }
+        // New sign-in recovery codes show the same way.
+        val twoStepUi = twoStep?.state?.collectAsStateWithLifecycle()?.value
+        val codesOverlay = twoStepUi?.codes?.takeIf { keyOverlay == null && session.phase == SessionPhase.AUTHENTICATED && !session.updateRequired &&
+            session.registrationRecoveryKey == null }
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()
-            .then(if (keyOverlay != null) Modifier.clearAndSetSemantics {} else Modifier)) {
+            .then(if (keyOverlay != null || codesOverlay != null) Modifier.clearAndSetSemantics {} else Modifier)) {
         // A toolbar can consume the entire keyboard-visible landscape viewport. Keep editing
         // controls usable; system Back dismisses the IME and restores the ordinary navigation bar.
         val conversationRoute = entry?.destination?.route?.let { it.startsWith("direct") || it.startsWith("conversation/") ||
@@ -801,6 +806,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 AccountScreen(account, session, auth::refresh, installation = installationLabel(session, state.settings.server?.value),
                                     onRecoveryKey = recoveryKeys?.let { { nav.navigate(RECOVERY_KEY_ROUTE) { launchSingleTop = true } } },
                                     onPassword = passwords?.let { { nav.navigate(PASSWORD_ROUTE) { launchSingleTop = true } } },
+                                    twoStep = twoStep, onTwoStep = { nav.navigate(TWO_STEP_ROUTE) { launchSingleTop = true } },
                                     onPlaces = signInPlaces?.let { { nav.navigate(SIGN_IN_PLACES_ROUTE) { launchSingleTop = true } } },
                                     focusExport = focusExport, onExportFocused = { destination.savedStateHandle[FOCUS_EXPORT_KEY] = false })
                                 typingPreferences?.let { TypingPreferenceCard(it, session, auth::refresh) }
@@ -833,6 +839,26 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
                                         it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
                                     unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty())
+                            }
+                        }
+                        composable(TWO_STEP_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && twoStep != null) ScreenContent {
+                                // Turning it off starts a new sign-in here, as a password change does.
+                                val directDrafts = directThread?.drafts?.collectAsStateWithLifecycle()?.value.orEmpty()
+                                io.github.thiesi.chitchat.feature.account.TwoStepScreen(twoStep, session,
+                                    installationLabel(session, state.settings.server?.value),
+                                    pushOn = pushPhone?.status?.collectAsStateWithLifecycle()?.value.let {
+                                        it != null && it != io.github.thiesi.chitchat.core.push.PushPhoneStatus.Off },
+                                    unsentDrafts = roomDraftCount > 0 || directDrafts.isNotEmpty(),
+                                    onSetup = { nav.navigate(AUTHENTICATOR_ROUTE) { launchSingleTop = true } })
+                            }
+                        }
+                        composable(AUTHENTICATOR_ROUTE) {
+                            if (session.phase == SessionPhase.AUTHENTICATED && twoStep != null) ScreenContent {
+                                val context = androidx.compose.ui.platform.LocalContext.current
+                                io.github.thiesi.chitchat.feature.account.AuthenticatorSetupScreen(twoStep, session,
+                                    installationLabel(session, state.settings.server?.value), copy = { copySecret(context, it) },
+                                    onDone = { nav.popBackStack(AUTHENTICATOR_ROUTE, true) })
                             }
                         }
                         composable(SIGN_IN_PLACES_ROUTE) {
@@ -1089,6 +1115,12 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 installation = installationLabel(session, server), host = server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty(),
                 username = session.user?.username.orEmpty(), onSaved = recoveryKeys::saved)
         }
+        if (codesOverlay != null && twoStep != null && twoStepUi != null) Box(Modifier.fillMaxSize()) {
+            val server = state.settings.server?.value
+            RecoveryCodesDisplay(codesOverlay, twoStepUi.codesReplaced, installationLabel(session, server),
+                host = server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty(),
+                username = session.user?.username.orEmpty(), onSaved = twoStep::codesSaved)
+        }
     } }
 }
 
@@ -1101,6 +1133,8 @@ private const val DELETE_ACCOUNT_ROUTE = "delete-account"
 private const val FOCUS_EXPORT_KEY = "focus_export"
 private const val SERVER_NEW_ROUTE = "server_new"
 private const val PASSWORD_ROUTE = "password"
+private const val TWO_STEP_ROUTE = "two_step"
+private const val AUTHENTICATOR_ROUTE = "two_step/authenticator"
 private const val SIGN_IN_PLACES_ROUTE = "sign_in_places"
 private const val FIND_PEOPLE_ROUTE = "find_people"
 // Server documents (O3a2): signed out from Server found, signed in from You (inside the shell).
@@ -1133,6 +1167,8 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
         "account", NOTIFICATION_ACCOUNT_ROUTE -> R.string.you_privacy_security
         RECOVERY_KEY_ROUTE -> R.string.recovery_key_row
         PASSWORD_ROUTE -> R.string.password_change
+        TWO_STEP_ROUTE -> R.string.two_step_title
+        AUTHENTICATOR_ROUTE -> R.string.authenticator_title
         SIGN_IN_PLACES_ROUTE -> R.string.places_title
         DELETE_ACCOUNT_ROUTE -> R.string.delete_account_row
         "notification_settings" -> R.string.notification_settings_title
@@ -1156,7 +1192,7 @@ internal val BAR_ROUTES: List<String> = listOf(HOME_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = false) } +
     listOf("server", SERVER_NEW_ROUTE, "settings", YOU_ROUTE, FIND_PEOPLE_ROUTE, "account", DELETE_ACCOUNT_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = true) } +
-    listOf(PASSWORD_ROUTE, SIGN_IN_PLACES_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
+    listOf(PASSWORD_ROUTE, TWO_STEP_ROUTE, AUTHENTICATOR_ROUTE, SIGN_IN_PLACES_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
         NOTIFICATIONS_ROUTE, SEARCH_ROUTE, "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE, DIRECT_INBOX_ROUTE, DIRECT_THREAD_ROUTE)
 
 /**

@@ -1,8 +1,5 @@
 # Two-step sign-in
 
-**Status:** the server calls, the state and the QR code drawing are built. The screens, `OnScreenLeft`, `SecureWindow`,
-`OnceDisplay` and `TwoStepPresentationTest` described below come with the next change.
-
 The screen behind Privacy and security → **Two-step sign-in**, from [account-security.md](../design/account-security.md).
 Server contracts read at b2791a0 (v3.10.0): `account/mfa/status.php`, `rename.php`, `remove.php`,
 `recovery-regenerate.php`, `disable.php` and `account/mfa/totp/*`.
