@@ -8,7 +8,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.thiesi.chitchat.core.account.IgnoreOperations
 import io.github.thiesi.chitchat.core.network.ApiFailure
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -28,7 +27,7 @@ data class IgnorePersonState(val target: IgnorePersonTarget? = null, val busy: B
 }
 
 internal data class IgnoreAccount(val server: String?, val generation: Long, val user: Long, val version: Int)
-internal fun SessionState.ignoreAccount() = user?.takeIf { phase == SessionPhase.AUTHENTICATED && !it.guest }
+internal fun SessionState.ignoreAccount() = user?.takeIf { signedIn }
     ?.let { IgnoreAccount(server?.value, generation, it.id, it.sessionVersion) }
 
 class IgnorePersonViewModel(private val operations: IgnoreOperations,

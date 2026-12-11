@@ -193,6 +193,15 @@ class TestSessions : SessionController {
     override suspend fun dropRegistrationRecoveryKey(expected: SessionState) {
         if (state.value.generation == expected.generation) state.value = state.value.copy(registrationRecoveryKey = null)
     }
+    /** Guest visits: the rules version each start carried, and what the next start does instead of beginning the visit. */
+    val visits = mutableListOf<Int?>()
+    var nextVisit: ((SessionState) -> SessionState)? = null
+    override suspend fun startVisit(acceptedRulesVersion: Int?) {
+        visits += acceptedRulesVersion
+        state.value = nextVisit?.also { nextVisit = null }?.invoke(state.value) ?: state.value.copy(phase = SessionPhase.GUEST, error = null,
+            guestStart = io.github.thiesi.chitchat.core.session.GuestStart.IDLE,
+            user = SessionUser(4821, "Guest 4821", listOf("guest"), 1, true), visitEnds = java.time.Instant.now().plusSeconds(20 * 3600))
+    }
     override suspend fun signOut() {
         state.value = SessionState(state.value.server, state.value.generation + 1, SessionPhase.SIGNED_OUT)
     }
