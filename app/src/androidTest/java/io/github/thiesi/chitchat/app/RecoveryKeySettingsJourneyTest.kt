@@ -156,6 +156,7 @@ class RecoveryKeySettingsJourneyTest {
         openPrivacy()
         compose.waitForIdle()
         assertTrue("Still where they went", exists("password_row"))
+        Espresso.pressBack() // The bar is on tab roots only.
         compose.openTab("rooms").performClick()
         compose.waitUntil(5_000) { exists("password_changed") }
         assertFalse("Notifications weren't on", exists("password_changed_notifications"))
