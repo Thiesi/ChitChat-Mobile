@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Another app that shares a file (docs/milestones/share-in.md): the test package's own user ID and process, plain Java
+             and framework classes only, because nothing of the tested app is loaded there. -->
+        <activity android:name="io.github.thiesi.chitchat.testing.ShareFixtureActivity"
+            android:process=":sharefixture" android:exported="true" android:taskAffinity="io.github.thiesi.chitchat.sharefixture"
+            android:theme="@android:style/Theme.DeviceDefault" />
+        <provider android:name="io.github.thiesi.chitchat.testing.ShareFixtureProvider"
+            android:authorities="io.github.thiesi.chitchat.sharefixture"
+            android:process=":sharefixture" android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>

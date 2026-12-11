@@ -49,8 +49,13 @@ internal class AttachmentControls<D : Any> {
     val modalOpen: Boolean get() = sheet || replacing != null
 }
 
-internal enum class AttachNotice { SERVER_OFF, SETTINGS_UNREADABLE, NOT_ADDED }
-internal class PickedFile<D : Any>(val read: PickedAttachmentRead, val source: AttachmentPickSource, val original: D?) {
+internal enum class AttachNotice { SERVER_OFF, SETTINGS_UNREADABLE, NOT_ADDED, SHARED_OCCUPIED, SHARED_REFUSED;
+    /** The outcome of one file, which a later change of the server's settings doesn't take back. */
+    val outcome get() = this != SERVER_OFF && this != SETTINGS_UNREADABLE
+}
+/** [onShared]: the file came from another app (docs/milestones/share-in.md); called once its turn is over, whatever the outcome. */
+internal class PickedFile<D : Any>(val read: PickedAttachmentRead, val source: AttachmentPickSource, val original: D?,
+    val onShared: (() -> Unit)? = null) {
     override fun toString() = "PickedFile"
 }
 
@@ -95,7 +100,7 @@ internal fun installationName(session: SessionState): String =
 @Composable
 internal fun <D : Any> AttachmentPickerHost(controls: AttachmentControls<D>, policy: AttachmentPolicy,
     rateLimit: UploadRateLimit?, interactive: () -> Boolean, settled: Boolean, waitingCanEnd: Boolean,
-    admit: (PickedFile<D>) -> Boolean, stillReplaceable: (D) -> Boolean) {
+    admit: (PickedFile<D>) -> Boolean, stillReplaceable: (D) -> Boolean, occupied: () -> Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val override = LocalAttachmentPickerOverride.current
@@ -141,8 +146,15 @@ internal fun <D : Any> AttachmentPickerHost(controls: AttachmentControls<D>, pol
         val chosen = pending ?: return@LaunchedEffect
         if (!settled && !waitingCanEnd) return@LaunchedEffect
         controls.picked = null
+        val taken = chosen.onShared != null && occupied()
         val admitted = settled && interactive() && admit(chosen)
-        controls.notice = if (admitted) null else AttachNotice.NOT_ADDED
+        chosen.onShared?.invoke()
+        controls.notice = when {
+            admitted -> null
+            chosen.onShared == null -> AttachNotice.NOT_ADDED
+            taken -> AttachNotice.SHARED_OCCUPIED
+            else -> AttachNotice.SHARED_REFUSED
+        }
     }
     if (controls.sheet) AttachChoiceSheet(filters, rateLimit,
         onPhoto = { launch(AttachmentPickSource.PHOTO_PICKER) }, onFile = { launch(AttachmentPickSource.FILE) },
@@ -171,9 +183,17 @@ internal fun AttachWaitingLine(onCancel: () -> Unit, modifier: Modifier = Modifi
 @Composable
 internal fun <D : Any> AttachNotices(controls: AttachmentControls<D>, session: SessionState, persisting: Boolean,
     canCheckAgain: Boolean, onCheckAgain: () -> Unit, maxHeight: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Infinity) {
-    if (controls.picked != null) AttachWaitingLine(onCancel = { controls.picked = null })
+    if (controls.picked != null) AttachWaitingLine(onCancel = {
+        val waiting = controls.picked
+        controls.picked = null
+        waiting?.onShared?.invoke()
+    })
     when (val notice = controls.notice) {
-        AttachNotice.NOT_ADDED -> Text(stringResource(R.string.attach_not_added), Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        AttachNotice.NOT_ADDED, AttachNotice.SHARED_OCCUPIED, AttachNotice.SHARED_REFUSED -> Text(stringResource(when (notice) {
+            AttachNotice.SHARED_OCCUPIED -> R.string.share_occupied
+            AttachNotice.SHARED_REFUSED -> R.string.share_refused
+            else -> R.string.attach_not_added
+        }), Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             .testTag("attach_not_added").semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall)
         AttachNotice.SERVER_OFF, AttachNotice.SETTINGS_UNREADABLE -> AttachUnavailableNotice(
             if (notice == AttachNotice.SERVER_OFF) AttachAvailability.SERVER_OFF else AttachAvailability.SETTINGS_UNREADABLE,

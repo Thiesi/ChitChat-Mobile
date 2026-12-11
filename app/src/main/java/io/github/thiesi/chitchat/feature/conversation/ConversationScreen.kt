@@ -371,7 +371,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     val attachmentFacts = attachment?.let { it.cardFacts(model.attachmentPolicyObservation(displayedSession, roomId, it, isCurrentEntry), longCaption) }
     LaunchedEffect(attachAvailable) {
         if (attachAvailable == AttachAvailability.AVAILABLE) { attach.invalidChecked = false
-            if (attach.notice != AttachNotice.NOT_ADDED) attach.notice = null }
+            if (attach.notice?.outcome != true) attach.notice = null }
     }
     val attachSettled = lifecycleState.isAtLeast(Lifecycle.State.STARTED) && model.canBeginAttachment()
     // Display gate only; sendAttachment rechecks the original entry, slot, READY bytes and policy.
@@ -387,6 +387,10 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         presenceHere?.presencePhase in setOf(PresencePhase.EXPIRED, PresencePhase.ERROR)
     RoomAttachmentHost(attach, model, displayedSession, roomId, completionEntryId, isCurrentEntry,
         interactive = { interactive() && actions == null && replyOptions == null }, settled = attachSettled, waitingCanEnd = attachCannotWait)
+    io.github.thiesi.chitchat.feature.share.SharedContentHost(io.github.thiesi.chitchat.core.share.ShareTarget.Room(roomId), attach,
+        draftState = state, entered = state.roomId == roomId && (state.context != null || (state.error != null && !state.busy))) { text ->
+        isCurrentEntry() && model.updateDraft(displayedSession, roomId, io.github.thiesi.chitchat.core.share.draftWithShared(model.state.value.draft, text))
+    }
     fun onAttach() {
         if (!interactive() || actions != null || replyOptions != null) return
         when (attachAvailable) {
