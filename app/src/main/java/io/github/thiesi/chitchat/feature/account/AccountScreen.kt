@@ -114,7 +114,8 @@ private fun AccountContent(model: AccountViewModel, session: SessionState, onRef
     val methods = state.methods
     if (state.stage == ExportStage.VERIFYING && methods != null) StepUpDialog(
         title = stringResource(R.string.step_up_title_export), methods = methods, busy = state.verificationBusy,
-        errorMessage = state.error?.let { exportError(it) }, onVerify = model::verify, onCancel = model::cancel)
+        errorMessage = state.error?.let { exportError(it) }, onVerify = model::verify, onCancel = model::cancel,
+        failure = state.error, installation = io.github.thiesi.chitchat.feature.auth.installationOf(session))
 }
 
 /** The export's errors: its own file and network wording, then the shared account errors. */
@@ -150,6 +151,7 @@ internal fun accountErrorRes(failure: ApiFailure, refreshShown: Boolean = true):
     failure.status == 503 -> R.string.server_unavailable
     failure.code == "step_up_invalid_credentials" -> R.string.step_up_wrong_password
     failure.code == "invalid_recovery_code" -> R.string.invalid_recovery_code
+    failure.code == "invalid_totp" -> R.string.invalid_totp // #436
     failure.code == "step_up_required" -> R.string.step_up_retry_rejected
     // #426: the short line where Refresh session isn't on screen (a dialog, an ended session).
     failure.needsSessionRefresh() -> if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short

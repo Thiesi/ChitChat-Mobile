@@ -33,7 +33,8 @@ import io.github.thiesi.chitchat.testing.showContent
 /**
  * Synthetic step-up dialogs for the presentation lead's J review: each caller's own title (export, Replace key, Create
  * key, room transfer) with the password explanation, and the recovery-code warning, at default and 200%, light and dark.
- * No network; the real dialog. Which caller passes which title is pinned by StepUpTitleContractTest and the journeys.
+ * #436 T2: the authenticator view (last, so the earlier scenes are unchanged), and the authenticator unavailable with no
+ * recovery codes left (light, default and 200%). No network; the real dialog. Which caller passes which title is pinned by StepUpTitleContractTest and the journeys.
  */
 class StepUpPresentationTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -41,9 +42,11 @@ class StepUpPresentationTest {
 
     private val titles = mapOf("export" to R.string.step_up_title_export,
         "replace" to R.string.step_up_title_replace_recovery_key, "create" to R.string.step_up_title_create_recovery_key,
-        "transfer" to R.string.rooms_transfer_step_up_title, "recovery" to R.string.step_up_title_export)
+        "transfer" to R.string.rooms_transfer_step_up_title, "recovery" to R.string.step_up_title_export,
+        "totp" to R.string.step_up_title_export)
     private val password = VerificationMethods(false, true, 0)
     private val codes = VerificationMethods(true, false, 6)
+    private val authenticator = VerificationMethods(true, false, 6, totpUsable = true)
 
     @Test fun presentationLight() = presentation(dark = false)
     @Test fun presentationDark() = presentation(dark = true)
@@ -76,6 +79,31 @@ class StepUpPresentationTest {
         }
     }
 
+    /**
+     * #436 T2 (PL g): `503 totp_unavailable` with no recovery codes left. The authenticator is hidden for the rest of the
+     * dialog (totpUsable false), there's nothing to enter, and the line ends with "Try again later."
+     */
+    @Test fun authenticatorUnavailableWithNoCodesLeft() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f)) {
+            FontScaleTestActivity.requestedFontScale = fontScale
+            ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
+                scenario.onActivity { it.showContent { ChitChatTheme(dark = false) {
+                    StepUpDialog(stringResource(R.string.step_up_title_export), VerificationMethods(true, false, 0), busy = false,
+                        errorMessage = "not shown", onVerify = { _, _ -> }, onCancel = {},
+                        failure = io.github.thiesi.chitchat.core.network.ApiFailure(
+                            io.github.thiesi.chitchat.core.network.FailureKind.HTTP, 503, "totp_unavailable"),
+                        installation = "Example Chat")
+                } } }
+                compose.waitForIdle()
+                compose.onNode(hasText(context.getString(R.string.totp_unavailable_try_later, "Example Chat")) and
+                    hasAnyAncestor(isDialog())).performScrollTo().assertIsDisplayed()
+                assertTrue("No field to enter", compose.onAllNodesWithTag("step_up_secret").fetchSemanticsNodes().isEmpty())
+                capture("stepup-light-$name-totp-unavailable-nocodes")
+            }
+        }
+    }
+
     private fun presentation(dark: Boolean) {
         val label = if (dark) "dark" else "light"
         val heights = mutableMapOf<String, Float>()
@@ -105,7 +133,11 @@ class StepUpPresentationTest {
                         hasAnyAncestor(isDialog())).performScrollTo().assertIsDisplayed()
                     capture("stepup-$label-$name-$each") // The top; for recovery, scrolled to its field.
                     // After the capture: the body's last line (the field) scrolls into view, and both buttons stay shown.
-                    val last = context.getString(if (each == "recovery") R.string.recovery_code else R.string.current_password)
+                    val last = context.getString(when (each) {
+                        "recovery" -> R.string.recovery_code
+                        "totp" -> R.string.authenticator_code
+                        else -> R.string.current_password
+                    })
                     try {
                         compose.onNode(hasText(last) and hasAnyAncestor(isDialog())).performScrollTo().assertIsDisplayed()
                         for (button in listOf(R.string.verify_and_continue, R.string.cancel))
@@ -120,8 +152,11 @@ class StepUpPresentationTest {
     private fun Scene(scene: String) {
         // A fresh dialog per scene, so the recovery choice never carries over.
         androidx.compose.runtime.key(scene) {
-            StepUpDialog(stringResource(titles.getValue(scene)), if (scene == "recovery") codes else password, busy = false,
-                errorMessage = null, onVerify = { _, _ -> }, onCancel = {})
+            StepUpDialog(stringResource(titles.getValue(scene)), when (scene) {
+                "recovery" -> codes
+                "totp" -> authenticator
+                else -> password
+            }, busy = false, errorMessage = null, onVerify = { _, _ -> }, onCancel = {})
         }
     }
 

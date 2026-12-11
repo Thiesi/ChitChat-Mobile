@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
@@ -94,6 +95,14 @@ class TextFieldNodeNamesTest {
         Case("step-up-password", "real", canFill = false) { _ ->
             StepUpDialog("Fixture step-up title", VerificationMethods(false, true, 8), busy = false, errorMessage = null,
                 onVerify = { _, _ -> }, onCancel = {})
+        },
+        // #436 T2 (PL c, J5): the authenticator field with the parameters its three call sites share (label, single line,
+        // the digit keyboard, the 2FA-app hint, unmasked), named "Authenticator code" empty and filled.
+        Case("authenticator-code", "material") { filled ->
+            OutlinedTextField(if (filled) typed else "", {},
+                Modifier.semantics { contentType = io.github.thiesi.chitchat.feature.auth.AuthenticatorCodeContentType },
+                label = { Text(androidx.compose.ui.res.stringResource(io.github.thiesi.chitchat.R.string.authenticator_code)) },
+                singleLine = true, keyboardOptions = io.github.thiesi.chitchat.feature.auth.AuthenticatorCodeKeyboard)
         },
         Case("outlined-label-single-line", "material") { filled ->
             OutlinedTextField(if (filled) typed else "", {}, label = { Text(label) }, singleLine = true)
@@ -269,6 +278,7 @@ class TextFieldNodeNamesTest {
         check(file.length() > 0) { "The node probe wrote nothing" }
         // The facts are on file first, so a failed assert below still leaves the evidence.
         val password = InstrumentationRegistry.getInstrumentation().targetContext.getString(io.github.thiesi.chitchat.R.string.current_password)
+        val authenticator = InstrumentationRegistry.getInstrumentation().targetContext.getString(io.github.thiesi.chitchat.R.string.authenticator_code)
         var asserted = 0
         for (index in 0 until entries.length()) {
             val entry = entries.getJSONObject(index)
@@ -277,6 +287,7 @@ class TextFieldNodeNamesTest {
             when {
                 case.startsWith("outlined-label-") -> assertLabelSlot(entry, label, if (filled) typed else "")
                 case == "step-up-password" -> assertLabelSlot(entry, password, "")
+                case == "authenticator-code" -> assertLabelSlot(entry, authenticator, if (filled) typed else "") // #436
                 case == "message-input-string" || case == "message-input-value" ->
                     assertMessageInput(entry, if (filled) typed else "")
                 case.endsWith("-switch") -> assertMessageInput(entry, if (entry.getString("state") == "switch-first") "F" else "")
@@ -286,8 +297,9 @@ class TextFieldNodeNamesTest {
             }
             asserted++
         }
-        // 5 Material cases x 2 states, step-up's 1, MessageInput's 2 x 2, the switches' 2 x 3, the report pattern's 2.
-        check(asserted == 10 + 1 + 4 + 6 + 2) { "Asserted $asserted entries, expected 23" }
+        // 5 Material cases x 2 states, step-up's 1, MessageInput's 2 x 2, the switches' 2 x 3, the report pattern's 2,
+        // the authenticator field's 2 (#436).
+        check(asserted == 10 + 1 + 4 + 6 + 2 + 2) { "Asserted $asserted entries, expected 25" }
     }
 
     private fun JSONObject.str(key: String): String? = if (isNull(key)) null else getString(key)

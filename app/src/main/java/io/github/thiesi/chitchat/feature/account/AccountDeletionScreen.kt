@@ -183,7 +183,8 @@ fun DeleteAccountScreen(model: AccountDeletionViewModel, session: SessionState, 
     val methods = state.methods
     if (state.stage == DeletionStage.VERIFYING && methods != null) StepUpDialog(
         title = stringResource(R.string.step_up_title_delete_account), methods = methods, busy = state.verificationBusy,
-        errorMessage = state.error?.let { accountError(it, refreshShown = false) }, onVerify = model::verify, onCancel = model::cancelVerification)
+        errorMessage = state.error?.let { accountError(it, refreshShown = false) }, onVerify = model::verify, onCancel = model::cancelVerification,
+        failure = state.error, installation = installation)
 }
 
 /** The level-2 notice for an Unknown deletion (PL): no inline action; Check is the screen's primary. */

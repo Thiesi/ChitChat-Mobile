@@ -9,7 +9,7 @@ the account in, and step-up was gone too.
 pending reset's MFA step. Enrollment, removal, secret display and QR stay web-only (a later slice). Passkeys wait for B1.
 
 - **T1** (this record): protocol and state, JVM tests only, no visible change.
-- **T2**: the screens, with the PL's copy and captures.
+- **T2** (below): the screens, with the PL's copy and captures.
 
 Plan: TL approved, 2026-12-11. PL rulings (a)–(h) apply to T2.
 
@@ -73,3 +73,57 @@ All backend facts are from the released minimum, v3.10.0 (b2791a0); TOTP is in i
 - The existing recovery-code sign-in, recovery step-up and password step-up tests run unchanged.
 
 **No visible change in T1.** StepUpDialog still offers only the password or the recovery code. No screen calls `completeTotp` or `completeResetTotp` yet.
+
+## T2: the screens
+
+PL rulings (a)–(h), 2026-12-11; error lines from account-security.md. The reset's authenticator button was ruled
+"Reset password" (PL).
+
+**Where it shows:**
+- **Pending sign-in or restoration:** the authenticator view first when `pendingMfa.totpOffered`.
+- **Step-up:** the authenticator view first when `VerificationMethods.totpUsable`.
+- **Reset MFA step:** the authenticator view first when the pending reset lists `totp` and hasn't answered unavailable.
+- **Without it, or after `503 totp_unavailable`:** every view is today's recovery-code view, unchanged.
+
+**Each view:**
+
+| | Lead | Field | Primary | Switch |
+| --- | --- | --- | --- | --- |
+| Sign-in authenticator | "Your password was accepted, but you’re not signed in yet. Enter the 6-digit code from your authenticator app." | Authenticator code | Continue | Use a recovery code instead |
+| Sign-in recovery (with totp) | mfa_recovery_explanation | Recovery code | Use recovery code | Use your authenticator app instead |
+| Step-up authenticator | step_up_totp_explanation (no passkey line) | Authenticator code | Verify and continue | Use a recovery code instead (codes left only) |
+| Step-up recovery (with totp) | the remaining count and the emergency warning (no passkey line) | Recovery code | Verify and continue | Use your authenticator app instead |
+| Reset authenticator | reset_mfa_lead | Authenticator code (no not-your-key line, no warning) | Reset password | Use a recovery code instead |
+| Reset recovery (with totp) | reset_mfa_lead | Sign-in recovery code, as today | Use recovery code | Use your authenticator app instead |
+
+- **The field** (PL c, h): unmasked, digit keyboard, Done submits.
+  - Autofill is the authenticator-app one-time-code hint `2faAppOTPCode`, through Compose 1.11.4's public Android `ContentType(String)`. It is never the SMS hint.
+  - One field serves both views. The code lives in composition memory only and clears on submit, on a switch and on ON_STOP.
+- **The switch** (PL b): a 48dp text button that clears the field and doesn't move focus or ask for the keyboard (#70).
+  - It sits below the primary on sign-in and in step-up's body after the field.
+  - On the reset step it is in flow where the pinned action's call is, since the primary is pinned.
+- **The restart line** (PL e): with `totp` in the pending methods, "Cancel this attempt and start sign-in again before entering another code."; otherwise mfa_restart_needed.
+- **The view choice:** survives a recreation (a saved Boolean, no secret). The code doesn't.
+
+**Lines:**
+- **`403 invalid_totp`:** "That code didn’t work. Wait for a new one and try again." Shown on the sign-in top line and in every step-up mapper (account, export, rooms).
+- **`503 totp_unavailable`** (exact, `isTotpUnavailable`): "Authenticator codes aren’t working on {installation} right now." followed by either:
+  - "Use a recovery code." while one can still be entered (sign-in or reset with `recovery_code`, step-up with codes left);
+  - otherwise "Try again later."
+  - Step-up shows it from the dialog itself (`failure`, `installation`), so the callers' 503 line never replaces it.
+
+**Tests:**
+- **JVM:** `AuthenticatorCodeTextTest` covers the mappers, the unavailable line's choice and the hint.
+- **androidTest:**
+  - `AuthenticatorCodeJourneyTest` (J2, J3): the switch clears and never moves focus; one call per code; empty after ON_STOP and a recreation; step-up's TOTP proof; no switch with no codes left.
+  - `TextFieldNodeNamesTest` (J5): "Authenticator code", empty and filled.
+
+**Captures (18):**
+- Auth (`AuthMfaPresentationTest`):
+  - `auth-{light,dark}-{default,font200}-mfa-totp`;
+  - `auth-light-{default,font200}-mfa-totp-{switched,invalid,unavailable}`.
+- Step-up (`StepUpPresentationTest`, the existing `stepup-` prefix):
+  - `stepup-{light,dark}-{default,font200}-totp`;
+  - `stepup-light-{default,font200}-totp-unavailable-nocodes`.
+- Reset (`ResetPresentationTest`): `reset-light-{default,font200}-mfa-totp`.
+- Collector caps: auth 54, step-up 28, reset 28. The no-authenticator captures are unchanged (J4).

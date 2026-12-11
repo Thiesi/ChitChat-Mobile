@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import io.github.thiesi.chitchat.core.network.isTotpUnavailable
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -35,23 +37,37 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.account.VerificationMethods
 import io.github.thiesi.chitchat.core.ui.InlineError
 
-/** Reusable sensitive-action prompt; credentials stay inside its non-saveable input/request. */
+/**
+ * Reusable sensitive-action prompt; credentials stay inside its non-saveable input/request.
+ *
+ * #436 (PL b, f, g): with a usable authenticator (`totpUsable`) the authenticator code comes first, with "Use a recovery code
+ * instead" while codes remain and the way back. [failure] lets the dialog show `503 totp_unavailable`'s own line, naming
+ * [installation]; every other error is the caller's [errorMessage]. Without an authenticator nothing here changes.
+ */
 @Composable
 internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boolean, errorMessage: String?,
-    onVerify: (String, io.github.thiesi.chitchat.core.account.StepUpProof) -> Unit, onCancel: () -> Unit) {
+    onVerify: (String, io.github.thiesi.chitchat.core.account.StepUpProof) -> Unit, onCancel: () -> Unit,
+    failure: io.github.thiesi.chitchat.core.network.ApiFailure? = null, installation: String = "") {
     var recoveryChosen by remember { mutableStateOf(false) }
     var secret by remember(methods.mfaEnabled, methods.hasPassword) { mutableStateOf("") }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { secret = "" }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val recovery = methods.mfaEnabled && recoveryChosen && methods.recoveryCodesRemaining > 0
-    val canEnter = recovery || (!methods.mfaEnabled && methods.hasPassword)
-    val filled = if (recovery) secret.isNotBlank() else secret.isNotEmpty()
+    val codesLeft = methods.recoveryCodesRemaining > 0
+    val totpOffered = methods.mfaEnabled && methods.totpUsable
+    val totp = totpOffered && !recoveryChosen
+    val recovery = methods.mfaEnabled && recoveryChosen && codesLeft
+    val canEnter = totp || recovery || (!methods.mfaEnabled && methods.hasPassword)
+    val filled = if (totp || recovery) secret.isNotBlank() else secret.isNotEmpty()
     val submit = {
         if (canEnter && !busy && filled) {
             val entered = secret
             secret = ""; focus.clearFocus(); keyboard?.hide()
-            onVerify(entered, if (recovery) io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE else io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD)
+            onVerify(entered, when {
+                totp -> io.github.thiesi.chitchat.core.account.StepUpProof.TOTP
+                recovery -> io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE
+                else -> io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD
+            })
         }
     }
     // A form dialog (P-220 amendment): its own window above the keyboard, so Verify and Cancel never sit under it, and one
@@ -68,15 +84,21 @@ internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boo
             Text(stringResource(R.string.verify_and_continue))
         } }) {
                 if (methods.mfaEnabled) {
-                    Text(stringResource(R.string.step_up_passkey_unavailable))
-                    Text(stringResource(R.string.recovery_remaining, methods.recoveryCodesRemaining))
-                    if (methods.recoveryCodesRemaining > 0 && !recoveryChosen) TextButton(onClick = { recoveryChosen = true }) {
-                        Text(stringResource(R.string.choose_emergency_recovery))
+                    if (totp) Text(stringResource(R.string.step_up_totp_explanation))
+                    else {
+                        // PL f: the passkey line only when no authenticator is usable.
+                        if (!totpOffered) Text(stringResource(R.string.step_up_passkey_unavailable))
+                        Text(stringResource(R.string.recovery_remaining, methods.recoveryCodesRemaining))
+                        if (codesLeft && !recoveryChosen) TextButton(onClick = { recoveryChosen = true }) {
+                            Text(stringResource(R.string.choose_emergency_recovery))
+                        }
+                        if (recovery) Text(stringResource(R.string.step_up_recovery_warning))
                     }
-                    if (recovery) Text(stringResource(R.string.step_up_recovery_warning))
                 } else if (methods.hasPassword) Text(stringResource(R.string.step_up_password_explanation))
                 else Text(stringResource(R.string.step_up_provider_unavailable))
-                errorMessage?.let { InlineError(it) }
+                if (failure != null && failure.isTotpUnavailable())
+                    InlineError(stringResource(totpUnavailableText(methods.mfaEnabled && codesLeft), installation))
+                else errorMessage?.let { InlineError(it) }
                 // #391: the field's whole node and its floating label, for SHOW_ON_SCREEN's label rule.
                 val showInputs = io.github.thiesi.chitchat.core.ui.LocalFormDialogCaret.current
                 androidx.compose.runtime.DisposableEffect(showInputs) {
@@ -84,12 +106,21 @@ internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boo
                 }
                 if (canEnter) OutlinedTextField(secret, { secret = it }, Modifier
                     .onGloballyPositioned { showInputs?.publishShowField(it) }.fillMaxWidth().testTag("step_up_secret").semantics {
-                    if (!recovery) contentType = ContentType.Password
-                }, label = { Text(stringResource(if (recovery) R.string.recovery_code else R.string.current_password),
-                    Modifier.onGloballyPositioned { showInputs?.publishFloatingLabel(it) }) },
-                    singleLine = true, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                    if (totp) contentType = AuthenticatorCodeContentType else if (!recovery) contentType = ContentType.Password
+                }, label = { Text(stringResource(when {
+                    totp -> R.string.authenticator_code
+                    recovery -> R.string.recovery_code
+                    else -> R.string.current_password
+                }), Modifier.onGloballyPositioned { showInputs?.publishFloatingLabel(it) }) },
+                    singleLine = true, enabled = !busy,
+                    // PL h: the authenticator code is unmasked.
+                    visualTransformation = if (totp) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = if (totp) AuthenticatorCodeKeyboard
+                        else KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }), shape = MaterialTheme.shapes.medium)
+                // PL b: a switch clears the field and leaves focus and the keyboard where they are (#70).
+                if (totp && codesLeft) MfaSwitch(toRecovery = true, enabled = !busy) { secret = ""; recoveryChosen = true }
+                if (recovery && totpOffered) MfaSwitch(toRecovery = false, enabled = !busy) { secret = ""; recoveryChosen = false }
                 if (busy) CircularProgressIndicator()
     }
 }

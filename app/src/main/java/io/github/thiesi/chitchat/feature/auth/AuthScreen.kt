@@ -48,6 +48,7 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.network.isTotpUnavailable
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.session.AuthFlow
@@ -76,7 +77,8 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
         // #426 B (PL): the registration form shows its own refusals on their field or above Create.
         state.error?.takeUnless { state.authFlow == AuthFlow.RESET && state.reset.pending == null && state.resetOwnsError() }
             ?.takeUnless { state.registrationOwnsError() }?.let { failure ->
-            InlineError(when (failure.code) {
+            InlineError(if (failure.isTotpUnavailable()) stringResource(totpUnavailableText(state.recoveryCodeOffered()), installationOf(state))
+                else when (failure.code) {
                 // Rules acceptance at registration (play-readiness.md §1): the account wasn't created.
                 "rules_version_outdated" -> stringResource(R.string.registration_rules_outdated, installationOf(state))
                 "rules_acceptance_required" -> stringResource(R.string.registration_rules_required)
@@ -139,11 +141,24 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                     io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink(state.public?.accessibilityFeedback)
             }
             SessionPhase.PENDING_MFA -> {
+                // #436 (PL b–f): the authenticator first when the pending sign-in offers it, with a switch to a recovery
+                // code and back. Without it (or once it answered unavailable) this is today's recovery step unchanged.
+                val pending = state.pendingMfa
+                val totpOffered = pending?.totpOffered == true
+                val recoveryOffered = state.recoveryCodeOffered()
+                var recoveryChosen by rememberSaveable { mutableStateOf(false) }
+                val authenticator = totpOffered && (!recoveryChosen || !recoveryOffered)
                 Text(stringResource(if (state.authFlow == AuthFlow.RESTORE) R.string.finish_restoration else R.string.finish_sign_in), style = MaterialTheme.typography.titleLarge)
                 if (state.authFlow == AuthFlow.RESTORE) Text(stringResource(R.string.restoration_mfa_pending))
-                Text(stringResource(R.string.mfa_recovery_explanation))
-                if (state.refreshRequired) Text(stringResource(R.string.mfa_restart_needed))
-                RecoveryForm(model, !state.busy && !waiting && !state.refreshRequired)
+                Text(stringResource(if (authenticator) R.string.mfa_totp_explanation else R.string.mfa_recovery_explanation))
+                if (state.refreshRequired) Text(stringResource(if (pending != null && "totp" in pending.methods)
+                    R.string.mfa_restart_needed_totp else R.string.mfa_restart_needed))
+                MfaCodeForm(model, !state.busy && !waiting && !state.refreshRequired, authenticator,
+                    switchTo = when {
+                        authenticator && recoveryOffered -> true
+                        !authenticator && totpOffered -> false
+                        else -> null
+                    }, onSwitch = { recoveryChosen = authenticator })
                 TextButton(onClick = model::signOut) { Text(stringResource(R.string.cancel_sign_in)) }
             }
             SessionPhase.AUTHENTICATED -> {
@@ -269,8 +284,14 @@ private fun ResetCancelOutcome(state: SessionState) {
     }
 }
 
+/**
+ * The pending sign-in's code: a recovery code (today's form) or, with [authenticator], the authenticator code (PL c, h:
+ * "Authenticator code", unmasked, digits, the 2FA-app autofill hint). One field in both views, so a switch keeps focus
+ * where it is; the code stays in composition memory only and clears on submit, on a switch and on ON_STOP. [switchTo]
+ * is true for "Use a recovery code instead", false for the way back, null for no switch.
+ */
 @Composable
-private fun RecoveryForm(model: AuthViewModel, enabled: Boolean) {
+private fun MfaCodeForm(model: AuthViewModel, enabled: Boolean, authenticator: Boolean, switchTo: Boolean?, onSwitch: () -> Unit) {
     var code by remember { mutableStateOf("") }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { code = "" }
     val focus = LocalFocusManager.current
@@ -281,14 +302,20 @@ private fun RecoveryForm(model: AuthViewModel, enabled: Boolean) {
             val entered = code
             code = ""
             focus.clearFocus(); keyboard?.hide()
-            model.recovery(entered)
+            if (authenticator) model.totp(entered) else model.recovery(entered)
         }
     }
-    OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.recovery_code)) },
-        enabled = enabled, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+    OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth().testTag("mfa_code")
+        .then(if (authenticator) Modifier.semantics { contentType = AuthenticatorCodeContentType } else Modifier), label = { Text(stringResource(if (authenticator) R.string.authenticator_code else R.string.recovery_code)) },
+        enabled = enabled, singleLine = true,
+        visualTransformation = if (authenticator) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = if (authenticator) AuthenticatorCodeKeyboard
+            else KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }), shape = MaterialTheme.shapes.medium)
-    PrimaryButton(onClick = submit, enabled = canSubmit) { Text(stringResource(R.string.use_recovery_code)) }
+    PrimaryButton(onClick = submit, modifier = Modifier.testTag("mfa_submit"), enabled = canSubmit) {
+        Text(stringResource(if (authenticator) R.string.mfa_totp_continue else R.string.use_recovery_code))
+    }
+    switchTo?.let { toRecovery -> MfaSwitch(toRecovery, enabled) { code = ""; onSwitch() } }
 }
 
 /** account_closure_pending names the Restore a closed account button from its own resource, so they always match (PL, D2). */
@@ -350,6 +377,7 @@ internal fun authErrorText(failure: ApiFailure, phase: SessionPhase, refreshRequ
     failure.status == 503 -> R.string.server_unavailable
     failure.code == "invalid_credentials" -> R.string.invalid_credentials
     failure.code == "invalid_recovery_code" -> R.string.invalid_recovery_code
+    failure.code == "invalid_totp" -> R.string.invalid_totp // #436 (account-security.md)
     failure.needsSessionRefresh() -> if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short
     failure.code == "account_banned" -> R.string.account_banned
     failure.code == "mfa_enrollment_required" -> R.string.mfa_setup_required
