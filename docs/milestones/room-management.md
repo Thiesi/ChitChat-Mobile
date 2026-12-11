@@ -29,7 +29,5 @@ room (Super-Administrator, Administrator, Chat Administrator); the server decide
 
 Not here yet: an Ownership section in Room settings (the transfer stays in the room's details), and ending guest visits.
 
-**Delivery.** The requests and `ManageRoomViewModel` come first, with nothing new on screen. The screens, their ways in and
-the new form for New room follow.
-
-Tests: `RoomHttpTest` (the five writes, the snapshot, the lookup) and `ManageRoomViewModelTest`.
+Tests: `RoomHttpTest` (the five writes, the snapshot, the lookup), `ManageRoomViewModelTest`, `ManageRoomPresentationTest`
+(captures `manage-room-*` in `find-people-presentation`).

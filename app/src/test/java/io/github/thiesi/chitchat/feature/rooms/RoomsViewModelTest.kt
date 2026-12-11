@@ -113,7 +113,7 @@ class RoomsViewModelTest {
     @Test fun createUsesAllExplicitChoicesAndShowsOwnedResult() = runTest(dispatcher) {
         fake.session.value = fake.session.value.copy(user = user(listOf("chat_admin")))
         load(); model.showCreate()
-        model.updateDraft(RoomDraft("  New_ROOM  ", "New room", "Information", "unlisted", "18", "120", "none"))
+        model.updateDraft(RoomDraft("  New_ROOM  ", "New room", "Information", "unlisted", "18", 120, "none"))
         model.create(); advanceUntilIdle()
         assertEquals(1, fake.creates)
         assertEquals("  New_ROOM  ", fake.created?.key); assertEquals(18, fake.created?.minimumAge)
@@ -121,17 +121,27 @@ class RoomsViewModelTest {
         assertEquals("owner", model.state.value.selected?.memberRole); assertNull(model.state.value.draft)
     }
 
-    @Test fun invalidGuestCombinationPreservesDraftAndNeverPosts() = runTest(dispatcher) {
+    @Test fun theGuestChoiceIsKeptButOnlySentWhileTheRoomQualifies() = runTest(dispatcher) {
         fake.session.value = fake.session.value.copy(user = user(listOf("admin")))
         load(); model.showCreate()
-        val draft = RoomDraft("new_room", "Room", visibility = "private", guestAccess = "write")
-        model.updateDraft(draft); model.create(); advanceUntilIdle()
-        assertEquals(draft, model.state.value.draft)
-        assertEquals("guest_access_scope", model.state.value.validation); assertEquals(0, fake.creates)
-        model.updateDraft(draft.copy(guestAccess = "none", inactivitySeconds = "119")); model.create()
+        val draft = RoomDraft("new_room", "Room", guestAccess = "write")
+        model.updateDraft(draft.with(draft.form().copy(visibility = "private")))
+        assertEquals("Kept for when the room is public again", "write", model.state.value.draft?.guestAccess)
+        model.updateDraft(draft.copy(quietSeconds = 119)); model.create()
         assertEquals("invalid_inactivity_timeout", model.state.value.validation)
-        model.updateDraft(draft.copy(guestAccess = "none", minimumAge = "1.5")); model.create()
-        assertEquals("invalid_room_numbers", model.state.value.validation)
+        model.updateDraft(draft.copy(minimumAge = "1.5")); model.create()
+        assertEquals("invalid_minimum_age", model.state.value.validation); assertEquals(0, fake.creates)
+        model.updateDraft(draft.copy(visibility = "private")); model.create(); advanceUntilIdle()
+        assertEquals(1, fake.creates); assertEquals("none", fake.created?.guestAccess)
+    }
+
+    @Test fun theShortNameFollowsTheNameUntilItIsTyped() {
+        for ((name, key) in listOf("Evening Reading" to "evening-reading", "  Café & Straße!  " to "cafe-strasse", "Go" to "", "日本語" to "",
+            "a".repeat(60) to "a".repeat(48), "a".repeat(47) + " b" to "a".repeat(47))) assertEquals(name, key, suggestedRoomKey(name))
+        val typed = RoomDraft().let { it.with(it.form().copy(name = "Tea")) }
+        assertEquals("tea", typed.key)
+        val own = typed.copy(key = "kettle", ownKey = true)
+        assertEquals("kettle", own.with(own.form().copy(name = "Coffee")).key)
     }
 
     @Test fun failedCreationKeepsDraftAndNeverReplaysOnRefresh() = runTest(dispatcher) {

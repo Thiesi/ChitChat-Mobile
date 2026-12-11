@@ -95,6 +95,9 @@ The staff area (moderation.md, "Entry"), titled **Stewarding** with the subline 
 - **Invitations:** pending invitations with the inviter, plus **Revoke**. **Invite someone**
   searches with the room-scoped search (2–32 characters; members and already-invited people are
   excluded), then confirms "Invite {name} to {room}?".
+- **As built** ([room-management.md](../milestones/room-management.md)): **Manage room** is a screen of its own, reached from
+  the room's details, with rows to Room settings and Invite someone above invitations and members. Choices open in a sheet,
+  not inline. "Revoke" reads **Withdraw invitation**. The quiet time is chosen in minutes and hours.
 - **Transfer ownership** (ChitChat#273, v3.9.0; **in v1**, presentation lead with the
   technical lead, 2026-11-12, because "owners can't leave" would otherwise trap an owner):
   - **Gating:** the endpoint is guaranteed by the minimum server version (3.10.0; first

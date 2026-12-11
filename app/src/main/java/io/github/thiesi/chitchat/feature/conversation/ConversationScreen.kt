@@ -156,12 +156,14 @@ fun ConversationScreen(model: ConversationViewModel, roomId: Long, onRefreshSess
     /** Identity only: this nav entry is still the current one (a departure closes its viewer, F4). */
     isEntryCurrent: () -> Boolean = { true },
     /** A guest's way to an account, offered where guests can only read. */
-    onJoin: (() -> Unit)? = null, isCurrentEntry: () -> Boolean = { true }) {
+    onJoin: (() -> Unit)? = null,
+    /** Manage room, offered in Details to whoever may. */
+    onManage: (() -> Unit)? = null, isCurrentEntry: () -> Boolean = { true }) {
     val session by model.session.collectAsStateWithLifecycle()
     val displayedSession = session
     key(roomId, session.server, session.generation, session.user?.id, session.user?.sessionVersion) {
         LaunchedEffect(roomId) { model.open(roomId, expected = displayedSession) }
-        ConversationContent(model, roomId, onRefreshSession, ignores, targets, obscured, onStopped, onProfile, completion, completionEntryId, isCurrentEntry, images, isEntryCurrent, onJoin)
+        ConversationContent(model, roomId, onRefreshSession, ignores, targets, obscured, onStopped, onProfile, completion, completionEntryId, isCurrentEntry, images, isEntryCurrent, onJoin, onManage)
     }
 }
 
@@ -170,7 +172,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     ignores: IgnorePersonViewModel?, targets: MessageTargetViewModel?, obscured: Boolean,
     onStopped: ((owner: Any) -> Unit)?, onProfile: ((Long) -> Boolean)?, completion: CompletionViewModel?, completionEntryId: String,
     isCurrentEntry: () -> Boolean, images: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel?, isEntryCurrent: () -> Boolean,
-    onJoin: (() -> Unit)?) {
+    onJoin: (() -> Unit)?, onManage: (() -> Unit)?) {
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val displayedSession = session // Freeze callback origin; delegated Flow values can change before recomposition.
@@ -956,6 +958,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 "conversation_details_refresh", enabled = ready && !state.busy)
             SheetRow(R.drawable.ic_ping, stringResource(R.string.conversation_pings), { close(); pingsOpen = true },
                 "conversation_details_pings", enabled = state.loaded)
+            if (onManage != null && room?.let { io.github.thiesi.chitchat.core.rooms.canManageRoom(session.user, it) } == true)
+                SheetRow(R.drawable.ic_people, stringResource(R.string.room_manage), { close(); onManage() }, "conversation_details_manage")
             if (draftCount > 0) SheetRow(R.drawable.ic_edit, stringResource(R.string.room_drafts_count, draftCount),
                 { close(); model.showDrafts(displayedSession) }, "conversation_details_drafts")
             if (state.busy || state.syncing) SheetRow(R.drawable.ic_close, stringResource(R.string.cancel), { close(); model.cancelRequest() },

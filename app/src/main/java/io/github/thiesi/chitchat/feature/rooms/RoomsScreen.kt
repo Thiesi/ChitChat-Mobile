@@ -4,8 +4,6 @@ import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
-import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
-
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,11 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import io.github.thiesi.chitchat.core.ui.ChoiceSheet
 import io.github.thiesi.chitchat.core.ui.CountBadge
 import io.github.thiesi.chitchat.core.ui.SheetEdge
@@ -47,7 +41,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -81,7 +73,7 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom: (Long) -> Unit,
-    isCurrentEntry: () -> Boolean = { true }) {
+    onManageRoom: ((Long) -> Unit)? = null, isCurrentEntry: () -> Boolean = { true }) {
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
@@ -189,7 +181,8 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
                 io.github.thiesi.chitchat.feature.auth.installationOf(session)) { roomError(it, refreshShown = false) }
         } else RoomDetailDialog(state, model, canMutate,
             session.user?.roles?.any { it in setOf("super_admin", "admin", "chat_admin", "global_moderator") } == true,
-            onOpenRoom) {
+            onOpenRoom, onManageRoom?.takeIf { state.selected?.let { room ->
+                io.github.thiesi.chitchat.core.rooms.canManageRoom(session.user, room) } == true }) {
             RoomSessionFeedback(session, now, onRefreshSession)
         }
     }
@@ -240,7 +233,7 @@ private fun RoomSessionFeedback(session: SessionState, now: Long, onRefresh: () 
 
 @Composable
 private fun RoomDetailDialog(state: RoomsUiState, model: RoomsViewModel, canMutate: Boolean,
-    canReadPrivate: Boolean, onOpenRoom: (Long) -> Unit, sessionFeedback: @Composable () -> Unit) {
+    canReadPrivate: Boolean, onOpenRoom: (Long) -> Unit, onManageRoom: ((Long) -> Unit)?, sessionFeedback: @Composable () -> Unit) {
     val room = state.selected
     ChoiceSheet(room?.name ?: stringResource(R.string.rooms_details), "room_details_sheet", model::closeDetail, busy = state.busy,
         leading = if (room != null) ({ RoomLantern(room.name, room.id, locked = room.visibility == "private") }) else null) {
@@ -274,6 +267,8 @@ private fun RoomDetailDialog(state: RoomsUiState, model: RoomsViewModel, canMuta
                 Text(stringResource(R.string.rooms_reconcile))
             }
         }
+        if (room != null && onManageRoom != null) SheetRow(R.drawable.ic_people, stringResource(R.string.room_manage),
+            { model.closeDetail(); onManageRoom(room.id) }, "room_manage", enabled = !state.busy)
         if (room != null && room.isMember && room.memberRole != "owner") SheetRow(R.drawable.ic_sign_out, stringResource(R.string.rooms_leave),
             { model.confirmLeave(true) }, "room_leave", enabled = canMutate, destructive = true)
     }
@@ -290,74 +285,14 @@ private fun RoomMetadata(room: RoomInfo) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(stringResource(visibilityLabel(room.visibility)))
-        Text(stringResource(when (room.visibility) { "private" -> R.string.rooms_private_help
-            "unlisted" -> R.string.rooms_unlisted_help; else -> R.string.rooms_public_help }),
+        Text(stringResource(visibilityHelp(room.visibility)),
             style = MaterialTheme.typography.bodyMedium, color = quiet)
     }
     Text(stringResource(R.string.rooms_guest_value, stringResource(guestLabel(room.guestAccess))))
     Text(stringResource(R.string.rooms_age_value, room.minimumAge))
     Text(if (room.inactivityTimeoutSeconds == 0) stringResource(R.string.rooms_no_inactivity)
-        else pluralStringResource(R.plurals.rooms_inactivity_value, room.inactivityTimeoutSeconds, room.inactivityTimeoutSeconds))
+        else stringResource(R.string.rooms_inactivity_value, quietTime(room.inactivityTimeoutSeconds)))
     Text(stringResource(R.string.rooms_identifier, room.id, room.key), style = MaterialTheme.typography.bodyMedium, color = quiet)
-}
-
-@Composable
-private fun CreateRoomDialog(state: RoomsUiState, model: RoomsViewModel, canMutate: Boolean, hasCreateRole: Boolean,
-    sessionFeedback: @Composable () -> Unit) {
-    val draft = state.draft ?: return
-    AlertDialog(onDismissRequest = model::closeCreate,
-        title = { Text(stringResource(R.string.rooms_create)) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            sessionFeedback()
-            if (!hasCreateRole) InlineError(stringResource(R.string.rooms_forbidden))
-            RoomFeedback(state)
-            Text(stringResource(R.string.rooms_create_ownership))
-            RoomField(draft.key, { model.updateDraft(draft.copy(key = it)) }, R.string.rooms_key, !state.busy)
-            Text(stringResource(R.string.rooms_key_help), style = MaterialTheme.typography.bodySmall)
-            RoomField(draft.name, { model.updateDraft(draft.copy(name = it)) }, R.string.rooms_name, !state.busy)
-            RoomField(draft.info, { model.updateDraft(draft.copy(info = it)) }, R.string.rooms_info, !state.busy, multiline = true)
-            RoomChoices(R.string.rooms_visibility, listOf("public", "unlisted", "private"), draft.visibility,
-                !state.busy, ::visibilityLabel) { model.updateDraft(draft.copy(visibility = it)) }
-            Text(stringResource(R.string.rooms_visibility_help))
-            RoomField(draft.minimumAge, { model.updateDraft(draft.copy(minimumAge = it)) }, R.string.rooms_minimum_age,
-                !state.busy, numeric = true)
-            RoomField(draft.inactivitySeconds, { model.updateDraft(draft.copy(inactivitySeconds = it)) }, R.string.rooms_inactivity,
-                !state.busy, numeric = true)
-            Text(stringResource(R.string.rooms_inactivity_help))
-            RoomChoices(R.string.rooms_guest_access, listOf("none", "read", "write"), draft.guestAccess,
-                !state.busy, ::guestLabel) { model.updateDraft(draft.copy(guestAccess = it)) }
-            Text(stringResource(R.string.rooms_guest_help))
-            if (state.busy) {
-                CircularProgressIndicator()
-                TextButton(onClick = model::cancelRequest) { Text(stringResource(R.string.cancel)) }
-            }
-            if (state.stale || state.mutationUncertain) TextButton(onClick = model::refresh, enabled = !state.busy) {
-                Text(stringResource(R.string.rooms_reconcile))
-            }
-        } },
-        confirmButton = { TextButton(onClick = model::create, enabled = canMutate) { Text(stringResource(R.string.rooms_create_submit)) } },
-        dismissButton = { TextButton(onClick = model::closeCreate, enabled = !state.busy) { Text(stringResource(R.string.cancel)) } }, modifier = Modifier.lanternDialogEdge())
-}
-
-@Composable
-private fun RoomField(value: String, onChange: (String) -> Unit, label: Int, enabled: Boolean,
-    numeric: Boolean = false, multiline: Boolean = false) {
-    OutlinedTextField(value, onChange, label = { Text(stringResource(label)) }, enabled = enabled,
-        modifier = Modifier.fillMaxWidth(), singleLine = !multiline, minLines = if (multiline) 2 else 1,
-        keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text), shape = MaterialTheme.shapes.medium)
-}
-
-@Composable
-private fun RoomChoices(title: Int, choices: List<String>, selected: String, enabled: Boolean,
-    label: (String) -> Int, onSelect: (String) -> Unit) {
-    Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
-    choices.forEach { value ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected == value, enabled = enabled,
-            role = Role.RadioButton, onClick = { onSelect(value) }), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected == value, onClick = null, enabled = enabled)
-            Text(stringResource(label(value)), Modifier.padding(start = 12.dp))
-        }
-    }
 }
 
 @Composable
@@ -376,9 +311,11 @@ private fun RoomFeedback(state: RoomsUiState, uncertainShown: Boolean = false) {
     }?.let { Text(stringResource(it)) }
 }
 
-private fun visibilityLabel(value: String) = when (value) { "private" -> R.string.rooms_private
+internal fun visibilityHelp(value: String) = when (value) { "private" -> R.string.rooms_private_help
+    "unlisted" -> R.string.rooms_unlisted_help; else -> R.string.rooms_public_help }
+internal fun visibilityLabel(value: String) = when (value) { "private" -> R.string.rooms_private
     "unlisted" -> R.string.rooms_unlisted; else -> R.string.rooms_public }
-private fun guestLabel(value: String) = when (value) { "read" -> R.string.rooms_guest_read
+internal fun guestLabel(value: String) = when (value) { "read" -> R.string.rooms_guest_read
     "write" -> R.string.rooms_guest_write; else -> R.string.rooms_guest_none }
 
 @Composable
@@ -401,7 +338,7 @@ internal fun roomError(failure: ApiFailure, refreshShown: Boolean = true): Strin
 }
 
 @Composable
-private fun roomErrorCode(code: String?) = stringResource(when (code) {
+internal fun roomErrorCode(code: String?) = stringResource(when (code) {
     "invalid_room_id", "validation_error" -> R.string.rooms_invalid_id
     "room_not_found", "room_forbidden" -> R.string.rooms_unavailable
     "invitation_required" -> R.string.rooms_invitation_required
@@ -417,7 +354,6 @@ private fun roomErrorCode(code: String?) = stringResource(when (code) {
     "invalid_visibility" -> R.string.rooms_invalid_visibility
     "invalid_minimum_age" -> R.string.rooms_invalid_age
     "invalid_inactivity_timeout" -> R.string.rooms_invalid_inactivity
-    "invalid_guest_access", "guest_access_scope" -> R.string.rooms_guest_help
-    "invalid_room_numbers" -> R.string.rooms_invalid_numbers
+    "invalid_guest_access", "guest_access_scope" -> R.string.room_guests_unavailable
     else -> R.string.request_rejected
 })
