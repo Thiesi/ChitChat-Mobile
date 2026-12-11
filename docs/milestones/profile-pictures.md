@@ -15,7 +15,7 @@ conversation bar.
   and 500 remembered answers. It asks again after ten minutes with the ETag, after one minute when it failed, and only when a
   place shows. Nothing is timed. Nothing starts offline, during a rate wait, or while the session refreshes or needs
   attention; what's on screen catches up afterwards. A changed session, account or server drops everything.
-- A failure says nothing and keeps what shows. The reply is bounded (1 MiB, 1024 pixels a side), must be an image, and a
+- A failure says nothing and keeps what shows. The reply is bounded (1 MiB, 512 pixels a side), must be an image, and a
   redirect is never followed.
 - A profile that was just read decides: its `avatar_version` replaces an older picture, and null removes it at once.
 - Screen readers hear the name, not the picture: it's decoration.

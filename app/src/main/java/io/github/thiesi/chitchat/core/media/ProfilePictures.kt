@@ -163,8 +163,8 @@ class ProfilePictures internal constructor(private val scope: CoroutineScope, pr
         const val REMEMBERED = 500
         const val FRESH_MILLIS = 10 * 60_000L
         const val RETRY_MILLIS = 60_000L
-        /** The server stores 256 x 256; anything far beyond isn't one of its pictures. */
-        const val MAX_SIDE = 1024
+        /** The server stores 256 x 256; anything far beyond isn't one of its pictures. Also bounds what [HELD] can add up to. */
+        const val MAX_SIDE = 512
         const val MAX_BYTES = 1_048_576L
 
         fun decodePicture(bytes: ByteArray): ImageBitmap? {
