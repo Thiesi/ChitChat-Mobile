@@ -36,10 +36,25 @@ private fun appTree(timeoutMillis: Long): AccessibilityNodeInfo {
     }
 }
 
+/** What TalkBack reads for [node]: its own label, or for a control without one, the labels inside it (an icon's, a button's). */
+private fun spoken(node: AccessibilityNodeInfo): String {
+    (node.contentDescription ?: node.text)?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+    if (!node.isClickable) return ""
+    val inside = mutableListOf<String>()
+    fun walk(parent: AccessibilityNodeInfo) {
+        for (i in 0 until parent.childCount) parent.getChild(i)?.takeIf { !it.isClickable }?.let { child ->
+            val label = (child.contentDescription ?: child.text)?.toString().orEmpty()
+            if (label.isNotEmpty()) inside += label else walk(child)
+        }
+    }
+    walk(node)
+    return inside.joinToString(", ")
+}
+
 private fun listed(root: AccessibilityNodeInfo): List<ReadingNode> {
     val found = mutableListOf<ReadingNode>()
     fun walk(node: AccessibilityNodeInfo) {
-        val label = (node.contentDescription ?: node.text)?.toString().orEmpty()
+        val label = spoken(node)
         if (node.isVisibleToUser && !label.startsWith("ccm-live-flush-") &&
             (node.isClickable || node.isFocusable || node.isScreenReaderFocusable || label.isNotEmpty()))
             // An editable field isn't an action here (PL): the edit body may sit above the line; buttons may not.

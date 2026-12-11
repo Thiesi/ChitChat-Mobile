@@ -112,7 +112,7 @@ RATE_MUTATION_NAME = re.compile(r"rate-mutation-(?:edit-light-font200-landscape(
 RATE_DESTINATION = ROOT / "app/build/reports/androidTests/rate-presentation"
 RATE_NAME = re.compile(r"rate-(?:room-send-(?:light|dark)-(?:default|font200)|dm-send-(?:light|dark)-(?:default|font200)|"
     r"room-send-light-font200-landscape-ime|room-ping-light-default|room-send-unknown-light-default|"
-    r"room-conversation-light-default|room-send-light-font200-details|room-send-light-font200-landscape-after-tap|"
+    r"room-conversation-light-default|room-send-twoline-light-font200-details|room-send-light-font200-landscape-after-tap|"
     r"broadcast-(?:light|dark)-(?:default|font200)|broadcast-unknown-light-default|room-send-twoline-light-font200|"
     r"search-(?:messages|people)-(?:light|dark)-(?:default|font200))[.]png"
     r"|rate-fit-log[.]txt")
