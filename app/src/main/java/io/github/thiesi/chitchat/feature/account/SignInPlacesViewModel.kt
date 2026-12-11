@@ -78,6 +78,12 @@ class SignInPlacesViewModel(private val operations: AccountOperations) : ViewMod
     /** The dialog's Cancel: the request was refused for want of a proof, so nothing was signed out. */
     fun cancelVerification() { if (gate.prompt.value != null) { stop(); mutable.value = mutable.value.copy(working = null) } }
 
+    /** The app stopped: a proof still waiting for its code stays (it may be in an authenticator app); the rest is [leave]. */
+    fun background() {
+        if (gate.prompt.value?.busy == false) return
+        leave()
+    }
+
     fun leave() {
         stop()
         mutable.value = SignInPlacesUiState(places = mutable.value.places)
