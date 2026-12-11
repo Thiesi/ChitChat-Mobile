@@ -838,9 +838,9 @@ class SessionRepositoryTest {
     }
 
     private suspend fun authorizedGet(cookie: String? = null) {
-        server.enqueue(json(mfaStatus, cookie = cookie))
+        repeat(2) { server.enqueue(json(mfaStatus, cookie = cookie)) } // The MFA status and the linked identities.
         sessions.authorized(sessions.openAccess()) { verificationMethods() }
-        server.takeRequest(5, TimeUnit.SECONDS)
+        repeat(2) { server.takeRequest(5, TimeUnit.SECONDS) }
     }
 
     /** #438: an encrypted save after every success was needless work under the session lock. */
@@ -3326,7 +3326,7 @@ class SessionRepositoryTest {
         server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
         login(); drain()
         server.dispatcher = holding("/unused", { json("{}") }, java.util.concurrent.CountDownLatch(0),
-            java.util.concurrent.CountDownLatch(0)) { json(mfaStatus) }
+            java.util.concurrent.CountDownLatch(0)) { json(mfaStatus, cookie = rotated) }
         flagMeanwhile(storage = true)
         val refused = refusal { sessions.openAccess() }
         assertEquals(FailureKind.STORAGE, refused.kind); assertNull(refused.status)
