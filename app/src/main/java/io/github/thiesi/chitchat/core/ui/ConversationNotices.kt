@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,8 +61,12 @@ internal fun StayAtEnd(timeline: LazyListState) = LaunchedEffect(timeline) {
     var height = 0
     var atEnd = false
     snapshotFlow { timeline.layoutInfo.viewportSize.height to timeline.canScrollForward }.collect { (now, more) ->
-        if (atEnd && more && now < height && !timeline.isScrollInProgress) timeline.dispatchRawDelta((height - now).toFloat())
-        height = now
+        // At the start of the next frame: a change can be collected while the list is being measured, where scrolling it fails.
+        if (atEnd && more && now < height) withFrameNanos {
+            val lost = height - timeline.layoutInfo.viewportSize.height
+            if (lost > 0 && timeline.canScrollForward && !timeline.isScrollInProgress) timeline.dispatchRawDelta(lost.toFloat())
+        }
+        height = timeline.layoutInfo.viewportSize.height
         atEnd = !timeline.canScrollForward
     }
 }
