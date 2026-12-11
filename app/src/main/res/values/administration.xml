@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The You tab's rows, below "Looking after …". -->
+    <string name="people_title">People</string>
+    <string name="people_entry">Find someone, or see who’s banned or muted</string>
+    <string name="server_status_title">Server status</string>
+    <string name="server_status_entry">Storage, activity and upkeep</string>
+    <string name="lockdown_title">Lockdown</string>
+    <string name="lockdown_entry">Pause sign-ins while you work on the server</string>
+    <string name="admin_website">More on the website</string>
+    <string name="admin_website_entry">Roles, password resets, the audit log and all settings</string>
+
+    <string name="people_search">Start of a username</string>
+    <string name="people_search_button">Search</string>
+    <string name="people_search_invalid">Usernames only have letters, numbers, dots, hyphens and underscores, 32 at most.</string>
+    <string name="people_everyone">Everyone</string>
+    <string name="people_staff">Staff</string>
+    <string name="people_banned">Banned</string>
+    <string name="people_muted">Muted</string>
+    <string name="people_closing">Leaving</string>
+    <string name="people_count">%1$s · %2$s</string>
+    <string name="people_sort_account">Oldest accounts first</string>
+    <string name="people_sort_recent">Recently signed in</string>
+    <string name="people_empty">Nobody matches.</string>
+    <string name="people_refused">You can’t look after people on this server any more.</string>
+    <string name="people_load_failed">Couldn’t load the list. Check your connection, then try again.</string>
+    <string name="people_rate">You’ve looked people up a lot recently. Try again in %1$s.</string>
+    <string name="people_rate_unknown">You’ve looked people up a lot recently. Try again later.</string>
+
+    <!-- One line about someone. %1$s is a room. -->
+    <string name="people_muted_room_until">Muted in %1$s until %2$s</string>
+    <string name="people_muted_room_open">Muted in %1$s until someone lifts it</string>
+    <plurals name="people_muted_more_rooms">
+        <item quantity="one">%1$s, and in %2$d more room</item>
+        <item quantity="other">%1$s, and in %2$d more rooms</item>
+    </plurals>
+    <string name="people_closes">Account closes on %1$s</string>
+    <string name="people_signed_in">Last signed in: %1$s</string>
+    <string name="people_never">Never signed in</string>
+
+    <string name="person_title">Person</string>
+    <string name="person_joined">Joined %1$s</string>
+    <string name="person_reason">Reason: %1$s</string>
+    <string name="person_banned_by">By %1$s on %2$s</string>
+    <string name="person_closing">Their account closes for good on %1$s. Until then they can bring it back.</string>
+    <string name="person_gone">This account doesn’t exist any more.</string>
+    <string name="person_load_failed">Couldn’t load this person. Check your connection, then try again.</string>
+    <string name="person_reports">Reports about %1$s</string>
+    <string name="person_website">Roles, password resets and the full history are on the website.</string>
+    <string name="admin_open_website">Open the website…</string>
+
+    <string name="status_load_failed">Couldn’t check the server. Check your connection, then try again.</string>
+    <string name="status_refused">You can’t see this server’s status any more.</string>
+    <string name="status_refresh">Refresh</string>
+    <string name="status_cleanup_lead">The server’s cleanup is overdue.</string>
+    <string name="status_cleanup_body">It removes expired messages and files. Ask whoever runs the server to check it.</string>
+    <string name="status_push_lead">Notifications are delayed.</string>
+    <string name="status_push_body">The server isn’t sending them on time. Ask whoever runs it to check.</string>
+    <string name="status_backup_failed_lead">The last backup failed.</string>
+    <string name="status_backup_overdue_lead">The backup is overdue.</string>
+    <string name="status_backup_body">Ask whoever runs the server to check it.</string>
+    <string name="status_now">Right now</string>
+    <string name="status_people">People connected</string>
+    <string name="status_connections">Open connections</string>
+    <string name="status_in_rooms">People in rooms</string>
+    <string name="status_failed_sign_ins">Failed sign-ins, last 24 hours</string>
+    <string name="status_storage">Storage</string>
+    <string name="status_files">Shared files</string>
+    <plurals name="status_files_value">
+        <item quantity="one">%1$s in %2$s file</item>
+        <item quantity="other">%1$s in %2$s files</item>
+    </plurals>
+    <string name="status_disk">Free space</string>
+    <string name="status_disk_value">%1$s of %2$s</string>
+    <string name="status_database">Database</string>
+    <string name="status_database_time">Database response time</string>
+    <string name="status_millis">%1$s ms</string>
+    <string name="status_upkeep">Upkeep</string>
+    <string name="status_cleanup">Last cleanup</string>
+    <string name="status_never">Never</string>
+    <string name="status_push">Notifications</string>
+    <string name="status_push_ok">Sent on time</string>
+    <string name="status_push_delayed">Delayed</string>
+    <string name="status_push_off">Not set up</string>
+    <string name="status_backup">Last backup</string>
+    <string name="status_backup_not_tracked">Not tracked here</string>
+    <string name="status_backup_unknown">Unknown</string>
+    <string name="status_version">Version</string>
+    <string name="status_environment">Environment</string>
+
+    <string name="lockdown_off">Lockdown is off</string>
+    <string name="lockdown_on">Lockdown is on</string>
+    <string name="lockdown_since">Since %1$s</string>
+    <string name="lockdown_what">During a lockdown, nobody can sign in or create an account except Super-Administrators. People who are signed in can keep going unless you sign them out.</string>
+    <string name="lockdown_message_seen">People who try to sign in see this:</string>
+    <string name="lockdown_turn_on">Turn on lockdown…</string>
+    <string name="lockdown_change">Change the message…</string>
+    <string name="lockdown_turn_off">Turn off lockdown…</string>
+    <string name="lockdown_on_title">Turn on lockdown?</string>
+    <string name="lockdown_change_title">Change the lockdown?</string>
+    <string name="lockdown_message">Message (optional)</string>
+    <string name="lockdown_message_help">Leave it empty for the server’s own words.</string>
+    <string name="lockdown_message_counter">%1$d of %2$d</string>
+    <string name="lockdown_message_too_long">Too long: %1$d of %2$d</string>
+    <string name="lockdown_sign_out">Also sign everyone out now</string>
+    <string name="lockdown_sign_out_help">Everyone except Super-Administrators is signed out at once and sees your message.</string>
+    <string name="lockdown_on_confirm">Turn on</string>
+    <string name="lockdown_save">Save</string>
+    <string name="lockdown_off_title">Turn off lockdown?</string>
+    <string name="lockdown_off_body">People can sign in again right away.</string>
+    <string name="lockdown_off_confirm">Turn off</string>
+    <string name="lockdown_done_on">Lockdown is on.</string>
+    <string name="lockdown_done_off">Lockdown is off. People can sign in again.</string>
+    <plurals name="lockdown_signed_out">
+        <item quantity="one">%1$d person was signed out.</item>
+        <item quantity="other">%1$d people were signed out.</item>
+    </plurals>
+    <string name="lockdown_not_there">That didn’t go through. Nothing was changed.</string>
+    <string name="lockdown_unsure">No answer arrived, so it’s unclear whether that went through. Check before you do anything else.</string>
+    <string name="lockdown_check">Check</string>
+    <string name="lockdown_refused">You can’t use the lockdown on this server any more.</string>
+    <string name="lockdown_load_failed">Couldn’t check the lockdown. Check your connection, then try again.</string>
+    <string name="lockdown_confirm_title">Confirm it’s you to change the lockdown</string>
+</resources>

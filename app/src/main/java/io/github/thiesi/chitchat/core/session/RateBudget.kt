@@ -143,6 +143,9 @@ enum class RateBudget {
      * ReportService. One shared budget for reading reports.
      */
     MODERATION_QUEUE,
+
+    /** `admin_user_search`: `public/api/v1/admin/users.php:21–24`, before UserDirectoryService. */
+    ADMIN_USER_SEARCH,
 }
 
 /**

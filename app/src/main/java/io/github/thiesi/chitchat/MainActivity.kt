@@ -100,6 +100,12 @@ class MainActivity : ComponentActivity() {
             val reportCase: io.github.thiesi.chitchat.feature.moderation.ReportCaseViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.feature.moderation.ReportCaseViewModel.factory((application as ChitChatApplication).reportCases,
                     (application as ChitChatApplication).profiles))
+            val people: io.github.thiesi.chitchat.feature.admin.PeopleViewModel = viewModel(factory = io.github.thiesi.chitchat.feature.admin.PeopleViewModel.factory(
+                (application as ChitChatApplication).administration, (application as ChitChatApplication).profiles))
+            val serverStatus: io.github.thiesi.chitchat.feature.admin.ServerStatusViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.admin.ServerStatusViewModel.factory((application as ChitChatApplication).administration))
+            val lockdown: io.github.thiesi.chitchat.feature.admin.LockdownViewModel = viewModel(factory = io.github.thiesi.chitchat.feature.admin.LockdownViewModel.factory(
+                (application as ChitChatApplication).administration, (application as ChitChatApplication).accounts))
             val conversations: ConversationViewModel = viewModel(factory = ConversationViewModel.factory((application as ChitChatApplication).conversations,
                 (application as ChitChatApplication).realtime, (application as ChitChatApplication).typing,
                 (application as ChitChatApplication).messageMutations, (application as ChitChatApplication).messageReactions,
@@ -148,6 +154,7 @@ class MainActivity : ComponentActivity() {
                 notifications = notifications, search = search, profiles = profiles, moderation = moderation, completion = completion, pushSettings = pushSettings, pushPhone = pushPhone,
                 pushTaps = pushTaps.taps, policies = policies, guidelines = guidelines, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, twoStep = twoStep, usernames = usernames, receivedImages = receivedImages, rulesUpdate = rulesUpdate,
                 accountDeletion = accountDeletion, manageRoom = manageRoom, reportQueue = reportQueue, reportCase = reportCase,
+                people = people, serverStatus = serverStatus, lockdown = lockdown,
                 // Server prefill P1: the process's pending link (from LinkEntryActivity) and its UI state.
                 serverLinks = (application as ChitChatApplication).serverLinks,
                 // Server prefill P2: the Play referrer, read once on first launch, into the same pending link.

@@ -108,6 +108,8 @@ class ChitChatApplication : Application() {
     val profiles: ProfileOperations by lazy { SessionProfileRepository(sessionRepository) }
     val moderation: io.github.thiesi.chitchat.core.moderation.ModerationOperations by lazy {
         io.github.thiesi.chitchat.core.moderation.SessionModerationRepository(sessionRepository) }
+    val administration: io.github.thiesi.chitchat.core.admin.AdminOperations by lazy {
+        io.github.thiesi.chitchat.core.admin.SessionAdminRepository(sessionRepository) }
     val reportCases: io.github.thiesi.chitchat.core.moderation.ReportCaseOperations by lazy {
         io.github.thiesi.chitchat.core.moderation.SessionReportCaseRepository(sessionRepository) }
     val reports: io.github.thiesi.chitchat.core.reports.ReportOperations by lazy {
