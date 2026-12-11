@@ -178,6 +178,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     pictures: io.github.thiesi.chitchat.core.media.ProfilePictures? = null,
     ownPicture: io.github.thiesi.chitchat.feature.picture.PictureViewModel<android.net.Uri>? = null,
     passkeys: io.github.thiesi.chitchat.core.account.PasskeyPrompts? = null,
+    manageRoom: io.github.thiesi.chitchat.feature.rooms.ManageRoomViewModel? = null,
     onThemeChanged: (Boolean) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val session = auth.state.collectAsStateWithLifecycle().value
@@ -517,6 +518,8 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 resetToRoot()
                 rooms.cancel()
             } else if (entry?.destination?.route != null && entry?.destination?.route != "rooms") rooms.cancel()
+            // The room being managed stays in memory while any of its screens is on top, and no longer.
+            if (entry?.destination?.route.let { it != null && !it.startsWith("rooms/") }) manageRoom?.leave()
             val conversation = entry?.destination?.route?.startsWith("conversation/") == true || entry?.destination?.route == NOTIFICATION_ROOM_ROUTE
             if (entry?.destination?.route != null && (!conversation || !session.signedIn))
                 ignores?.cancel()
@@ -992,9 +995,26 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                     Text(stringResource(R.string.room_drafts_count, roomDraftCount))
                                 }
                                 Box(Modifier.weight(1f)) { TabRoot(reselects[ShellTab.ROOMS.ordinal]) {
-                                    RoomsScreen(rooms, auth::refresh, openRoom) { nav.currentBackStackEntry === destination }
+                                    RoomsScreen(rooms, auth::refresh, openRoom, onManageRoom = manageRoom?.let { { id ->
+                                        nav.navigate("rooms/$id/manage") { launchSingleTop = true } } }) { nav.currentBackStackEntry === destination }
                                 } }
                             }
+                        }
+                        composable(MANAGE_ROOM_ROUTE, arguments = roomArguments()) { destination ->
+                            val id = destination.arguments?.getLong("roomId") ?: 0
+                            if (session.phase == SessionPhase.AUTHENTICATED && manageRoom != null)
+                                io.github.thiesi.chitchat.feature.rooms.ManageRoomScreen(manageRoom, session, id,
+                                    onSettings = { nav.navigate("rooms/$id/settings") { launchSingleTop = true } },
+                                    onInvite = { nav.navigate("rooms/$id/invite") { launchSingleTop = true } })
+                        }
+                        composable(ROOM_SETTINGS_ROUTE, arguments = roomArguments()) { destination ->
+                            if (session.phase == SessionPhase.AUTHENTICATED && manageRoom != null) ScreenContent {
+                                io.github.thiesi.chitchat.feature.rooms.RoomSettingsScreen(manageRoom, session, destination.arguments?.getLong("roomId") ?: 0)
+                            }
+                        }
+                        composable(ROOM_INVITE_ROUTE, arguments = roomArguments()) { destination ->
+                            if (session.phase == SessionPhase.AUTHENTICATED && manageRoom != null)
+                                io.github.thiesi.chitchat.feature.rooms.InviteToRoomScreen(manageRoom, session, destination.arguments?.getLong("roomId") ?: 0)
                         }
                         composable(NOTIFICATIONS_ROUTE, arguments = notificationArguments()) { destination ->
                             val args = destination.arguments
@@ -1055,6 +1075,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 ConversationScreen(conversations, id, auth::refresh, ignores, messageTargets, targetObscured,
                                     onProfile = profileOpener(destination, id), completion = completion, completionEntryId = destination.id, images = receivedImages,
                                     isEntryCurrent = { nav.currentBackStackEntry === destination }, onJoin = { guestQuestion = GuestQuestion.JOIN },
+                                    onManage = manageRoom?.let { { nav.navigate("rooms/$id/manage") { launchSingleTop = true } } },
                                     onStopped = { owner -> if (nav.currentBackStackEntry === destination) conversations.background()
                                         else conversations.leavePane(owner) }) {
                                     nav.currentBackStackEntry === destination && destination.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
@@ -1068,6 +1089,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 ConversationScreen(conversations, id, auth::refresh, ignores, messageTargets, targetObscured,
                                     onProfile = profileOpener(destination, id), completion = completion, completionEntryId = destination.id, images = receivedImages,
                                     isEntryCurrent = { nav.currentBackStackEntry === destination }, onJoin = { guestQuestion = GuestQuestion.JOIN },
+                                    onManage = manageRoom?.let { { nav.navigate("rooms/$id/manage") { launchSingleTop = true } } },
                                     onStopped = { owner -> if (nav.currentBackStackEntry === destination) conversations.background()
                                         else conversations.leavePane(owner) }) {
                                     nav.currentBackStackEntry === destination && destination.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
@@ -1241,6 +1263,10 @@ private const val SIGN_IN_PLACES_ROUTE = "sign_in_places"
 private const val SIGN_IN_METHODS_ROUTE = "sign_in_methods"
 private const val SET_PASSWORD_ROUTE = "sign_in_methods/password"
 private const val FIND_PEOPLE_ROUTE = "find_people"
+private const val MANAGE_ROOM_ROUTE = "rooms/{roomId}/manage"
+private const val ROOM_SETTINGS_ROUTE = "rooms/{roomId}/settings"
+private const val ROOM_INVITE_ROUTE = "rooms/{roomId}/invite"
+private fun roomArguments() = listOf(navArgument("roomId") { type = NavType.LongType })
 // Server documents (O3a2): signed out from Server found, signed in from You (inside the shell).
 private const val POLICY_RULES_ROUTE = "policy/rules"
 private const val POLICY_PRIVACY_ROUTE = "policy/privacy"
@@ -1286,6 +1312,9 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
         POLICY_PRIVACY_ROUTE, SHELL_POLICY_PRIVACY_ROUTE -> R.string.policy_privacy_bar
         POLICY_TERMS_ROUTE, SHELL_POLICY_TERMS_ROUTE -> R.string.policy_terms_bar
         ROOMS_ROUTE -> R.string.rooms_title
+        MANAGE_ROOM_ROUTE -> R.string.room_manage
+        ROOM_SETTINGS_ROUTE -> R.string.room_settings
+        ROOM_INVITE_ROUTE -> R.string.room_invite
         YOU_ROUTE -> R.string.nav_you
         else -> R.string.app_name
     }
@@ -1301,6 +1330,7 @@ internal val BAR_ROUTES: List<String> = listOf(HOME_ROUTE) +
     listOf("server", SERVER_NEW_ROUTE, "settings", YOU_ROUTE, INVITE_ROUTE, PICTURE_ROUTE, FIND_PEOPLE_ROUTE, "account", DELETE_ACCOUNT_ROUTE) +
     io.github.thiesi.chitchat.core.policies.PolicyDocumentName.entries.map { policyRoute(it, shell = true) } +
     listOf(PASSWORD_ROUTE, TWO_STEP_ROUTE, AUTHENTICATOR_ROUTE, SIGN_IN_PLACES_ROUTE, SIGN_IN_METHODS_ROUTE, SET_PASSWORD_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
+        MANAGE_ROOM_ROUTE, ROOM_SETTINGS_ROUTE, ROOM_INVITE_ROUTE,
         NOTIFICATIONS_ROUTE, SEARCH_ROUTE, "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE, DIRECT_INBOX_ROUTE, DIRECT_THREAD_ROUTE)
 
 /**
