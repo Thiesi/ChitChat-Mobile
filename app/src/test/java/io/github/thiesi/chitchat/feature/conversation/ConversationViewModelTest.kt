@@ -109,6 +109,11 @@ class ConversationViewModelTest {
         assertEquals("latest_reset", model.state.value.notice)
     }
 
+    @Test fun aReloadBeforeAnyPositionWasReportedClaimsNoLostSpot() = runTest(dispatcher) {
+        open(); model.refresh(); advanceUntilIdle()
+        assertTrue(model.state.value.loaded); assertNull(model.state.value.notice)
+    }
+
     @Test fun readFailureDoesNotLoopAndHasAnExplicitRetry() = runTest(dispatcher) {
         open(); fake.readFailure = ApiFailure(FailureKind.NETWORK)
         model.viewport(null, 3, true); advanceUntilIdle()
