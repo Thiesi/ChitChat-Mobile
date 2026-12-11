@@ -7,6 +7,8 @@ internal class SessionAccountRepository(private val sessions: SessionRepository)
     override val session = sessions.state
     override suspend fun dismissRecoveryKeyNotice(expected: io.github.thiesi.chitchat.core.session.SessionState) =
         sessions.clearRecoveryKeyUndelivered(expected)
+    override suspend fun dismissPasswordChanged(expected: io.github.thiesi.chitchat.core.session.SessionState) =
+        sessions.dismissPasswordChanged(expected)
     override suspend fun checkClosure() = sessions.checkClosure()
     override suspend fun dismissClosure() = sessions.dismissClosure()
     override suspend fun open(): AccountAccess {
@@ -22,6 +24,12 @@ internal class SessionAccountRepository(private val sessions: SessionRepository)
                 return created
             }
             override suspend fun closeAccount() = sessions.closeAccount(access)
+            override suspend fun changePassword(current: String, next: String) = sessions.changePassword(access, current, next)
+            override suspend fun signInPlaces() = sessions.authorized(access) { signInPlaces() }
+            override suspend fun signOutPlace(id: String) =
+                sessions.authorized(access, RateBudget.SESSIONS_MANAGEMENT) { revokePlace(id, access.csrf) }
+            override suspend fun signOutOtherPlaces() =
+                sessions.authorized(access, RateBudget.SESSIONS_MANAGEMENT) { revokeOtherPlaces(access.csrf) }
             override suspend fun recoveryKeyAfterRefresh() = try { sessions.recoveryKeyAfterRefresh(access) }
                 catch (_: io.github.thiesi.chitchat.core.network.ApiFailure) { null }
             override suspend fun verifyTotp(code: String) = sessions.authorized(access) { verifyTotp(code, access.csrf) }
