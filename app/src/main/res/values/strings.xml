@@ -1076,6 +1076,17 @@
     <string name="push_save_network">Couldn’t reach your server. Your previous choice is kept.</string>
     <string name="push_save_invalid">Your server didn’t accept that choice. Your previous choice is kept.</string>
     <string name="push_save_failed">Couldn’t save that change. Your previous choice is kept.</string>
+    <string name="invite_title">Invite someone</string>
+    <string name="invite_lead">Let them point their phone’s camera at this code, or send them the link.</string>
+    <string name="invite_qr">QR code for %1$s</string>
+    <string name="invite_share">Share link</string>
+    <string name="invite_copy">Copy link</string>
+    <string name="invite_copied">Link copied</string>
+    <string name="invite_no_app">No app here can share a link. Copy it instead.</string>
+    <string name="invite_message">Join me on %1$s: %2$s</string>
+    <string name="invite_message_unnamed">Join me on ChitChat: %1$s</string>
+    <string name="invite_scope">This shares only the address, nothing about you. They can create their own account there.</string>
+    <string name="invite_closed">This shares only the address, nothing about you. New accounts are closed there right now, so someone without one has to ask the people who run the server.</string>
     <string name="picture_title">Profile picture</string>
     <string name="picture_lead_none">Without a picture, people see the first letter of your name.</string>
     <string name="picture_lead">People see this next to your name.</string>
