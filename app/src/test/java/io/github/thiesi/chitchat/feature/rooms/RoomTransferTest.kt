@@ -159,6 +159,20 @@ class RoomTransferTest {
         assertEquals(TransferOutcome.SUCCESS, transfer?.outcome)
     }
 
+    /** Two-step sign-in was turned on elsewhere while the password was being asked for. */
+    @Test fun thePromptAsksForTheSecondStepOnceTheServerDoes() = runTest(dispatcher) {
+        val totp = io.github.thiesi.chitchat.core.account.StepUpProof.TOTP
+        ownership.stepUpFirst = true; open(); pick()
+        model.confirmTransfer(); runCurrent()
+        account.passwordFailure = ApiFailure(FailureKind.HTTP, 403, "passkey_step_up_required")
+        account.methods = VerificationMethods(true, true, 0, totpUsable = true)
+        model.verifyTransfer("fixture-password", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); runCurrent()
+        assertTrue("The same prompt, with the code", transfer!!.methods!!.mfaEnabled); assertFalse(transfer!!.verificationBusy)
+        assertEquals("Nothing resent", listOf(8L), ownership.transfers)
+        model.verifyTransfer("111111", totp); runCurrent()
+        assertEquals(listOf(8L, 8L), ownership.transfers); assertEquals(TransferOutcome.SUCCESS, transfer?.outcome)
+    }
+
     @Test fun cancellingStepUpSendsNothingMoreAndKeepsTheChoice() = runTest(dispatcher) {
         ownership.stepUpFirst = true; open(); pick()
         model.confirmTransfer(); runCurrent()
@@ -301,12 +315,13 @@ class RoomTransferTest {
         var methods = VerificationMethods(false, true, 0)
         val totps = mutableListOf<String>()
         var totpFailure: ApiFailure? = null
+        var passwordFailure: ApiFailure? = null
         override suspend fun open(): AccountAccess = object : AccountAccess {
             override fun ensureCurrent() = Unit
             override suspend fun export() = PersonalExport(ByteArray(0))
             override suspend fun verificationMethods() = methods
             override suspend fun verifyTotp(code: String) { totps += code; totpFailure?.let { throw it } }
-            override suspend fun verifyPassword(password: String) = Unit
+            override suspend fun verifyPassword(password: String) { passwordFailure?.let { throw it } }
             override suspend fun createRecoveryKey(): io.github.thiesi.chitchat.core.account.CreatedRecoveryKey = error("No recovery key in this fixture")
             override suspend fun verifyRecovery(code: String) = 0
         }

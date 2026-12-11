@@ -76,7 +76,8 @@ STEP_UP_NAME = re.compile(r"stepup-(?:(light|dark)-(default|font200)-(export|rep
     r"light-font200-landscape-(top|end)|light-(default|font200)-totp-unavailable-nocodes)[.]png")
 RECOVERY_NAME = re.compile(r"recovery-(light|dark)-(default|font200)-(display(-api32|-reset)?(-end)?|dialog|exists|notset|notice)[.]png"
     r"|account-(light|dark)-(default|font200)-(password|unconfirmed|places|places-empty|changed)[.]png"
-    r"|twostep-(light|dark)-(default|font200)-(off|setup|setup-key|setup-wrong|on|on-more|codes)[.]png")
+    r"|twostep-(light|dark)-(default|font200)-(off|setup|setup-key|setup-wrong|on|on-more|codes)[.]png"
+    r"|methods-(light|dark)-(default|font200)-(list|last|confirm|confirm-waiting|connected|set-password)[.]png")
 RESET_DESTINATION = ROOT / "app/build/reports/androidTests/reset-presentation"
 REPORT_DESTINATION = ROOT / "app/build/reports/androidTests/report-presentation"
 REPORT_NAME = re.compile(r"report-(?:light-(?:default|font200)-(?:actions-room|actions-dm|actions-own|form-room|form-dm|form-photo|"
@@ -135,7 +136,8 @@ RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded
     r"|username-(light|dark)-(default|font200)-(chooser|taken|banner)[.]png")
 GUIDELINES_DESTINATION = ROOT / "app/build/reports/androidTests/guidelines-presentation"
 GUIDELINES_NAME = re.compile(r"guidelines-(light|dark)-(default|font200)-((plain|rules|outdated)(-actions)?|create(-dialog)?)[.]png|"
-    r"guest-(light|dark)-(default|font200)-(explainer|agreement|you|ended|question)[.]png")
+    r"guest-(light|dark)-(default|font200)-(explainer|agreement|you|ended|question)[.]png"
+    r"|browser-(light|dark)-(default|font200)-(offer|waiting|sign-up)[.]png")
 FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|joined|failed|uncertain)[.]png")
 ONBOARDING_NAME = re.compile(r"onboarding-(light|dark)-(default|font200)-(welcome|address|foundtop|found|failure|found-termsprivacy|found-all)[.]png")
 UPDATE_DESTINATION = ROOT / "app/build/reports/androidTests/update-presentation"
@@ -489,15 +491,16 @@ def collect_find_people():
 def collect_guidelines():
     # Before you chat (O3b2): without and with server rules, the 409 line (each top and scrolled to the actions) and the
     # Create form's consent line; default and 2.0, light and dark; plus the document dialog over it (dark, 2.0): 29.
+    # Signing in with another service: the buttons, waiting for the browser and choosing a username; the same four (12).
     # A guest visit (guests.md): what it is, the agreement, the You tab, its end and one question; the same four (20).
-    files = list(islice(SOURCE.rglob("ccm-guidelines-presentation/*"), 50))
-    if (not files or len(files) > 49 or len({p.name for p in files}) != len(files)
+    files = list(islice(SOURCE.rglob("ccm-guidelines-presentation/*"), 62))
+    if (not files or len(files) > 61 or len({p.name for p in files}) != len(files)
         or any(GUIDELINES_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous guidelines presentation output")
     GUIDELINES_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, GUIDELINES_DESTINATION / path.name)
-    print(f"Guidelines presentation captures collected: {len(files)} of 49.")
+    print(f"Guidelines presentation captures collected: {len(files)} of 61.")
 
 
 def collect_rules():
@@ -541,14 +544,15 @@ def collect_recovery():
     # screen with a key and not set up (8), and the notice at both scales (4). O4b2: the display's reset variant (2).
     # Change password, its lost answer, where you're signed in (with and without others) and the Rooms notice (20).
     # Two-step sign-in: off, the authenticator setup with its key and a wrong code, on, and the recovery codes (28).
-    files = list(islice(SOURCE.rglob("ccm-recovery-presentation/*"), 75))
-    if (not files or len(files) > 74 or len({p.name for p in files}) != len(files)
+    # Sign-in methods: the list, the only way in, confirming in the browser (2), connected, and the first password (24).
+    files = list(islice(SOURCE.rglob("ccm-recovery-presentation/*"), 99))
+    if (not files or len(files) > 98 or len({p.name for p in files}) != len(files)
         or any(RECOVERY_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous recovery presentation output")
     RECOVERY_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, RECOVERY_DESTINATION / path.name)
-    print(f"Recovery presentation captures collected: {len(files)} of 74.")
+    print(f"Recovery presentation captures collected: {len(files)} of 98.")
 
 
 def collect_step_up():

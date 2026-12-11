@@ -463,15 +463,16 @@ class PresentationGateTests(unittest.TestCase):
             Path("recovery-dark-default-dialog.png"), Path("recovery-light-font200-display-end.png"),
             Path("recovery-light-font200-display-api32-end.png"), Path("recovery-dark-default-notset.png"),
             Path("recovery-light-font200-notice.png"), Path("account-dark-font200-places-empty.png"),
-            Path("twostep-light-font200-setup-key.png"), Path("twostep-dark-default-codes.png")]
+            Path("twostep-light-font200-setup-key.png"), Path("twostep-dark-default-codes.png"),
+            Path("methods-dark-font200-confirm-waiting.png"), Path("methods-light-default-set-password.png")]
         self.recovery_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.RECOVERY_DESTINATION / path.name)
-        self.assertEqual(11, self.copy.call_count)
+        self.assertEqual(13, self.copy.call_count)
 
     def test_excess_ambiguous_or_foreign_recovery_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"recovery-light-default-display-{n}.png") for n in range(75)],
+        for files in ([Path(f"recovery-light-default-display-{n}.png") for n in range(99)],
             [Path("a/recovery-dark-default-dialog.png"), Path("b/recovery-dark-default-dialog.png")],
             [Path("recovery-dark-default-dialog-api32.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.recovery_files(files)
@@ -1039,7 +1040,7 @@ class PresentationGateTests(unittest.TestCase):
         self.results(5)
         files = [Path("guidelines-light-default-plain.png"), Path("guidelines-dark-font200-rules-actions.png"),
             Path("guidelines-light-font200-outdated.png"), Path("guidelines-dark-font200-create-dialog.png"),
-            Path("guest-dark-font200-question.png")]
+            Path("guest-dark-font200-question.png"), Path("browser-light-font200-sign-up.png")]
         self.guidelines_files(files)
         self.assertEqual(5, runner.main()); self.assert_once()
         for path in files: self.copy.assert_any_call(path, runner.GUIDELINES_DESTINATION / path.name)
@@ -1047,7 +1048,7 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_excess_ambiguous_or_foreign_guidelines_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"guidelines-light-default-plain-{n}.png") for n in range(50)],
+        for files in ([Path(f"guidelines-light-default-plain-{n}.png") for n in range(62)],
             [Path("a/guidelines-dark-default-plain.png"), Path("b/guidelines-dark-default-plain.png")],
             [Path("guidelines-dark-default-create-actions.png")], [Path("guest-dark-default-rooms.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.guidelines_files(files)

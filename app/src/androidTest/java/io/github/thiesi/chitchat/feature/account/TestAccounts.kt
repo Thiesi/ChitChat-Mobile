@@ -79,12 +79,13 @@ internal fun TestChitChatApp(settings: SettingsViewModel, auth: AuthViewModel, a
     policies: io.github.thiesi.chitchat.feature.policies.PolicyDocumentViewModel? = null,
     guidelines: io.github.thiesi.chitchat.feature.policies.GuidelinesViewModel? = null,
     rulesUpdate: io.github.thiesi.chitchat.feature.policies.RulesUpdateViewModel? = null,
-    recoveryKeys: RecoveryKeyViewModel? = null, passwords: PasswordViewModel? = null, signInPlaces: SignInPlacesViewModel? = null, twoStep: TwoStepViewModel? = null,
+    recoveryKeys: RecoveryKeyViewModel? = null, passwords: PasswordViewModel? = null, signInPlaces: SignInPlacesViewModel? = null, signInMethods: SignInMethodsViewModel? = null, twoStep: TwoStepViewModel? = null,
     usernames: UsernameViewModel? = null,
     accountDeletion: AccountDeletionViewModel? = null,
     serverLinks: io.github.thiesi.chitchat.core.server.PendingServerLink? = null,
     linkUi: io.github.thiesi.chitchat.app.ServerLinkViewModel? = null,
     referrer: io.github.thiesi.chitchat.core.server.ReferrerPrefill? = null,
+    browserReturns: io.github.thiesi.chitchat.core.session.PendingBrowserReturn? = null,
     pictures: io.github.thiesi.chitchat.core.media.ProfilePictures? = null,
     ownPicture: io.github.thiesi.chitchat.feature.picture.PictureViewModel<android.net.Uri>? = null) {
     val accountModel = account ?: remember(auth) { AccountViewModel(TestAccounts(auth.state)) }
@@ -98,12 +99,12 @@ internal fun TestChitChatApp(settings: SettingsViewModel, auth: AuthViewModel, a
     if (traceInput) io.github.thiesi.chitchat.testing.ObserveNativeTextInput {
         ChitChatApp(settings, auth, accountModel, rooms, conversations, realtime = realtime, directInbox = directInbox,
             directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion,
-            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, twoStep = twoStep, usernames = usernames, accountDeletion = accountDeletion,
-            serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, pictures = pictures, ownPicture = ownPicture)
+            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, signInMethods = signInMethods, twoStep = twoStep, usernames = usernames, accountDeletion = accountDeletion,
+            serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, browserReturns = browserReturns, pictures = pictures, ownPicture = ownPicture)
     } else {
         ChitChatApp(settings, auth, accountModel, rooms, conversations, realtime = realtime, directInbox = directInbox,
             directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion,
-            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, twoStep = twoStep, usernames = usernames, accountDeletion = accountDeletion,
-            serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, pictures = pictures, ownPicture = ownPicture)
+            pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, signInMethods = signInMethods, twoStep = twoStep, usernames = usernames, accountDeletion = accountDeletion,
+            serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, browserReturns = browserReturns, pictures = pictures, ownPicture = ownPicture)
     }
 }

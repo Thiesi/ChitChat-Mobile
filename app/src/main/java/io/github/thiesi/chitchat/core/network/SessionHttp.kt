@@ -3,6 +3,7 @@ package io.github.thiesi.chitchat.core.network
 import io.github.thiesi.chitchat.core.policies.isRulesRefusal
 import io.github.thiesi.chitchat.core.policies.isUsernameChangeRefusal
 import io.github.thiesi.chitchat.core.server.ServerAddress
+import io.github.thiesi.chitchat.core.session.BrowserPurpose
 import io.github.thiesi.chitchat.core.session.OriginCookieJar
 import io.github.thiesi.chitchat.core.account.PersonalExport
 import io.github.thiesi.chitchat.core.account.VerificationMethods
@@ -97,7 +98,22 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             if (url.scheme != "https" || url.host != origin.host || url.port != origin.port ||
                 !url.encodedPath.startsWith("/api/v1/")) throw ApiFailure(FailureKind.REDIRECT)
             chain.proceed(chain.request().newBuilder().header("User-Agent", userAgent).build())
-        }.addInterceptor(StaleGetRetry).build()
+        }.addInterceptor(StaleGetRetry).addNetworkInterceptor { chain ->
+            // Cookies are attached here already and saved after this returns.
+            val request = chain.request()
+            val cookie = request.header("Cookie")
+            if (request.tag(ReplacesSession::class.java) == null) {
+                val response = chain.proceed(request)
+                if (jar.accepts(cookie)) response else response.newBuilder().removeHeader("Set-Cookie").build()
+            } else {
+                jar.replacing(cookie)
+                var replaced = false
+                try { chain.proceed(request).also { replaced = it.isSuccessful } } finally { if (!replaced) jar.kept() }
+            }
+        }.build()
+
+    /** Marks a request whose answer gives the signed-in account a new session ([confirmBrowser]). */
+    private object ReplacesSession
 
     /**
      * #434: transfers have their own dispatchers, so they never take the slots of the event stream and API calls, which
@@ -167,6 +183,8 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.signInPlacesOffered = io.github.thiesi.chitchat.core.account.signInPlacesOffered(raw.body)
         reply.requiredUsername = io.github.thiesi.chitchat.core.account.requiredUsername(raw.body)
         reply.authenticatorOffered = io.github.thiesi.chitchat.core.account.authenticatorOffered(raw.body)
+        reply.browserSignInOffered = io.github.thiesi.chitchat.core.session.browserSignInOffered(raw.body)
+        reply.pendingSignUp = io.github.thiesi.chitchat.core.session.pendingSignUp(raw.body)
         requireValidCsrf(reply.csrfToken)
         reply.user?.let(::requireValidUser)
         reply.ignoredUserIds?.let { incompatibleUnless(it.all { id -> id > 0 } && it.distinct().size == it.size) }
@@ -333,6 +351,61 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         acceptedRulesVersion: Int? = null): AuthReply =
         auth("register.php", apiJson.encodeToString(RegistrationRequest(username, password, birthDate, "", nonce, solution, acceptedRulesVersion)),
             csrf, successStatus = 201, allowPending = false)
+
+    // Signing in with another service (native-auth.md): one POST each, never resent.
+    /** Prepares the page to open in the browser. Returns the transaction and the page's address as the server sent it. */
+    suspend fun startBrowser(provider: String, purpose: BrowserPurpose, challenge: String, state: String, csrf: String): BrowserStartReply {
+        val reply = decode<BrowserStartReply>(request("native-auth/start.php", apiJson.encodeToString(BrowserStartRequest(
+            io.github.thiesi.chitchat.BuildConfig.APPLICATION_ID, purpose.wire, provider, "S256", challenge, state)), csrf).require200())
+        incompatibleUnless(reply.transaction.matches(Regex("[A-Za-z0-9_-]{16,256}")))
+        return reply
+    }
+
+    /** Trades the browser's one-use code for a sign-in. */
+    suspend fun finishBrowser(transaction: String, code: String, verifier: String, state: String, purpose: BrowserPurpose, csrf: String): BrowserReply {
+        val restore = purpose == BrowserPurpose.RESTORE
+        val raw = request("native-auth/exchange.php", apiJson.encodeToString(BrowserExchangeRequest(transaction, code, verifier, state)), csrf)
+        val head = decode<BrowserExchangeHead>(raw)
+        requireValidCsrf(head.csrfToken)
+        incompatibleUnless(head.purpose == purpose.wire)
+        if (raw.status == 202 && head.outcome == "pending_sign_up" && !restore) return BrowserReply.New(
+            io.github.thiesi.chitchat.core.session.pendingSignUp(raw.body) ?: throw ApiFailure(FailureKind.INCOMPATIBLE), head.csrfToken)
+        incompatibleUnless(head.outcome == if (raw.status == 202) "pending_mfa" else "completed")
+        val reply = signedIn(raw)
+        incompatibleUnless(!restore || if (reply.mfaRequired) reply.restorationPending && !reply.restored else reply.restored)
+        return BrowserReply.Signed(reply)
+    }
+
+    suspend fun cancelBrowser(transaction: String, csrf: String) {
+        request("native-auth/cancel.php", apiJson.encodeToString(BrowserCancelRequest(transaction)), csrf).require200()
+    }
+
+    suspend fun registerWithProvider(username: String, birthDate: String?, nonce: String?, solution: String?, csrf: String,
+        acceptedRulesVersion: Int?): AuthReply = auth("oidc/register.php", apiJson.encodeToString(ProviderRegistrationRequest(username, birthDate,
+            "", nonce, solution, acceptedRulesVersion)), csrf, successStatus = 201, allowPending = false)
+
+    suspend fun cancelSignUp(csrf: String) { request("oidc/cancel-sign-up.php", "{}", csrf).require200() }
+
+    /**
+     * Trades the code for a connected service or a confirmation. The account stays signed in under a new session ID and
+     * token, so an answer to any request sent with the old one no longer changes the jar.
+     */
+    suspend fun confirmBrowser(transaction: String, code: String, verifier: String, state: String, purpose: BrowserPurpose, csrf: String): AuthReply {
+        val raw = request("native-auth/exchange.php", apiJson.encodeToString(BrowserExchangeRequest(transaction, code, verifier, state)), csrf,
+            replacesSession = true).require200()
+        val head = decode<BrowserExchangeHead>(raw)
+        incompatibleUnless(head.purpose == purpose.wire && head.outcome == "completed")
+        return signedIn(raw)
+    }
+
+    /** `account/identities/list.php`: the services this account signs in with. A GET. */
+    suspend fun signInMethods(): io.github.thiesi.chitchat.core.account.SignInMethods =
+        io.github.thiesi.chitchat.core.account.signInMethods(request("account/identities/list.php").require200().body)
+
+    /** Disconnects a service; the server refuses the last way to sign in. */
+    suspend fun disconnect(provider: String, csrf: String) {
+        request("account/identities/unlink.php", apiJson.encodeToString(DisconnectRequest(provider)), csrf).require200()
+    }
 
     /**
      * One CSRF `policies/accept.php` POST (policies.md) for [version], the version shown. Returns the new account status.
@@ -528,8 +601,12 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         val mfa = decode<MfaStatusReply>(request("account/mfa/status.php").require200()).mfa
         if (mfa.remaining !in 0..100) throw ApiFailure(FailureKind.INCOMPATIBLE)
         // Do not guess that an external-identity account has a usable password.
-        val identities = decode<IdentityMethodsReply>(request("account/identities/list.php").require200())
-        return VerificationMethods(mfa.enabled, identities.hasPassword, mfa.remaining, totpUsable = mfa.enabled && mfa.totpUsable)
+        val raw = request("account/identities/list.php").require200()
+        val identities = decode<IdentityMethodsReply>(raw)
+        // A list this app can't read takes the browser away, never the password.
+        val connected = try { io.github.thiesi.chitchat.core.account.signInMethods(raw.body).connected } catch (_: ApiFailure) { emptyList() }
+        return VerificationMethods(mfa.enabled, identities.hasPassword, mfa.remaining, totpUsable = mfa.enabled && mfa.totpUsable,
+            providers = if (mfa.enabled) emptyList() else connected.map { it.provider })
     }
 
     suspend fun verifyPassword(password: String, csrf: String) {
@@ -975,8 +1052,10 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         }
     }
 
-    private suspend fun auth(path: String, body: String, csrf: String, successStatus: Int = 200, allowPending: Boolean = true): AuthReply {
-        val raw = request(path, body, csrf)
+    private suspend fun auth(path: String, body: String, csrf: String, successStatus: Int = 200, allowPending: Boolean = true): AuthReply =
+        signedIn(request(path, body, csrf), successStatus, allowPending)
+
+    private suspend fun signedIn(raw: RawReply, successStatus: Int = 200, allowPending: Boolean = true): AuthReply {
         val reply = decode<AuthReply>(raw)
         reply.rules = io.github.thiesi.chitchat.core.policies.userRulesStatus(raw.body)
         reply.recoveryKeyStatus = io.github.thiesi.chitchat.core.account.userRecoveryKeyStatus(raw.body)
@@ -1146,11 +1225,14 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             }.build()
 
     private suspend fun request(path: String, body: String? = null, csrf: String? = null, export: Boolean = false,
-        maxBytes: Long = 1_048_576): RawReply {
+        maxBytes: Long = 1_048_576, replacesSession: Boolean = false): RawReply {
         // Shares this runtime's jar, dispatcher and pool, including cancellation on retirement.
         val transport = if (export) client.newBuilder().readTimeout(120, TimeUnit.SECONDS)
             .callTimeout(120, TimeUnit.SECONDS).build() else client
-        val raw = execute(transport.newCall(buildRequest(path, body, csrf)), if (export) EXPORT_MAX_BYTES else maxBytes)
+        val request = buildRequest(path, body, csrf).let {
+            if (replacesSession) it.newBuilder().tag(ReplacesSession::class.java, ReplacesSession).build() else it
+        }
+        val raw = execute(transport.newCall(request), if (export) EXPORT_MAX_BYTES else maxBytes)
         if (jar.invalid) throw ApiFailure(FailureKind.INCOMPATIBLE)
         return raw
     }

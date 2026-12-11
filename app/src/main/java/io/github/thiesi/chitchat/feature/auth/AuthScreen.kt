@@ -53,6 +53,8 @@ import io.github.thiesi.chitchat.core.network.isTotpUnavailable
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.session.AuthFlow
+import io.github.thiesi.chitchat.core.session.BrowserProblem
+import io.github.thiesi.chitchat.core.session.browserProblem
 import io.github.thiesi.chitchat.core.session.RegistrationPreparation
 import io.github.thiesi.chitchat.core.session.ResetSupport
 import kotlinx.coroutines.delay
@@ -106,12 +108,14 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 CircularProgressIndicator()
                 Text(stringResource(R.string.checking_session))
             }
-            SessionPhase.ANONYMOUS -> {
+            SessionPhase.ANONYMOUS -> if (state.browser != null) BrowserWaiting(state.browser, state.busy, model::cancelBrowser) else {
                 // The flow was chosen on Server found (O2a); each form has its own title.
                 if (state.authFlow == AuthFlow.SIGN_IN) {
                     Text(stringResource(R.string.onboarding_sign_in_title), style = MaterialTheme.typography.titleLarge)
                     ResetCancelOutcome(state)
                     PasswordUnconfirmed(state)
+                    if (state.browserInterrupted) io.github.thiesi.chitchat.core.ui.WarningNotice(stringResource(R.string.browser_interrupted_lead),
+                        stringResource(R.string.browser_interrupted_body), Modifier.testTag("browser_interrupted"))
                 }
                 state.public?.lockdown?.takeIf { it.enabled }?.let {
                     Text(stringResource(R.string.maintenance_notice))
@@ -134,7 +138,13 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                     PasswordForm(model, enabled, state.authFlow == AuthFlow.RESTORE,
                         forgot = if (state.authFlow == AuthFlow.SIGN_IN) { username -> ForgotPasswordRow(state, model, username) } else null)
                 }
-                if (state.public?.providers?.isNotEmpty() == true && state.authFlow != AuthFlow.RESET) Text(stringResource(R.string.providers_unavailable))
+                if (state.authFlow != AuthFlow.RESET && state.pendingSignUp == null) {
+                    if (state.public?.browserSignIn == true) ProviderButtons(state.public, enabled &&
+                        !(state.authFlow == AuthFlow.REGISTER && state.public.lockdown.enabled)) { provider ->
+                        model.continueWith(provider, restore = state.authFlow == AuthFlow.RESTORE)
+                    }
+                    else if (state.public?.providers?.isNotEmpty() == true) Text(stringResource(R.string.providers_unavailable))
+                }
                 // Flow selection moved to Server found; Back returns there (onboarding-restyle.md). The reset form has its
                 // own Back to sign in.
                 if (onBack != null && state.authFlow != AuthFlow.RESET) TextButton(onClick = onBack, enabled = !state.busy, modifier = Modifier.testTag("onboarding_back")) {
@@ -394,6 +404,12 @@ internal fun authErrorText(failure: ApiFailure, phase: SessionPhase, refreshRequ
     val refreshShown = phase == SessionPhase.AUTHENTICATED || (phase == SessionPhase.ANONYMOUS && refreshRequired)
     return when {
     failure.kind == FailureKind.STORAGE -> R.string.secure_storage_unavailable
+    failure.browserProblem() != null -> when (failure.browserProblem()!!) {
+        BrowserProblem.TOO_LATE -> R.string.browser_too_late
+        BrowserProblem.START_AGAIN -> R.string.browser_start_again
+        BrowserProblem.NOT_HERE -> R.string.browser_not_here
+        BrowserProblem.SOMEONE_ELSES -> R.string.browser_someone_elses
+    }
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error
     failure.kind == FailureKind.INCOMPATIBLE -> R.string.incompatible_server

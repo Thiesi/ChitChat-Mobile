@@ -72,6 +72,9 @@ private const val RESET_CHALLENGE_REUSE_MS = 4 * 60 * 1000L
 /** How stale the stored "last used" time may get before an unchanged sign-in is saved again (#438). */
 private const val LAST_USE_SAVE_MS = 60 * 60 * 1000L
 
+/** How long a return from the browser waits for the app to have read its session. The code itself lasts 90 seconds. */
+private const val BROWSER_SETTLE_MS = 45_000L
+
 /**
  * A pending reset waiting for MFA: not signed in (password-recovery.md). [methods] as the server listed them.
  * [totpUnavailable] (#436): this pending reset's authenticator answered `503 totp_unavailable`, so it isn't offered again.
@@ -106,6 +109,8 @@ data class PublicSession(
     val policies: io.github.thiesi.chitchat.core.policies.PolicyDiscovery? = null,
     /** `guest_access`: the server offers visits without an account right now. */
     val guestVisits: Boolean = false,
+    /** The server can finish a sign-in with one of its [providers] in the browser for an app (native-auth.md). */
+    val browserSignIn: Boolean = false,
 )
 
 data class SessionState(
@@ -217,6 +222,12 @@ data class SessionState(
     val visitEnds: java.time.Instant? = null,
     /** A visit that ended by itself, until the next connection. Never why: the app can't know. */
     val endedVisit: EndedVisit? = null,
+    /** A sign-in with another service, waiting for the person's browser. */
+    val browser: BrowserSignIn? = null,
+    /** That service confirmed someone new: an account is made once they have chosen a username. */
+    val pendingSignUp: SignInProvider? = null,
+    /** The browser came back for an attempt this app no longer knows, because Android had closed the app meanwhile. */
+    val browserInterrupted: Boolean = false,
 ) {
     /** A member or a guest. Anything a guest may not do checks `user.guest` or AUTHENTICATED itself. */
     val signedIn get() = phase == SessionPhase.AUTHENTICATED || phase == SessionPhase.GUEST
@@ -237,6 +248,14 @@ interface SessionController {
     suspend fun register(username: String, password: String, birthDate: String?)
     /** Starts a guest visit: a fresh check, then one POST with the rules version that was agreed to. Never resent. */
     suspend fun startVisit(acceptedRulesVersion: Int?) {}
+    /** Prepares a sign-in (or a restoration) with another service and returns the page to open in the browser. */
+    suspend fun startBrowser(provider: String, restore: Boolean): BrowserPage? = null
+    /** The browser came back: one exchange of its one-use code, never repeated. */
+    suspend fun finishBrowser(back: BrowserReturn) {}
+    /** Stops waiting for the browser. */
+    suspend fun cancelBrowser() {}
+    /** Drops a sign-up that still needs its username; no account was made. */
+    suspend fun cancelSignUp() {}
     /** The key display confirmed "I've saved it": the registration key leaves memory (recovery-key.md, P-184). */
     suspend fun dropRegistrationRecoveryKey(expected: SessionState) {}
     /** Step 4a opened: one challenge GET, the documented discovery of self-service reset (O4b). Never on recomposition. */
@@ -298,6 +317,8 @@ class SessionRepository internal constructor(
     private var closureAttempts = 0L
     /** A password change in flight. Sign-out and another connect clear it, so its late answer is never adopted. */
     private var passwordMarker: Any? = null
+    /** Whether this process ever started a browser sign-in. A return it can't explain is from before Android closed the app. */
+    private var browserStarted = false
     private val mutable = MutableStateFlow(SessionState())
     override val state = mutable.asStateFlow()
 
@@ -481,12 +502,13 @@ class SessionRepository internal constructor(
         val active = runtime ?: return@withLock
         if (current.phase != SessionPhase.ANONYMOUS || current.busy || current.reset.pending != null ||
             (flow == AuthFlow.REGISTER && (current.public?.registrationEnabled != true || current.public.lockdown.enabled)) ||
-            (flow == AuthFlow.RESET && current.reset.support != ResetSupport.SUPPORTED)) return@withLock
+            (flow == AuthFlow.RESET && current.reset.support != ResetSupport.SUPPORTED) ||
+            current.browser != null || current.pendingSignUp != null) return@withLock
         active.preparation++
         active.proof = null
         active.resetProof = null
         mutable.value = current.copy(authFlow = flow, registration = RegistrationPreparation.IDLE,
-            error = null, registrationMayHaveSucceeded = false,
+            error = null, registrationMayHaveSucceeded = false, browserInterrupted = false,
             reset = current.reset.copy(preparation = RegistrationPreparation.IDLE, outcome = null))
     }
 
@@ -757,6 +779,8 @@ class SessionRepository internal constructor(
 
     override suspend fun register(username: String, password: String, birthDate: String?) {
         var expired = false
+        // Someone the browser confirmed has no password here; everything else about the form is the same.
+        var provider: SignInProvider? = null
         val pending = lock.withLock {
             val active = runtime ?: return@withLock null
             val current = mutable.value
@@ -765,6 +789,7 @@ class SessionRepository internal constructor(
                 current.public?.registrationEnabled != true || clock.millis() < current.retryAtMillis) return@withLock null
             val proof = active.proof ?: return@withLock null
             active.proof = null // Single-use even after validation errors or ambiguous network failure.
+            provider = current.pendingSignUp
             if (clock.millis() < active.proofIssuedAt || clock.millis() - active.proofIssuedAt >= 1_800_000) {
                 // #426 B: nothing was sent, so a fresh check follows at once (below), as after a definite refusal; the
                 // notice stays. If that check fails too, the state is FAILED with its Refresh anti-bot check row.
@@ -785,16 +810,19 @@ class SessionRepository internal constructor(
         var rulesOutdated: ApiFailure? = null
         var definite = false
         try {
-            authenticated(pending.first, pending.first.api.register(username.trim(), password, birthDate,
-                pending.second.nonce, pending.second.solution, pending.first.csrf!!, acceptedRulesVersion = pending.third),
-                registration = true)
+            val api = pending.first.api
+            val reply = if (provider != null) api.registerWithProvider(username.trim(), birthDate, pending.second.nonce,
+                pending.second.solution, pending.first.csrf!!, pending.third)
+                else api.register(username.trim(), password, birthDate, pending.second.nonce, pending.second.solution,
+                    pending.first.csrf!!, acceptedRulesVersion = pending.third)
+            authenticated(pending.first, reply, registration = provider == null) // Only a password account gets a recovery key.
         } catch (failure: ApiFailure) {
             if (failure.status == 409 && failure.code == "rules_version_outdated") rulesOutdated = failure
             lock.withLock {
                 if (runtime === pending.first) {
                     val uncertain = failure.kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT,
                         FailureKind.INCOMPATIBLE, FailureKind.REDIRECT) || (failure.status ?: 0) >= 500
-                    if (uncertain) pending.first.uncertainRegistration = username.trim()
+                    if (uncertain && provider == null) pending.first.uncertainRegistration = username.trim()
                     failLocked(pending.first, failure)
                     // #426: a definite refusal used up the single-use proof; a fresh check follows at once below, so
                     // Create comes back without "Refresh anti-bot check". A 429/503 waits for the server's time instead.
@@ -811,6 +839,13 @@ class SessionRepository internal constructor(
                         registration = if (definite || rateLimited) RegistrationPreparation.IDLE else RegistrationPreparation.FAILED,
                         public = if (failure.code == "registration_disabled") mutable.value.public?.copy(registrationEnabled = false)
                             else mutable.value.public)
+                    if (provider != null && runtime === pending.first && failure.browserProblem() != null) {
+                        // The browser's confirmation is used up or no longer counts: back to the start, which says why.
+                        definite = false
+                        pending.first.expectSignUp = false
+                        mutable.value = mutable.value.copy(pendingSignUp = null, authFlow = AuthFlow.SIGN_IN, registrationRefusal = null,
+                            registration = RegistrationPreparation.IDLE)
+                    }
                 }
             }
         }
@@ -824,6 +859,266 @@ class SessionRepository internal constructor(
             }
         }
         if (definite && runtime === pending.first) prepareRegistration(keepError = true)
+    }
+
+    /**
+     * Signing in with another service (native-auth.md). The secrets stay in this runtime's memory; the browser gets only a
+     * page of the server the person chose. Nothing is signed in until [finishBrowser].
+     */
+    override suspend fun startBrowser(provider: String, restore: Boolean): BrowserPage? {
+        val active = begin(SessionPhase.ANONYMOUS) { it.public?.browserSignIn == true && it.reset.pending == null &&
+            it.pendingSignUp == null && it.public.providers.any { offered -> offered.id == provider } } ?: return null
+        val attempt = lock.withLock {
+            if (runtime !== active) return null
+            val now = mutable.value
+            // Where a failure or Cancel leads: the form it started from, or Sign in from Server found.
+            val from = now.authFlow.takeIf { it == AuthFlow.REGISTER || it == AuthFlow.RESTORE && restore } ?: AuthFlow.SIGN_IN
+            BrowserAttempt(now.public!!.providers.first { it.id == provider },
+                if (restore) BrowserPurpose.RESTORE else BrowserPurpose.SIGN_IN, from).also {
+                active.browser = it
+                browserStarted = true
+                active.preparation++
+                active.proof = null
+                active.signInMayFollowUncertainRegistration = false
+                active.signInMayFollowUncertainReset = null
+                mutable.value = now.copy(authFlow = if (restore) AuthFlow.RESTORE else AuthFlow.SIGN_IN, browserInterrupted = false,
+                    registration = RegistrationPreparation.IDLE, registrationMayHaveSucceeded = false, browser = BrowserSignIn(it.provider, it.purpose),
+                    reset = now.reset.copy(outcome = null))
+            }
+        }
+        var settled = false
+        return try {
+            val reply = active.api.startBrowser(provider, attempt.purpose, attempt.challenge, attempt.state, active.csrf!!)
+            val page = browserPage(active.server, reply.url) ?: throw ApiFailure(FailureKind.HTTP, code = "native_auth_unavailable")
+            lock.withLock {
+                settled = true
+                if (runtime !== active || active.browser !== attempt) null else {
+                    attempt.transaction = reply.transaction
+                    mutable.value = mutable.value.let { it.copy(busy = false, browser = it.browser?.copy(page = page)) }
+                    page
+                }
+            }
+        } catch (failure: ApiFailure) { settled = true; browserFailed(active, attempt, failure); null }
+        finally { if (!settled) browserDropped(active, sent = false) }
+    }
+
+    /**
+     * One exchange of the browser's code for the attempt it belongs to; any other return changes nothing. When the answer
+     * is lost the sign-in may have happened, so the session is read once; the code is never sent again.
+     */
+    override suspend fun finishBrowser(back: BrowserReturn) {
+        // The app may still be starting, or reading the session on its way to the front.
+        withTimeoutOrNull(BROWSER_SETTLE_MS) { mutable.first { !it.busy && it.phase != SessionPhase.CONNECTING && it.phase != SessionPhase.NO_SERVER } }
+        val known = lock.withLock {
+            val now = mutable.value
+            val waiting = runtime?.browser
+            // A return after Cancel, or a second one, isn't an interruption: this process knows what it started.
+            if (!browserStarted && now.phase == SessionPhase.ANONYMOUS) mutable.value = now.copy(browserInterrupted = true)
+            waiting?.takeIf { it.matches(back) }
+        } ?: return
+        if (mutable.value.refreshRequired) refresh()
+        if (known.purpose.signedIn) return finishSignedIn(known, back)
+        val active = begin(SessionPhase.ANONYMOUS) { it.browser?.page != null } ?: return
+        val attempt = lock.withLock {
+            if (runtime !== active) return
+            active.browser?.takeIf { it.matches(back) }.also { waiting ->
+                if (waiting != null) active.browser = null
+                mutable.value = mutable.value.let { if (waiting == null) it.copy(busy = false) else it.copy(browser = it.browser?.copy(finishing = true)) }
+            }
+        } ?: return
+        var settled = false
+        try {
+            val reply = active.api.finishBrowser(attempt.transaction!!, back.code, attempt.verifier, attempt.state, attempt.purpose, active.csrf!!)
+            settled = true
+            when (reply) {
+                is io.github.thiesi.chitchat.core.network.BrowserReply.Signed -> authenticated(active, reply.reply)
+                is io.github.thiesi.chitchat.core.network.BrowserReply.New -> lock.withLock {
+                    if (runtime === active) {
+                        active.csrf = reply.csrfToken
+                        active.expectSignUp = true
+                        mutable.value = mutable.value.copy(busy = false, error = null, browser = null, pendingSignUp = reply.provider,
+                            authFlow = AuthFlow.REGISTER, registration = RegistrationPreparation.IDLE)
+                    }
+                }
+            }
+        } catch (failure: ApiFailure) {
+            settled = true
+            browserFailed(active, attempt, failure)
+            if (failure.status in 400..499) return
+            val settling = lock.withLock {
+                (runtime === active && mutable.value.phase == SessionPhase.ANONYMOUS).also { if (it) {
+                    active.csrf = null
+                    active.expectSignUp = true
+                    mutable.value = mutable.value.copy(refreshRequired = true)
+                } }
+            }
+            if (!settling) return
+            refresh()
+            lock.withLock {
+                val now = mutable.value
+                if (runtime === active && now.phase == SessionPhase.ANONYMOUS && now.pendingSignUp == null && now.error == null) {
+                    active.expectSignUp = false
+                    mutable.value = now.copy(error = if (failure.status == 503) failure else ApiFailure(FailureKind.HTTP, code = BROWSER_UNFINISHED))
+                }
+            }
+        } finally { if (!settled) browserDropped(active, sent = true) }
+    }
+
+    /**
+     * Connecting [provider] to the account that's signed in, or confirming with it ([purpose]). Returns once the person came
+     * back from their browser and the server accepted it; [access] then carries the new token. Everyone else's access is
+     * refused as busy meanwhile and opened again afterwards. Cancelling the caller ends the wait, never an exchange that
+     * was sent.
+     */
+    internal suspend fun inBrowser(access: SessionAccess, provider: SignInProvider, purpose: BrowserPurpose) {
+        val attempt = BrowserAttempt(provider, purpose, AuthFlow.SIGN_IN)
+        val active = lock.withLock {
+            ensureCurrent(access)
+            val active = runtime ?: throw CancellationException("Session retired")
+            if (active.browser != null || mutable.value.browser != null) throw busyRefusal()
+            active.browser = attempt
+            browserStarted = true
+            mutable.value = mutable.value.copy(browser = BrowserSignIn(provider, purpose))
+            active
+        }
+        try {
+            val reply = authorized(access, RateBudget.NATIVE_AUTH_START) {
+                startBrowser(provider.id, purpose, attempt.challenge, attempt.state, access.csrf)
+            }
+            val page = browserPage(active.server, reply.url) ?: throw ApiFailure(FailureKind.HTTP, code = "native_auth_unavailable")
+            lock.withLock {
+                ensureSameSession(access)
+                attempt.transaction = reply.transaction
+                mutable.value = mutable.value.let { it.copy(browser = it.browser?.copy(page = page)) }
+            }
+            attempt.done.await()
+            lock.withLock {
+                ensureSameSession(access)
+                access.csrf = active.csrf ?: throw mutable.value.flagRefusal()
+            }
+        } finally { withContext(NonCancellable) { stopWaiting(active, attempt) } }
+    }
+
+    /** Nobody waits for [attempt] any more. Telling the server is a courtesy: an abandoned one expires by itself. */
+    private suspend fun stopWaiting(active: Runtime, attempt: BrowserAttempt) = lock.withLock {
+        if (active.browser !== attempt) return@withLock // Its exchange has begun, or it's over.
+        active.browser = null
+        if (runtime !== active) return@withLock
+        mutable.value = mutable.value.copy(browser = null)
+        val transaction = attempt.transaction ?: return@withLock
+        val csrf = active.csrf ?: return@withLock
+        active.scope.launch { try { active.api.cancelBrowser(transaction, csrf) } catch (_: ApiFailure) { } }
+    }
+
+    /**
+     * [inBrowser]'s one exchange. The server gives this sign-in a new session ID and token with the answer, so nothing else
+     * is sent from here until it's in; what was already out carried the old one and doesn't decide anything. A lost answer
+     * may have taken the old session with it: one session read says, and the code is never sent again.
+     */
+    private suspend fun finishSignedIn(attempt: BrowserAttempt, back: BrowserReturn) = withContext(NonCancellable) {
+        var ready: Runtime? = null
+        withTimeoutOrNull(BROWSER_SETTLE_MS) {
+            while (ready == null) {
+                mutable.first { !it.busy }
+                lock.withLock {
+                    val active = runtime?.takeIf { it.browser === attempt } ?: return@withTimeoutOrNull
+                    val now = mutable.value
+                    if (now.refreshRequired || now.storageWarning || active.csrf == null) return@withTimeoutOrNull
+                    if (now.busy || active.bootstrapActive || active.policyChanging) return@withLock
+                    active.browser = null
+                    active.policyChanging = true
+                    active.replacingSession = true
+                    mutable.value = now.copy(busy = true, browser = now.browser?.copy(finishing = true))
+                    ready = active
+                }
+                if (ready == null) kotlinx.coroutines.yield()
+            }
+        }
+        val active = ready
+        if (active == null) {
+            attempt.done.completeExceptionally(ApiFailure(FailureKind.HTTP, code = BROWSER_UNFINISHED))
+            return@withContext
+        }
+        val before = mutable.value.user
+        val failure = try {
+            val reply = active.api.confirmBrowser(attempt.transaction!!, back.code, attempt.verifier, attempt.state, attempt.purpose, active.csrf!!)
+            if (reply.user == null || reply.user.id != before?.id || reply.user.sessionVersion != before.sessionVersion)
+                throw ApiFailure(FailureKind.INCOMPATIBLE)
+            lock.withLock {
+                active.settled()
+                if (runtime === active) {
+                    active.csrf = reply.csrfToken
+                    mutable.value = mutable.value.copy(busy = false, browser = null)
+                    persist(active, mutable.value.user, finishOperation = false)
+                }
+            }
+            attempt.done.complete(Unit)
+            return@withContext
+        } catch (failure: ApiFailure) { failure }
+        // Signed out under it: whoever still waits has nothing to wait for.
+        catch (cancelled: CancellationException) { attempt.done.cancel(); throw cancelled }
+        // The server answers its refusals before it changes anything.
+        val refused = failure.status in 400..499 || failure.browserProblem() != null
+        lock.withLock {
+            active.settled()
+            if (runtime !== active) return@withLock
+            mutable.value = mutable.value.copy(busy = false, browser = null)
+            if (!refused) {
+                active.csrf = null
+                mutable.value = mutable.value.copy(refreshRequired = true)
+            } else if (failure.browserProblem() == null && !failure.isServerRateBudget() &&
+                (failure.status == 401 || failure.status == 429 || failure.code == "csrf_failed")) failLocked(active, failure)
+        }
+        if (!refused) refresh()
+        attempt.done.completeExceptionally(if (refused) failure else ApiFailure(FailureKind.HTTP, code = BROWSER_UNFINISHED))
+    }
+
+    /** The screen that was waiting is gone. After a [sent] exchange only a session read can say what happened. */
+    private suspend fun browserDropped(active: Runtime, sent: Boolean) = withContext(NonCancellable) { lock.withLock {
+        if (runtime !== active) return@withLock
+        active.browser = null
+        if (sent) { active.csrf = null; active.expectSignUp = true }
+        mutable.value = mutable.value.let { it.copy(busy = false, browser = null, refreshRequired = it.refreshRequired || sent) }
+    } }
+
+    private suspend fun browserFailed(active: Runtime, attempt: BrowserAttempt, failure: ApiFailure) = lock.withLock {
+        if (runtime !== active) return@withLock
+        if (active.browser === attempt) active.browser = null
+        failLocked(active, failure)
+        if (runtime === active) mutable.value = mutable.value.copy(browser = null, authFlow = attempt.returnsTo)
+    }
+
+    /** The wait ends here at once. Telling the server is a courtesy: an abandoned attempt expires by itself. */
+    override suspend fun cancelBrowser() {
+        val active = runtime ?: return
+        val csrf: String?
+        val attempt = lock.withLock {
+            val now = mutable.value
+            if (runtime !== active || now.phase != SessionPhase.ANONYMOUS || now.busy) return
+            csrf = active.csrf
+            active.browser.also {
+                active.browser = null
+                mutable.value = now.copy(browser = null, error = null, authFlow = it?.returnsTo ?: now.authFlow)
+            }
+        }
+        val transaction = attempt?.transaction ?: return
+        try { if (csrf != null) active.api.cancelBrowser(transaction, csrf) } catch (_: ApiFailure) { /* It expires. */ }
+    }
+
+    override suspend fun cancelSignUp() {
+        val active = runtime ?: return
+        val csrf: String?
+        lock.withLock {
+            val now = mutable.value
+            if (runtime !== active || now.phase != SessionPhase.ANONYMOUS || now.busy || now.pendingSignUp == null) return
+            csrf = active.csrf
+            active.expectSignUp = false
+            active.preparation++
+            active.proof = null
+            mutable.value = now.copy(pendingSignUp = null, authFlow = AuthFlow.SIGN_IN, registration = RegistrationPreparation.IDLE,
+                registrationMayHaveSucceeded = false, registrationRefusal = null, error = null)
+        }
+        try { if (csrf != null) active.api.cancelSignUp(csrf) } catch (_: ApiFailure) { /* It expires. */ }
     }
 
     /**
@@ -983,10 +1278,17 @@ class SessionRepository internal constructor(
                     return@withLock
                 }
                 active.csrf = reply.csrfToken
+                val signUp = reply.pendingSignUp.takeIf { reply.user == null && active.expectSignUp }
+                val signUpOver = signUp == null && reply.user == null && mutable.value.pendingSignUp != null
+                if (signUpOver) active.expectSignUp = false
                 mutable.value = mutable.value.copy(
                     phase = when { reply.user == null -> SessionPhase.ANONYMOUS; reply.user.guest -> SessionPhase.GUEST; else -> SessionPhase.AUTHENTICATED },
                     user = reply.user,
-                    public = reply.publicSession(), busy = true, error = null, refreshRequired = false,
+                    public = reply.publicSession(), busy = true, refreshRequired = false,
+                    error = if (signUpOver) ApiFailure(FailureKind.HTTP, code = "oidc_sign_up_expired") else null,
+                    pendingSignUp = signUp,
+                    browser = mutable.value.browser.takeIf { active.browser != null && it?.purpose?.signedIn == (reply.user != null) },
+                    authFlow = when { signUp != null -> AuthFlow.REGISTER; signUpOver -> AuthFlow.SIGN_IN; else -> mutable.value.authFlow },
                     chatPolicy = if (reply.user == null || reply.ignoredUserIds == null) null else
                         ChatPolicy(reply.ignoredUserIds.toSet(), reply.mutedEverywhere, reply.preferences ?: DisplayPreferences()),
                     registrationMayHaveSucceeded = if (reply.user != null) false else mutable.value.registrationMayHaveSucceeded,
@@ -1043,6 +1345,9 @@ class SessionRepository internal constructor(
     private suspend fun authenticated(active: Runtime, reply: AuthReply, registration: Boolean = false, reset: Boolean = false) = lock.withLock {
         if (runtime !== active) return@withLock
         active.csrf = reply.csrfToken
+        active.browser = null
+        active.expectSignUp = false
+        mutable.value = mutable.value.copy(browser = null, pendingSignUp = null, browserInterrupted = false)
         if (reply.mfaRequired) {
             mutable.value = mutable.value.copy(phase = SessionPhase.PENDING_MFA, user = null, busy = true,
                 pendingMfa = PendingMfa(reply.methods.filter { it in io.github.thiesi.chitchat.core.network.SUPPORTED_MFA_METHODS }.toSet()),
@@ -1373,7 +1678,17 @@ class SessionRepository internal constructor(
      * the session ends with [SessionState.passwordUnconfirmed] set, or it stays unknown until the next read succeeds.
      */
     internal suspend fun changePassword(access: SessionAccess, current: String, next: String): PasswordChange =
-        when (val renewal = renewSignIn(access, setOf("invalid_current_password", "weak_password"), password = true) { changePassword(current, next, it) }) {
+        passwordChange(renewSignIn(access, setOf("invalid_current_password", "weak_password"), Renewal.PASSWORD_CHANGED) { changePassword(current, next, it) })
+
+    /** The first password of an account that has none. A `403 step_up_required` is thrown for `withStepUp`. */
+    internal suspend fun setPassword(access: SessionAccess, next: String): PasswordChange =
+        renewSignIn(access, setOf("step_up_required", "weak_password"), Renewal.PASSWORD_SET) { changePassword("", next, it) }.let {
+            if (it is SignInRenewal.Refused && it.failure.code == "step_up_required") throw it.failure
+            passwordChange(it)
+        }
+
+    private fun passwordChange(renewal: SignInRenewal): PasswordChange =
+        when (renewal) {
             SignInRenewal.Renewed -> PasswordChange.Changed
             SignInRenewal.NotChanged -> PasswordChange.NotChanged
             SignInRenewal.Unknown -> PasswordChange.Unknown
@@ -1386,12 +1701,14 @@ class SessionRepository internal constructor(
 
     /** `account/mfa/disable.php`; a `403 step_up_required` is thrown for `withStepUp` (nothing changed yet). */
     internal suspend fun turnOffTwoStep(access: SessionAccess): SignInRenewal =
-        renewSignIn(access, setOf("step_up_required", "mfa_required_by_policy"), password = false) { turnOffTwoStep(it) }.also {
+        renewSignIn(access, setOf("step_up_required", "mfa_required_by_policy"), Renewal.TWO_STEP_OFF) { turnOffTwoStep(it) }.also {
             if (it is SignInRenewal.Refused && it.failure.code == "step_up_required") throw it.failure
         }
 
+    private enum class Renewal { PASSWORD_CHANGED, PASSWORD_SET, TWO_STEP_OFF }
+
     /** [changePassword]'s exchange. [definite] refusals belong to the request and never touch the session. */
-    private suspend fun renewSignIn(access: SessionAccess, definite: Set<String>, password: Boolean,
+    private suspend fun renewSignIn(access: SessionAccess, definite: Set<String>, kind: Renewal,
         send: suspend SessionHttp.(String) -> AuthReply): SignInRenewal = withContext(NonCancellable) {
         val marker = Any()
         val (active, fresh) = lock.withLock {
@@ -1425,7 +1742,7 @@ class SessionRepository internal constructor(
                 passwordNotSent(active, fresh, marker, failure.takeUnless { it.code in definite })
                 return@withContext SignInRenewal.Refused(failure)
             }
-            return@withContext renewalUnknown(active, fresh, marker, password)
+            return@withContext renewalUnknown(active, fresh, marker, password = kind != Renewal.TWO_STEP_OFF)
         }
         val bootstrap = lock.withLock {
             if (passwordMarker !== marker) return@withLock null // Signed out or connected elsewhere meanwhile.
@@ -1441,7 +1758,7 @@ class SessionRepository internal constructor(
             fresh.expectedUserId = reply.user!!.id
             mutable.value = SessionState(active.server, generation, SessionPhase.AUTHENTICATED, user = reply.user,
                 public = before.public, busy = true, installationName = before.installationName,
-                passwordChanged = PasswordChangedNotice(pushStopped, twoStepOff = !password))
+                passwordChanged = PasswordChangedNotice(pushStopped, twoStepOff = kind == Renewal.TWO_STEP_OFF, firstPassword = kind == Renewal.PASSWORD_SET))
             persist(fresh, reply.user, finishOperation = false)
             launchBootstrap(fresh)
         }
@@ -1497,6 +1814,7 @@ class SessionRepository internal constructor(
      */
     internal suspend fun <T> authorized(access: SessionAccess, budget: RateBudget? = null,
         alsoGatedBy: RateBudget? = null, decoration: Boolean = false, operation: suspend SessionHttp.() -> T): T {
+        var sentWith: String? = null
         lock.withLock {
             // #428: a changed identity cancels (account scoping); a flag set on the same session since openAccess is the
             // typed local refusal, so the caller's line names why and its write is definitely not sent.
@@ -1507,6 +1825,10 @@ class SessionRepository internal constructor(
                 invalidate(active, ApiFailure(FailureKind.EXPIRED))
                 throw ApiFailure(FailureKind.EXPIRED)
             }
+            // The browser's answer is replacing this session's ID and token: nothing was sent, and the caller opens access
+            // again once it's in. The same for one that holds the token from before.
+            if (active.replacingSession || active.csrf != null && active.csrf != access.csrf) throw busyRefusal()
+            sentWith = access.csrf
             // #442 (b), kept by design (TL 2026-12-10): this stays a cancellation. Within this lock the flag refusal
             // above runs first, and every in-app clear of the token sets refreshRequired with it (bootstrap cancellation,
             // setTypingPreference, setIgnored, failLocked), so a cleared token is refused there, typed and definite. A
@@ -1563,7 +1885,13 @@ class SessionRepository internal constructor(
                     // A password change in flight retires the old sign-in itself, so an old request's 401 isn't news.
                     val replacing = failure.status == 401 && passwordMarker != null
                     val skipped = decoration && (failure.status == 429 || failure.status == 503)
-                    if (active != null && !budgeted && !replacing && !skipped && (failure.status == 401 || failure.status == 429 || failure.status == 503 ||
+                    // Sent before a connected service or a confirmation replaced the session: the server refused it
+                    // unread, and this sign-in is fine.
+                    if (active != null && (failure.status == 401 || failure.code == "csrf_failed") &&
+                        (active.replacingSession || active.csrf != null && active.csrf != sentWith)) throw busyRefusal()
+                    // An operator's setting for browser sign-in says nothing about the rest of the server.
+                    val notHere = failure.browserProblem() == BrowserProblem.NOT_HERE
+                    if (active != null && !budgeted && !replacing && !skipped && !notHere && (failure.status == 401 || failure.status == 429 || failure.status == 503 ||
                             failure.code == "csrf_failed" || failure.kind == FailureKind.REDIRECT)) failLocked(active, failure)
                 }
             }
@@ -1603,7 +1931,8 @@ class SessionRepository internal constructor(
             phase = if (current.phase == SessionPhase.CONNECTING) SessionPhase.INVALIDATED else current.phase,
             busy = false, error = failure, refreshRequired = needsRefresh,
             // #436: `503 totp_unavailable` sets no wait, so the recovery code stays usable at once.
-            retryAtMillis = if (failure.status == 429 || (failure.status == 503 && !failure.isTotpUnavailable()))
+            retryAtMillis = if (failure.status == 429 || (failure.status == 503 && !failure.isTotpUnavailable() &&
+                    failure.browserProblem() != BrowserProblem.NOT_HERE))
                 clock.millis() + (failure.retryAfterSeconds ?: 30) * 1000 else current.retryAtMillis,
         )
     }
@@ -1824,7 +2153,7 @@ class SessionRepository internal constructor(
     private fun SessionReply.publicSession() = PublicSession(registrationEnabled, providers,
         lockdown.copy(message = lockdown.message?.take(500)),
         io.github.thiesi.chitchat.core.network.accessibilityFeedbackUrl(accessibilityFeedback),
-        io.github.thiesi.chitchat.core.policies.policyDiscovery(policies), guestVisitsOffered)
+        io.github.thiesi.chitchat.core.policies.policyDiscovery(policies), guestVisitsOffered, browserSignInOffered)
 
     /** The account scope a request starts in; a refusal counts only if that exact scope is still the current one. */
     private data class RefusalScope(val generation: Long, val userId: Long)
@@ -1897,6 +2226,13 @@ class SessionRepository internal constructor(
         var bootstrapJob: Deferred<Unit>? = null
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var policyChanging = false
+        /** [finishSignedIn] is waiting for the answer that brings a new session ID and token. */
+        var replacingSession = false
+        fun settled() { replacingSession = false; policyChanging = false }
+        /** The browser attempt that is waiting; its secrets are used once. */
+        var browser: BrowserAttempt? = null
+        /** A browser sign-in may have left a sign-up that needs its username. Otherwise the server's is an old one. */
+        var expectSignUp = false
         var preparation = 0L
         var proof: RegistrationProof? = null
         var proofIssuedAt = 0L
@@ -1910,4 +2246,8 @@ class SessionRepository internal constructor(
 
 // No generated string representation for the captured CSRF/runtime capability.
 internal class SessionAccess(val generation: Long, val userId: Long, val sessionVersion: Int,
-    val api: SessionHttp, val csrf: String)
+    val api: SessionHttp, csrf: String) {
+    /** Changes only when this access's own step in the browser replaced the session's token. */
+    @Volatile var csrf: String = csrf
+        internal set
+}

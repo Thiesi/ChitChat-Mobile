@@ -48,6 +48,24 @@ internal class OriginCookieJar(private val origin: HttpUrl) : CookieJar {
         return true
     }
 
+    /** The cookies a request that replaces the session was sent with, from then on. */
+    private var replaced: String? = null
+
+    /** A request sent with [cookie] is about to replace the session. */
+    @Synchronized
+    fun replacing(cookie: String?) { replaced = cookie }
+
+    /** The session wasn't replaced after all. */
+    @Synchronized
+    fun kept() { replaced = null }
+
+    /**
+     * Whether the answer to another request, sent with [cookie], may change anything here. One that still carried the
+     * replaced session reached a server that no longer knows it, which answers with a new, signed-out one.
+     */
+    @Synchronized
+    fun accepts(cookie: String?): Boolean = replaced == null || cookie != replaced
+
     @Synchronized
     fun retire() { retired = true; cookies.clear() }
 }

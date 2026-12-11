@@ -289,5 +289,7 @@ row 7 and the session-wide wait:
 - `guest_room_send`: guests are M7.
 - Since [Manage room](room-management.md), `ROOM_INVITE` (`room_invite`, `rooms/invite.php:23–26`) and
   `ROOM_INVITABLE_USER_SEARCH` (`room_invitable_user_search`, `admin/rooms/search-users.php:21–24`) have their own line.
+- Since [sign-in methods](sign-in-methods.md), `NATIVE_AUTH_START` (`native_auth_start`, `NativeAuthTransactions.php:60–61`) covers the
+  starts of a signed-in account; its 429, and the exchange's, stay with the step they belong to.
 - No client exists for the rest of moderation and admin, `application_icon_update`
   or `policy_preview`.

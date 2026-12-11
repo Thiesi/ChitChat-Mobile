@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
                 factory = io.github.thiesi.chitchat.feature.account.UsernameViewModel.factory((application as ChitChatApplication).usernameOperations))
             val signInPlaces: io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel.factory((application as ChitChatApplication).accounts))
+            val signInMethods: io.github.thiesi.chitchat.feature.account.SignInMethodsViewModel = viewModel(
+                factory = io.github.thiesi.chitchat.feature.account.SignInMethodsViewModel.factory((application as ChitChatApplication).accounts))
             val receivedImages: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel = viewModel(
                 factory = io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel.factory(application,
                     (application as ChitChatApplication).sessions.state, (application as ChitChatApplication).attachmentDownloads,
@@ -136,10 +138,11 @@ class MainActivity : ComponentActivity() {
             ChitChatApp(model, auth, account, rooms, conversations, directInbox = directInbox, directThread = directThread, messageTargets = targets,
                 realtime = (application as ChitChatApplication).realtime, typingPreferences = typing, ignores = ignores,
                 notifications = notifications, search = search, profiles = profiles, completion = completion, pushSettings = pushSettings, pushPhone = pushPhone,
-                pushTaps = pushTaps.taps, policies = policies, guidelines = guidelines, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, twoStep = twoStep, usernames = usernames, receivedImages = receivedImages, rulesUpdate = rulesUpdate,
+                pushTaps = pushTaps.taps, policies = policies, guidelines = guidelines, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, signInMethods = signInMethods, twoStep = twoStep, usernames = usernames, receivedImages = receivedImages, rulesUpdate = rulesUpdate,
                 accountDeletion = accountDeletion,
                 // Server prefill P1: the process's pending link (from LinkEntryActivity) and its UI state.
                 serverLinks = (application as ChitChatApplication).serverLinks,
+                browserReturns = (application as ChitChatApplication).browserReturns,
                 // Server prefill P2: the Play referrer, read once on first launch, into the same pending link.
                 referrer = (application as ChitChatApplication).referrerPrefill,
                 linkUi = viewModel<io.github.thiesi.chitchat.app.ServerLinkViewModel>(),
