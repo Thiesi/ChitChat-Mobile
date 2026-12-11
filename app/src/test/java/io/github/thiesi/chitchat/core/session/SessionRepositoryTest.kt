@@ -3887,7 +3887,7 @@ class SessionRepositoryTest {
         val required = checkNotNull(sessions.state.value.requiredUsername)
         assertEquals("It was reported.", required.reason); assertTrue(required.previousSignsIn)
         assertEquals("member-k7q2xm", sessions.state.value.user?.username)
-        assertFalse("The moderator's text is never printed", sessions.state.value.toString().contains("reported"))
+        assertFalse("The moderator's text is never printed", sessions.state.value.toString().contains("It was reported"))
         for (change in listOf("null", "{}", """{"required":"true","reason":"x"}""", """{"required":false,"reason":"x"}""", "[]")) {
             server.enqueue(json(bootstrapBody(user.dropLast(1) + ""","username_change":$change}""", b))); sessions.refresh()
             assertNull(change, sessions.state.value.requiredUsername)

@@ -854,7 +854,7 @@
     <string name="places_unconfirmed">The server’s answer didn’t arrive. This is how the list looks now.</string>
     <string name="places_load_failed">Couldn’t load where you’re signed in.</string>
     <string name="places_try_again">Try again</string>
-    <string name="places_limit">%1$s remembers up to %2$d sign-ins. A new one can sign out the one you’ve used least recently.</string>
+    <string name="places_limit">%1$s remembers a limited number of sign-ins (%2$d). A new one can sign out the one you’ve used least recently.</string>
 
     <!-- Two-step sign-in (account-security.md, docs/milestones/two-step-sign-in.md). -->
     <string name="two_step_title">Two-step sign-in</string>
