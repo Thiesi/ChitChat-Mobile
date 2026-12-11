@@ -252,6 +252,10 @@ internal class BrowserExchangeRequest(
 @Serializable
 internal class BrowserCancelRequest(@SerialName("transaction_id") val transaction: String)
 
+/** `POST account/identities/unlink.php`. */
+@Serializable
+internal class DisconnectRequest(val provider: String)
+
 @Serializable
 internal class BrowserExchangeHead(val outcome: String, val purpose: String, @SerialName("csrf_token") val csrfToken: String)
 

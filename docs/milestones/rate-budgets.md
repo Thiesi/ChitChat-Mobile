@@ -287,5 +287,7 @@ row 7 and the session-wide wait:
 - `mfa/step-up-totp.php` (#436): `totp_verification_ip`, `totp_verification` and `mfa_assertion`, three policies
   (`TotpService.php:218–219`, `:178` at b2791a0), so its 429 keeps the session-wide path.
 - `guest_room_send`: guests are M7.
+- Since [sign-in methods](sign-in-methods.md), `NATIVE_AUTH_START` (`native_auth_start`, `NativeAuthTransactions.php:60–61`) covers the
+  starts of a signed-in account; its 429, and the exchange's, stay with the step they belong to.
 - No client exists for moderation and admin, `application_icon_update`
   or `policy_preview`.

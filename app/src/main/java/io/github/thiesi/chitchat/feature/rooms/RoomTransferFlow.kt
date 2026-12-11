@@ -3,6 +3,9 @@ package io.github.thiesi.chitchat.feature.rooms
 import io.github.thiesi.chitchat.core.account.AccountAccess
 import io.github.thiesi.chitchat.core.account.AccountOperations
 import io.github.thiesi.chitchat.core.account.allowedBy
+import io.github.thiesi.chitchat.core.account.holdsDialog
+import io.github.thiesi.chitchat.core.account.prove
+import io.github.thiesi.chitchat.core.account.refusesProof
 import io.github.thiesi.chitchat.core.account.VerificationMethods
 import io.github.thiesi.chitchat.core.account.withStepUp
 import io.github.thiesi.chitchat.core.network.ApiFailure
@@ -277,17 +280,13 @@ internal class RoomTransferFlow(
         val current = access ?: return
         val waiting = gate ?: return
         val methods = value.methods ?: return
-        if (value.verificationBusy || secret.isEmpty() || !proof.allowedBy(methods)) return
+        if (value.verificationBusy || verification?.isActive == true || secret.isEmpty() || !proof.allowedBy(methods)) return
         val attempt = sequence
         val expected = identity()
-        mutable.value = value.copy(verificationBusy = true, error = null)
+        mutable.value = value.copy(verificationBusy = proof.holdsDialog, error = null)
         verification = scope.launch {
             try {
-                when (proof) {
-                    io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE -> current.verifyRecovery(secret)
-                    io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD -> current.verifyPassword(secret)
-                    io.github.thiesi.chitchat.core.account.StepUpProof.TOTP -> current.verifyTotp(secret)
-                }
+                current.prove(secret, proof)
                 current.ensureCurrent()
                 if (!current(attempt, expected)) return@launch
                 mutable.value = mutable.value?.copy(methods = null, verificationBusy = false)
@@ -295,8 +294,7 @@ internal class RoomTransferFlow(
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: ApiFailure) {
                 if (!current(attempt, expected)) return@launch
-                if (failure.code == "step_up_invalid_credentials" || failure.code == "invalid_recovery_code" ||
-                    failure.code == "invalid_totp")
+                if (failure.refusesProof(proof))
                     mutable.value = mutable.value?.copy(error = failure, verificationBusy = false)
                 // #436: definite; the authenticator isn't offered again in this dialog, the other choices remain.
                 else if (proof == io.github.thiesi.chitchat.core.account.StepUpProof.TOTP && failure.isTotpUnavailable())
