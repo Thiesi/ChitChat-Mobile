@@ -15,6 +15,9 @@ conversation bar.
   and 500 remembered answers. It asks again after ten minutes with the ETag, after one minute when it failed, and only when a
   place shows. Nothing is timed. Nothing starts offline, during a rate wait, or while the session refreshes or needs
   attention; what's on screen catches up afterwards. A changed session, account or server drops everything.
+- A 429 or 503, whether from the server or a proxy in front of it, pauses every picture for as long as it says (at least a
+  minute). It sets no session-wide wait: a missing picture must never hold up a message. This is the one exception to
+  [rate-budgets.md](rate-budgets.md). A 401 or a redirect ends the session as everywhere.
 - A failure says nothing and keeps what shows. The reply is bounded (1 MiB, 512 pixels a side), must be an image, and a
   redirect is never followed.
 - A profile that was just read decides: its `avatar_version` replaces an older picture, and null removes it at once.
