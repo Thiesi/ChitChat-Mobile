@@ -166,6 +166,15 @@ internal class PasswordRequest(val username: String, val password: String)
 @Serializable
 internal class RecoveryRequest(@SerialName("recovery_code") val code: String)
 
+/** #436: the authenticator code for login-totp, step-up-totp and the reset's mfa-totp (totp.md). Never printed. */
+@Serializable
+internal class TotpRequest(val code: String) {
+    override fun toString() = "TotpRequest(redacted)"
+}
+
+/** The MFA methods this app can complete (#436): a pending 202 must list at least one. Passkeys wait for B1. */
+internal val SUPPORTED_MFA_METHODS = setOf("recovery_code", "totp")
+
 @Serializable
 internal class ErrorEnvelope(val error: ServerError)
 
@@ -201,6 +210,13 @@ class ApiFailure(
      */
     val sessionBusy: Boolean = false,
 ) : java.io.IOException(kind.name)
+
+/**
+ * #436 (TL condition 1): exactly `503 totp_unavailable` (TotpCipher.php:62, thrown inside the rolled-back verification),
+ * a definite refusal of the authenticator only. No wait, no refresh flag and never an uncertain write; any other 503
+ * keeps its existing handling.
+ */
+fun ApiFailure.isTotpUnavailable(): Boolean = status == 503 && code == "totp_unavailable"
 
 internal fun requireValidCsrf(value: String) {
     if (!value.matches(Regex("[0-9a-fA-F]{64}"))) throw ApiFailure(FailureKind.INCOMPATIBLE)

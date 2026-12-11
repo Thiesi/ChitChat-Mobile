@@ -142,8 +142,32 @@ class RecoveryKeyViewModelTest {
     @Test fun stepUpRetriesOnce() = runTest(dispatcher) {
         fake.stepUp = true; advanceUntilIdle()
         model.request(); advanceUntilIdle()
-        model.verify("fixture password", false); advanceUntilIdle()
+        model.verify("fixture password", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); advanceUntilIdle()
         assertEquals(2, fake.posts)
+        assertNotNull(model.state.value.shown)
+    }
+
+    @Test fun issue436AnAuthenticatorCodeVerifiesAndAWrongOrUnavailableOneKeepsTheDialog() = runTest(dispatcher) {
+        val totp = io.github.thiesi.chitchat.core.account.StepUpProof.TOTP
+        fake.stepUp = true; fake.methods = VerificationMethods(true, false, 2, totpUsable = true); advanceUntilIdle()
+        model.request(); advanceUntilIdle()
+        fake.totpFailure = ApiFailure(FailureKind.HTTP, 403, "invalid_totp")
+        model.verify("111111", totp); advanceUntilIdle()
+        assertEquals(RecoveryKeyStage.VERIFYING, model.state.value.stage)
+        assertEquals("invalid_totp", model.state.value.error?.code)
+        fake.totpFailure = ApiFailure(FailureKind.HTTP, 503, "totp_unavailable")
+        model.verify("222222", totp); advanceUntilIdle()
+        assertEquals(RecoveryKeyStage.VERIFYING, model.state.value.stage)
+        assertFalse(model.state.value.methods!!.totpUsable)
+        model.verify("333333", totp); advanceUntilIdle()
+        assertEquals("Not offered again", 2, fake.totps)
+        assertEquals("The 403 only, never resent", 1, fake.posts)
+        model.cancelVerification(); advanceUntilIdle()
+        fake.totpFailure = null; fake.methods = VerificationMethods(true, false, 2, totpUsable = true)
+        model.request(); advanceUntilIdle()
+        model.verify("444444", totp); advanceUntilIdle()
+        assertEquals(3, fake.totps)
+        assertEquals("The 403 and one retry", 3, fake.posts)
         assertNotNull(model.state.value.shown)
     }
 
@@ -190,14 +214,18 @@ class RecoveryKeyViewModelTest {
         var cancelled = false
         var stepUp = false
         var verified = false
+        var methods = VerificationMethods(false, true, 8)
+        var totps = 0
+        var totpFailure: ApiFailure? = null
         var failure: ApiFailure? = null
         var reread: RecoveryKeyStatus? = null
         var rereadHold: CompletableDeferred<Unit>? = null
         override suspend fun open(): AccountAccess = object : AccountAccess {
             override fun ensureCurrent() = Unit
             override suspend fun export() = error("No export here")
-            override suspend fun verificationMethods() = VerificationMethods(false, true, 8)
+            override suspend fun verificationMethods() = methods
             override suspend fun verifyPassword(password: String) { verified = true }
+            override suspend fun verifyTotp(code: String) { totps++; totpFailure?.let { throw it }; verified = true }
             override suspend fun verifyRecovery(code: String) = error("No recovery code here")
             override suspend fun createRecoveryKey(): CreatedRecoveryKey {
                 posts++

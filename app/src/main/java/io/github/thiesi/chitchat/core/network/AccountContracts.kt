@@ -9,7 +9,20 @@ import kotlinx.serialization.json.JsonObject
 internal class MfaStatusReply(val mfa: MfaStatus)
 
 @Serializable
-internal class MfaStatus(val enabled: Boolean, @SerialName("recovery_codes_remaining") val remaining: Int)
+internal class MfaStatus(
+    val enabled: Boolean,
+    @SerialName("recovery_codes_remaining") val remaining: Int,
+    /** #436: `totp {enabled, available, …}` (totp.md); read through [totpUsable], presence-gated. */
+    val totp: kotlinx.serialization.json.JsonElement? = null,
+) {
+    /** Usable for step-up only when both are the JSON literal true; missing or malformed is not usable, never an error. */
+    val totpUsable: Boolean get() {
+        val fields = totp as? JsonObject ?: return false
+        fun strictTrue(name: String) = (fields[name] as? kotlinx.serialization.json.JsonPrimitive)
+            ?.takeIf { !it.isString }?.content == "true"
+        return strictTrue("enabled") && strictTrue("available")
+    }
+}
 
 @Serializable
 internal class IdentityMethodsReply(@SerialName("has_password") val hasPassword: Boolean)
@@ -41,6 +54,10 @@ internal class PasswordStepUpReply(@SerialName("privileged_step_up") val status:
 
 @Serializable
 internal class StepUpSecurity(@SerialName("privileged_step_up") val status: StepUpStatus)
+
+/** #436: `mfa/step-up-totp.php` answers `{security: {privileged_step_up}}` with no count. */
+@Serializable
+internal class TotpStepUpReply(val security: StepUpSecurity)
 
 @Serializable
 internal class RecoveryStepUpReply(val security: StepUpSecurity, @SerialName("recovery_codes_remaining") val remaining: Int)

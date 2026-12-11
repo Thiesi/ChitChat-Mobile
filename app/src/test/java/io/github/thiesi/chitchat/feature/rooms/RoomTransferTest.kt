@@ -112,8 +112,31 @@ class RoomTransferTest {
         ownership.stepUpFirst = true; open(); pick()
         model.confirmTransfer(); runCurrent()
         assertNotNull("The shared step-up prompt shows", transfer?.methods)
-        model.verifyTransfer("fixture-password", false); runCurrent()
+        model.verifyTransfer("fixture-password", io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD); runCurrent()
         assertEquals("One definite step-up refusal, then exactly one more POST", listOf(8L, 8L), ownership.transfers)
+        assertEquals(TransferOutcome.SUCCESS, transfer?.outcome)
+    }
+
+    @Test fun issue436TheAuthenticatorVerifiesTheTransferAndAnUnavailableOneStaysInTheDialog() = runTest(dispatcher) {
+        val totp = io.github.thiesi.chitchat.core.account.StepUpProof.TOTP
+        account.methods = VerificationMethods(true, false, 0, totpUsable = true)
+        ownership.stepUpFirst = true; open(); pick()
+        model.confirmTransfer(); runCurrent()
+        account.totpFailure = ApiFailure(FailureKind.HTTP, 503, "totp_unavailable")
+        model.verifyTransfer("111111", totp); runCurrent()
+        assertNotNull("The prompt stays", transfer?.methods)
+        assertFalse(transfer!!.methods!!.totpUsable)
+        model.verifyTransfer("222222", totp); runCurrent()
+        assertEquals("Not offered again", listOf("111111"), account.totps)
+        assertEquals("Nothing resent", listOf(8L), ownership.transfers)
+        model.cancelTransferVerification(); runCurrent()
+        account.totpFailure = null; ownership.stepUpFirst = true
+        model.chooseTransferTarget(transfer!!.candidates.first { it.id == 8L }); runCurrent() // The kept choice, confirmed again.
+        assertTrue(transfer!!.confirming)
+        model.confirmTransfer(); runCurrent()
+        model.verifyTransfer("333333", totp); runCurrent()
+        assertEquals(listOf("111111", "333333"), account.totps)
+        assertEquals(listOf(8L, 8L, 8L), ownership.transfers)
         assertEquals(TransferOutcome.SUCCESS, transfer?.outcome)
     }
 
@@ -256,10 +279,14 @@ class RoomTransferTest {
 
     private class Account : AccountOperations {
         override val session = MutableStateFlow(SessionState())
+        var methods = VerificationMethods(false, true, 0)
+        val totps = mutableListOf<String>()
+        var totpFailure: ApiFailure? = null
         override suspend fun open(): AccountAccess = object : AccountAccess {
             override fun ensureCurrent() = Unit
             override suspend fun export() = PersonalExport(ByteArray(0))
-            override suspend fun verificationMethods() = VerificationMethods(false, true, 0)
+            override suspend fun verificationMethods() = methods
+            override suspend fun verifyTotp(code: String) { totps += code; totpFailure?.let { throw it } }
             override suspend fun verifyPassword(password: String) = Unit
             override suspend fun createRecoveryKey(): io.github.thiesi.chitchat.core.account.CreatedRecoveryKey = error("No recovery key in this fixture")
             override suspend fun verifyRecovery(code: String) = 0

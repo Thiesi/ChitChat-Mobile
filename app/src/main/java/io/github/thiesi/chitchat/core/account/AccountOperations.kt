@@ -4,7 +4,19 @@ import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.flow.StateFlow
 
-data class VerificationMethods(val mfaEnabled: Boolean, val hasPassword: Boolean, val recoveryCodesRemaining: Int)
+/** [totpUsable] (#436): MFA is on and the status's `totp.enabled` and `totp.available` are both true. */
+data class VerificationMethods(val mfaEnabled: Boolean, val hasPassword: Boolean, val recoveryCodesRemaining: Int,
+    val totpUsable: Boolean = false)
+
+/** The step-up dialog's proof (#436). PASSWORD and RECOVERY_CODE keep their pre-#436 calls and checks. */
+enum class StepUpProof { PASSWORD, RECOVERY_CODE, TOTP }
+
+/** Whether [methods] allow [proof] at all; a VM refuses (sends nothing) otherwise. */
+fun StepUpProof.allowedBy(methods: VerificationMethods): Boolean = when (this) {
+    StepUpProof.PASSWORD -> !methods.mfaEnabled && methods.hasPassword
+    StepUpProof.RECOVERY_CODE -> methods.mfaEnabled && methods.recoveryCodesRemaining > 0
+    StepUpProof.TOTP -> methods.mfaEnabled && methods.totpUsable
+}
 
 /** Message contents never enter UI state, saved state, logs or an app-owned disk file. */
 class PersonalExport(val bytes: ByteArray)
@@ -15,6 +27,8 @@ interface AccountAccess {
     suspend fun verificationMethods(): VerificationMethods
     suspend fun verifyPassword(password: String)
     suspend fun verifyRecovery(code: String): Int
+    /** #436: one `mfa/step-up-totp.php` POST, never resent; unmapped (three rate policies), so a 429 is session-wide. */
+    suspend fun verifyTotp(code: String): Unit = error("Not supported by this fixture")
     /** One `account/recovery-key.php` POST; the confirmed date reaches the session state, the key only the caller. */
     suspend fun createRecoveryKey(): CreatedRecoveryKey
     /**

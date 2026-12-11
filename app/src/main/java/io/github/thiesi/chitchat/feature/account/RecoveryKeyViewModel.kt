@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.thiesi.chitchat.core.account.AccountAccess
 import io.github.thiesi.chitchat.core.account.AccountOperations
+import io.github.thiesi.chitchat.core.account.allowedBy
 import io.github.thiesi.chitchat.core.account.RecoveryKey
 import io.github.thiesi.chitchat.core.account.RecoveryKeyResult
 import io.github.thiesi.chitchat.core.account.RecoveryKeyStatus
@@ -15,6 +16,7 @@ import io.github.thiesi.chitchat.core.account.VerificationMethods
 import io.github.thiesi.chitchat.core.account.requestRecoveryKey
 import io.github.thiesi.chitchat.core.account.unknownResolution
 import io.github.thiesi.chitchat.core.network.ApiFailure
+import io.github.thiesi.chitchat.core.network.isTotpUnavailable
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.CancellationException
@@ -136,18 +138,21 @@ class RecoveryKeyViewModel(private val operations: AccountOperations) : ViewMode
     }
 
     /** The step-up dialog's Verify: the same rules as the export (AccountViewModel). */
-    fun verify(secret: String, recovery: Boolean) {
+    fun verify(secret: String, proof: io.github.thiesi.chitchat.core.account.StepUpProof) {
         val current = access ?: return
         val waiting = gate ?: return
         val methods = mutable.value.methods ?: return
         if (mutable.value.stage != RecoveryKeyStage.VERIFYING || mutable.value.verificationBusy || secret.isEmpty() ||
-            (recovery && (!methods.mfaEnabled || methods.recoveryCodesRemaining == 0)) ||
-            (!recovery && (methods.mfaEnabled || !methods.hasPassword))) return
+            !proof.allowedBy(methods)) return
         val attempt = sequence
         mutable.value = mutable.value.copy(verificationBusy = true, error = null)
         verification = viewModelScope.launch {
             try {
-                if (recovery) current.verifyRecovery(secret) else current.verifyPassword(secret)
+                when (proof) {
+                    io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE -> current.verifyRecovery(secret)
+                    io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD -> current.verifyPassword(secret)
+                    io.github.thiesi.chitchat.core.account.StepUpProof.TOTP -> current.verifyTotp(secret)
+                }
                 current.ensureCurrent()
                 if (sequence == attempt) {
                     mutable.value = mutable.value.copy(stage = RecoveryKeyStage.RUNNING, methods = null, verificationBusy = false)
@@ -156,10 +161,14 @@ class RecoveryKeyViewModel(private val operations: AccountOperations) : ViewMode
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: ApiFailure) {
                 if (sequence != attempt) return@launch
-                when (failure.code) {
-                    "step_up_invalid_credentials", "invalid_recovery_code" ->
+                when {
+                    failure.code in setOf("step_up_invalid_credentials", "invalid_recovery_code", "invalid_totp") ->
                         mutable.value = mutable.value.copy(error = failure, verificationBusy = false)
-                    "passkey_step_up_required" -> try {
+                    // #436: definite; the authenticator isn't offered again in this dialog, the other choices remain.
+                    proof == io.github.thiesi.chitchat.core.account.StepUpProof.TOTP && failure.isTotpUnavailable() ->
+                        mutable.value = mutable.value.copy(methods = methods.copy(totpUsable = false), error = failure,
+                            verificationBusy = false)
+                    failure.code == "passkey_step_up_required" -> try {
                         val fresh = current.verificationMethods().copy(mfaEnabled = true)
                         if (sequence == attempt) mutable.value = mutable.value.copy(methods = fresh, error = null, verificationBusy = false)
                     } catch (next: ApiFailure) { waiting.completeExceptionally(next) }

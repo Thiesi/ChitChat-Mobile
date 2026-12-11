@@ -3368,6 +3368,233 @@ class SessionRepositoryTest {
         } finally { Dispatchers.resetMain() }
     }
 
+    // --- #436: authenticator codes (TOTP) at the pending sign-in and the pending reset (T1, protocol and state) ---
+    // HTTP/1.1 fixtures, as both servers speak it (ops); each POST is asserted once and never resent.
+    private fun totpPending(methods: String = "[\"passkey\",\"recovery_code\",\"totp\"]") =
+        json("""{"csrf_token":"$b","mfa_required":true,"methods":$methods}""", 202, "SITE=pending; Secure; HttpOnly; Path=/")
+    private suspend fun pendingSignIn(methods: String = "[\"passkey\",\"recovery_code\",\"totp\"]") {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        anonymous()
+        server.enqueue(totpPending(methods)); sessions.signIn("Alice", "fixture-password"); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals(SessionPhase.PENDING_MFA, sessions.state.value.phase)
+    }
+    private fun lostResponse() = MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+
+    @Test fun issue436APendingSignInKeepsOnlyMethodNamesItCanCompleteAndItsCodeSignsIn() = runTest {
+        pendingSignIn("[\"passkey\",\"recovery_code\",\"totp\",\"future_method\"]")
+        assertEquals(PendingMfa(setOf("recovery_code", "totp")), sessions.state.value.pendingMfa)
+        assertTrue(sessions.state.value.pendingMfa!!.totpOffered)
+        assertNull("A pending sign-in is never saved", vault.saved)
+        server.enqueue(json("""{"csrf_token":"$c","user":$user,"mfa_method":"totp","restored":false}""", cookie = "SITE=completed; Secure; HttpOnly; Path=/"))
+        sessions.completeTotp("012345")
+        val request = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/mfa/login-totp.php", request.url.encodedPath)
+        assertEquals("""{"code":"012345"}""", request.body!!.utf8())
+        assertEquals(b, request.headers["X-CSRF-Token"])
+        assertEquals("SITE=pending", request.headers["Cookie"])
+        val state = sessions.state.value
+        assertEquals(SessionPhase.AUTHENTICATED, state.phase)
+        assertNull("Cleared once signed in", state.pendingMfa)
+        assertNull("login-totp returns no recovery-code count", state.recoveryCodesRemaining)
+        assertNotNull(vault.saved)
+    }
+
+    @Test fun issue436The202GateAcceptsAnyMethodTheAppCanCompleteAndOnlyThose() = runTest {
+        pendingSignIn("[\"totp\"]")
+        assertEquals(PendingMfa(setOf("totp")), sessions.state.value.pendingMfa)
+        // Guard: today's list (b2791a0 always sends both) is unchanged.
+        server.enqueue(json(bootstrapBody())); sessions.connect(address()); server.takeRequest(5, TimeUnit.SECONDS)
+        assertNull("A new connection drops the pending methods", sessions.state.value.pendingMfa)
+        server.enqueue(totpPending("[\"passkey\",\"recovery_code\"]")); sessions.signIn("Alice", "fixture-password")
+        server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals(SessionPhase.PENDING_MFA, sessions.state.value.phase)
+        assertEquals(PendingMfa(setOf("recovery_code")), sessions.state.value.pendingMfa)
+        assertFalse(sessions.state.value.pendingMfa!!.totpOffered)
+        // TL (1): a 202 listing nothing this app can complete stays INCOMPATIBLE.
+        server.enqueue(json(bootstrapBody())); sessions.connect(address()); server.takeRequest(5, TimeUnit.SECONDS)
+        server.enqueue(totpPending("[\"passkey\"]")); sessions.signIn("Alice", "fixture-password")
+        server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertEquals(FailureKind.INCOMPATIBLE, sessions.state.value.error?.kind)
+        assertNull(sessions.state.value.pendingMfa)
+    }
+
+    @Test fun issue436NoCodeIsSentUnlessThePendingSignInOffersTheAuthenticator() = runTest {
+        pendingSignIn("[\"passkey\",\"recovery_code\"]")
+        val before = server.requestCount
+        sessions.completeTotp("012345")
+        assertEquals(before, server.requestCount)
+        assertEquals(SessionPhase.PENDING_MFA, sessions.state.value.phase)
+    }
+
+    @Test fun issue436AWrongCodeKeepsThePendingSignInWithNoWaitAndExpiryEndsIt() = runTest {
+        pendingSignIn()
+        server.enqueue(error("invalid_totp", 403))
+        sessions.completeTotp("111111"); server.takeRequest(5, TimeUnit.SECONDS)
+        val state = sessions.state.value
+        assertEquals(SessionPhase.PENDING_MFA, state.phase)
+        assertEquals("invalid_totp", state.error?.code)
+        assertEquals(0L, state.retryAtMillis); assertFalse(state.refreshRequired)
+        assertTrue("Another code may follow", state.pendingMfa!!.totpOffered)
+        server.enqueue(error("mfa_login_expired", 401))
+        sessions.completeTotp("222222"); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals("As for a recovery code", SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertNull(sessions.state.value.pendingMfa)
+        assertNull(vault.saved)
+    }
+
+    @Test fun issue436AnUnavailableAuthenticatorIsDefiniteAndTheRecoveryCodeStaysUsableAtOnce() = runTest {
+        pendingSignIn()
+        server.enqueue(error("totp_unavailable", 503))
+        sessions.completeTotp("012345"); server.takeRequest(5, TimeUnit.SECONDS)
+        val state = sessions.state.value
+        assertEquals(SessionPhase.PENDING_MFA, state.phase)
+        assertEquals("totp_unavailable", state.error?.code)
+        assertEquals("No wait (TL condition 1)", 0L, state.retryAtMillis)
+        assertFalse("No refresh flag", state.refreshRequired)
+        assertEquals(PendingMfa(setOf("recovery_code", "totp"), totpUnavailable = true), state.pendingMfa)
+        val before = server.requestCount
+        sessions.completeTotp("012345")
+        assertEquals("Not offered again in this pending sign-in", before, server.requestCount)
+        server.enqueue(json("""{"csrf_token":"$c","user":$user,"recovery_codes_remaining":6}""", cookie = "SITE=completed; Secure; HttpOnly; Path=/"))
+        sessions.completeRecovery("UNUSED-FIXTURE-CODE")
+        assertEquals("/api/v1/mfa/login-recovery.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        assertEquals(6, sessions.state.value.recoveryCodesRemaining)
+    }
+
+    @Test fun issue436AnyOther503KeepsTodaysWait() = runTest {
+        for (code in listOf(null, "maintenance_lockdown", "service_unavailable")) {
+            pendingSignIn()
+            server.enqueue(if (code == null) MockResponse.Builder().code(503).body("Temporarily unavailable").build() else error(code, 503))
+            sessions.completeTotp("012345"); server.takeRequest(5, TimeUnit.SECONDS)
+            val state = sessions.state.value
+            assertEquals("$code: the existing 30 s wait", clock.now + 30_000, state.retryAtMillis)
+            assertFalse("$code: the authenticator is still offered", state.pendingMfa!!.totpUnavailable)
+            clock.now += 31_000
+        }
+    }
+
+    @Test fun issue436ALostAnswerIsNeverResent() = runTest {
+        pendingSignIn()
+        server.enqueue(lostResponse())
+        sessions.completeTotp("012345"); server.takeRequest(5, TimeUnit.SECONDS)
+        val state = sessions.state.value
+        assertEquals(SessionPhase.PENDING_MFA, state.phase)
+        assertTrue("Cancel and start again, as for a recovery code", state.refreshRequired)
+        val before = server.requestCount
+        sessions.completeTotp("012345"); sessions.completeTotp("654321")
+        assertEquals("Nothing more is sent", before, server.requestCount)
+    }
+
+    @Test fun issue436RestorationByAuthenticatorRequiresRestoredAsTheRecoveryCodeDoes() = runTest {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        // false first: its INCOMPATIBLE clears the vault, so the next connect starts anonymous again.
+        for (restored in listOf(false, true)) {
+            anonymous()
+            server.enqueue(json("""{"csrf_token":"$b","restored":false,"restoration_pending":true,"mfa_required":true,"methods":["passkey","recovery_code","totp"]}""", 202))
+            sessions.signIn("Alice", "fixture-password", restore = true)
+            assertEquals("/api/v1/account/restore.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+            assertEquals(AuthFlow.RESTORE, sessions.state.value.authFlow)
+            server.enqueue(json("""{"csrf_token":"$c","user":$user,"mfa_method":"totp","restored":$restored}""", cookie = "SITE=restored; Secure; HttpOnly; Path=/"))
+            sessions.completeTotp("012345")
+            assertEquals("/api/v1/mfa/login-totp.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+            if (restored) {
+                assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+                assertTrue(sessions.state.value.accountRestored)
+            } else {
+                assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+                assertEquals(FailureKind.INCOMPATIBLE, sessions.state.value.error?.kind)
+            }
+        }
+    }
+
+    @Test fun issue436SignOutDropsThePendingMethods() = runTest {
+        pendingSignIn()
+        server.enqueue(json("""{"status":"logged_out"}""")); sessions.signOut()
+        assertEquals(SessionPhase.SIGNED_OUT, sessions.state.value.phase)
+        assertNull(sessions.state.value.pendingMfa)
+    }
+
+    private suspend fun pendingReset(methods: String = "[\"passkey\",\"recovery_code\",\"totp\"]") {
+        server.protocols = listOf(okhttp3.Protocol.HTTP_1_1)
+        anonymous(); resetReady()
+        server.enqueue(json("""{"status":"pending_mfa","mfa_required":true,"csrf_token":"$b","methods":$methods}""", 202))
+        sessions.resetPassword("Alice", fixtureKey, "new fixture password"); server.takeRequest(5, TimeUnit.SECONDS)
+        assertNotNull(sessions.state.value.reset.pending)
+    }
+
+    @Test fun issue436APendingResetsAuthenticatorCodeCompletesIt() = runTest {
+        pendingReset()
+        server.enqueue(json("""{"status":"complete","user":$keyedUser,"csrf_token":"$c","recovery_key":"$fixtureKey"}""", cookie = "SITE=auth; Secure; HttpOnly; Path=/"))
+        sessions.completeResetTotp("012345")
+        val request = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("/api/v1/password-reset/mfa-totp.php", request.url.encodedPath)
+        assertEquals("""{"code":"012345"}""", request.body!!.utf8())
+        assertEquals(b, request.headers["X-CSRF-Token"])
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+        assertEquals(KeyOrigin, sessions.state.value.recoveryKeyOrigin)
+    }
+
+    @Test fun issue436APendingResetWithoutTheAuthenticatorSendsNoCode() = runTest {
+        pendingReset("[\"passkey\",\"recovery_code\"]")
+        val before = server.requestCount
+        sessions.completeResetTotp("012345")
+        assertEquals(before, server.requestCount)
+    }
+
+    @Test fun issue436AnUnavailableAuthenticatorKeepsThePendingResetAndItsRecoveryCode() = runTest {
+        pendingReset()
+        server.enqueue(error("totp_unavailable", 503))
+        sessions.completeResetTotp("012345"); server.takeRequest(5, TimeUnit.SECONDS)
+        val state = sessions.state.value
+        assertNull("Definite: not Unknown (TL condition 1)", state.reset.outcome)
+        assertTrue(state.reset.pending!!.totpUnavailable)
+        assertFalse("No refresh flag", state.refreshRequired)
+        assertEquals("No wait", 0L, state.retryAtMillis)
+        assertEquals("totp_unavailable", state.error?.code)
+        val before = server.requestCount
+        sessions.completeResetTotp("012345")
+        assertEquals("Not offered again for this pending reset", before, server.requestCount)
+        server.enqueue(json("""{"status":"complete","user":$keyedUser,"csrf_token":"$c","recovery_key":"$fixtureKey"}""", cookie = "SITE=auth; Secure; HttpOnly; Path=/"))
+        sessions.completeResetRecovery("code-1234")
+        assertEquals("/api/v1/password-reset/mfa-recovery.php", server.takeRequest(5, TimeUnit.SECONDS)!!.url.encodedPath)
+        assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+    }
+
+    @Test fun issue436AnyOther503OnTheResetStaysUncertain() = runTest {
+        for (code in listOf(null, "service_unavailable")) {
+            pendingReset()
+            server.enqueue(if (code == null) MockResponse.Builder().code(503).body("Temporarily unavailable").build() else error(code, 503))
+            sessions.completeResetTotp("012345"); server.takeRequest(5, TimeUnit.SECONDS)
+            assertEquals("$code: today's uncertain path", ResetOutcome.UNCERTAIN, sessions.state.value.reset.outcome)
+            assertNull(sessions.state.value.reset.pending)
+            clock.now += 31_000
+        }
+    }
+
+    @Test fun issue436AResetCodeIsRefusedExpiresOrIsLostButNeverResent() = runTest {
+        pendingReset()
+        server.enqueue(error("invalid_totp", 403))
+        sessions.completeResetTotp("111111"); server.takeRequest(5, TimeUnit.SECONDS)
+        assertNotNull("A wrong code keeps the pending reset", sessions.state.value.reset.pending)
+        assertEquals("invalid_totp", sessions.state.value.error?.code)
+        server.enqueue(error("reset_not_pending", 409))
+        sessions.completeResetTotp("222222"); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals(ResetOutcome.EXPIRED, sessions.state.value.reset.outcome)
+        assertNull(sessions.state.value.reset.pending)
+        server.enqueue(challenge()); sessions.prepareReset(); server.takeRequest(5, TimeUnit.SECONDS)
+        server.enqueue(json("""{"status":"pending_mfa","mfa_required":true,"csrf_token":"$c","methods":["recovery_code","totp"]}""", 202))
+        sessions.resetPassword("Alice", fixtureKey, "new fixture password"); server.takeRequest(5, TimeUnit.SECONDS)
+        server.enqueue(lostResponse())
+        sessions.completeResetTotp("333333"); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals(ResetOutcome.UNCERTAIN, sessions.state.value.reset.outcome)
+        val before = server.requestCount
+        sessions.completeResetTotp("333333")
+        assertEquals("Never resent", before, server.requestCount)
+    }
+
     private class MemoryVault : SessionVault {
         var saved: SavedSession? = null
         var failWrites = false

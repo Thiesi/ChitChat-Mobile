@@ -93,8 +93,9 @@ native consumers remain separate. Native passkeys (#145) and browser handoff (#1
 are **not in v3.5.0**; they belong to the next release.
 
 Released v3.6.0 adds #211; released v3.7.0 completes batch5 with #205 signed-in sessions,
-#233 SSE revocation and #204 TOTP. Their native consumers (sessions list, TOTP, explicit
-`session_revoked` copy) remain a later slice. Migration 0051 signs every existing login out
+#233 SSE revocation and #204 TOTP. Their native consumers (sessions list, explicit
+`session_revoked` copy) remain a later slice; the TOTP proof is #436 (T1 protocol and state, T2 screens; enrollment stays
+web-only). Migration 0051 signs every existing login out
 once after deployment, app logins included; that is expected, not a client defect. The client
 identifies itself with User-Agent `ChitChat-Mobile/<versionName> (Android <release>)` on every
 `SessionHttp` request, including the event stream, and sends no device model.

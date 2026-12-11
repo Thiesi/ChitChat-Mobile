@@ -219,6 +219,10 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     suspend fun resetMfaRecovery(code: String, csrf: String): AuthReply =
         completedReset(request("password-reset/mfa-recovery.php", apiJson.encodeToString(ResetCodeRequest(code)), csrf).require200())
 
+    /** #436: the pending reset's authenticator code (`mfa-totp.php`, field `code`). Never resent. */
+    suspend fun resetMfaTotp(code: String, csrf: String): AuthReply =
+        completedReset(request("password-reset/mfa-totp.php", apiJson.encodeToString(TotpRequest(code)), csrf).require200())
+
     /** `cancel.php`: only an acknowledged `cancelled` means nothing changed. Returns the new CSRF token. */
     suspend fun cancelReset(csrf: String): String {
         val reply = decode<ResetCancelReply>(request("password-reset/cancel.php", "{}", csrf).require200())
@@ -257,6 +261,10 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
 
     suspend fun recovery(code: String, csrf: String): AuthReply =
         auth("mfa/login-recovery.php", apiJson.encodeToString(RecoveryRequest(code)), csrf, allowPending = false)
+
+    /** #436: the pending sign-in's or restoration's authenticator code (`mfa/login-totp.php`). One POST, never resent. */
+    suspend fun totp(code: String, csrf: String): AuthReply =
+        auth("mfa/login-totp.php", apiJson.encodeToString(TotpRequest(code)), csrf, allowPending = false)
 
     suspend fun setTypingPreference(shared: Boolean, csrf: String): Boolean =
         decode<TypingPreferenceReply>(request("account/typing.php",
@@ -369,7 +377,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         if (mfa.remaining !in 0..100) throw ApiFailure(FailureKind.INCOMPATIBLE)
         // Do not guess that an external-identity account has a usable password.
         val identities = decode<IdentityMethodsReply>(request("account/identities/list.php").require200())
-        return VerificationMethods(mfa.enabled, identities.hasPassword, mfa.remaining)
+        return VerificationMethods(mfa.enabled, identities.hasPassword, mfa.remaining, totpUsable = mfa.enabled && mfa.totpUsable)
     }
 
     suspend fun verifyPassword(password: String, csrf: String) {
@@ -384,6 +392,13 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         requireActiveStepUp(reply.security.status, "recovery_code")
         if (reply.remaining !in 0..100) throw ApiFailure(FailureKind.INCOMPATIBLE)
         return reply.remaining
+    }
+
+    /** #436: one `mfa/step-up-totp.php` POST, never resent; only an active step-up with method "totp" counts. */
+    suspend fun verifyTotp(code: String, csrf: String) {
+        val reply = decode<TotpStepUpReply>(request("mfa/step-up-totp.php",
+            apiJson.encodeToString(TotpRequest(code)), csrf).require200())
+        requireActiveStepUp(reply.security.status, "totp")
     }
 
     /**
@@ -777,7 +792,8 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.registrationRecoveryKey = io.github.thiesi.chitchat.core.account.registrationRecoveryKey(raw.body)
         requireValidCsrf(reply.csrfToken)
         if (raw.status == 202) {
-            if (!allowPending || !reply.mfaRequired || reply.user != null || "recovery_code" !in reply.methods) {
+            // #436: at least one method this app can complete; b2791a0 always lists recovery_code (MfaService.php:72).
+            if (!allowPending || !reply.mfaRequired || reply.user != null || reply.methods.none { it in SUPPORTED_MFA_METHODS }) {
                 throw ApiFailure(FailureKind.INCOMPATIBLE)
             }
         } else {

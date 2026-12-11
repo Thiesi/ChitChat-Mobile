@@ -24,6 +24,7 @@ internal class SessionAccountRepository(private val sessions: SessionRepository)
             override suspend fun closeAccount() = sessions.closeAccount(access)
             override suspend fun recoveryKeyAfterRefresh() = try { sessions.recoveryKeyAfterRefresh(access) }
                 catch (_: io.github.thiesi.chitchat.core.network.ApiFailure) { null }
+            override suspend fun verifyTotp(code: String) = sessions.authorized(access) { verifyTotp(code, access.csrf) }
             override suspend fun verifyRecovery(code: String): Int {
                 val remaining = sessions.authorized(access, RateBudget.MFA_RECOVERY) { verifyRecovery(code.trim(), access.csrf) }
                 sessions.recoveryConsumed(access, remaining)
