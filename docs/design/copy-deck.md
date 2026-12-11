@@ -85,7 +85,7 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 | `typing_preference_scope` | (long account-wide explanation) | Applies on all your devices, in rooms and direct messages. When it's off, nobody sees when you type, and you don't see when others type. | — (keep the bilateral meaning exactly) |
 | `typing_native_scope` | Native typing indicators work only while you view an eligible foreground conversation. Only your identity is signalled, never the text you type. | Typing shows only while a conversation is open on screen. Others see that you're typing, never what. | — |
 | `room_drafts_title` | Saved room drafts | Drafts | RoomDraftJourneyTest |
-| `room_drafts_count` | Saved room drafts (%1$d) | %1$d drafts waiting · Manage | — |
+| `room_drafts_count` (shipped) | Saved room drafts (%1$d) | Unsent drafts (%1$d) | — |
 | `room_drafts_scope` | (long memory-scope text) | Drafts stay in this app's memory only. Signing out or closing the app clears them. Discarding a draft doesn't unsend anything. | — |
 
 ## Transcript slice (transcript-restyle.md)
@@ -95,24 +95,24 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 | `conversation_ignored` (shipped) | Ignored message · Reveal temporarily | Message from someone you ignore · Show | ConversationJourneyTest |
 | `conversation_unread` (shipped) | Unread when you opened this room | New | — |
 | `dm_new_divider` (shipped as `conversation_unread`) | Unread when first loaded | New | — |
-| `conversation_jump_new` | New messages available — jump to latest | New messages ↓ | — |
+| `conversation_jump_new` (shipped) | New messages available — jump to latest | New messages: jump to latest | — |
 | `conversation_empty` (shipped) | No messages in this room yet. | It's quiet in here. Say something! | — |
 | `dm_empty` (shipped) | No retained messages with this person. | Say hello to {name}. | — |
 | `conversation_message` / `dm_message` | Message | Message {room} / Message {name} (placeholder) | CompletionJourneyTest, ConversationJourneyTest, DirectJourneyTest, NativeInputDialogJourneyTest (short literal: verify each) |
-| `conversation_cancelled` | Request cancelled. Your unsent draft is preserved. | Cancelled. Your text is still in the box. | — |
-| `conversation_muted` | Posting muted: %1$s. Until: %2$s. Refresh to check changes. | You can't post here right now: %1$s. Until %2$s. | — |
-| `conversation_membership` | Join this room from its room details before posting. | Join this room to post. | — |
-| `conversation_guest_readonly` | Guests may read this room but cannot post. | Guests can read this room but not post. | — |
+| `conversation_cancelled` (shipped) | Request cancelled. Your unsent draft is preserved. | Cancelled. Your text is still in the box. | — |
+| `conversation_muted` (shipped) | Posting muted: %1$s. Until: %2$s. Refresh to check changes. | You can't post here right now: %1$s. Until: %2$s. | — |
+| `conversation_membership` (shipped) | Join this room from its room details before posting. | Join this room to post. You can do that in the room list. | — |
+| `conversation_guest_readonly` (shipped) | Guests may read this room but cannot post. | Guests can read this room but not post. | — |
 | `conversation_unavailable` | This room or its history is unavailable, or your permission changed. Refresh to check access. | This room isn't available to you right now. Refresh to check. | — |
 | `conversation_send_room_unavailable` | (new) | **This room isn't available any more.** Your message wasn't sent. (`404 room_not_found` on a room send, ChitChat #326; a definite refusal with no retry, and the draft stays) | — |
 | `attachment_room_unavailable` | (new) | **This room isn't available any more.** Your file wasn't sent. (`404 room_not_found` on a room attachment upload, ChitChat #326; the caption and file stay) | — |
-| `conversation_read_failed` | Read acknowledgement could not be confirmed. Retry it or refresh; no message will be resent. | Couldn't mark this room as read. Try again; nothing will be resent. | — |
-| `conversation_retry_read` | Retry read acknowledgement | Mark as read again | — |
-| `conversation_anchor_unavailable` | Your previous position was removed from retained history. Showing the nearest available message. | That message is no longer kept. Showing the closest one. | — |
-| `conversation_window` | Showing a bounded contiguous history window. Newer messages were removed while loading older history; jump to latest to return. | Showing an earlier part of the conversation. Jump to latest to come back. | — |
-| `conversation_latest_reset` | Your previous position is outside the latest fetched page. The old range was replaced… | Showing the latest messages. Your earlier spot is no longer loaded. | — |
-| `conversation_range_unavailable` | This history range could not be synchronized within the app's bounded window… | Couldn't load this part of the conversation. Your place and draft are kept. Refresh, or jump to latest. | — |
-| `conversation_empty_range` / `dm_empty_range` | No messages remain in this range. Jump to latest to check for newer messages. | Nothing left here. Jump to latest for newer messages. | — |
+| `conversation_read_failed` (shipped) | Read acknowledgement could not be confirmed. Retry it or refresh; no message will be resent. | Couldn't mark this room as read. Try again; nothing will be sent twice. | — |
+| `conversation_retry_read` (shipped) | Retry read acknowledgement | Mark as read again | — |
+| `conversation_anchor_unavailable` (shipped) | Your previous position was removed from retained history. Showing the nearest available message. | That message is no longer kept. Showing the closest one. | — |
+| `conversation_window` (shipped) | Showing a bounded contiguous history window. Newer messages were removed while loading older history; jump to latest to return. | Showing an earlier part of the conversation. Jump to latest to come back. | — |
+| `conversation_latest_reset` (shipped) | Your previous position is outside the latest fetched page. The old range was replaced… | Showing the latest messages. Your earlier spot is no longer loaded. | — |
+| `conversation_range_unavailable` (shipped) | This history range could not be synchronized within the app's bounded window… | Couldn't load this part of the conversation. Your place and text are kept. Refresh, or jump to latest. | — |
+| `conversation_empty_range` / `dm_empty_range` (shipped) | No messages remain in this range. Jump to latest to check for newer messages. | Nothing left here. Jump to latest for newer messages. | — |
 | `conversation_pings_private` | Only pings you sent or received are shown. Pings are private attention signals, not room messages. Ignored senders are hidden. | Only pings you sent or received appear here. Pings are private nudges, not room messages. People you ignore are hidden. | — |
 | `message_copy_action` | Copy message | Copy text | — |
 | `message_actions_unavailable` | This message changed or is no longer available in this view. Close this menu and select it again. | This message changed. Close and select it again. | — |
@@ -163,19 +163,19 @@ change with them.
 |---|---|---|---|
 | `conversation_realtime` | Updates while the app is active. Refresh reconciles with the server. | (remove: nothing shows when live) | — |
 | `conversation_syncing` / `rooms_syncing` | Updating conversation… / Updating rooms… | Updating… | — |
-| `presence_warning` | Room presence will end soon due to inactivity. | You'll leave the room in {m:ss} because it's been quiet a while. | — |
+| `presence_warning` (shipped) | Room presence will end soon due to inactivity. | You'll leave the room soon because it's been quiet a while. | — |
 | `presence_remaining` | About %1$d seconds remaining. | (merged into `presence_warning`) | — |
-| `presence_expired` | Active room presence ended due to inactivity. Your draft and loaded history were kept. | You left the room after a quiet while. Your draft and the messages here are kept. | — |
-| `presence_inactive` | Room activity is paused. Enter the room to appear online and send messages. | You're not in the room yet. | — |
-| `presence_reading_only` | Reading without active room presence. | You're reading this room. | — |
-| `presence_failed` | Active room presence is unavailable. Refresh permissions or enter the room again. | Couldn't join the room. Try again. | — |
-| `presence_entering` | Entering room… | Joining… | — |
+| `presence_expired` (shipped) | Active room presence ended due to inactivity. Your draft and loaded history were kept. | You left the room after a quiet while. Your text and the messages here are kept. | — |
+| `presence_inactive` (shipped) | Room activity is paused. Enter the room to appear online and send messages. | You're not in the room yet. Enter it to show up and post. | — |
+| `presence_reading_only` (shipped) | Reading without active room presence. | You're reading this room | — |
+| `presence_failed` (shipped) | Active room presence is unavailable. Refresh permissions or enter the room again. | Couldn't enter the room. Try again. | — |
+| `presence_entering` (shipped) | Entering room… | Entering… | — |
 | `presence_enter` | Enter room | Join | — |
 | `presence_stay` | Stay in room | Stay | ConversationRealtimeJourneyTest |
-| `presence_list_stale` | The online list is updating or unavailable. | Who's here is updating… | ConversationRealtimeJourneyTest |
-| `presence_people_title` | People online in this room | Here now | — |
-| `presence_people` | %1$d people online | %1$d here | — |
-| `presence_nobody` | No active people were returned. | Nobody else is here right now. | — |
+| `presence_list_stale` (shipped) | The online list is updating or unavailable. | Who's here is updating… | ConversationRealtimeJourneyTest |
+| `presence_people_title` (shipped) | People online in this room | Here now | — |
+| `presence_people` (shipped) | %1$d people online | %1$d here | — |
+| `presence_nobody` (shipped) | No active people were returned. | Nobody else is here right now. | — |
 | `presence_guest` | %1$s · guest | (Guest pill, room-presence.md) | — |
 | `rooms_inactivity_value` (shipped) | Active presence expires after %1$d inactive seconds | People leave "here now" after %1$d seconds of quiet | — |
 
@@ -207,10 +207,10 @@ technical-lead sign-off, and the affected tests are listed.
 
 | Resource | Current (abridged) | Proposed | Why flagged | Tests |
 |---|---|---|---|---|
-| `conversation_uncertain` | The send may have succeeded. Your draft is preserved, but sending stays blocked… | Not sure your last message arrived. Your text is kept. Check history before sending again. | Unknown-send contract | — |
-| `conversation_allow_resend` / `dm_allow_duplicate` | Allow another send despite duplicate risk | Send again (inside the dialog "Send again? We checked and couldn't find it. Sending again may post it twice.") | Duplicate-risk consent | ConversationJourneyTest, DirectJourneyTest |
-| `conversation_duplicate_choice` | You accepted possible duplication. Nothing was resent automatically. | Okay. Nothing was resent; press Send when you're ready. | Consent outcome | — |
-| `dm_unknown` | Delivery is unknown. Check the latest history before deciding whether to send again; identical text is not proof… | Not sure your last message arrived. Check history before sending again. Matching text isn't proof either way. | Unknown-send contract | — |
+| `conversation_uncertain` (shipped) | The send may have succeeded. Your draft is preserved, but sending stays blocked… | Not sure your last message arrived. | Unknown-send contract | — |
+| `conversation_allow_resend` / `dm_allow_duplicate` (shipped) | Allow another send despite duplicate risk | Allow sending again | Duplicate-risk consent | ConversationJourneyTest, DirectJourneyTest |
+| `conversation_duplicate_choice` (shipped) | You accepted possible duplication. Nothing was resent automatically. | Okay. Nothing was sent; press Send when you're ready. | Consent outcome | — |
+| `dm_unknown` (shipped) | Delivery is unknown. Check the latest history before deciding whether to send again; identical text is not proof… | Not sure your last message arrived. | Unknown-send contract | — |
 | `room_draft_unknown` | Delivery was not confirmed. Check the room history explicitly before choosing another send. | Not sure this draft's last send arrived. Check the room history before sending again. | Unknown-send contract | — |
 | `conversation_network` / `dm_network` | The request could not be confirmed… No send is retried automatically. | Couldn't confirm with the server. Nothing was resent. Check your connection, then refresh. | No-replay statement | — |
 | `conversation_stale` | …it does not replay an interrupted send. | This may be out of date. Refresh to update it; refreshing never resends anything. | No-replay statement | — |
@@ -218,9 +218,9 @@ technical-lead sign-off, and the affected tests are listed.
 | `author_unconfirmed` / `reaction_unconfirmed` / `rooms_unconfirmed` / `notifications_unknown_read` / `typing_unconfirmed` / `ignore_unconfirmed` | (various "may have succeeded… will not be retried") | Pattern: "We're not sure your {change} went through. Check before choosing again; nothing is retried by itself." | Unknown-write contracts | TypingPreferenceJourneyTest (`typing_unconfirmed`) |
 | `typing_preference_unknown` | …unknown does not mean enabled. | We couldn't confirm this setting. Until we can, typing isn't treated as on. Refresh, or choose on or off. | Unknown is not consent | — |
 | `notifications_read_scope` / `notifications_all_body` | Reading a notification is separate from reading a chat… | Reading an item here doesn't mark the chat as read. / This also marks activity that isn't loaded yet or arrives meanwhile. It doesn't mark chats as read. | Read-scope disclosures | — |
-| `dm_read_policy` | Read confirmations apply to all unread messages from this person. This app refetches afterward and separately tracks arrivals… | ChitChat marks this conversation read only when the newest message is on your screen. That covers every message from this person, not just the ones you see. | Whole-peer read contract (M4a, M4b1/M4b2): visible proof only, whole conversation, no read-up-to point | — |
-| `dm_read_failed` | Read confirmation failed or is unknown. Retry only after checking current history; the server marks all unread messages… | Not sure this conversation was marked read. Check the latest messages, then try again. | Failed or unknown read is never retried automatically; the explicit try again follows a look at current history | — |
-| `dm_additional_read` | The server may have marked additional, unseen messages read. Check older history too. "New here" is local attention… | Messages you haven't seen here may have been marked read too, so check further up. "New here" is this app's own marker, not the server's unread count. | After the re-fetch, arrivals keep the separate local marker; no restored server count | — |
+| `dm_read_policy` (shipped) | Read confirmations apply to all unread messages from this person. This app refetches afterward and separately tracks arrivals… | This conversation is marked as read only when the newest message is on your screen. That covers every message from this person, not just the ones you see. | Whole-peer read contract (M4a, M4b1/M4b2): visible proof only, whole conversation, no read-up-to point | — |
+| `dm_read_failed` (shipped) | Read confirmation failed or is unknown. Retry only after checking current history; the server marks all unread messages… | Not sure this conversation was marked as read. Check the latest messages, then try again. | Failed or unknown read is never retried automatically; the explicit try again follows a look at current history | — |
+| `dm_additional_read` (shipped) | The server may have marked additional, unseen messages read. Check older history too. "New here" is local attention… | Messages you haven't seen here may have been marked as read too, so check further up. "New here" is this app's own marker, not the server's unread count. | After the re-fetch, arrivals keep the separate local marker; no restored server count | — |
 | `privacy_body`, `dm_privacy_short`, `dm_inspection`, `dm_no_inspection`, `dm_revision_review`, `dm_retained_edits`, `author_retention` | Non-E2EE, retention and inspection disclosures | **No change proposed**: wording matches the approved privacy policy | Disclosure contract | — |
 | `step_up_*`, `mfa_recovery_explanation`, `recovery_*`, `step_up_recovery_warning`, `registration_unknown`, `export_privacy`, `export_partial_warning` | Step-up, recovery and export disclosures | `step_up_title` is split into per-flow "Confirm it's you to …" titles (export your personal data / replace your recovery key / create your recovery key / transfer this room; delete your account comes with D2; see [per-flow step-up titles](../milestones/M2b-step-up-export.md#per-flow-step-up-titles)). `step_up_recovery_warning` and `step_up_retry_rejected`: TL-approved 2026-11-19, meaning unchanged: export-specific noun generalized. The remaining keys: **No change proposed** (the export network split, `exportError` and `network_error`, changes none of the listed keys) | Security contracts | — |
 
