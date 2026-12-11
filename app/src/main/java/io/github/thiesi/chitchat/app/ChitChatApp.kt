@@ -1100,7 +1100,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                 installation = installationLabel(session, server), host = server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty(),
                 username = session.user?.username.orEmpty(), onSaved = recoveryKeys::saved)
         }
-        if (codesOverlay != null) Box(Modifier.fillMaxSize()) {
+        if (codesOverlay != null && twoStep != null && twoStepUi != null) Box(Modifier.fillMaxSize()) {
             val server = state.settings.server?.value
             RecoveryCodesDisplay(codesOverlay, twoStepUi.codesReplaced, installationLabel(session, server),
                 host = server?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty(),
