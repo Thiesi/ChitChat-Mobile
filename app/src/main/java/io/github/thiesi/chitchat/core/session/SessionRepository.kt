@@ -2,6 +2,7 @@ package io.github.thiesi.chitchat.core.session
 
 import io.github.thiesi.chitchat.core.account.PasswordChange
 import io.github.thiesi.chitchat.core.account.PasswordChangedNotice
+import io.github.thiesi.chitchat.core.account.SignInRenewal
 import io.github.thiesi.chitchat.core.account.UsernameChoice
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.AuthReply
@@ -198,6 +199,8 @@ data class SessionState(
     val usernameRefusal: Long = 0,
     /** `capabilities.signed_in_sessions`: the server can list where the account is signed in. */
     val signInPlacesOffered: Boolean = false,
+    /** `capabilities.totp`: the server can set up an authenticator app for this account. */
+    val authenticatorOffered: Boolean = false,
     /**
      * A password change whose answer was lost: the new password may already be the right one. Memory only. It outlives the
      * ended session, so the sign-in form can say so, and ends with the next sign-in or a session read that still finds
@@ -911,6 +914,7 @@ class SessionRepository internal constructor(
                     reportedVersion = displayedServerVersion(reply.discovery?.version),
                     bootstrapSequence = mutable.value.bootstrapSequence + 1,
                     signInPlacesOffered = reply.signInPlacesOffered && reply.user != null && !reply.user.guest,
+                    authenticatorOffered = reply.authenticatorOffered && reply.user != null && !reply.user.guest,
                     requiredUsername = reply.requiredUsername.takeIf { reply.user != null && !reply.user.guest },
                     // The same sign-in still works, so a change whose answer was lost never happened.
                     passwordUnconfirmed = mutable.value.passwordUnconfirmed && reply.user == null,
@@ -1260,7 +1264,27 @@ class SessionRepository internal constructor(
      * When the answer is lost, one session read on the old client settles it: the old sign-in still works (not changed), or
      * the session ends with [SessionState.passwordUnconfirmed] set, or it stays unknown until the next read succeeds.
      */
-    internal suspend fun changePassword(access: SessionAccess, current: String, next: String): PasswordChange = withContext(NonCancellable) {
+    internal suspend fun changePassword(access: SessionAccess, current: String, next: String): PasswordChange =
+        when (val renewal = renewSignIn(access, setOf("invalid_current_password", "weak_password"), password = true) { changePassword(current, next, it) }) {
+            SignInRenewal.Renewed -> PasswordChange.Changed
+            SignInRenewal.NotChanged -> PasswordChange.NotChanged
+            SignInRenewal.Unknown -> PasswordChange.Unknown
+            is SignInRenewal.Refused -> when (renewal.failure.code) {
+                "invalid_current_password" -> PasswordChange.WrongCurrentPassword
+                "weak_password" -> PasswordChange.WeakPassword
+                else -> PasswordChange.Failed(renewal.failure)
+            }
+        }
+
+    /** `account/mfa/disable.php`; a `403 step_up_required` is thrown for `withStepUp` (nothing changed yet). */
+    internal suspend fun turnOffTwoStep(access: SessionAccess): SignInRenewal =
+        renewSignIn(access, setOf("step_up_required", "mfa_required_by_policy"), password = false) { turnOffTwoStep(it) }.also {
+            if (it is SignInRenewal.Refused && it.failure.code == "step_up_required") throw it.failure
+        }
+
+    /** [changePassword]'s exchange. [definite] refusals belong to the request and never touch the session. */
+    private suspend fun renewSignIn(access: SessionAccess, definite: Set<String>, password: Boolean,
+        send: suspend SessionHttp.(String) -> AuthReply): SignInRenewal = withContext(NonCancellable) {
         val marker = Any()
         val (active, fresh) = lock.withLock {
             ensureCurrent(access)
@@ -1284,17 +1308,16 @@ class SessionRepository internal constructor(
             read.csrfToken
         } catch (failure: ApiFailure) { return@withContext passwordNotSent(active, fresh, marker, failure) }
         val reply = try {
-            fresh.api.changePassword(current, next, csrf).also {
+            fresh.api.send(csrf).also {
                 if (it.user?.id != access.userId) throw ApiFailure(FailureKind.INCOMPATIBLE)
             }
         } catch (failure: ApiFailure) {
             // The server answers every refusal before it commits (AuthService::changePassword); anything else may have committed.
-            if (failure.status in 400..499) return@withContext when (failure.code) {
-                "invalid_current_password" -> PasswordChange.WrongCurrentPassword
-                "weak_password" -> PasswordChange.WeakPassword
-                else -> null
-            }?.also { passwordNotSent(active, fresh, marker, null) } ?: passwordNotSent(active, fresh, marker, failure)
-            return@withContext passwordUnknown(active, fresh, marker)
+            if (failure.status in 400..499) {
+                passwordNotSent(active, fresh, marker, failure.takeUnless { it.code in definite })
+                return@withContext SignInRenewal.Refused(failure)
+            }
+            return@withContext renewalUnknown(active, fresh, marker, password)
         }
         val bootstrap = lock.withLock {
             if (passwordMarker !== marker) return@withLock null // Signed out or connected elsewhere meanwhile.
@@ -1310,18 +1333,18 @@ class SessionRepository internal constructor(
             fresh.expectedUserId = reply.user!!.id
             mutable.value = SessionState(active.server, generation, SessionPhase.AUTHENTICATED, user = reply.user,
                 public = before.public, busy = true, installationName = before.installationName,
-                passwordChanged = PasswordChangedNotice(pushStopped))
+                passwordChanged = PasswordChangedNotice(pushStopped, twoStepOff = !password))
             persist(fresh, reply.user, finishOperation = false)
             launchBootstrap(fresh)
         }
         if (bootstrap == null) try { fresh.api.sendLogout(fresh.api.logoutRequest(reply.csrfToken)) } // Nobody holds the new sign-in.
             catch (_: ApiFailure) { } finally { fresh.api.close() }
         join(bootstrap)
-        PasswordChange.Changed
+        SignInRenewal.Renewed
     }
 
     /** Nothing changed: the old session carries on, or ends when [failure] says it's over. */
-    private suspend fun passwordNotSent(active: Runtime, fresh: Runtime, marker: Any, failure: ApiFailure?): PasswordChange {
+    private suspend fun passwordNotSent(active: Runtime, fresh: Runtime, marker: Any, failure: ApiFailure?): SignInRenewal {
         fresh.api.close()
         lock.withLock {
             if (passwordMarker === marker) passwordMarker = null
@@ -1332,25 +1355,25 @@ class SessionRepository internal constructor(
                         failure.kind == FailureKind.REDIRECT)) failLocked(active, failure)
             }
         }
-        return PasswordChange.Failed(failure ?: ApiFailure(FailureKind.HTTP))
+        return SignInRenewal.Refused(failure ?: ApiFailure(FailureKind.HTTP))
     }
 
-    private suspend fun passwordUnknown(active: Runtime, fresh: Runtime, marker: Any): PasswordChange {
+    private suspend fun renewalUnknown(active: Runtime, fresh: Runtime, marker: Any, password: Boolean): SignInRenewal {
         fresh.api.close()
         var before = 0L
         val check = lock.withLock {
-            if (passwordMarker !== marker) return PasswordChange.Unknown
+            if (passwordMarker !== marker) return SignInRenewal.Unknown
             passwordMarker = null
             before = mutable.value.bootstrapSequence
-            mutable.value = mutable.value.copy(passwordUnconfirmed = true)
-            if (runtime !== active) return PasswordChange.Unknown // Already ended; the sign-in form says the rest.
+            if (password) mutable.value = mutable.value.copy(passwordUnconfirmed = true)
+            if (runtime !== active) return SignInRenewal.Unknown // Already ended; the sign-in form says the rest.
             active.policyChanging = false
             launchBootstrap(active)
         }
         join(check)
         return lock.withLock {
-            if (runtime === active && mutable.value.bootstrapSequence > before && !mutable.value.passwordUnconfirmed) PasswordChange.NotChanged
-            else PasswordChange.Unknown
+            if (runtime === active && mutable.value.bootstrapSequence > before && !mutable.value.passwordUnconfirmed) SignInRenewal.NotChanged
+            else SignInRenewal.Unknown
         }
     }
 

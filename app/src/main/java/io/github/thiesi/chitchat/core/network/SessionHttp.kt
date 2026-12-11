@@ -164,6 +164,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.recoveryKey = io.github.thiesi.chitchat.core.account.userRecoveryKeyStatus(raw.body)
         reply.signInPlacesOffered = io.github.thiesi.chitchat.core.account.signInPlacesOffered(raw.body)
         reply.requiredUsername = io.github.thiesi.chitchat.core.account.requiredUsername(raw.body)
+        reply.authenticatorOffered = io.github.thiesi.chitchat.core.account.authenticatorOffered(raw.body)
         requireValidCsrf(reply.csrfToken)
         reply.user?.let(::requireValidUser)
         reply.ignoredUserIds?.let { incompatibleUnless(it.all { id -> id > 0 } && it.distinct().size == it.size) }
@@ -202,6 +203,38 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         incompatibleUnless(count >= 0)
         return count
     }
+
+    // Two-step sign-in (mfa.md, totp.md): one GET, and one POST each, never retried here.
+    suspend fun twoStepStatus(): io.github.thiesi.chitchat.core.account.TwoStepStatus =
+        io.github.thiesi.chitchat.core.account.twoStepStatus(request("account/mfa/status.php").require200().body)
+
+    suspend fun beginAuthenticator(csrf: String): io.github.thiesi.chitchat.core.account.AuthenticatorSetup =
+        io.github.thiesi.chitchat.core.account.authenticatorSetup(request("account/mfa/totp/begin.php", "{}", csrf).require200().body)
+
+    suspend fun confirmAuthenticator(id: String, code: String, csrf: String): io.github.thiesi.chitchat.core.account.RecoveryCodes =
+        io.github.thiesi.chitchat.core.account.recoveryCodes(request("account/mfa/totp/confirm.php",
+            apiJson.encodeToString(ConfirmAuthenticatorRequest(id, code)), csrf).require200().body)
+
+    suspend fun cancelAuthenticator(id: String, csrf: String) {
+        request("account/mfa/totp/cancel.php", apiJson.encodeToString(CancelAuthenticatorRequest(id)), csrf).require200()
+    }
+
+    suspend fun removeAuthenticator(csrf: String) { request("account/mfa/totp/remove.php", "{}", csrf).require200() }
+
+    suspend fun renamePasskey(id: Long, label: String, csrf: String) {
+        request("account/mfa/rename.php", apiJson.encodeToString(RenamePasskeyRequest(id, label)), csrf).require200()
+    }
+
+    suspend fun removePasskey(id: Long, csrf: String) {
+        request("account/mfa/remove.php", apiJson.encodeToString(RemovePasskeyRequest(id)), csrf).require200()
+    }
+
+    suspend fun replaceRecoveryCodes(csrf: String): io.github.thiesi.chitchat.core.account.RecoveryCodes =
+        io.github.thiesi.chitchat.core.account.recoveryCodes(request("account/mfa/recovery-regenerate.php", "{}", csrf).require200().body)
+            .also { incompatibleUnless(it.values.isNotEmpty()) }
+
+    /** Like [changePassword], the server ends every sign-in, this one included, and answers with a new one. */
+    suspend fun turnOffTwoStep(csrf: String): AuthReply = auth("account/mfa/disable.php", "{}", csrf, allowPending = false)
 
     suspend fun registrationChallenge(): RegistrationChallenge? {
         val raw = request("registration-challenge.php")

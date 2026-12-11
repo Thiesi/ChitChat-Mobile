@@ -48,6 +48,18 @@ interface AccountAccess {
     suspend fun signOutPlace(id: String): Unit = error("Not supported by this fixture")
     /** Throws `403 step_up_required` for `withStepUp`. */
     suspend fun signOutOtherPlaces(): Int = error("Not supported by this fixture")
+    // Two-step sign-in (mfa.md, totp.md). Every write is one POST, never resent, and throws `403 step_up_required`.
+    suspend fun twoStepStatus(): TwoStepStatus = error("Not supported by this fixture")
+    suspend fun beginAuthenticator(): AuthenticatorSetup = error("Not supported by this fixture")
+    /** Returns the account's first recovery codes, or none when it already has some. */
+    suspend fun confirmAuthenticator(setup: AuthenticatorSetup, code: String): RecoveryCodes = error("Not supported by this fixture")
+    suspend fun cancelAuthenticator(setup: AuthenticatorSetup): Unit = error("Not supported by this fixture")
+    suspend fun removeAuthenticator(): Unit = error("Not supported by this fixture")
+    suspend fun renamePasskey(id: Long, label: String): Unit = error("Not supported by this fixture")
+    suspend fun removePasskey(id: Long): Unit = error("Not supported by this fixture")
+    suspend fun replaceRecoveryCodes(): RecoveryCodes = error("Not supported by this fixture")
+    /** Once started it always settles, like [changePassword]: the server replaces this phone's sign-in too. */
+    suspend fun turnOffTwoStep(): SignInRenewal = error("Not supported by this fixture")
 }
 
 interface AccountOperations {

@@ -61,6 +61,9 @@ internal class SessionReply(
     /** `capabilities.signed_in_sessions` (signed-in-sessions.md), attached from the raw body. */
     @kotlinx.serialization.Transient
     var signInPlacesOffered: Boolean = false
+    /** `capabilities.totp` (totp.md), attached from the raw body. */
+    @kotlinx.serialization.Transient
+    var authenticatorOffered: Boolean = false
     /** `user.username_change` (username-change.md), attached from the raw body. */
     @kotlinx.serialization.Transient
     var requiredUsername: io.github.thiesi.chitchat.core.account.RequiredUsername? = null

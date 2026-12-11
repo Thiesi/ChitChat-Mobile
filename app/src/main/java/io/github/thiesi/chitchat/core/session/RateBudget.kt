@@ -116,6 +116,13 @@ enum class RateBudget {
 
     /** `username_change`: `public/api/v1/account/username.php:25`, before UsernameChangeService. */
     USERNAME_CHANGE,
+
+    /**
+     * `mfa_management`: `src/Auth/MfaService.php:474` (recovery codes), `:499` (rename), `:519` (remove) and
+     * `src/Auth/Totp/TotpService.php` `managementAttempt` (begin, cancel, remove), each before its work. Confirm also
+     * spends the two code-verification policies, so it stays unmapped.
+     */
+    MFA_MANAGEMENT,
 }
 
 /**

@@ -26,7 +26,7 @@ sealed interface PasswordChange {
 }
 
 /** A changed password, for the Rooms screen's one-time notice; [pushStopped] when it also ended this phone's notifications. */
-data class PasswordChangedNotice(val pushStopped: Boolean)
+data class PasswordChangedNotice(val pushStopped: Boolean, /** Two-step sign-in was turned off instead. */ val twoStepOff: Boolean = false)
 
 /** One server-registered sign-in (signed-in-sessions.md): not proof that a device is online. Labels are untrusted text. */
 class SignInPlace(val id: String, val current: Boolean, val createdAt: OffsetDateTime, val lastActiveAt: OffsetDateTime,
@@ -68,7 +68,12 @@ internal fun signInPlaces(body: String): SignInPlaces {
 }
 
 /** `capabilities.signed_in_sessions`: only an actual `true` offers the list. */
-internal fun signInPlacesOffered(body: String): Boolean = try {
-    (((apiJson.parseToJsonElement(body) as? JsonObject)?.get("capabilities") as? JsonObject)?.get("signed_in_sessions") as? JsonPrimitive)
+internal fun signInPlacesOffered(body: String): Boolean = capability(body, "signed_in_sessions")
+
+/** `capabilities.totp`: only an actual `true` offers setting up an authenticator app; one that's on always shows. */
+internal fun authenticatorOffered(body: String): Boolean = capability(body, "totp")
+
+private fun capability(body: String, name: String): Boolean = try {
+    (((apiJson.parseToJsonElement(body) as? JsonObject)?.get("capabilities") as? JsonObject)?.get(name) as? JsonPrimitive)
         ?.takeUnless { it.isString }?.booleanOrNull == true
 } catch (_: IllegalArgumentException) { false }
