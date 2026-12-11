@@ -137,6 +137,9 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
                         .testTag("rooms_new")) { Text(stringResource(R.string.rooms_new)) }
                 }
             }
+            if (state.busy && !state.loaded && state.rooms.isEmpty()) item(key = "loading") {
+                io.github.thiesi.chitchat.core.ui.LoadingRows(io.github.thiesi.chitchat.core.theme.Lantern.room, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            }
             items(joined, key = { it.id }) { room ->
                 // Opening is a departure with its own guards, so a list refresh never blocks it.
                 RoomRow(room, session.chatPolicy?.display, current = !state.stale, enabled = session.phase == SessionPhase.AUTHENTICATED,
