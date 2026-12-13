@@ -121,6 +121,12 @@ enum class RateBudget {
      */
     SESSIONS_MANAGEMENT,
 
+    /**
+     * `native_auth_start`: `src/Auth/NativeAuth/NativeAuthTransactions.php:60–61` (per address and per app session), before
+     * the step-up check. Only the signed-in starts are mapped; signing in has no session to keep it with.
+     */
+    NATIVE_AUTH_START,
+
     /** `username_change`: `public/api/v1/account/username.php:25`, before UsernameChangeService. */
     USERNAME_CHANGE,
 

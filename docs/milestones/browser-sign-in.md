@@ -23,11 +23,9 @@ cookies reaches the app.
 - **Android may close the app** while the browser is in front. The secrets are gone with it, so the app says that the
   sign-in didn't finish and offers it again. Nothing is kept on disk for this.
 
-Not here: connecting and disconnecting a service, setting a first password, confirming an action with a service, and
-importing its picture.
+Connecting and disconnecting a service, confirming an action with one and setting a first password are in
+[sign-in methods](sign-in-methods.md). Not here: importing a service's picture.
 
-**Delivery.** The protocol and session part comes first, with nothing on screen yet; the buttons, the waiting page, the
-username form and the way back into the app follow.
-
-Evidence: `SessionRepositoryTest` (from `aBrowserSignInNeedsTheServersOffer`) and `BrowserReturnTest`. No server is
-configured for the app yet, so this hasn't run against a real one.
+Evidence: `SessionRepositoryTest` (from `aBrowserSignInNeedsTheServersOffer`), `BrowserReturnTest`, `LinkEntryTest` and
+`BrowserSignInPresentationTest` (captures `browser-*` in `guidelines-presentation`). No server is configured for the app
+yet, so this hasn't run against a real one.

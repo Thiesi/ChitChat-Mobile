@@ -43,10 +43,12 @@ import kotlinx.coroutines.delay
 @Composable
 fun AccountScreen(model: AccountViewModel, session: SessionState, onRefresh: () -> Unit, installation: String = "",
     onRecoveryKey: (() -> Unit)? = null, onPassword: (() -> Unit)? = null, twoStep: TwoStepViewModel? = null, onTwoStep: () -> Unit = {},
-    onPlaces: (() -> Unit)? = null, focusExport: Boolean = false, onExportFocused: () -> Unit = {}) {
+    onPlaces: (() -> Unit)? = null, onMethods: (() -> Unit)? = null, focusExport: Boolean = false, onExportFocused: () -> Unit = {}) {
     // The sign-in group: password, two-step sign-in, recovery key, where you're signed in. Nothing new starts under the update state. Only an
     // account with a password has a known recovery-key status (password-recovery.md), so the password row needs it too.
     if (!session.updateRequired) {
+        if (onMethods != null && session.public?.providers.orEmpty().isNotEmpty())
+            AccountRow(stringResource(R.string.methods_title), stringResource(R.string.methods_row), "methods_row", onMethods)
         if (onPassword != null && session.recoveryKey is io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.Known)
             AccountRow(stringResource(R.string.password_change), null, "password_row", onPassword)
         if (twoStep != null) TwoStepRow(twoStep, session, onTwoStep)

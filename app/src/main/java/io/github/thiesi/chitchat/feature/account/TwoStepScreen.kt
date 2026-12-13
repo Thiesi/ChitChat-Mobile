@@ -262,12 +262,12 @@ private fun CodesSection(status: TwoStepStatus, enabled: Boolean, onNew: () -> U
     }
 
 @Composable
-private fun Decision(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) = AlertDialog(onDismissRequest = onDismiss,
+internal fun Decision(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = true) = AlertDialog(onDismissRequest = onDismiss,
     modifier = Modifier.lanternDialogEdge(), title = { Text(title) },
     text = { DialogScrollBody(Modifier.testTag("two_step_dialog_body")) { Text(body) } },
     dismissButton = { LanternTextButton(onClick = onDismiss, Modifier.testTag("two_step_dialog_cancel")) { Text(stringResource(R.string.cancel)) } },
     confirmButton = { LanternTextButton(onClick = onConfirm, Modifier.testTag("two_step_dialog_confirm")) {
-        Text(confirm, color = MaterialTheme.colorScheme.error)
+        if (destructive) Text(confirm, color = MaterialTheme.colorScheme.error) else Text(confirm)
     } })
 
 @Composable

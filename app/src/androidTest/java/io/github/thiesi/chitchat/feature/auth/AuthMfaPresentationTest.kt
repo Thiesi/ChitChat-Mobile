@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -24,6 +27,7 @@ import io.github.thiesi.chitchat.core.settings.ThemePreference
 import io.github.thiesi.chitchat.feature.account.TestChitChatApp
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
 import io.github.thiesi.chitchat.testing.showContent
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -103,6 +107,10 @@ class AuthMfaPresentationTest {
         compose.waitForIdle()
     }
 
+    @OptIn(ExperimentalComposeUiApi::class)
+    private val noKeyboard = PlatformTextInputInterceptor { _, _ -> awaitCancellation() }
+
+    @OptIn(ExperimentalComposeUiApi::class)
     private fun scene(dark: Boolean, fontScale: Float, drive: () -> Unit) {
         FontScaleTestActivity.requestedFontScale = fontScale
         sessions = TestSessions().apply {
@@ -121,7 +129,11 @@ class AuthMfaPresentationTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                activity.showContent { Box(Modifier.fillMaxSize().testTag("auth_host")) { TestChitChatApp(settings, auth) } }
+                // Setting text can bring a keyboard up at any later moment, and the page then scrolls for it and stays there.
+                // No input session ever starts, so nothing asks for one (a window flag alone didn't on API36). Nothing here is
+                // about the keyboard; text is set through semantics, which needs no session.
+                activity.showContent { InterceptPlatformTextInput(noKeyboard) {
+                    Box(Modifier.fillMaxSize().testTag("auth_host")) { TestChitChatApp(settings, auth) } } }
             }
             compose.waitUntil(5_000) { !settings.state.value.loading && exists("onboarding_sign_in") }
             compose.onNodeWithTag("onboarding_sign_in").performScrollTo().performClick()
