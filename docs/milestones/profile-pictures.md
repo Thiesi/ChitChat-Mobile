@@ -1,6 +1,6 @@
 # Profile pictures
 
-Everyone's picture beside their name. Choosing, cropping and removing your own follows as the next change. It follows
+Everyone's picture beside their name, and your own picture: choosing, cropping, removing. It follows
 [account-security.md](../design/account-security.md) "Profile picture" (P-143). It builds on the transcript's pebbles and the
 conversation bar.
 
@@ -23,10 +23,32 @@ conversation bar.
 - A profile that was just read decides: its `avatar_version` replaces an older picture, and null removes it at once.
 - Screen readers hear the name, not the picture: it's decoration.
 
+## Your own picture
+
+You → **Profile picture** (a pushed screen, not a sheet: the photo picker and the crop step need the room, and Back works
+as everywhere). It isn't offered while the server needs an update.
+
+- **Choose a photo** opens the system photo picker, so the app has no storage permission. The photo is read once, at most
+  48 MB, and decoded on this phone.
+- **Crop:** the photo under a round window; what's inside the circle is what people see. Fingers, the three buttons (zoom
+  out, zoom in, start over) and TalkBack's move actions all work. The square never leaves the photo and never gets smaller
+  than 128 pixels.
+- **Use photo** sends the square as a new JPEG of at most 1024 pixels: pixels only, so the photo's location, camera and
+  other data never leave the phone. One `account/avatar/upload.php` POST, never resent. Its `attachment_upload` limiter is
+  the room uploads' own, so its wait is shared with them and with nothing else.
+- **Remove picture** asks first, then makes one `account/avatar/remove.php` POST. "Already gone" counts as removed.
+- **A lost answer** shows only **Check now**: one profile read, compared with the picture from before.
+- A refusal (rate limit, community rules) keeps the photo and the crop. A photo that can't be read or that the server
+  doesn't accept says so. A server with pictures turned off says that in place of the button.
+- **Leaving** drops the chosen photo. A change already sent finishes on its own, also in the background: it's small, and
+  its result is what the screen shows next. A changed session ends it.
+
 ## Not included
 
-Choosing and removing your own picture (next), and a moderator removing someone else's.
+Using a Google or Twitch picture (it needs the provider's browser step), and a moderator removing someone else's picture.
 
 ## Checks
 
-JVM: `ProfilePicturesTest` (the store, and the route over HTTPS).
+JVM: `PictureCropTest`, `PictureViewModelTest`, `ProfilePicturesTest` (the store, and both routes over HTTPS). On a device:
+`PicturePresentationTest` with the real decoder, light and dark at font scales 1 and 2 (16 captures in
+`you-presentation`). The system photo picker itself and a real camera photo are for a phone.

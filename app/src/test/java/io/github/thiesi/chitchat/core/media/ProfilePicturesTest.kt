@@ -158,6 +158,23 @@ class ProfilePicturesTest {
                 assertEquals(FailureKind.INCOMPATIBLE, failure { pictures.load(8, state, null) }.kind); take()
             }
 
+            val own = io.github.thiesi.chitchat.feature.picture.SessionOwnPicture(sessions)
+            server.enqueue(json("""{"avatar":{"has_avatar":true,"avatar_version":6}}"""))
+            assertEquals(6L, own.upload(state, byteArrayOf(9, 9)))
+            take().let { sent ->
+                assertEquals("/api/v1/account/avatar/upload.php", sent.target); assertEquals("POST", sent.method)
+                assertEquals("b".repeat(64), sent.headers["X-CSRF-Token"])
+                val body = checkNotNull(sent.body).utf8()
+                assertTrue(body, body.contains("name=\"avatar\"; filename=\"picture.jpg\"") && body.contains("image/jpeg"))
+            }
+            server.enqueue(json("""{"status":"removed"}"""))
+            own.remove(state)
+            take().let { sent -> assertEquals("/api/v1/account/avatar/remove.php", sent.target); assertEquals("{}", sent.body?.utf8()) }
+
+            // The upload's own wait stays with the upload.
+            server.enqueue(json("""{"error":{"code":"rate_limited","message":"x","retry_after_seconds":30}}""", 429))
+            assertEquals(429, failure { own.upload(state, byteArrayOf(1)) }.status); take()
+            assertEquals("The rest of the app isn't held up", 0L, sessions.state.value.retryAtMillis)
             // A busy proxy in front of the server: the pictures wait, the rest of the app doesn't.
             for (busy in listOf(429, 503)) {
                 server.enqueue(MockResponse.Builder().code(busy).addHeader("Content-Type", "text/html").addHeader("Retry-After", "30").body("busy").build())
