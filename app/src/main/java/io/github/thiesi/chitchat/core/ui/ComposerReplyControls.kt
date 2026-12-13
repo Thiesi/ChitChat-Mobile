@@ -1,13 +1,9 @@
 package io.github.thiesi.chitchat.core.ui
 
 import androidx.compose.material3.MaterialTheme
-import io.github.thiesi.chitchat.core.theme.LanternTextButton
-import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -46,17 +42,9 @@ internal fun ComposerReplyControl(compact: Boolean, title: String, preview: Stri
 @Composable
 internal fun ComposerReplyOptions(title: String, preview: String, canCancel: Boolean,
     onOpenOriginal: (() -> Unit)?, onCancel: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, modifier = Modifier.testTag("composer_reply_dialog").lanternDialogEdge(),
-        title = { Text(title) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(preview, modifier = Modifier.testTag("composer_reply_preview"))
-            if (onOpenOriginal != null) LanternTextButton(onClick = onOpenOriginal, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.message_target_open_quote))
-            }
-            LanternTextButton(onClick = onCancel, enabled = canCancel,
-                modifier = Modifier.fillMaxWidth().testTag("composer_reply_remove")) {
-                Text(stringResource(R.string.composer_reply_remove))
-            }
-        } },
-        confirmButton = { LanternTextButton(onClick = onDismiss) { Text(stringResource(R.string.rooms_close)) } })
+    ChoiceSheet(title, "composer_reply_dialog", onDismiss) {
+        SheetNote(preview, Modifier.testTag("composer_reply_preview"))
+        if (onOpenOriginal != null) SheetRow(R.drawable.ic_reply, stringResource(R.string.message_target_open_quote), onOpenOriginal, "composer_reply_open")
+        SheetRow(R.drawable.ic_close, stringResource(R.string.composer_reply_remove), onCancel, "composer_reply_remove", enabled = canCancel)
+    }
 }

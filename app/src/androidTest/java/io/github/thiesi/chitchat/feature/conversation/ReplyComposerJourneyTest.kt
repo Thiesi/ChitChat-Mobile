@@ -241,7 +241,7 @@ class ReplyComposerJourneyTest {
         formattedMenu(true, "* Peer > waves\n```\nhttps://example.test/emote\n```")
         dialogTag("message_link:0").performScrollTo().assertIsDisplayed()
         assertTrue(exported.isEmpty())
-        dialog(R.string.cancel).performNativeTap()
+        dialogTag("sheet_close").performNativeTap()
     }
     private fun visibleBody(value: String): AnnotatedString = compose.onNodeWithText(value, useUnmergedTree = true)
         .assertIsDisplayed().fetchSemanticsNode().config[SemanticsProperties.Text].single()
@@ -447,7 +447,7 @@ class ReplyComposerJourneyTest {
         compose.waitForIdle()
         assertEquals("Keep hidden draft", room.state.value.draft); assertEquals(before, typing.requests.get())
         assertTrue(api.rooms.reads.isEmpty()); assertEquals(0, api.rooms.sends); assertEquals(0, api.notices.posts)
-        dialog(R.string.cancel).performNativeTap()
+        dialogTag("sheet_close").performNativeTap()
         type(true, " Visible again")
         compose.waitUntil(5_000) { typing.requests.get() == before + 1 } // Same elapsed clock, actual visible input.
     }
@@ -487,11 +487,11 @@ class ReplyComposerJourneyTest {
         dialog(R.string.conversation_refresh).performScrollTo().performNativeTap()
         compose.waitUntil(5_000) { !room.state.value.busy && !room.state.value.syncing && room.state.value.messages.any { it.id == 20L && it.deleted } }
         options(); dialog(R.string.conversation_deleted).assertIsDisplayed()
-        compose.onNodeWithText("Room 43 message 20").assertDoesNotExist(); dialog(R.string.rooms_close).performNativeTap()
+        compose.onNodeWithText("Room 43 message 20").assertDoesNotExist(); dialogTag("sheet_close").performNativeTap()
         type(true, "/ping Peer nudge"); options()
         dialog(R.string.composer_reply_ping_title).assertIsDisplayed()
         dialog(R.string.composer_reply_ping_ignored).performScrollTo().assertIsDisplayed(); capture("reply-ping-warning.png")
-        dialog(R.string.rooms_close).performNativeTap()
+        dialogTag("sheet_close").performNativeTap()
         compose.onNodeWithTag("conversation_send").assertIsDisplayed().assertIsEnabled().performNativeTap()
         compose.waitUntil(5_000) { !room.state.value.busy && room.state.value.notice == "ping_sent" }
         assertNull(room.state.value.composerReply); assertEquals("", room.state.value.draft)
@@ -500,7 +500,7 @@ class ReplyComposerJourneyTest {
     @Test fun oldOptionsCancelCannotClearASameIdSuccessorAndViewOriginalKeepsTheDraft() {
         root(); pane(true); reply(true); val first = room.state.value.composerReply!!
         options(); val oldRemove = dialogTag("composer_reply_remove").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
-        dialog(R.string.rooms_close).performNativeTap(); reply(true); val second = room.state.value.composerReply!!
+        dialogTag("sheet_close").performNativeTap(); reply(true); val second = room.state.value.composerReply!!
         assertNotSame(first, second); options(); compose.runOnIdle { oldRemove() }
         compose.onNodeWithTag("composer_reply_dialog").assertIsDisplayed()
         assertSame(second, room.state.value.composerReply); assertEquals(1, api.lookups.calls.size)
@@ -516,7 +516,7 @@ class ReplyComposerJourneyTest {
         root(); pane(true); reply(true)
         compose.runOnIdle { sessions.state.value = sessions.state.value.copy(chatPolicy = ChatPolicy(setOf(8), null, api.policy.display)) }
         options(); dialog(R.string.composer_reply_ignored).assertIsDisplayed()
-        compose.onNodeWithText("Room 43 message 20").assertDoesNotExist(); dialog(R.string.rooms_close).performNativeTap()
+        compose.onNodeWithText("Room 43 message 20").assertDoesNotExist(); dialogTag("sheet_close").performNativeTap()
         back(); compose.runOnIdle { sessions.state.value = sessions.state.value.copy(chatPolicy = api.policy) }; pane(false)
         compose.onNodeWithContentDescription(text(R.string.dm_details)).performNativeTap()
         dialog(R.string.dm_block).performScrollTo().performNativeTap(); dialogTag("dm_confirm_block").performNativeTap()

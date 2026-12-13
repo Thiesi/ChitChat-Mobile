@@ -1,131 +1,131 @@
 package io.github.thiesi.chitchat.core.ui
 
-import io.github.thiesi.chitchat.core.theme.LanternTextButton
-import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
 import android.widget.Toast
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.conversation.MessageReaction
 import io.github.thiesi.chitchat.core.formatting.MessageInline
+import io.github.thiesi.chitchat.core.reactions.ReactionEmoji
+import io.github.thiesi.chitchat.core.reactions.selectedBy
+import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.Lantern
 
 /** Transient UI origin, never saved. Reopening even the same row creates a distinct request. */
 internal class MessageActionSelection(val messageId: Long)
 
+/** The sheet's reaction row: the viewer's own reactions are marked, and each emoji is one explicit Add or Remove. */
+internal class QuickReactions(val groups: List<MessageReaction>, val viewer: Long, val enabled: Boolean,
+    val onChoose: (ReactionEmoji, Boolean) -> Unit)
+
+/**
+ * The message actions (modals-restyle.md "Message actions sheet"): which message, the reactions, then what can be done
+ * with it. Presentation only: every row calls the caller's own guarded callback.
+ */
 @Composable
 internal fun MessageActions(available: Boolean, canReply: Boolean, canCopy: Boolean,
     onReply: () -> Unit, onCopy: () -> Unit, onDismiss: () -> Unit,
     onEdit: (() -> Unit)? = null, canEdit: Boolean = false,
     onDelete: (() -> Unit)? = null, canDelete: Boolean = false,
-    onReactions: (() -> Unit)? = null, canReact: Boolean = false,
+    onReactions: (() -> Unit)? = null, canReact: Boolean = false, quickReactions: QuickReactions? = null,
     links: List<MessageInline.Link> = emptyList(), onOpenLink: ((String) -> Unit)? = null,
     /** F5b: the message's file, for Save and Share (no Share for an APK-like file, TL). */
     attachment: io.github.thiesi.chitchat.core.media.AttachmentRef? = null,
-    /** Reporting R2: Report… after Copy and Save/Share, only where the server allows a report (canReportMessage). */
+    /** Reporting R2: Report…, last, only where the server allows a report (canReportMessage). */
     onReport: (() -> Unit)? = null,
     /** Who sent the message and the full date and time; a bubble shows only the clock. */
     about: String? = null, edited: Boolean = false,
+    /** The message's own text, shown as one line, so it's clear which message this is about. */
+    excerpt: String? = null,
     /** Every message reaches these here, as only a run's first and last messages show the name and the pebble (P-82). */
     onProfile: (() -> Unit)? = null, canProfile: Boolean = false,
     onAuthor: (() -> Unit)? = null, authorLabel: String = "", canAuthor: Boolean = false) {
     val transfers = LocalFileTransfers.current
-    AlertDialog(onDismissRequest = onDismiss, modifier = Modifier.testTag("message_actions").lanternDialogEdge(),
-        title = { Text(stringResource(R.string.message_actions)) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            about?.let { Text(it, Modifier.testTag("message_about"), style = MaterialTheme.typography.bodyMedium) }
-            if (edited) Text(stringResource(R.string.message_edited_note), style = MaterialTheme.typography.bodySmall)
-            if (!available) Text(stringResource(R.string.message_actions_unavailable))
-            else if (!canReply) Text(stringResource(R.string.message_reply_disabled))
-            LanternTextButton(onClick = onReply, enabled = available && canReply,
-                modifier = Modifier.fillMaxWidth().testTag("message_reply_action")) {
-                Text(stringResource(R.string.message_reply_action))
-            }
-            LanternTextButton(onClick = onCopy, enabled = available && canCopy,
-                modifier = Modifier.fillMaxWidth().testTag("message_copy_action")) {
-                Text(stringResource(R.string.message_copy_action))
-            }
-            if (attachment != null && transfers != null) {
-                val apk = io.github.thiesi.chitchat.core.media.FileNames.isApkLike(attachment.attachment)
-                val photo = attachment.attachment.previewable && !apk
-                val usable = available && rememberTransfersUsable(transfers)
-                LanternTextButton(onClick = { onDismiss(); transfers.save(attachment) }, enabled = usable,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_save_action")) {
-                    Text(stringResource(if (photo) R.string.action_save_photo else R.string.action_save_file))
-                }
-                if (!apk) LanternTextButton(onClick = { onDismiss(); transfers.hand(attachment, io.github.thiesi.chitchat.core.media.TransferPurpose.SHARE) },
-                    enabled = usable, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_share_action")) {
-                    Text(stringResource(if (photo) R.string.action_share_photo else R.string.action_share_file))
-                }
-            }
-            onProfile?.let { action ->
-                LanternTextButton(onClick = action, enabled = available && canProfile,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_profile_action")) {
-                    Text(stringResource(R.string.profile_open))
+    ChoiceSheet(about ?: stringResource(R.string.message_actions), "message_actions", onDismiss,
+        // Gone with the message itself: deleted, hidden by an ignore, or another account's.
+        subtitle = excerpt?.takeIf { available }?.let { messageExcerpt(it).replace('\n', ' ') }, titleTag = "message_about".takeIf { about != null }) {
+        if (edited) SheetNote(stringResource(R.string.message_edited_note))
+        if (!available) SheetNote(stringResource(R.string.message_actions_unavailable))
+        if (available) quickReactions?.let { QuickReactionRow(it) }
+        if (available && !canReply) SheetNote(stringResource(R.string.message_reply_disabled))
+        SheetRow(R.drawable.ic_reply, stringResource(R.string.message_reply_action), onReply, "message_reply_action", enabled = available && canReply)
+        SheetRow(R.drawable.ic_copy, stringResource(R.string.message_copy_action), onCopy, "message_copy_action", enabled = available && canCopy)
+        if (attachment != null && transfers != null) {
+            val apk = io.github.thiesi.chitchat.core.media.FileNames.isApkLike(attachment.attachment)
+            val photo = attachment.attachment.previewable && !apk
+            val usable = available && rememberTransfersUsable(transfers)
+            SheetRow(R.drawable.ic_save, stringResource(if (photo) R.string.action_save_photo else R.string.action_save_file),
+                { onDismiss(); transfers.save(attachment) }, "message_save_action", enabled = usable)
+            if (!apk) SheetRow(R.drawable.ic_share, stringResource(if (photo) R.string.action_share_photo else R.string.action_share_file),
+                { onDismiss(); transfers.hand(attachment, io.github.thiesi.chitchat.core.media.TransferPurpose.SHARE) },
+                "message_share_action", enabled = usable)
+        }
+        if (available && links.isNotEmpty() && onOpenLink != null) {
+            SheetNote(stringResource(R.string.message_links_disclosure))
+            links.forEachIndexed { index, link ->
+                // A changed destination retires its pointer/semantics node, rather than
+                // updating the handler underneath a press on the previous address.
+                key(link.target) {
+                    SheetRow(R.drawable.ic_open_external, stringResource(R.string.message_open_link, link.target),
+                        { onOpenLink(link.target) }, "message_link:$index")
                 }
             }
-            onAuthor?.let { action ->
-                LanternTextButton(onClick = action, enabled = available && canAuthor,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_author_action")) {
-                    Text(authorLabel)
-                }
+        }
+        onReactions?.let { SheetRow(R.drawable.ic_emoji, stringResource(R.string.room_reactions), it, "message_reactions_action", enabled = available && canReact) }
+        onProfile?.let { SheetRow(R.drawable.ic_nav_you, stringResource(R.string.profile_open), it, "message_profile_action", enabled = available && canProfile) }
+        onAuthor?.let { SheetRow(R.drawable.ic_mute, authorLabel, it, "message_author_action", enabled = available && canAuthor) }
+        onEdit?.let { SheetRow(R.drawable.ic_edit, stringResource(R.string.message_edit_action), it, "message_edit_action", enabled = available && canEdit) }
+        onDelete?.let { SheetRow(R.drawable.ic_delete, stringResource(R.string.message_delete_action), it, "message_delete_action",
+            enabled = available && canDelete, destructive = true) }
+        // Enabled even while another report is sending: a tap then explains why, a disabled row wouldn't (PL).
+        onReport?.let { SheetRow(R.drawable.ic_report, stringResource(R.string.report_action), it, "message_report_action", enabled = available) }
+    }
+}
+
+/** Six 48dp targets. The emoji keep one size at every font scale; each one's action is in its description. */
+@Composable
+private fun QuickReactionRow(quick: QuickReactions) {
+    val colors = ChitChatTheme.colors
+    val size = with(LocalDensity.current) { 24.dp.toSp() }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("quick_reactions"), horizontalArrangement = Arrangement.SpaceBetween) {
+        ReactionEmoji.entries.forEach { emoji ->
+            val mine = quick.groups.firstOrNull { it.emoji == emoji.value }?.selectedBy(quick.viewer) == true
+            val description = stringResource(if (mine) R.string.reaction_quick_remove else R.string.reaction_quick_add, reactionLabel(emoji))
+            Box(Modifier.size(Lantern.target).clip(Lantern.pill)
+                .background(if (mine) colors.signature.copy(alpha = 0.12f) else colors.raised)
+                .then(if (mine) Modifier.border(1.5.dp, colors.signature, Lantern.pill) else Modifier)
+                .selectable(selected = mine, enabled = quick.enabled, role = Role.Button) { quick.onChoose(emoji, !mine) }
+                .testTag("quick_reaction:${emoji.name}").alpha(if (quick.enabled) 1f else 0.38f), contentAlignment = Alignment.Center) {
+                Text(emoji.value, Modifier.semantics { contentDescription = description }, fontSize = size)
             }
-            // Enabled even while another report is sending: a tap then explains why, a disabled row wouldn't (PL).
-            onReport?.let { report ->
-                LanternTextButton(onClick = report, enabled = available,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_report_action")) {
-                    Text(stringResource(R.string.report_action))
-                }
-            }
-            onEdit?.let { action ->
-                LanternTextButton(onClick = action, enabled = available && canEdit,
-                    modifier = Modifier.fillMaxWidth().testTag("message_edit_action")) {
-                    Text(stringResource(R.string.message_edit_action))
-                }
-            }
-            onDelete?.let { action ->
-                LanternTextButton(onClick = action, enabled = available && canDelete,
-                    modifier = Modifier.fillMaxWidth().testTag("message_delete_action")) {
-                    Text(stringResource(R.string.message_delete_action))
-                }
-            }
-            onReactions?.let { action ->
-                LanternTextButton(onClick = action, enabled = available && canReact,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_reactions_action")) {
-                    Text(stringResource(R.string.room_reactions))
-                }
-            }
-            if (available && links.isNotEmpty() && onOpenLink != null) {
-                Text(stringResource(R.string.message_links_disclosure))
-                links.forEachIndexed { index, link ->
-                    // A changed destination retires its pointer/semantics node, rather than
-                    // updating the handler underneath a press on the previous address.
-                    key(link.target) {
-                        LanternTextButton(onClick = { onOpenLink(link.target) },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("message_link:$index")) {
-                            Text(stringResource(R.string.message_open_link, link.target))
-                        }
-                    }
-                }
-            }
-        } },
-        confirmButton = { LanternTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+        }
+    }
 }
 
 /** Explicit user export only. Do not copy automatically, log contents, or clear another app's clip. */

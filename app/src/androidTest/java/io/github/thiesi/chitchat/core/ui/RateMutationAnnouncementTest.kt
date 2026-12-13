@@ -153,7 +153,7 @@ class RateMutationAnnouncementTest {
             compose.waitForIdle()
             val settled = heard.mark(compose, sentinel)
             // The real node (as TalkBack sees it) in the dialog's window: before every action, above the emoji rows (PL).
-            val record = io.github.thiesi.chitchat.testing.assertLineBeforeEveryAction(full, "reaction picker opened with a known wait")
+            val record = io.github.thiesi.chitchat.testing.assertLineBeforeEveryAction(full, "reaction picker opened with a known wait", sheet = true)
             writeTraversal(record)
             compose.runOnIdle { repeats++ } // A refused reaction tap during that wait.
             awaitDescription("$full ")
