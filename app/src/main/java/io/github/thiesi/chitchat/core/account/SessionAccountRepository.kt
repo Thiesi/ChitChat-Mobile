@@ -23,9 +23,21 @@ internal class SessionAccountRepository(private val sessions: SessionRepository)
                 val methods = sessions.authorized(access) { verificationMethods() }
                 // Only what the server still offers, and lets this app open.
                 val offered = session.value.public?.takeIf { it.browserSignIn }?.providers.orEmpty().map { it.id }
-                return methods.copy(providers = methods.providers.filter { it.id in offered })
+                return methods.copy(providers = methods.providers.filter { it.id in offered },
+                    passkeyUsable = methods.passkeyUsable && session.value.public?.passkeys == true)
             }
             override suspend fun confirmInBrowser(provider: String) = inBrowser(provider, BrowserPurpose.CONFIRM)
+            override suspend fun confirmWithPasskey() {
+                val options = sessions.authorized(access, RateBudget.MFA_ASSERTION) { passkeyOptions(PasskeyStep.CONFIRM, access.csrf) }
+                val credential = sessions.passkeys.use(options)
+                sessions.authorized(access, RateBudget.MFA_ASSERTION) { verifyPasskey(credential, access.csrf) }
+            }
+            override suspend fun createPasskey(): String {
+                val options = sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { passkeyOptions(PasskeyStep.ADD, access.csrf) }
+                return sessions.passkeys.create(options)
+            }
+            override suspend fun addPasskey(label: String, credential: String) =
+                sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { addPasskey(label, credential, access.csrf) }
             override suspend fun connect(provider: String) = inBrowser(provider, BrowserPurpose.CONNECT)
             private suspend fun inBrowser(provider: String, purpose: BrowserPurpose) = sessions.inBrowser(access,
                 session.value.public?.providers?.firstOrNull { it.id == provider } ?: throw ApiFailure(FailureKind.HTTP, code = "native_auth_unavailable"), purpose)

@@ -11,12 +11,16 @@ import kotlinx.coroutines.flow.StateFlow
 data class VerificationMethods(val mfaEnabled: Boolean, val hasPassword: Boolean, val recoveryCodesRemaining: Int,
     val totpUsable: Boolean = false,
     /** Connected services that can confirm it's the person, in their browser. The server takes them only without two-step sign-in. */
-    val providers: List<SignInProvider> = emptyList())
+    val providers: List<SignInProvider> = emptyList(),
+    /** The account has a passkey, the server takes it from the app, and this phone can use passkeys. */
+    val passkeyUsable: Boolean = false)
 
 /** The step-up dialog's proof (#436). PASSWORD and RECOVERY_CODE keep their pre-#436 calls and checks. */
 enum class StepUpProof { PASSWORD, RECOVERY_CODE, TOTP,
     /** A connected service, in the person's browser; the "secret" is its ID. The dialog isn't busy while it waits for them. */
-    PROVIDER }
+    PROVIDER,
+    /** A passkey, in the phone's own window; there's no "secret". Like [PROVIDER], the dialog isn't busy meanwhile. */
+    PASSKEY }
 
 /** Whether [methods] allow [proof] at all; a VM refuses (sends nothing) otherwise. */
 fun StepUpProof.allowedBy(methods: VerificationMethods): Boolean = when (this) {
@@ -24,10 +28,11 @@ fun StepUpProof.allowedBy(methods: VerificationMethods): Boolean = when (this) {
     StepUpProof.RECOVERY_CODE -> methods.mfaEnabled && methods.recoveryCodesRemaining > 0
     StepUpProof.TOTP -> methods.mfaEnabled && methods.totpUsable
     StepUpProof.PROVIDER -> !methods.mfaEnabled && methods.providers.isNotEmpty()
+    StepUpProof.PASSKEY -> methods.mfaEnabled && methods.passkeyUsable
 }
 
-/** Checking a typed proof takes a moment and holds the dialog. The browser takes as long as the person does, and Cancel works. */
-internal val StepUpProof.holdsDialog: Boolean get() = this != StepUpProof.PROVIDER
+/** Checking a typed proof takes a moment and holds the dialog. The others take as long as the person does, and Cancel works. */
+internal val StepUpProof.holdsDialog: Boolean get() = this != StepUpProof.PROVIDER && this != StepUpProof.PASSKEY
 
 /** One proof, sent once. Returns the recovery codes left after one was spent, else null. */
 internal suspend fun AccountAccess.prove(secret: String, proof: StepUpProof): Int? = when (proof) {
@@ -35,11 +40,13 @@ internal suspend fun AccountAccess.prove(secret: String, proof: StepUpProof): In
     StepUpProof.PASSWORD -> { verifyPassword(secret); null }
     StepUpProof.TOTP -> { verifyTotp(secret); null }
     StepUpProof.PROVIDER -> { confirmInBrowser(secret); null }
+    StepUpProof.PASSKEY -> { confirmWithPasskey(); null }
 }
 
 /** A refusal of this [proof] alone: the dialog stays and says why, and the action behind it still waits. */
 internal fun ApiFailure.refusesProof(proof: StepUpProof): Boolean =
     if (proof == StepUpProof.PROVIDER) browserProblem() != null || isServerRateBudget() || localGate
+    else if (proof == StepUpProof.PASSKEY) passkeyProblem() != null || isServerRateBudget() || localGate
     else code == "step_up_invalid_credentials" || code == "invalid_recovery_code" || code == "invalid_totp"
 
 /** Message contents never enter UI state, saved state, logs or an app-owned disk file. */
@@ -55,6 +62,8 @@ interface AccountAccess {
     suspend fun verifyTotp(code: String): Unit = error("Not supported by this fixture")
     /** Confirms with a connected service in the person's browser; returns once they're back and the server accepted it. */
     suspend fun confirmInBrowser(provider: String): Unit = error("Not supported by this fixture")
+    /** Confirms with a passkey in the phone's own window. */
+    suspend fun confirmWithPasskey(): Unit = error("Not supported by this fixture")
     /** Connects a service the same way, after a step-up. */
     suspend fun connect(provider: String): Unit = error("Not supported by this fixture")
     suspend fun signInMethods(): SignInMethods = error("Not supported by this fixture")
@@ -88,6 +97,10 @@ interface AccountAccess {
     suspend fun confirmAuthenticator(setup: AuthenticatorSetup, code: String): RecoveryCodes = error("Not supported by this fixture")
     suspend fun cancelAuthenticator(setup: AuthenticatorSetup): Unit = error("Not supported by this fixture")
     suspend fun removeAuthenticator(): Unit = error("Not supported by this fixture")
+    /** The phone saves a new passkey for this account; the server doesn't know it yet. Returns the phone's reply. */
+    suspend fun createPasskey(): String = error("Not supported by this fixture")
+    /** Adds what [createPasskey] returned. The account's first recovery codes, or none when it already has some. */
+    suspend fun addPasskey(label: String, credential: String): RecoveryCodes = error("Not supported by this fixture")
     suspend fun renamePasskey(id: Long, label: String): Unit = error("Not supported by this fixture")
     suspend fun removePasskey(id: Long): Unit = error("Not supported by this fixture")
     suspend fun replaceRecoveryCodes(): RecoveryCodes = error("Not supported by this fixture")

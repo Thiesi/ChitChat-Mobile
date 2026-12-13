@@ -27,6 +27,10 @@ class TestSessions : SessionController {
     @Volatile var totps = 0
     /** #436: shapes the next authenticator answer (a refusal); by default it signs in. */
     var nextTotp: ((SessionState) -> SessionState)? = null
+    /** The pending sign-in can use a passkey on this phone; how often one was asked for, and what it came to. */
+    var passkeyOffered = false
+    @Volatile var passkeys = 0
+    var nextPasskey: ((SessionState) -> SessionState)? = null
     @Volatile var logins = 0
     var nextLoginCompletion: CompletableDeferred<Unit>? = null
     var recoveries = 0
@@ -77,7 +81,7 @@ class TestSessions : SessionController {
             state.value = state.value.copy(error = ApiFailure(FailureKind.HTTP, 401, "invalid_credentials"))
         } else if (requireMfa) state.value = state.value.copy(phase = SessionPhase.PENDING_MFA, error = null,
             authFlow = if (restore) AuthFlow.RESTORE else AuthFlow.SIGN_IN,
-            pendingMfa = mfaMethods?.let { io.github.thiesi.chitchat.core.session.PendingMfa(it) })
+            pendingMfa = mfaMethods?.let { io.github.thiesi.chitchat.core.session.PendingMfa(it, passkeyOffered = passkeyOffered) })
         else { success(username); state.value = state.value.copy(accountRestored = restore) }
     }
     override suspend fun completeRecovery(code: String) {
@@ -93,6 +97,16 @@ class TestSessions : SessionController {
         val restored = state.value.authFlow == AuthFlow.RESTORE
         success("Alice")
         state.value = state.value.copy(accountRestored = restored, pendingMfa = null)
+    }
+    override suspend fun completePasskey() {
+        passkeys++
+        val shape = nextPasskey?.also { nextPasskey = null }
+        if (shape != null) { state.value = shape(state.value); return }
+        success("Alice"); state.value = state.value.copy(pendingMfa = null)
+    }
+    override suspend fun completeResetPasskey() {
+        passkeys++
+        state.value = (nextPasskey?.also { nextPasskey = null } ?: ::resetCompleted)(state.value)
     }
     override suspend fun completeResetTotp(code: String) {
         totps++

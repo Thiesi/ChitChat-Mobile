@@ -42,7 +42,8 @@ upload in an hour, for example) then blocked reading, sending and everything els
 | `RECOVERY_KEY_MANAGEMENT` | `recovery_key_management` | `RecoveryKeyService.php:27`, before :28 (via `account/recovery-key.php:22`) | Create or Replace key |
 | `SESSIONS_MANAGEMENT` | `sessions_management` | `account/sessions/revoke.php:24`, `revoke-others.php:24` | Where you're signed in: both sign-outs ([account sign-in](account-sign-in.md)) |
 | `USERNAME_CHANGE` | `username_change` | `account/username.php:25`, before UsernameChangeService | Choose a new username ([required username](required-username.md)) |
-| `MFA_MANAGEMENT` | `mfa_management` | `MfaService.php:474`, `:499`, `:519`; `TotpService.php` `managementAttempt` | Two-step sign-in: new codes, rename, remove, begin, cancel ([two-step](two-step-sign-in.md)) |
+| `MFA_ASSERTION` | `mfa_assertion` | `MfaService.php:214`, `:238` (via `mfa/step-up-options.php`, `step-up-finish.php`) | confirming with a passkey ([passkeys](passkeys.md)) |
+| `MFA_MANAGEMENT` | `mfa_management` | `MfaService.php:120`, `:153`, `:474`, `:499`, `:519`; `TotpService.php` `managementAttempt` | Two-step sign-in: new codes, add, rename and remove a passkey, begin, cancel ([two-step](two-step-sign-in.md)) |
 
 **Left unmapped on purpose (session-wide as before):**
 - `push/subscribe.php`: it can refuse under `push_subscription_refresh` (`subscribe.php:23–24`) or

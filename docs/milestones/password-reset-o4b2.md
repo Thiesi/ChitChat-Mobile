@@ -70,8 +70,9 @@ person is usually scrolled down at the pinned action when it appears; otherwise 
 - The title, the lead, and "Finish before {time}" in the device's time format.
 - **The recovery code:** the "Sign-in recovery code" field with the "not your recovery key" line, the finite-code
   warning, and Use recovery code, pinned above the keyboard like Sign in (PL, #294).
-- **A reset listing only a passkey** says "This account needs a security key to finish, and this app can't use security
-  keys yet." and offers only Cancel reset (passkey reset waits for B1).
+- **A reset listing only a passkey** offers "Use your passkey" where the app can use one ([passkeys](passkeys.md)). Elsewhere it says
+  "This account needs a passkey to finish, and it can’t be used here. Reset your password on the server’s website instead."
+  and offers only Cancel reset.
 - **Cancel reset and Back** both ask "Stop resetting your password?" (Keep going or Stop). The dialog has no body text,
   so there's no text slot to scroll (P-220); its actions are asserted displayed at default and 200%.
 

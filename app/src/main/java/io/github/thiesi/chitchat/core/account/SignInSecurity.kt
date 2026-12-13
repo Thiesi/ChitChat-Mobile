@@ -99,6 +99,9 @@ internal fun signInPlacesOffered(body: String): Boolean = capability(body, "sign
 /** `capabilities.totp`: only an actual `true` offers setting up an authenticator app; one that's on always shows. */
 internal fun authenticatorOffered(body: String): Boolean = capability(body, "totp")
 
+/** `capabilities.native_passkey_origins`: the server takes passkeys from some Android app. Whether from this one, it says when asked. */
+internal fun appPasskeysOffered(body: String): Boolean = capability(body, "native_passkey_origins")
+
 private fun capability(body: String, name: String): Boolean = try {
     (((apiJson.parseToJsonElement(body) as? JsonObject)?.get("capabilities") as? JsonObject)?.get(name) as? JsonPrimitive)
         ?.takeUnless { it.isString }?.booleanOrNull == true
