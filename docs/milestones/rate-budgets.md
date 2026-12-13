@@ -35,7 +35,7 @@ upload in an hour, for example) then blocked reading, sending and everything els
 | `USER_REPORT` | `user_report` | `reports/user.php:24` | person reports |
 | `PUSH_SUBSCRIPTION_MANAGEMENT` | `push_subscription_management` | `push/update-preferences.php:23–24`, `push/revoke-device.php:23–24` | preferences, device revoke, Turn off's revoke, the unregistered revoke |
 | `PERSONAL_DATA_EXPORT` | `personal_data_export` | `account/export.php:24–25` | the export |
-| `ATTACHMENT_UPLOAD` | `attachment_upload` | `attachments/upload.php:25–26` | room uploads |
+| `ATTACHMENT_UPLOAD` | `attachment_upload` | `attachments/upload.php:25–26`, `account/avatar/upload.php` | room uploads, your profile picture |
 | `DIRECT_MESSAGE_ATTACHMENT_UPLOAD` | `direct_message_attachment_upload` | `direct-messages/attachments/upload.php:25–26` | DM uploads |
 | `PRIVILEGED_STEP_UP` | `privileged_step_up` | `PrivilegedStepUpService.php:37` (via `step-up.php:24`) | the password step-up |
 | `MFA_RECOVERY` | `mfa_recovery` | `MfaService.php:263`, before :269 (via `mfa/step-up-recovery.php:22`) | the recovery-code step-up |

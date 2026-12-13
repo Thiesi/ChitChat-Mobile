@@ -259,6 +259,8 @@ technical-lead sign-off, and the affected tests are listed.
     may be empty. Delete it if you don't need it." (`transfer_nothing_saved_plain`), as a level-1 line (PL, F5b J).
   - **Profile pictures, shown** (2026-12-11): both disclosures now read "Not in the app yet: changing your profile picture,
     and guest invite links." (`preview_limit` keeps its prefix), and `profile_read_only` is gone.
+  - **Profile pictures** (2026-12-11): both disclosures now read "Not in the app yet: guest invite links."
+    (`preview_limit` keeps its prefix), and `profile_read_only` is gone. The picture page's copy is `picture_*`.
   - **Received files F6** (PL, 2026-11-20): two spoken-only labels on the viewer's image, with no visible copy, hint or
     first-use note. "Show controls" (`viewer_show_controls`) is its click action while the chrome is hidden. "Hide
     controls" (`viewer_hide_controls`) is a custom action while the chrome is shown and can hide.

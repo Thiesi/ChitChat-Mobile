@@ -62,7 +62,9 @@ class ChitChatApplication : Application() {
     internal val pushKeys by lazy { io.github.thiesi.chitchat.core.push.VaultKeyManager(pushVault) }
     private val pushConnector by lazy { io.github.thiesi.chitchat.core.push.UnifiedPushConnector(this, pushKeys) }
     private val pushLocal by lazy {
-        io.github.thiesi.chitchat.core.push.PushLocal(pushVault, pushConnector) {
+        io.github.thiesi.chitchat.core.push.PushLocal(pushVault, pushConnector,
+            resume = io.github.thiesi.chitchat.core.push.FilePushResumeStore(java.io.File(noBackupFilesDir, "push-resume.v1.json")),
+            distributor = { pushDistributors.current() }) {
             getSystemService(android.app.NotificationManager::class.java)?.cancelAll()
         }
     }
@@ -77,14 +79,19 @@ class ChitChatApplication : Application() {
     }
     internal val pushRegistrar by lazy {
         io.github.thiesi.chitchat.core.push.PushRegistrar(pushLocal, pushConnector, sessionRepository, processScope,
+            distributors = pushDistributors,
+            allowed = { androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() },
             poster = io.github.thiesi.chitchat.core.push.AndroidPushPoster(this) { foreground })
     }
     internal val pushDistributors by lazy { io.github.thiesi.chitchat.core.push.UnifiedPushDistributors(this) }
     val sessions: SessionController get() = sessionRepository
     /** Received-file downloads on the shared memory budget (F1); the transcript's loader reads through it (F3). */
     internal val attachmentDownloads by lazy { io.github.thiesi.chitchat.core.media.AttachmentDownloads(sessionRepository, attachmentMemory) }
-    /** Profile pictures beside names; they live with the app's screens. */
+    /** Profile pictures beside names, and changing your own; both live with the app's screens. */
     internal val pictureModels get() = io.github.thiesi.chitchat.core.media.ProfilePicturesViewModel.factory(this, sessionRepository)
+    internal val ownPicture: io.github.thiesi.chitchat.feature.picture.OwnPictureOperations by lazy {
+        io.github.thiesi.chitchat.feature.picture.SessionOwnPicture(sessionRepository)
+    }
     internal val policyReads: io.github.thiesi.chitchat.core.policies.PolicyReads get() = sessionRepository
     internal val usernameOperations: io.github.thiesi.chitchat.core.account.UsernameOperations get() = sessionRepository
     internal val rulesOperations: io.github.thiesi.chitchat.core.policies.RulesOperations get() = sessionRepository
