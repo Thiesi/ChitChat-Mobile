@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +34,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.account.VerificationMethods
+import io.github.thiesi.chitchat.core.session.browserProblem
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.InlineError
 
 /**
@@ -42,7 +43,10 @@ import io.github.thiesi.chitchat.core.ui.InlineError
  *
  * #436 (PL b, f, g): with a usable authenticator (`totpUsable`) the authenticator code comes first, with "Use a recovery code
  * instead" while codes remain and the way back. [failure] lets the dialog show `503 totp_unavailable`'s own line, naming
- * [installation]; every other error is the caller's [errorMessage]. Without an authenticator nothing here changes.
+ * [installation], and say why a step in the browser came to nothing; every other error is the caller's [errorMessage].
+ *
+ * A connected service confirms it in the person's browser instead: one button each, then the same waiting text as a
+ * sign-in, under this dialog's title. Cancel works throughout.
  */
 @Composable
 internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boolean, errorMessage: String?,
@@ -57,7 +61,9 @@ internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boo
     val totpOffered = methods.mfaEnabled && methods.totpUsable
     val totp = totpOffered && !recoveryChosen
     val recovery = methods.mfaEnabled && recoveryChosen && codesLeft
-    val canEnter = totp || recovery || (!methods.mfaEnabled && methods.hasPassword)
+    val browser = LocalBrowserConfirmation.current
+    val providers = if (methods.mfaEnabled) emptyList() else methods.providers
+    val canEnter = browser == null && (totp || recovery || (!methods.mfaEnabled && methods.hasPassword))
     val filled = if (totp || recovery) secret.isNotBlank() else secret.isNotEmpty()
     val submit = {
         if (canEnter && !busy && filled) {
@@ -79,26 +85,28 @@ internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boo
         title = { Text(title) },
         modifier = Modifier.lanternDialogEdge(),
         bodyArrangement = Arrangement.spacedBy(16.dp),
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
-        confirmButton = { if (canEnter) TextButton(onClick = submit, enabled = !busy && filled) {
+        dismissButton = { LanternTextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { if (canEnter) LanternTextButton(onClick = submit, enabled = !busy && filled) {
             Text(stringResource(R.string.verify_and_continue))
         } }) {
-                if (methods.mfaEnabled) {
+                if (browser != null) BrowserWaiting(browser, busy = false, onCancel = null)
+                else if (methods.mfaEnabled) {
                     if (totp) Text(stringResource(R.string.step_up_totp_explanation))
                     else {
                         // PL f: the passkey line only when no authenticator is usable.
                         if (!totpOffered) Text(stringResource(R.string.step_up_passkey_unavailable))
                         Text(stringResource(R.string.recovery_remaining, methods.recoveryCodesRemaining))
-                        if (codesLeft && !recoveryChosen) TextButton(onClick = { recoveryChosen = true }) {
+                        if (codesLeft && !recoveryChosen) LanternTextButton(onClick = { recoveryChosen = true }) {
                             Text(stringResource(R.string.choose_emergency_recovery))
                         }
                         if (recovery) Text(stringResource(R.string.step_up_recovery_warning))
                     }
                 } else if (methods.hasPassword) Text(stringResource(R.string.step_up_password_explanation))
-                else Text(stringResource(R.string.step_up_provider_unavailable))
+                else Text(stringResource(if (providers.isEmpty()) R.string.step_up_provider_unavailable else R.string.step_up_provider_explanation))
                 if (failure != null && failure.isTotpUnavailable())
                     InlineError(stringResource(totpUnavailableText(methods.mfaEnabled && codesLeft), installation))
-                else errorMessage?.let { InlineError(it) }
+                else if (browser == null) (failure?.browserProblem()?.let { stringResource(io.github.thiesi.chitchat.feature.account.browserStepText(it)) }
+                    ?: errorMessage)?.let { InlineError(it) }
                 // #391: the field's whole node and its floating label, for SHOW_ON_SCREEN's label rule.
                 val showInputs = io.github.thiesi.chitchat.core.ui.LocalFormDialogCaret.current
                 androidx.compose.runtime.DisposableEffect(showInputs) {
@@ -121,6 +129,10 @@ internal fun StepUpDialog(title: String, methods: VerificationMethods, busy: Boo
                 // PL b: a switch clears the field and leaves focus and the keyboard where they are (#70).
                 if (totp && codesLeft) MfaSwitch(toRecovery = true, enabled = !busy) { secret = ""; recoveryChosen = true }
                 if (recovery && totpOffered) MfaSwitch(toRecovery = false, enabled = !busy) { secret = ""; recoveryChosen = false }
+                if (browser == null && providers.isNotEmpty()) ProviderButtons(providers, enabled = !busy) { provider ->
+                    secret = ""; focus.clearFocus(); keyboard?.hide()
+                    onVerify(provider, io.github.thiesi.chitchat.core.account.StepUpProof.PROVIDER)
+                }
                 if (busy) CircularProgressIndicator()
     }
 }

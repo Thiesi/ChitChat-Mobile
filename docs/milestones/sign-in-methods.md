@@ -36,8 +36,6 @@ opened again by its screen.
 
 Not here: importing a service's picture (the server's `picture` purpose), and passkeys.
 
-**Delivery.** The protocol, the session and the shared confirmation logic come first, with nothing new on screen. The page,
-the dialog's buttons and the first-password form follow.
-
-Evidence: `SessionRepositoryTest` (from `connectingAServiceKeepsTheSignInUnderItsNewIdAndToken`). No server is configured
-for the app yet, so this hasn't run against a real one.
+Evidence: `SessionRepositoryTest` (from `connectingAServiceKeepsTheSignInUnderItsNewIdAndToken`),
+`SignInSecurityViewModelTest` and `SignInMethodsPresentationTest` (captures `methods-*` in `recovery-presentation`). No
+server is configured for the app yet, so this hasn't run against a real one.

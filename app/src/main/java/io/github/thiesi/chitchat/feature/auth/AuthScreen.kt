@@ -74,7 +74,6 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
         }
     }
     val waiting = now < state.retryAtMillis
-    OpenBrowserPage(model)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Server prefill P1, E (PL): a link's offer sits at the top of the form's scroller.
         top?.invoke()
@@ -109,7 +108,7 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 CircularProgressIndicator()
                 Text(stringResource(R.string.checking_session))
             }
-            SessionPhase.ANONYMOUS -> if (state.browser != null) BrowserWaiting(state.browser, state.busy, model) else {
+            SessionPhase.ANONYMOUS -> if (state.browser != null) BrowserWaiting(state.browser, state.busy, model::cancelBrowser) else {
                 // The flow was chosen on Server found (O2a); each form has its own title.
                 if (state.authFlow == AuthFlow.SIGN_IN) {
                     Text(stringResource(R.string.onboarding_sign_in_title), style = MaterialTheme.typography.titleLarge)
