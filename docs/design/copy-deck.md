@@ -257,6 +257,8 @@ technical-lead sign-off, and the affected tests are listed.
     the viewer lines regain their Save-or-share sentences, and offline reads "You can load, save or share the full image
     when you're back online." A Save cancelled before any byte says "Nothing was saved. If you saved to a new file, it
     may be empty. Delete it if you don't need it." (`transfer_nothing_saved_plain`), as a level-1 line (PL, F5b J).
+  - **First loads** (2026-12-11): "Loading…" (`loading`, spoken for the still shapes) and, after two seconds, "Still
+    loading…" (`still_loading`, visible and spoken).
   - **Profile pictures, shown** (2026-12-11): both disclosures now read "Not in the app yet: changing your profile picture,
     and guest invite links." (`preview_limit` keeps its prefix), and `profile_read_only` is gone.
   - **Profile pictures** (2026-12-11): both disclosures now read "Not in the app yet: guest invite links."
