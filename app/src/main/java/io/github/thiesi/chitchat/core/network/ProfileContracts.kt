@@ -28,3 +28,13 @@ internal fun ProfileReply.snapshot(userId: Long, roomId: Long?): ProfileSnapshot
         profile.guest, profile.hasAvatar, profile.avatarVersion, profile.canRemoveAvatar), roomId, avatarsAvailable,
         reportFacts(profile.canReport, profile.reportedByMe))
 }
+
+/** `account/avatar/upload.php`'s answer (account.md). */
+@Serializable
+internal class ProfilePictureReply(val avatar: SavedPictureDto)
+
+@Serializable
+internal class SavedPictureDto(@SerialName("has_avatar") @Serializable(with = StrictJsonBoolean::class) val hasAvatar: Boolean,
+    @SerialName("avatar_version") val avatarVersion: Long?)
+
+@Serializable internal class PictureRemovedReply(val status: String)
