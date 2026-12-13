@@ -48,7 +48,7 @@ The onboarding spec's copy table already covers `welcome_title`, `welcome_body`,
 | `request_rejected` | The server rejected this request. Check your account or contact the server administrator. | Your server refused this. If it keeps happening, ask the person who runs it. | — |
 | `redirect_error` | The server redirected this API request. Check the server address; credentials were not forwarded. | The server tried to send the app somewhere else. Check the address. Your password wasn't sent. | — |
 | `mfa_setup_required` | This server requires MFA setup in the browser before this account can sign in. | This server needs you to set up two-step sign-in on its website first. | — |
-| `providers_unavailable` | External-provider sign-in needs a native authentication handoff that this server does not yet support. | Signing in with another service isn't available in the app yet. Use your username and password. | — |
+| `providers_unavailable` | Signing in with another service isn’t available in the app on this server yet. | Applied with [browser sign-in](../milestones/browser-sign-in.md): shown only where the server doesn't offer it to the app. No password advice, since an account may not have one. | — |
 | `maintenance_notice` | This server is in maintenance lockdown. Sign-in may be restricted. | {installation} is in maintenance. Signing in may not work right now. | — |
 | `registration_policy` | An account is created on this server, not with the app publisher. The server decides your permissions. | Your account is created on {host}, not with the app maker. The server decides what you can do. | — |
 | `username_change_required` | (new) | Choose a new username to send messages. (banner; play-readiness.md "Required username change", ChitChat#164 in v3.8.0) | — |
@@ -257,6 +257,8 @@ technical-lead sign-off, and the affected tests are listed.
     the viewer lines regain their Save-or-share sentences, and offline reads "You can load, save or share the full image
     when you're back online." A Save cancelled before any byte says "Nothing was saved. If you saved to a new file, it
     may be empty. Delete it if you don't need it." (`transfer_nothing_saved_plain`), as a level-1 line (PL, F5b J).
+  - **First loads** (2026-12-11): "Loading…" (`loading`, spoken for the still shapes) and, after two seconds, "Still
+    loading…" (`still_loading`, visible and spoken).
   - **Profile pictures, shown** (2026-12-11): both disclosures now read "Not in the app yet: changing your profile picture,
     and guest invite links." (`preview_limit` keeps its prefix), and `profile_read_only` is gone.
   - **Profile pictures** (2026-12-11): both disclosures now read "Not in the app yet: guest invite links."
@@ -289,7 +291,7 @@ here matches `strings.xml` on main.
 | `transfer_share_session_refresh` / `transfer_share_session_storage` | Couldn’t get the file ready because your session needs a refresh. / Couldn’t get the file ready because this phone’s secure storage didn’t respond. Try again. | A Share or Open the phone refused before any request; "Try again." on the storage line only | #442 (e) (issue comment 7548643886), PR #474 |
 | `registration_rate_wait` / `registration_rate_wait_unknown` | Your account wasn’t created because there were too many sign-up attempts from this network. Try again in %1$s. / Your account wasn’t created because there were too many sign-up attempts from this network. Try again later. | The block above Create after register’s own `429 rate_limited`, the wait in #323’s words, frozen per refusal | #445, PR #477 |
 | `authenticator_code` | Authenticator code | The code field’s label when an authenticator is offered (sign-in, step-up, the reset’s MFA step) | #436 (c), PR #480 |
-| `mfa_totp_explanation` | Your password was accepted, but you’re not signed in yet. Enter the 6-digit code from your authenticator app. | The pending sign-in’s lead with the authenticator view | #436 (f), PR #480 |
+| `mfa_totp_explanation` | One more step: enter the 6-digit code from your authenticator app. (No password may have been used: [browser sign-in](../milestones/browser-sign-in.md).) | The pending sign-in’s lead with the authenticator view | #436 (f), PR #480 |
 | `step_up_totp_explanation` | Enter the 6-digit code from your authenticator app. The server grants sensitive actions for a short time in this session. Only this requested action will be retried, once, after successful verification. | The step-up dialog’s lead with the authenticator view | #436 (f), PR #480 |
 | `mfa_totp_continue` | Continue | The pending sign-in’s primary with the authenticator view | #436 (b), PR #480 |
 | `mfa_use_recovery_instead` / `mfa_use_authenticator_instead` | Use a recovery code instead / Use your authenticator app instead | The 48dp switch between the two views (clears the field, never requests focus or the keyboard) | #436 (b), PR #480 |

@@ -44,6 +44,21 @@
                 <data android:scheme="chitchat" android:host="connect" />
             </intent-filter>
         </activity>
+        <!-- Signing in with another service: the server's page sends the browser back here with a one-use code
+             (docs/milestones/browser-sign-in.md). No UI; it only hands the code to MainActivity. -->
+        <activity
+            android:name=".app.BrowserReturnActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" />
+            </intent-filter>
+        </activity>
         <!-- Received files F5: Share and Open copies only (cache/shared), never exported, read-only grants on intents. -->
         <provider
             android:name="androidx.core.content.FileProvider"

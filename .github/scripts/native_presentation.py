@@ -135,7 +135,8 @@ RULES_NAME = re.compile(r"rules-(light|dark)-((default|font200)-dialog(-expanded
     r"|username-(light|dark)-(default|font200)-(chooser|taken|banner)[.]png")
 GUIDELINES_DESTINATION = ROOT / "app/build/reports/androidTests/guidelines-presentation"
 GUIDELINES_NAME = re.compile(r"guidelines-(light|dark)-(default|font200)-((plain|rules|outdated)(-actions)?|create(-dialog)?)[.]png|"
-    r"guest-(light|dark)-(default|font200)-(explainer|agreement|you|ended|question)[.]png")
+    r"guest-(light|dark)-(default|font200)-(explainer|agreement|you|ended|question)[.]png"
+    r"|browser-(light|dark)-(default|font200)-(offer|waiting|sign-up)[.]png")
 FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|joined|failed|uncertain)[.]png")
 ONBOARDING_NAME = re.compile(r"onboarding-(light|dark)-(default|font200)-(welcome|address|foundtop|found|failure|found-termsprivacy|found-all)[.]png")
 UPDATE_DESTINATION = ROOT / "app/build/reports/androidTests/update-presentation"
@@ -164,7 +165,8 @@ BAR_NAME = re.compile(r"bar-((privacy-security|notification-settings|licences|se
     r"(default|font200)|privacy-security-font200-(firstframe|settledcontent))[.]png")
 YOU_NAME = re.compile(r"you-(light|dark)-(default|font200)-(session|about|header|rootbar|pushedbar|about-termsprivacy|about-all)[.]png"
     r"|picture-(light|dark)-(default|font200)-(none|crop|saved|unknown)[.]png"
-    r"|sheet-(light|dark)-(default|font200)-(actions|reactions|people|attach|reply)[.]png")
+    r"|sheet-(light|dark)-(default|font200)-(actions|reactions|people|attach|reply)[.]png"
+    r"|loading-(?:light-default|light-font200|dark-default)[.]png")
 NAV_NAME = re.compile(r"nav-((light|dark)-(default|font200)|black-default)\.png")
 DIALOG_DESTINATION = ROOT / "app/build/reports/androidTests/dialog-presentation"
 DIALOG_NAME = re.compile(r"dialog-(light|dark)-(default|font200)-"
@@ -258,15 +260,15 @@ def collect_search():
 def collect_you():
     # The You hub: both top bars, the header, the session group and About and privacy, default and 2.0, light and dark.
     # #429: About with terms and privacy (4) and with all three documents at light 2.0 (1). Your profile picture (16).
-    # The bottom sheets (20).
-    files = list(islice(SOURCE.rglob("ccm-you-presentation/*"), 62))
-    if (not files or len(files) > 61 or len({p.name for p in files}) != len(files)
+    # The bottom sheets (20). First loads (3).
+    files = list(islice(SOURCE.rglob("ccm-you-presentation/*"), 65))
+    if (not files or len(files) > 64 or len({p.name for p in files}) != len(files)
         or any(YOU_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous You presentation output")
     YOU_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, YOU_DESTINATION / path.name)
-    print(f"You presentation captures collected: {len(files)} of 61.")
+    print(f"You presentation captures collected: {len(files)} of 64.")
 
 
 def collect_bar():
@@ -487,15 +489,16 @@ def collect_find_people():
 def collect_guidelines():
     # Before you chat (O3b2): without and with server rules, the 409 line (each top and scrolled to the actions) and the
     # Create form's consent line; default and 2.0, light and dark; plus the document dialog over it (dark, 2.0): 29.
+    # Signing in with another service: the buttons, waiting for the browser and choosing a username; the same four (12).
     # A guest visit (guests.md): what it is, the agreement, the You tab, its end and one question; the same four (20).
-    files = list(islice(SOURCE.rglob("ccm-guidelines-presentation/*"), 50))
-    if (not files or len(files) > 49 or len({p.name for p in files}) != len(files)
+    files = list(islice(SOURCE.rglob("ccm-guidelines-presentation/*"), 62))
+    if (not files or len(files) > 61 or len({p.name for p in files}) != len(files)
         or any(GUIDELINES_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous guidelines presentation output")
     GUIDELINES_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, GUIDELINES_DESTINATION / path.name)
-    print(f"Guidelines presentation captures collected: {len(files)} of 49.")
+    print(f"Guidelines presentation captures collected: {len(files)} of 61.")
 
 
 def collect_rules():

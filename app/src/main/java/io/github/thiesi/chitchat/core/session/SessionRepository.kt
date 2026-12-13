@@ -282,15 +282,17 @@ interface SessionController {
  * cancel its notifications, wipe the push record and keys, and ask the distributor to unregister
  * without waiting. It returns the server registration to revoke when that belongs to
  * [origin]/[userId]. [sessionChanged] runs whenever a session is published or saved; a record
- * created under any other login session (identified by its sign-in time) is retired.
+ * created under any other login session (identified by its sign-in time) is retired. [expired] is [retire] for a session
+ * that ended by itself: the keys go just the same, but the same account's next sign-in may set notifications up again (#437).
  */
 interface PushTeardown {
     fun retire(origin: String?, userId: Long?): Long?
     fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?)
+    fun expired(origin: String, userId: Long?) { retire(origin, userId) }
+    /** Whether a new sign-in would end this phone's notifications without setting them up again, for saying so. */
+    fun stopsForGood(): Boolean = false
     /** A guest visit: no account session, so no push, but the visit's own share copies stay while it lasts. */
     fun guestSession(origin: String, userId: Long) = sessionChanged(origin, null, null)
-    /** Whether this phone has a push record at all, for saying what a new sign-in ended. */
-    fun active(): Boolean = false
     companion object {
         val NONE = object : PushTeardown {
             override fun retire(origin: String?, userId: Long?): Long? = null
@@ -1552,7 +1554,7 @@ class SessionRepository internal constructor(
     internal suspend fun invalidateFromRealtime(access: SessionAccess): Boolean = lock.withLock {
         ensureCurrent(access)
         if (passwordMarker != null) return@withLock false
-        runtime?.let { invalidate(it, ApiFailure(FailureKind.EXPIRED)) }
+        runtime?.let { invalidate(it, ApiFailure(FailureKind.EXPIRED), told = true) }
         true
     }
 
@@ -1626,7 +1628,7 @@ class SessionRepository internal constructor(
             if (passwordMarker !== marker) return@withLock null // Signed out or connected elsewhere meanwhile.
             passwordMarker = null
             val before = mutable.value
-            val pushStopped = try { withContext(Dispatchers.IO) { push.active() } } catch (_: Exception) { false }
+            val pushStopped = try { withContext(Dispatchers.IO) { push.stopsForGood() } } catch (_: Exception) { false }
             active.api.close()
             runtime = fresh
             watchRulesRefusals(fresh)
@@ -1805,7 +1807,8 @@ class SessionRepository internal constructor(
     }
 
     /** Also used for a server 200 whose user became null: expiry is not necessarily an HTTP 401. */
-    private suspend fun invalidate(active: Runtime, failure: ApiFailure?, closure: ClosureStateOverride? = null) {
+    /** [told]: the server ended this session on purpose, rather than the app finding it gone. */
+    private suspend fun invalidate(active: Runtime, failure: ApiFailure?, closure: ClosureStateOverride? = null, told: Boolean = false) {
         if (runtime !== active) return
         val userId = mutable.value.user?.id ?: active.expectedUserId
         // A deletion in flight for this origin and account: its own forced_logout (or any ended session) waits for the
@@ -1825,7 +1828,9 @@ class SessionRepository internal constructor(
         generation++
         var storageWarning = false
         try { vault.clear() } catch (_: IOException) { storageWarning = true }
-        retirePush(active.server.value, userId) // Local only: the session is gone.
+        // Local only: the session is gone.
+        if (failure?.kind == FailureKind.EXPIRED && !told && carried == null) expirePush(active.server.value, userId)
+        else retirePush(active.server.value, userId)
         mutable.value = SessionState(active.server, generation, SessionPhase.INVALIDATED,
             error = failure, storageWarning = storageWarning, closure = carried,
             passwordUnconfirmed = mutable.value.passwordUnconfirmed,
@@ -2012,6 +2017,12 @@ class SessionRepository internal constructor(
     }?.let { it.origin to it.userId }
 
     /** Under the lock. Push cleanup never fails a sign-out; storage problems leave keys unreadable at worst. */
+    private suspend fun expirePush(origin: String, userId: Long?) =
+        try { withContext(Dispatchers.IO) { push.expired(origin, userId) } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { }
+
+    /** Under the lock, as [expirePush]. */
     private suspend fun retirePush(origin: String?, userId: Long?): Long? =
         try { withContext(Dispatchers.IO) { push.retire(origin, userId) } }
         catch (cancelled: CancellationException) { throw cancelled }

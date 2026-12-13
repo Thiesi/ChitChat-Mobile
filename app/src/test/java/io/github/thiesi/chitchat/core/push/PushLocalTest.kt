@@ -22,6 +22,61 @@ class PushLocalTest {
         assertNotEquals(PushRecord.create(origin, 7, 100).instance, record.instance)
     }
 
+    private class MemoryResume : PushResumeStore {
+        var note: PushResume? = null
+        override fun read() = note
+        override fun save(note: PushResume) { this.note = note }
+        override fun clear() { note = null }
+    }
+    private val note = MemoryResume()
+    private var app: String? = "org.delivery"
+    private fun noted() = PushLocal(vault, connector, note, { app }) {}
+    private fun PushLocal.on(user: Long, at: Long = 100): PushRecord {
+        sessionChanged(origin, user, at)
+        return prepare(origin, user)!!.also { assertTrue(adopt(it.instance, PushRegistration(9, "bind"))) }
+    }
+
+    /** #437: the keys never outlive the sign-in. Only that notifications were on, for whom and through which app, does. */
+    @Test fun anExpiredSignInKeepsTheChoiceAndNothingElse() {
+        val local = noted(); local.on(7)
+        assertNull("Nothing to set up again while it's on", local.resumable(origin, 7))
+        local.expired(origin, 7)
+        assertNull(vault.record); assertEquals(1, connector.unregistered.size)
+        assertEquals("org.delivery", local.resumable(origin, 7)!!.distributor)
+        assertNull(local.resumable(origin, 8)); assertNull(local.resumable("https://other.example", 7))
+        local.sessionChanged(origin, null, null) // The signed-out page, or the second step.
+        local.sessionChanged(origin, 7, 200)
+        assertNotNull(local.resumable(origin, 7))
+        local.prepare(origin, 7)
+        assertNull("Set up once, whoever asked for it", note.note)
+    }
+
+    @Test fun aNewSignInOfTheSameAccountKeepsTheChoiceAndAnyoneElseDropsIt() {
+        val local = noted(); local.on(7)
+        local.sessionChanged(origin, 7, 200) // A changed password.
+        assertNull(vault.record); assertNotNull(local.resumable(origin, 7))
+        local.sessionChanged(origin, 8, 300)
+        assertNull(note.note)
+        local.on(8, 300); local.sessionChanged(origin, 9, 400)
+        assertNull("Another account's choice isn't theirs", note.note)
+        local.on(9, 400); local.sessionChanged("https://other.example", null, null)
+        assertNull(note.note)
+    }
+
+    @Test fun signingOutTurningOffAndAFailedSetupKeepNoChoice() {
+        val local = noted()
+        local.on(7); local.retire(origin, 7); assertNull(note.note)
+        local.on(7); local.turnOff(); assertNull(note.note)
+        local.on(7); local.expired(origin, 7); assertNotNull(note.note)
+        local.retire(origin, 7); assertNull("Signed out after all", note.note)
+        local.on(7).let { local.endpointFailed(it.instance, PushPhoneStatus.Unconfirmed) }
+        assertTrue(local.stopsForGood()); assertFalse(local.status.value.comesBack)
+        local.expired(origin, 7); assertNull(note.note)
+        local.on(7); assertFalse(local.stopsForGood()); assertTrue(local.status.value.comesBack)
+        app = null; assertTrue(local.stopsForGood())
+        local.expired(origin, 7); assertNull(note.note)
+    }
+
     @Test fun keyManagerOpensAWebPushMessageOnlyForItsOwnInstance() {
         val record = prep(7)
         val sealed = WebPushHybridEncrypt.Builder()

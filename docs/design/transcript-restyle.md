@@ -232,7 +232,8 @@ never widens historical bounds by itself (M4c4b2a).
 - Empty room: the `RoomEmpty` design (dashed bubble, "It's quiet in here.", suggestion chips).
 - Empty DM: "Say hello to {name}." with the not-end-to-end-encrypted line under it.
 - Loading history: up to three static placeholder bubbles (no shimmer beyond about 2 s, P-34),
-  then "Still loading…".
+  then "Still loading…". Delivered 2026-12-11 as `core/ui` `LoadingBubbles`, with `LoadingRows` for the rooms, direct
+  message and activity lists. Nothing moves, and only a first load shows them: a refresh keeps what's on screen.
 
 ## Out of scope
 

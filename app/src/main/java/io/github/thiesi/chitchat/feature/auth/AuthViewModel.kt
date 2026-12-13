@@ -59,6 +59,12 @@ class AuthViewModel(
 
     fun selectServer(server: ServerAddress?) {
         if (initialized && selected == server) return
+        // A reopened Activity (Android may close it while the browser is in front) keeps the sign-in that is waiting.
+        if (!initialized && server != null && state.value.browser != null && state.value.server == server) {
+            initialized = true
+            selected = server
+            return
+        }
         initialized = true
         selected = server
         preparation?.cancel()
@@ -147,6 +153,50 @@ class AuthViewModel(
     fun register(username: String, password: String, birthDate: String?) {
         if (operation?.isActive == true) return
         operation = viewModelScope.launch { sessions.register(username, password, birthDate) }
+    }
+
+    private val opening = kotlinx.coroutines.flow.MutableStateFlow<io.github.thiesi.chitchat.core.session.BrowserPage?>(null)
+    /** The page to open in the browser now, taken once. */
+    val browserPage: StateFlow<io.github.thiesi.chitchat.core.session.BrowserPage?> = opening
+    fun takeBrowserPage(page: io.github.thiesi.chitchat.core.session.BrowserPage) = opening.compareAndSet(page, null)
+
+    /** Signs in, signs up or restores an account with another service, in the browser. */
+    fun continueWith(provider: String, restore: Boolean = false) {
+        if (operation?.isActive == true) return
+        preparation?.cancel()
+        operation = viewModelScope.launch {
+            sessions.startBrowser(provider, restore)?.let { opening.value = it }
+            prepareIdleRegistration()
+        }
+    }
+
+    fun openBrowserAgain() { state.value.browser?.page?.let { opening.value = it } }
+
+    /** The browser came back with [back]. It waits for what is running, so nothing it brought is lost. */
+    fun browserReturned(back: io.github.thiesi.chitchat.core.session.BrowserReturn) {
+        val before = operation
+        operation = viewModelScope.launch {
+            before?.join()
+            sessions.finishBrowser(back)
+            prepareIdleRegistration()
+        }
+    }
+
+    // Neither cancel holds [operation]: the screen moves on at once, and telling the server may take a moment.
+    fun cancelBrowser() {
+        if (operation?.isActive == true) return
+        viewModelScope.launch { sessions.cancelBrowser(); prepareIdleRegistration() }
+    }
+
+    fun cancelSignUp() {
+        if (operation?.isActive == true) return
+        preparation?.cancel()
+        viewModelScope.launch { sessions.cancelSignUp() }
+    }
+
+    private fun prepareIdleRegistration() {
+        if (state.value.let { it.phase == SessionPhase.ANONYMOUS && it.browser == null && it.authFlow == AuthFlow.REGISTER &&
+                it.registration == RegistrationPreparation.IDLE }) prepareRegistration()
     }
 
     fun recovery(code: String) {
