@@ -28,6 +28,7 @@ import io.github.thiesi.chitchat.core.server.AddressResult
 import io.github.thiesi.chitchat.core.server.ServerAddress
 import io.github.thiesi.chitchat.core.session.AuthFlow
 import io.github.thiesi.chitchat.core.session.BrowserPage
+import io.github.thiesi.chitchat.core.session.BrowserPurpose
 import io.github.thiesi.chitchat.core.session.BrowserReturn
 import io.github.thiesi.chitchat.core.session.BrowserSignIn
 import io.github.thiesi.chitchat.core.session.PendingBrowserReturn
@@ -85,7 +86,7 @@ class BrowserSignInPresentationTest {
             compose.runOnIdle { assertEquals(listOf("google"), chosen) }
             capture("$prefix-offer")
 
-            screen(scale, dark, anonymous.copy(browser = BrowserSignIn(google, restore = false, page)))
+            screen(scale, dark, anonymous.copy(browser = BrowserSignIn(google, BrowserPurpose.SIGN_IN, page)))
             compose.onNodeWithTag("browser_open_again").assertHeightIsAtLeast(48.dp).assertIsEnabled()
             compose.onNodeWithTag("browser_cancel").performScrollTo().assertHeightIsAtLeast(48.dp).assertIsEnabled()
             compose.onNodeWithTag("sign_in_password").assertDoesNotExist()
