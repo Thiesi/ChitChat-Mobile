@@ -27,6 +27,10 @@ class AttachmentSendFailureTest {
         assertSame(AttachmentSendFailure.Rejected, attachmentSendFailure(http(400, "validation_error"), false))
         assertSame(AttachmentSendFailure.Unavailable, attachmentSendFailure(http(403, "direct_message_unavailable"), false))
         assertSame(AttachmentSendFailure.UsernameChange, attachmentSendFailure(http(403, "username_change_required"), false)) // #438
+        assertSame(AttachmentSendFailure.NotAllowed, attachmentSendFailure(http(403, "upload_trust_required"), false)) // #496
+        assertSame("#496: the app's own refusal reads the same, never the session's not-ready line", AttachmentSendFailure.NotAllowed,
+            attachmentSendFailure(ApiFailure(FailureKind.HTTP, code = io.github.thiesi.chitchat.core.session.LocalRefusal.UPLOADS_NOT_ALLOWED), false))
+        assertSame(AttachmentSendFailure.Rejected, attachmentSendFailure(http(403, "forbidden"), false))
     }
 
     @Test fun onlyStatuslessTransportFailuresReadAsNotSent() {
