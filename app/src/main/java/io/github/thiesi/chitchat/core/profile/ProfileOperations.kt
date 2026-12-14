@@ -14,10 +14,12 @@ class BasicProfile(val id: Long, val username: String, val memberSince: String, 
 
 /**
  * No image URL/bytes or mutation capability. Removal hints/availability never authorize an action. [report] is the
- * reporting facts for this request's own room context, or null when the server didn't publish them (P-165).
+ * reporting facts for this request's own room context, or null when the server didn't publish them (P-165). [moderation]
+ * is what this account may do to the person now; the server decides again on every request.
  */
 class ProfileSnapshot(val profile: BasicProfile, val roomId: Long?, val avatarsAvailable: Boolean,
-    val report: io.github.thiesi.chitchat.core.reports.ReportFacts? = null)
+    val report: io.github.thiesi.chitchat.core.reports.ReportFacts? = null,
+    val moderation: io.github.thiesi.chitchat.core.moderation.PersonModeration? = null)
 
 /** One explicit member GET through the original session; no cache, policy mutation or replay. */
 interface ProfileOperations {
