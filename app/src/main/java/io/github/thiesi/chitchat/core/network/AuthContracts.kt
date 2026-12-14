@@ -78,6 +78,9 @@ internal class SessionReply(
     /** `capabilities.native_passkey_origins` (mfa.md), attached from the raw body. */
     @kotlinx.serialization.Transient
     var appPasskeysOffered: Boolean = false
+    /** `uploads_allowed` (upload-trust.md, #496), attached from the raw body; see [io.github.thiesi.chitchat.core.session.uploadsAllowed]. */
+    @kotlinx.serialization.Transient
+    var uploadsAllowed: Boolean = false
     @kotlinx.serialization.Transient
     var pendingSignUp: SignInProvider? = null
 }

@@ -158,6 +158,56 @@ class SessionRepositoryTest {
         assertEquals(before + 4, server.requestCount) // No policy-specific request or replay.
     }
 
+    // #496 (upload-trust.md): uploads_allowed is read from every bootstrap; only exactly true allows.
+    private fun uploadsBody(value: String?, version: String = "3.24.0") =
+        attachmentBootstrap().replace("\"3.10.0\"", "\"$version\"").dropLast(1) + (if (value == null) "}" else """, "uploads_allowed":$value}""")
+
+    @Test fun uploadsAllowedFollowsEachBootstrapAndOnlyExactlyTrueAllows() = runTest {
+        login()
+        for ((reply, allowed) in listOf(uploadsBody("true") to true, uploadsBody("false") to false, uploadsBody("null") to false,
+                uploadsBody("\"true\"") to false, uploadsBody(null) to false, uploadsBody(null, "3.23.9") to true,
+                uploadsBody("false", "3.23.9") to false, uploadsBody("true") to true)) {
+            server.enqueue(json(reply)); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+            assertEquals(reply, allowed, sessions.state.value.uploadsAllowed)
+            assertFalse(sessions.state.value.updateRequired)
+        }
+    }
+
+    @Test fun uploadsAreUnreadBeforeTheMembersSessionLoads() = runTest {
+        login() // Its anonymous bootstrap read null (signed out), and the sign-in doesn't fill it in.
+        assertNull("A sign-in whose session hasn't loaded: not read", sessions.state.value.uploadsAllowed)
+        server.enqueue(json(uploadsBody("false"))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals(false, sessions.state.value.uploadsAllowed)
+    }
+
+    @Test fun theServersUploadTrustRefusalClearsUploadsAndTheNextUploadIsRefusedBeforeAnyRequest() = runTest {
+        login()
+        server.enqueue(json(uploadsBody("true"))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals(true, sessions.state.value.uploadsAllowed)
+        val uploads = SessionAttachmentRepository(sessions)
+        val (_, ready, retained) = retainedUploadFixture()
+        try {
+            server.enqueue(error("forbidden", 403))
+            val other = runCatching { uploads.room(sessions.state.value, 42, retained, ready, "") }.exceptionOrNull() as ApiFailure
+            assertEquals("forbidden", other.code); server.takeRequest(5, TimeUnit.SECONDS)
+            withContext(Dispatchers.Default) { settled() }
+            assertEquals("Another 403 leaves uploads as they were", true, sessions.state.value.uploadsAllowed)
+            server.enqueue(error("upload_trust_required", 403))
+            val refused = runCatching { uploads.room(sessions.state.value, 42, retained, ready, "") }.exceptionOrNull() as ApiFailure
+            assertTrue(refused.isUploadTrustRefusal()); server.takeRequest(5, TimeUnit.SECONDS)
+            withContext(Dispatchers.Default) { repeat(200) { if (sessions.state.value.uploadsAllowed != false) { kotlinx.coroutines.yield(); Thread.sleep(5) } } }
+            assertEquals("The server's refusal is what a re-read would say", false, sessions.state.value.uploadsAllowed)
+            assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+            assertFalse(sessions.state.value.refreshRequired)
+            val before = server.requestCount
+            val local = runCatching { uploads.room(sessions.state.value, 42, retained, ready, "") }.exceptionOrNull() as ApiFailure
+            assertEquals(LocalRefusal.UPLOADS_NOT_ALLOWED, local.code); assertNull(local.status)
+            assertEquals("Refused before any request", before, server.requestCount)
+            server.enqueue(json(uploadsBody("true"))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+            assertEquals("A re-read that allows it again", true, sessions.state.value.uploadsAllowed)
+        } finally { retained.close() }
+    }
+
     @Test fun invalidPolicyReplacesKnownFactsWithoutBlockingTheAuthenticatedSession() = runTest {
         login()
         server.enqueue(json(attachmentBootstrap())); sessions.refresh(); server.takeRequest()
@@ -312,6 +362,26 @@ class SessionRepositoryTest {
         assertNull(vault.saved)
         assertNull(sessions.state.value.user)
         assertFalse(sessions.state.value.logoutUnconfirmed)
+    }
+
+    /** #437: only a session the app finds gone has expired; one the server ends on purpose, or a sign-out, is over for push too. */
+    @Test fun pushLearnsWhetherTheSessionExpiredOrWasEnded() = runTest {
+        val calls = mutableListOf<String>()
+        val push = object : PushTeardown {
+            override fun retire(origin: String?, userId: Long?): Long? { calls += "over:$userId"; return null }
+            override fun expired(origin: String, userId: Long?) { calls += "expired:$userId" }
+            override fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?) {}
+        }
+        sessions = repository(push); login()
+        server.enqueue(json(bootstrapBody("null", a))); sessions.refresh()
+        assertEquals(SessionPhase.INVALIDATED, sessions.state.value.phase)
+        assertEquals(listOf("expired:7"), calls)
+        calls.clear(); sessions = repository(push); login()
+        assertTrue(sessions.invalidateFromRealtime(sessions.openAccess()))
+        assertEquals(listOf("over:7"), calls)
+        calls.clear(); sessions = repository(push); login()
+        server.enqueue(json("""{"status":"logged_out"}""")); sessions.signOut()
+        assertEquals(listOf("over:7"), calls)
     }
 
     private class RecordingTeardown(private val id: Long?, private val vault: MemoryVault) : PushTeardown {
@@ -3690,7 +3760,7 @@ class SessionRepositoryTest {
             val signIns = mutableListOf<Long?>()
             override fun retire(origin: String?, userId: Long?): Long? = null
             override fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?) { signIns += signedInAt }
-            override fun active() = true
+            override fun stopsForGood() = true
         }
         sessions = repository(push)
         login(); drain()
