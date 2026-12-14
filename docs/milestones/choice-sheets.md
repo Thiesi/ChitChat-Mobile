@@ -1,14 +1,18 @@
 # Choice sheets
 
-What offers several things to do about one subject becomes a bottom sheet: near the thumb, with an icon and a
+Everything that offers several things to do about one subject is now a bottom sheet: near the thumb, with an icon and a
 plain name per choice. It follows [modals-restyle.md](../design/modals-restyle.md) "Choice sheets" (P-110 to P-115).
 
 ## What changed
 
-- **Sheets:** message actions, reactions and who reacted, attach, reply options, who's here, private
-  pings, and "What works in this preview" before signing in (at 200% it used to open at half height).
-- **Next, as a change of its own:** the profile card, a room's details, saved drafts, an announcement, and the two Details panels of a
-  conversation, which carry the keyboard and completion behaviour.
+- **Sheets:** message actions, reactions and who reacted, the profile card, attach, reply options, who's here, private
+  pings, saved drafts, an announcement, a room's details, and "What works in this preview" before signing in (at 200% it
+  used to open at half height).
+- **Details** (the button at the top of a room, beside the message field in a direct conversation and in a compact room):
+  what needs attention first, then the choices as rows, then what the server does with direct messages, in full. A room's
+  sheet carries its name and description, who's here, jump to latest, refresh, private pings and unsent drafts; a direct
+  conversation's carries the person, their profile, jump to latest, refresh and block. Suggestions that don't fit beside
+  the keyboard still appear here.
 - **Still dialogs:** decisions (leave, delete, block, replace a file…), forms, and the ignore choice.
 - **`ChoiceSheet`** (`core/ui`) is the only bottom sheet. It opens fully, is at most 90% of the window high, scrolls
   inside, and closes with the Close button (an X at the top), Back, a swipe down or a tap outside. There's no Cancel row.
@@ -30,9 +34,9 @@ the picker opens with its usual message and Check history.
 
 Reading and typing stay suppressed while a sheet is open, dismissals stay bound to the original request, a rotation keeps
 the sheet, and leaving retires it. Every test tag stayed, except that a sheet's Close is `sheet_close` (or the older
-`reaction_close`).
+`profile_close` and `reaction_close`).
 
 ## Tests
 
-`ChoiceSheetPresentationTest` (Back, busy, a refused dismissal, the reaction row, and captures of five sheets in
+`ChoiceSheetPresentationTest` (Back, busy, a refused dismissal, the reaction row, and captures of nine sheets in
 `you-presentation`), a new `RoomReactionJourneyTest` case for the row, and the existing journeys through the new Close.
