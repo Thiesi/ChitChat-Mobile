@@ -43,7 +43,9 @@ internal fun ProfileSnapshot.offersModeration() = kinds().isNotEmpty()
 /** One decision being made. Nothing is chosen for the person except that the room isn't told. */
 data class ModerationForm(val kind: ModerationKind, val span: ModerationSpan? = null, val reason: String = "", val announce: Boolean = false) {
     val tooLong get() = moderationReasonTooLong(reason)
-    val complete get() = (kind.spans.isEmpty() || span != null) && !tooLong && (!kind.reasonRequired || reason.isNotBlank())
+    /** Only a length this kind offers: the server takes no other, and none may reach the request. */
+    val spanValid get() = if (kind.spans.isEmpty()) span == null else span in kind.spans
+    val complete get() = spanValid && !tooLong && (!kind.reasonRequired || reason.isNotBlank())
     override fun toString() = "ModerationForm($kind)"
 }
 
@@ -155,7 +157,7 @@ class ModerationViewModel(private val operations: ModerationOperations, private 
     private fun act(form: ModerationForm) {
         val value = mutable.value
         val snapshot = value.snapshot ?: return
-        if (!value.canAct || form.kind !in snapshot.kinds()) return
+        if (!value.canAct || form.kind !in snapshot.kinds() || !form.spanValid) return
         val room = snapshot.moderation?.room
         val action = ModerationAction(form.kind, snapshot.profile.id, room?.roomId, when (form.kind) {
             ModerationKind.UNMUTE_IN_ROOM -> room?.mute?.id

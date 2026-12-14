@@ -157,6 +157,15 @@ data class SessionState(
     val privacy: MessagePrivacy? = null,
     val shareTyping: Boolean? = null,
     val attachmentPolicy: AttachmentPolicy = AttachmentPolicy.Unknown,
+    /**
+     * `uploads_allowed` (upload-trust.md, #496): whether this member may upload attachments and a profile picture.
+     * Upload controls show only while it's true. False is the server's no (a guest always): an upload is then refused
+     * before any request. Null is not read yet (signed out, or a sign-in whose session hasn't loaded); nothing is
+     * refused locally then, and the server's 403 stays the backstop. A `403 upload_trust_required` sets false at once
+     * (fenced, like the rules refusal); the `uploads_allowed_changed` event re-reads the session. Memory only. Every
+     * bootstrap sets it ([uploadsAllowed]'s rule); the default only stands for a state none has filled in yet.
+     */
+    val uploadsAllowed: Boolean? = true,
     /** Bootstrap Web Push discovery; like the attachment policy, never persisted and cleared on revalidation. */
     val webPush: io.github.thiesi.chitchat.core.push.WebPushDiscovery = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown,
     /** `application.name` from the last bootstrap, for copy only; null means use the host. */
@@ -294,15 +303,17 @@ interface SessionController {
  * cancel its notifications, wipe the push record and keys, and ask the distributor to unregister
  * without waiting. It returns the server registration to revoke when that belongs to
  * [origin]/[userId]. [sessionChanged] runs whenever a session is published or saved; a record
- * created under any other login session (identified by its sign-in time) is retired.
+ * created under any other login session (identified by its sign-in time) is retired. [expired] is [retire] for a session
+ * that ended by itself: the keys go just the same, but the same account's next sign-in may set notifications up again (#437).
  */
 interface PushTeardown {
     fun retire(origin: String?, userId: Long?): Long?
     fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?)
+    fun expired(origin: String, userId: Long?) { retire(origin, userId) }
+    /** Whether a new sign-in would end this phone's notifications without setting them up again, for saying so. */
+    fun stopsForGood(): Boolean = false
     /** A guest visit: no account session, so no push, but the visit's own share copies stay while it lasts. */
     fun guestSession(origin: String, userId: Long) = sessionChanged(origin, null, null)
-    /** Whether this phone has a push record at all, for saying what a new sign-in ended. */
-    fun active(): Boolean = false
     companion object {
         val NONE = object : PushTeardown {
             override fun retire(origin: String?, userId: Long?): Long? = null
@@ -1244,7 +1255,7 @@ class SessionRepository internal constructor(
         active.expectedUserId = reply.user!!.id
         mutable.value = mutable.value.copy(phase = SessionPhase.GUEST, user = reply.user, busy = true, error = null,
             pendingMfa = null, recoveryCodesRemaining = null, chatPolicy = null, privacy = null, shareTyping = null,
-            attachmentPolicy = AttachmentPolicy.Unavailable, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unavailable,
+            uploadsAllowed = false, attachmentPolicy = AttachmentPolicy.Unavailable, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unavailable,
             rules = reply.rules, rulesRefused = false, recoveryKey = io.github.thiesi.chitchat.core.account.RecoveryKeyStatus.NotApplicable,
             reset = ResetState(), registrationMayHaveSucceeded = false, passwordUnconfirmed = false,
             guestStart = GuestStart.IDLE, visitEnds = reply.visitEnds, endedVisit = null)
@@ -1379,6 +1390,7 @@ class SessionRepository internal constructor(
                     shareTyping = reply.shareTyping.takeIf { reply.user != null },
                     attachmentPolicy = if (reply.user != null && !reply.user.guest) reply.attachmentPolicy
                         else AttachmentPolicy.Unavailable,
+                    uploadsAllowed = when { reply.user == null -> null; reply.user.guest -> false; else -> reply.uploadsAllowed },
                     webPush = if (reply.user != null && !reply.user.guest) reply.webPush else io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unavailable,
                     installationName = io.github.thiesi.chitchat.core.network.installationName(reply.application),
                     updateRequired = reply.discovery?.let { needsServerUpdate(it, member = reply.user != null && !reply.user.guest) } ?: false,
@@ -1436,14 +1448,14 @@ class SessionRepository internal constructor(
                 pendingMfa = PendingMfa(reply.methods.filter { it in io.github.thiesi.chitchat.core.network.SUPPORTED_MFA_METHODS }.toSet(),
                     passkeyOffered = "passkey" in reply.methods && mutable.value.public?.passkeys == true),
                 error = null, recoveryCodesRemaining = null, chatPolicy = null, privacy = null, shareTyping = null,
-                attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown)
+                uploadsAllowed = null, attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown)
             persist(active, null)
         } else {
             active.signedInAt = clock.millis()
             active.expectedUserId = reply.user!!.id
             mutable.value = mutable.value.copy(phase = SessionPhase.AUTHENTICATED, user = reply.user, pendingMfa = null,
                 busy = true, error = null, recoveryCodesRemaining = reply.recoveryCodesRemaining,
-                chatPolicy = null, privacy = null, shareTyping = null, attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown,
+                chatPolicy = null, privacy = null, shareTyping = null, uploadsAllowed = null, attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown,
                 accountRestored = reply.restored, registrationMayHaveSucceeded = false, rules = reply.rules,
                 requiredUsername = reply.requiredUsername,
                 recoveryKey = reply.recoveryKeyStatus,
@@ -1746,7 +1758,7 @@ class SessionRepository internal constructor(
     internal suspend fun invalidateFromRealtime(access: SessionAccess, elsewhere: Boolean = false): Boolean = lock.withLock {
         ensureCurrent(access)
         if (passwordMarker != null) return@withLock false
-        runtime?.let { invalidate(it, ApiFailure(FailureKind.EXPIRED, code = SESSION_REVOKED.takeIf { elsewhere })) }
+        runtime?.let { invalidate(it, ApiFailure(FailureKind.EXPIRED, code = SESSION_REVOKED.takeIf { elsewhere }), told = true) }
         true
     }
 
@@ -1832,7 +1844,7 @@ class SessionRepository internal constructor(
             if (passwordMarker !== marker) return@withLock null // Signed out or connected elsewhere meanwhile.
             passwordMarker = null
             val before = mutable.value
-            val pushStopped = try { withContext(Dispatchers.IO) { push.active() } } catch (_: Exception) { false }
+            val pushStopped = try { withContext(Dispatchers.IO) { push.stopsForGood() } } catch (_: Exception) { false }
             active.api.close()
             runtime = fresh
             watchRulesRefusals(fresh)
@@ -2022,7 +2034,8 @@ class SessionRepository internal constructor(
     }
 
     /** Also used for a server 200 whose user became null: expiry is not necessarily an HTTP 401. */
-    private suspend fun invalidate(active: Runtime, failure: ApiFailure?, closure: ClosureStateOverride? = null) {
+    /** [told]: the server ended this session on purpose, rather than the app finding it gone. */
+    private suspend fun invalidate(active: Runtime, failure: ApiFailure?, closure: ClosureStateOverride? = null, told: Boolean = false) {
         if (runtime !== active) return
         val userId = mutable.value.user?.id ?: active.expectedUserId
         // A deletion in flight for this origin and account: its own forced_logout (or any ended session) waits for the
@@ -2042,7 +2055,9 @@ class SessionRepository internal constructor(
         generation++
         var storageWarning = false
         try { vault.clear() } catch (_: IOException) { storageWarning = true }
-        retirePush(active.server.value, userId) // Local only: the session is gone.
+        // Local only: the session is gone.
+        if (failure?.kind == FailureKind.EXPIRED && !told && carried == null) expirePush(active.server.value, userId)
+        else retirePush(active.server.value, userId)
         mutable.value = SessionState(active.server, generation, SessionPhase.INVALIDATED,
             error = failure, storageWarning = storageWarning, closure = carried,
             passwordUnconfirmed = mutable.value.passwordUnconfirmed,
@@ -2229,6 +2244,12 @@ class SessionRepository internal constructor(
     }?.let { it.origin to it.userId }
 
     /** Under the lock. Push cleanup never fails a sign-out; storage problems leave keys unreadable at worst. */
+    private suspend fun expirePush(origin: String, userId: Long?) =
+        try { withContext(Dispatchers.IO) { push.expired(origin, userId) } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { }
+
+    /** Under the lock, as [expirePush]. */
     private suspend fun retirePush(origin: String?, userId: Long?): Long? =
         try { withContext(Dispatchers.IO) { push.retire(origin, userId) } }
         catch (cancelled: CancellationException) { throw cancelled }
@@ -2261,6 +2282,8 @@ class SessionRepository internal constructor(
         }
         owner.api.onRulesRefused = { started -> refused(started) { it.copy(rulesRefused = true, rulesRefusal = it.rulesRefusal + 1) } }
         owner.api.onUsernameRefused = { started -> refused(started) { it.copy(usernameRefusal = it.usernameRefusal + 1) } }
+        // The server's own answer to this account's upload: what a re-read of session.php would say, applied at once.
+        owner.api.onUploadTrustRefused = { started -> refused(started) { it.copy(uploadsAllowed = false) } }
     }
 
     /** A deletion in flight: origin, account and attempt only, never a session secret (TL C1). */
