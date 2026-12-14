@@ -17,6 +17,11 @@ internal class SessionMessageMutationRepository(private val sessions: SessionRep
         val access = sessions.openAccess(expected, guests = true)
         return sessions.authorized(access, RateBudget.ROOM_MESSAGE_MUTATION) { deleteOwnRoomMessage(original, access.csrf, access.userId) }
     }
+    /** `rooms/delete-message.php` names no limiter, so its 429 is never this app's own wait. */
+    override suspend fun removeRoom(expected: SessionState, original: RoomMessage, reason: String): RoomMessage {
+        val access = sessions.openAccess(expected)
+        return sessions.authorized(access) { removeRoomMessage(original, reason, access.csrf, access.userId) }
+    }
     override suspend fun editDirect(expected: SessionState, original: DirectMessage, body: String): DirectMessage {
         val access = sessions.openAccess(expected)
         validatedDirectPrivacy(sessions.state.value.privacy)

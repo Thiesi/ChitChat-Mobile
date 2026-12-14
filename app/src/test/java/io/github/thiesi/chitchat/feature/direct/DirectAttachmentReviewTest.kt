@@ -434,6 +434,7 @@ class DirectAttachmentReviewTest {
         }
         override suspend fun deleteDirect(expected: SessionState, original: DirectMessage): DirectMessage = error("Not invoked")
         override suspend fun editRoom(expected: SessionState, original: RoomMessage, body: String): RoomMessage = error("DM only")
+        override suspend fun removeRoom(expected: SessionState, original: RoomMessage, reason: String): RoomMessage = error("DM only")
         override suspend fun deleteRoom(expected: SessionState, original: RoomMessage): RoomMessage = error("DM only")
         override suspend fun setDirect(expected: SessionState, original: DirectMessage, emoji: ReactionEmoji, selected: Boolean): List<MessageReaction> {
             reactions++; throw ApiFailure(FailureKind.NETWORK)

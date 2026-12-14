@@ -6,6 +6,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable internal class EditMessageRequest(@SerialName("message_id") val messageId: Long, val body: String)
+@Serializable internal class RemoveMessageRequest(@SerialName("message_id") val messageId: Long, val reason: String)
+@Serializable internal class RemoveMessageReply(val status: String)
 @Serializable internal class DeleteMessageRequest(@SerialName("message_id") val messageId: Long)
 @Serializable internal class RoomMutationReply(val message: MessageMutation)
 @Serializable internal class DirectMutationReply(val message: DirectMutation)

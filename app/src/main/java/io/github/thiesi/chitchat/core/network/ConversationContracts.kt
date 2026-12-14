@@ -19,7 +19,8 @@ import kotlinx.serialization.Serializable
     @SerialName("deletion_kind") val deletionKind: String?,
     val mentions: List<MessageMention>, val reactions: List<MessageReaction>,
     @SerialName("can_edit") @Serializable(with = StrictJsonBoolean::class) val canEdit: Boolean? = null,
-    @SerialName("can_delete") @Serializable(with = StrictJsonBoolean::class) val canDelete: Boolean? = null)
+    @SerialName("can_delete") @Serializable(with = StrictJsonBoolean::class) val canDelete: Boolean? = null,
+    @SerialName("can_moderate") @Serializable(with = StrictJsonBoolean::class) val canModerate: Boolean? = null)
 
 internal fun incompatibleUnless(condition: Boolean) { if (!condition) throw ApiFailure(FailureKind.INCOMPATIBLE) }
 
@@ -68,5 +69,6 @@ internal fun applyMutation(message: RoomMessage, mutation: MessageMutation): Roo
         if (mutation.deleted) null else mutation.body, mutation.deleted, message.createdAt,
         if (mutation.deleted) null else message.attachment, if (mutation.deleted) null else message.replyTo,
         if (mutation.deleted) emptyList() else mutation.mentions, mutation.reactions, mutation.editedAt, mutation.deletionKind,
-        if (mutation.canEdit != null && mutation.canDelete != null) AuthorMessageActions(mutation.canEdit, mutation.canDelete) else null)
+        if (mutation.canEdit != null && mutation.canDelete != null) AuthorMessageActions(mutation.canEdit, mutation.canDelete,
+            mutation.canModerate == true && !mutation.deleted) else null)
 }

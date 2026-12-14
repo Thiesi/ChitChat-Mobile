@@ -104,6 +104,38 @@ class RoomAuthorChangeTest {
         assertFalse(model.state.value.uncertainSend); assertNull(model.state.value.authorUnknown)
     }
 
+    private fun theirs() = model.state.value.messages.first { it.id == 11L }
+    private fun removing(): RoomAuthorRequest {
+        assertTrue(model.beginAuthor(fake.session.value, 42, theirs(), AuthorChangeKind.REMOVE))
+        return checkNotNull(model.state.value.authorDialog).request
+    }
+
+    @Test fun aModeratorRemovesOnlyWhatTheServerOffersAndOnlySomeoneElses() = runTest(dispatcher) {
+        fake.rows[42] = listOf(message(10, hints = AuthorMessageActions(true, true, true)), message(11, sender = 8, hints = AuthorMessageActions(false, false, true)),
+            message(12, sender = 8, hints = AuthorMessageActions(false, false)))
+        open(); model.updateDraft("Kept draft")
+        assertFalse("One's own message is deleted, not removed", model.beginAuthor(fake.session.value, 42, own(), AuthorChangeKind.REMOVE))
+        assertFalse(model.beginAuthor(fake.session.value, 42, model.state.value.messages.first { it.id == 12L }, AuthorChangeKind.REMOVE))
+        assertFalse(model.beginAuthor(fake.session.value, 42, theirs(), AuthorChangeKind.DELETE))
+        val request = removing()
+        model.updateAuthorBody(request, "r".repeat(501)); model.submitAuthor(request); runCurrent(); assertEquals(0, fake.writes)
+        model.updateAuthorBody(request, "Spam"); model.submitAuthor(request); runCurrent()
+        assertEquals(1, fake.writes); assertEquals("Spam", fake.lastBody); assertTrue(theirs().deleted); assertNull(theirs().body)
+        assertEquals("author_removed", model.state.value.notice); assertNull(model.state.value.authorDialog)
+        assertEquals("Kept draft", model.state.value.draft)
+    }
+
+    @Test fun aRemovalWithoutAnAnswerIsCheckedAndNeverSentAgain() = runTest(dispatcher) {
+        fake.rows[42] = listOf(message(10), message(11, sender = 8, hints = AuthorMessageActions(false, false, true)))
+        open(); fake.writeFailure = ApiFailure(FailureKind.NETWORK); fake.commitBeforeFailure = false
+        val request = removing(); model.submitAuthor(request); runCurrent()
+        val pending = checkNotNull(model.state.value.authorUnknown); assertEquals(AuthorChangeKind.REMOVE, pending.kind)
+        model.submitAuthor(request); assertEquals(1, fake.writes)
+        fake.writeFailure = null; model.checkAuthorHistory(fake.session.value, pending); runCurrent()
+        assertNull(model.state.value.authorUnknown); assertNull(model.state.value.authorDialog); assertFalse(theirs().deleted); assertEquals(1, fake.writes)
+        model.submitAuthor(removing()); runCurrent(); assertEquals(2, fake.writes); assertTrue(theirs().deleted)
+    }
+
     /** #447: the reload after a confirmed edit or delete reads no fresh policy (the ACK is in hand); Check history does. */
     @Test fun theReloadAfterAConfirmedEditOrDeleteIsNotFreshButCheckHistoryIs() = runTest(dispatcher) {
         open(); fake.fresh.clear()
@@ -479,12 +511,13 @@ class RoomAuthorChangeTest {
         }
         override suspend fun read(roomId: Long, messageId: Long): Long { reads++; readGate?.await(); return messageId }
         override suspend fun editRoom(expected: SessionState, original: RoomMessage, body: String): RoomMessage = write(original, body, false)
+        override suspend fun removeRoom(expected: SessionState, original: RoomMessage, reason: String): RoomMessage = write(original, reason, true)
         override suspend fun deleteRoom(expected: SessionState, original: RoomMessage): RoomMessage = write(original, "", true)
         private suspend fun write(original: RoomMessage, body: String, deleted: Boolean): RoomMessage {
             writes++; lastBody = body; gate?.let { withContext(NonCancellable) { it.await() } }
             if (cancelWrite) throw kotlinx.coroutines.CancellationException("Caller job cancelled") // #428 guard: what a cancelled caller job throws.
             if (!commitBeforeFailure) writeFailure?.let { throw it }
-            val result = message(original.id, original.roomId, body = body, deleted = deleted, type = original.type)
+            val result = message(original.id, original.roomId, sender = original.senderId ?: 7, body = body, deleted = deleted, type = original.type)
             rows[original.roomId] = rows[original.roomId].orEmpty().map { if (it.id == result.id) result else it }
             if (failGetAfterWrite) historyFailure = ApiFailure(FailureKind.NETWORK)
             historyFailureAfterWrite?.let { historyFailure = it }

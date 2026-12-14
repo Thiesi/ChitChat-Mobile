@@ -369,6 +369,7 @@ class DirectReactionStateTest {
         override suspend fun deleteDirect(expected: SessionState,original: DirectMessage): DirectMessage { authors++; authorFailure?.let { throw it }; error("No confirmed author write expected") }
         override suspend fun editDirect(expected: SessionState,original: DirectMessage,body: String): DirectMessage = error("No author edit expected")
         override suspend fun editRoom(expected: SessionState,original: RoomMessage,body: String): RoomMessage = error("No room actor")
+        override suspend fun removeRoom(expected: SessionState, original: RoomMessage, reason: String): RoomMessage = error("No room actor")
         override suspend fun deleteRoom(expected: SessionState,original: RoomMessage): RoomMessage = error("No room actor")
     }
     companion object {

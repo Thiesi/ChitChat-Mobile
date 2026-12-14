@@ -401,6 +401,7 @@ class RoomReactionStateTest {
         }
         override suspend fun setDirect(expected: SessionState, original: DirectMessage, emoji: ReactionEmoji, selected: Boolean): List<MessageReaction> = error("No DM consumer")
         override suspend fun editRoom(expected: SessionState, original: RoomMessage, body: String): RoomMessage = error("No author write expected")
+        override suspend fun removeRoom(expected: SessionState, original: RoomMessage, reason: String): RoomMessage = error("Own messages only")
         override suspend fun deleteRoom(expected: SessionState, original: RoomMessage): RoomMessage {
             authorFailure?.let { throw it }; error("No author write expected")
         }
