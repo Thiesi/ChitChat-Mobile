@@ -126,6 +126,10 @@ internal fun <S> PictureContent(model: PictureViewModel<S>, session: SessionStat
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("picture_retry")) { Text(stringResource(R.string.retry)) }
             !own.supported -> Text(stringResource(R.string.picture_unsupported, installation), Modifier.testTag("picture_unsupported"),
                 color = ChitChatTheme.colors.textMuted, textAlign = TextAlign.Center)
+            // #496: Choose only on the server's yes. Its no says why; not read yet (null) shows nothing. A picture the
+            // account already has can still be removed below.
+            session.uploadsAllowed != true -> if (session.uploadsAllowed == false) Text(stringResource(R.string.picture_not_allowed),
+                Modifier.testTag("picture_not_allowed"), color = ChitChatTheme.colors.textMuted, textAlign = TextAlign.Center)
             else -> {
                 PrimaryButton(onClick = onChoose, enabled = idle, modifier = Modifier.fillMaxWidth().testTag("picture_choose")) {
                     Text(stringResource(if (own.version == null) R.string.picture_choose else R.string.picture_choose_other))

@@ -145,6 +145,8 @@ Handle HTTP 400 validation, 401 invalidation, 403 `csrf_failed` or resource auth
 
 ## Conversation and media contracts
 
+[Upload trust](milestones/upload-trust.md) reads v3.24.0's `uploads_allowed` (top-level in `session.php`), its `uploads_allowed_changed` event and `403 upload_trust_required`. It doesn't raise the minimum: on a server older than 3.24.0, a missing field keeps uploads as they were.
+
 [Room-draft retention](milestones/room-draft-retention.md) is entirely client-side; it adds no endpoint, idempotency key, event or send guarantee. Existing send timeouts/cancellation remain ambiguous across room navigation. A fresh automatic GET is not consent to retry: retain the unknown flag until explicit history reconciliation and a duplicate-risk choice, or explicit local discard. Discard cannot retract an accepted message.
 
 | Existing request | Actual payload/response implications | Source |

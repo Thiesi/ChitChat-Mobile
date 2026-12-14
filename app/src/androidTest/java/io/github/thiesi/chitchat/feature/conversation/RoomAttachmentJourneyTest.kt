@@ -122,6 +122,18 @@ class RoomAttachmentJourneyTest {
         compose.onNodeWithTag("conversation_send").assertIsEnabled()
     }
 
+    /** #496: the paperclip shows only while this account may upload; a file already attached keeps its card. */
+    @Test fun theAttachButtonShowsOnlyWhileThisAccountMayUploadAndAnAttachedFileStays() {
+        root(); pickFile(); ready()
+        compose.runOnIdle { sessions.state.value = sessions.state.value.copy(uploadsAllowed = false) }
+        attach().assertDoesNotExist()
+        card().assertIsDisplayed()
+        compose.onNodeWithTag("attachment_card_remove").assertIsEnabled()
+        compose.runOnIdle { sessions.state.value = sessions.state.value.copy(uploadsAllowed = true) }
+        attach().assertIsDisplayed().assertIsEnabled()
+        compose.runOnIdle { assertEquals(1, picks.get()); assertEquals(0, api.sends.get()) }
+    }
+
     @Test fun secondPickNeedsReplaceConfirmationAndCancelKeepsTheFirst() {
         root(); pickFile(); ready()
         nextPick = { file("second.txt", "second fixture") }

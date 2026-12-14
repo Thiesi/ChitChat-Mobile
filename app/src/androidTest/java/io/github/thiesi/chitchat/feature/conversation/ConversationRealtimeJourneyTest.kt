@@ -21,11 +21,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import io.github.thiesi.chitchat.app.RealtimeConsumers
 import io.github.thiesi.chitchat.core.conversation.*
+import io.github.thiesi.chitchat.core.media.NetworkConditions
+import io.github.thiesi.chitchat.core.media.NetworkState
+import io.github.thiesi.chitchat.core.media.PictureReply
+import io.github.thiesi.chitchat.core.media.ProfilePicturesViewModel
 import io.github.thiesi.chitchat.core.network.SessionUser
 import io.github.thiesi.chitchat.core.realtime.*
 import io.github.thiesi.chitchat.core.rooms.*
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
+import io.github.thiesi.chitchat.core.ui.LocalProfilePictures
 import io.github.thiesi.chitchat.feature.rooms.RoomsViewModel
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -102,6 +107,24 @@ class ConversationRealtimeJourneyTest {
         compose.runOnIdle { assertEquals(windows, api.windows) }
     }
 
+    /** #496: uploads_allowed_changed, targeted or broadcast, reads the session again once each; its value is never used. */
+    @Test fun anUploadsChangedHintReadsTheSessionAgain() {
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        compose.setContent { MaterialTheme {
+            RealtimeConsumers(realtime, api.session.collectAsState().value, rooms, model, onSessionChanged = { reads.incrementAndGet() })
+            Box(Modifier.size(320.dp, 640.dp)) { ConversationScreen(model, 42, {}) }
+        } }
+        compose.runOnIdle { rooms.foreground() }
+        settled()
+        for (value in listOf(kotlinx.serialization.json.JsonPrimitive(false), kotlinx.serialization.json.JsonNull)) {
+            val before = reads.get()
+            compose.runOnIdle { assertTrue(realtime.events.tryEmit(RealtimeEvent(78, "uploads_allowed_changed", null, null,
+                buildJsonObject { put("uploads_allowed", value) }, Instant.EPOCH))) }
+            compose.waitUntil(5_000) { reads.get() == before + 1 }
+        }
+        compose.runOnIdle { assertEquals(2, reads.get()); assertEquals(0, api.sends); assertEquals(0, api.reads) }
+    }
+
     @Test fun restoredRouteAndExpiredPresenceRequireExplicitAcknowledgedReentry() {
         content()
         enterDraft("Retained draft")
@@ -149,6 +172,24 @@ class ConversationRealtimeJourneyTest {
         compose.onNodeWithText("Who’s here is updating…").assertExists()
         compose.onNodeWithText("Stay in room").performClick()
         compose.runOnIdle { assertEquals(1, realtime.entries) }
+    }
+
+    @Test fun whoIsHereAsksForAMembersPictureButNeverAGuests() {
+        realtime.state.value = realtime.state.value.copy(selectedRoomId = 42, presencePhase = PresencePhase.ACTIVE,
+            presence = PresenceStatus(42, 110, 10, false, 60), presenceReceivedAtMillis = System.currentTimeMillis(),
+            users = listOf(PresenceUser(7, "Viewer", false, 0, 2), PresenceUser(8, "Visitor", true, 3, 1)), presenceStale = false)
+        val asked = java.util.Collections.synchronizedList(mutableListOf<Long>())
+        val pictures = ProfilePicturesViewModel(api.session, object : NetworkConditions {
+            override val state = MutableStateFlow(NetworkState(online = true, metered = false))
+        }) { userId, _, _ -> asked += userId; PictureReply.None }
+        compose.setContent { MaterialTheme { CompositionLocalProvider(LocalProfilePictures provides pictures.pictures) {
+            RoomPresencePanel(realtime.state.collectAsState().value, true, true) { realtime.reenter(42) }
+        } } }
+        compose.onNodeWithText("2 here").performClick()
+        compose.onNodeWithText("Visitor · guest").assertExists()
+        // The member's place asks once; by then the guest's row is composed too and has asked for nothing.
+        compose.waitUntil(5_000) { 7L in asked }
+        compose.runOnIdle { assertEquals(listOf(7L), asked.toList()) }
     }
 
     @Test fun restartedConsumerScopeReconcilesEvenWhenItsEventWasMissed() {
