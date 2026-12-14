@@ -133,7 +133,7 @@ internal fun ChooseUsernameDialog(session: SessionState, server: String?, model:
 /** A level-1 line with one action: what's needed in a conversation, or what just happened. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UsernameStrip(text: String, action: String, tag: String, announce: Boolean, onAction: () -> Unit) {
+internal fun NoticeStrip(text: String, action: String, tag: String, announce: Boolean, onAction: () -> Unit) {
     val colors = ChitChatTheme.colors
     FlowRow(Modifier.fillMaxWidth().testTag(tag).drawBehind {
         drawLine(colors.line, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
@@ -152,11 +152,11 @@ private fun UsernameStrip(text: String, action: String, tag: String, announce: B
 
 /** In conversations while a name has to be chosen; the composer stays usable for drafts. */
 @Composable
-internal fun UsernameBanner(onChoose: () -> Unit) = UsernameStrip(stringResource(R.string.username_banner),
+internal fun UsernameBanner(onChoose: () -> Unit) = NoticeStrip(stringResource(R.string.username_banner),
     stringResource(R.string.username_banner_choose), "username_banner", announce = false, onAction = onChoose)
 
 @Composable
-internal fun UsernameNoticeStrip(notice: UsernameNotice, onDone: () -> Unit) = UsernameStrip(when (notice) {
+internal fun UsernameNoticeStrip(notice: UsernameNotice, onDone: () -> Unit) = NoticeStrip(when (notice) {
     is UsernameNotice.Saved -> stringResource(R.string.username_saved, notice.name)
     UsernameNotice.NotNeeded -> stringResource(R.string.username_not_needed)
     UsernameNotice.AlreadyChosen -> stringResource(R.string.username_already_chosen)

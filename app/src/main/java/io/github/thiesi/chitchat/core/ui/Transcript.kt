@@ -99,13 +99,21 @@ internal fun NewMessagesLine() {
     }
 }
 
-/** The person's picture, or their first letter on their identity color. [muted] is for someone ignored: neither. */
+/**
+ * The person's picture, or their first letter on their identity color. [muted] is for someone ignored: neither. A [guest]
+ * has neither a picture nor a color, and a dashed edge (visual-vocabulary.md).
+ */
 @Composable
-internal fun Pebble(name: String, userId: Long?, modifier: Modifier = Modifier, size: Dp = 32.dp, muted: Boolean = false) {
+internal fun Pebble(name: String, userId: Long?, modifier: Modifier = Modifier, size: Dp = 32.dp, muted: Boolean = false, guest: Boolean = false) {
     val colors = ChitChatTheme.colors
-    val plain = muted || userId == null
+    val plain = muted || guest || userId == null
     val picture = if (plain) null else profilePicture(userId)
     Box(modifier.size(size).clip(Lantern.person).background(if (plain) colors.raised else identityHue(userId))
+        .then(if (guest) Modifier.drawBehind {
+            val width = 1.5.dp.toPx()
+            drawCircle(colors.fieldLine, (this.size.minDimension - width) / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(width,
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+        } else Modifier)
         .clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         if (picture != null) androidx.compose.foundation.Image(picture, contentDescription = null, Modifier.fillMaxSize(),
             contentScale = androidx.compose.ui.layout.ContentScale.Crop)

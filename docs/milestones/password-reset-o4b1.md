@@ -35,8 +35,8 @@ pending reset is not signed in.
     origin `RESET` (title "Your new recovery key", note "Your old key no longer works, and your other devices were
     signed out."). A completion without a key marks it undelivered with origin `RESET`.
   - **`202 pending_mfa`:** `ResetState.pending` holds the listed methods and `expires_at`. Only `recovery_code` is
-    offered here: passkey reset (`mfa-options`/`mfa-finish`) waits for native passkeys (B1). A pending reset that lists
-    only a passkey can only be cancelled.
+    offered here; an authenticator code (#436) and a [passkey](passkeys.md) came later. A pending reset that lists only a
+    passkey can only be cancelled where the app can't use one.
   - **`400 reset_failed`, `400 validation_error`, `429`, `503 maintenance_lockdown`:** definite refusals, typed in
     `SessionState.error` (429 and 503 set the wait). The form stays, and they set no marker.
   - **Ambiguous** (a lost connection, a timeout, any other 5xx, a malformed reply or a redirect): `ResetOutcome.UNCERTAIN`.

@@ -119,10 +119,12 @@ internal fun NotificationCenterScreen(model: NotificationCenterViewModel, expect
                         if (value.latestWindow) R.string.notifications_empty else R.string.notifications_empty_range), Modifier.padding(horizontal = 16.dp))
                 }
             }
+            if (value.busy && !value.loaded && value.notifications.isEmpty()) item(key = "loading") {
+                io.github.thiesi.chitchat.core.ui.LoadingRows(io.github.thiesi.chitchat.core.theme.Lantern.person, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            }
             items(value.notifications, key = { "notification:${it.id}" }) { item ->
                 val destination = expected.server?.let { notificationDestination(it, item.link) }
-                val supported = destination != null && destination != NotificationDestination.Registration &&
-                    (destination !is NotificationDestination.Direct || destination.peerId != expected.user?.id)
+                val supported = destination != null && opensFor(expected.user, destination)
                 NotificationRow(item, read = value.isRead(item), time = listTime(item.createdAt, expected.chatPolicy?.display),
                     pending = when { item.link == null || supported && onOpen != null -> null
                         onOpen == null -> R.string.notifications_link_pending
@@ -228,4 +230,11 @@ internal fun notificationErrorRes(error: ApiFailure): Int = when {
     error.status == 429 -> R.string.rate_limited
     error.status == 503 -> R.string.server_unavailable
     else -> R.string.request_rejected
+}
+
+/** Creating an account is only for a guest, and nobody writes to themselves. Anything else has somewhere to go. */
+internal fun opensFor(user: io.github.thiesi.chitchat.core.network.SessionUser?, destination: NotificationDestination): Boolean = when (destination) {
+    NotificationDestination.Registration -> user?.guest == true
+    is NotificationDestination.Direct -> destination.peerId != user?.id
+    else -> true
 }

@@ -109,10 +109,14 @@ The navigation shell, reduced to what guests can use:
   with the existing sign-out disclosure.
 - **Visit ended** (forced logout, an expired or invalidated session on revalidation): a
   full-screen state, "**Your visit has ended**", with "Guest visits end after two hours without
-  activity, after a day, or when {installation}'s moderators end them." Actions: **Start a new
-  visit** (only while `guest_access` is still true), **Create an account**, **Use a different
-  server**. It never says which reason applied, because the client can't know.
-- Drafts in memory are discarded with the visit. Nothing about the visit is kept on the device.
+  activity, after a day, or when the people who run {installation} end them." and "Messages you
+  wrote stay visible as Guest 4821." Actions: **Continue** (primary) and **Use a different
+  server**. Continue reads the server again and opens step 3, which lists what it offers now: a
+  new visit, an account, signing in. (Changed on 2026-12-11: separate buttons would have had to
+  guess what the server still allows.) It never says which reason applied, because the client
+  can't know.
+- Drafts in memory are discarded with the visit. Nothing about the visit is kept on the device,
+  except that guests on this server agreed to the app's guidelines (no name).
 
 ## Becoming a member
 

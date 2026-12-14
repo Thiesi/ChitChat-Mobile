@@ -45,6 +45,8 @@ import kotlinx.coroutines.launch
 class ChitChatApplication : Application() {
     /** Server prefill P1: the link LinkEntryActivity received, waiting for onboarding (memory only, taken once). */
     val serverLinks = io.github.thiesi.chitchat.core.server.PendingServerLink()
+    /** What a browser sign-in brought back, waiting for the app (memory only, taken once). */
+    val browserReturns = io.github.thiesi.chitchat.core.session.PendingBrowserReturn()
     /** Server prefill P2: the one bounded Play referrer read of this process, offered into [serverLinks]. */
     val referrerPrefill by lazy {
         io.github.thiesi.chitchat.core.server.ReferrerPrefill(io.github.thiesi.chitchat.core.server.PlayInstallReferrer(this),
@@ -60,7 +62,9 @@ class ChitChatApplication : Application() {
     internal val pushKeys by lazy { io.github.thiesi.chitchat.core.push.VaultKeyManager(pushVault) }
     private val pushConnector by lazy { io.github.thiesi.chitchat.core.push.UnifiedPushConnector(this, pushKeys) }
     private val pushLocal by lazy {
-        io.github.thiesi.chitchat.core.push.PushLocal(pushVault, pushConnector) {
+        io.github.thiesi.chitchat.core.push.PushLocal(pushVault, pushConnector,
+            resume = io.github.thiesi.chitchat.core.push.FilePushResumeStore(java.io.File(noBackupFilesDir, "push-resume.v1.json")),
+            distributor = { pushDistributors.current() }) {
             getSystemService(android.app.NotificationManager::class.java)?.cancelAll()
         }
     }
@@ -69,12 +73,24 @@ class ChitChatApplication : Application() {
         io.github.thiesi.chitchat.core.media.ShareCopies(io.github.thiesi.chitchat.core.media.ShareProvider.root(this),
             revoke = { io.github.thiesi.chitchat.core.media.ShareProvider.revoke(this, it) })
     }
+    /**
+     * Passkeys through Android's own Credential Manager, from Android 14. On older versions the library would need Google
+     * Play services, which this app doesn't ship; a code works there as before.
+     */
+    internal val passkeys by lazy {
+        io.github.thiesi.chitchat.core.account.PasskeyPrompts(supported =
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CREDENTIALS))
+    }
     private val sessionRepository by lazy {
         SessionRepository(KeystoreSessionVault(this), push = io.github.thiesi.chitchat.core.media.ShareCopyTeardown(pushLocal, shareCopies),
+            passkeys = passkeys,
             elapsed = android.os.SystemClock::elapsedRealtime) // #323: counts deep sleep, so a rate gate never outlasts the server's.
     }
     internal val pushRegistrar by lazy {
         io.github.thiesi.chitchat.core.push.PushRegistrar(pushLocal, pushConnector, sessionRepository, processScope,
+            distributors = pushDistributors,
+            allowed = { androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() },
             poster = io.github.thiesi.chitchat.core.push.AndroidPushPoster(this) { foreground })
     }
     internal val pushDistributors by lazy { io.github.thiesi.chitchat.core.push.UnifiedPushDistributors(this) }

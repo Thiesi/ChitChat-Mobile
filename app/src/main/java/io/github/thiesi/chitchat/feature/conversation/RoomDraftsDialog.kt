@@ -15,7 +15,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.thiesi.chitchat.R
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.ui.ChoiceSheet
 import io.github.thiesi.chitchat.core.ui.SheetEdge
@@ -27,7 +26,7 @@ fun RoomDraftsDialog(model: ConversationViewModel, session: SessionState, onOpen
     val state by model.state.collectAsStateWithLifecycle()
     val saved by model.drafts.collectAsStateWithLifecycle()
     val currentSession by model.session.collectAsStateWithLifecycle()
-    if (!state.draftsOpen || session.phase != SessionPhase.AUTHENTICATED) return
+    if (!state.draftsOpen || !session.signedIn) return
     val original = session
     val visible = saved.values.filter { it.matches(original) && it.matches(currentSession) }
         .sortedWith(compareBy<RoomDraft> { it.roomName.orEmpty().lowercase() }.thenBy { it.roomId })

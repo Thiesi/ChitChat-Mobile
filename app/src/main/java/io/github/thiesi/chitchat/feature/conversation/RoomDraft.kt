@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.conversation
 
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.conversation.ComposerReply
 
@@ -14,5 +13,5 @@ class RoomDraft internal constructor(private val owner: RoomDraftAccount, val ro
 }
 
 internal data class RoomDraftAccount(val server: String?, val generation: Long, val user: Long, val version: Int)
-internal fun SessionState.roomDraftAccount() = user?.takeIf { phase == SessionPhase.AUTHENTICATED }
+internal fun SessionState.roomDraftAccount() = user?.takeIf { signedIn }
     ?.let { RoomDraftAccount(server?.value, generation, it.id, it.sessionVersion) }

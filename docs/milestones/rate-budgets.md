@@ -42,7 +42,8 @@ upload in an hour, for example) then blocked reading, sending and everything els
 | `RECOVERY_KEY_MANAGEMENT` | `recovery_key_management` | `RecoveryKeyService.php:27`, before :28 (via `account/recovery-key.php:22`) | Create or Replace key |
 | `SESSIONS_MANAGEMENT` | `sessions_management` | `account/sessions/revoke.php:24`, `revoke-others.php:24` | Where you're signed in: both sign-outs ([account sign-in](account-sign-in.md)) |
 | `USERNAME_CHANGE` | `username_change` | `account/username.php:25`, before UsernameChangeService | Choose a new username ([required username](required-username.md)) |
-| `MFA_MANAGEMENT` | `mfa_management` | `MfaService.php:474`, `:499`, `:519`; `TotpService.php` `managementAttempt` | Two-step sign-in: new codes, rename, remove, begin, cancel ([two-step](two-step-sign-in.md)) |
+| `MFA_ASSERTION` | `mfa_assertion` | `MfaService.php:214`, `:238` (via `mfa/step-up-options.php`, `step-up-finish.php`) | confirming with a passkey ([passkeys](passkeys.md)) |
+| `MFA_MANAGEMENT` | `mfa_management` | `MfaService.php:120`, `:153`, `:474`, `:499`, `:519`; `TotpService.php` `managementAttempt` | Two-step sign-in: new codes, add, rename and remove a passkey, begin, cancel ([two-step](two-step-sign-in.md)) |
 
 **Left unmapped on purpose (session-wide as before):**
 - `push/subscribe.php`: it can refuse under `push_subscription_refresh` (`subscribe.php:23–24`) or
@@ -287,5 +288,9 @@ row 7 and the session-wide wait:
 - `mfa/step-up-totp.php` (#436): `totp_verification_ip`, `totp_verification` and `mfa_assertion`, three policies
   (`TotpService.php:218–219`, `:178` at b2791a0), so its 429 keeps the session-wide path.
 - `guest_room_send`: guests are M7.
-- No client exists for moderation and admin, `application_icon_update`
+- Since [Manage room](room-management.md), `ROOM_INVITE` (`room_invite`, `rooms/invite.php:23–26`) and
+  `ROOM_INVITABLE_USER_SEARCH` (`room_invitable_user_search`, `admin/rooms/search-users.php:21–24`) have their own line.
+- Since [sign-in methods](sign-in-methods.md), `NATIVE_AUTH_START` (`native_auth_start`, `NativeAuthTransactions.php:60–61`) covers the
+  starts of a signed-in account; its 429, and the exchange's, stay with the step they belong to.
+- No client exists for the rest of moderation and admin, `application_icon_update`
   or `policy_preview`.

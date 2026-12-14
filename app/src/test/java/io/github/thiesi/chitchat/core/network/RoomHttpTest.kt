@@ -63,6 +63,65 @@ class RoomHttpTest {
         assertNull(request.headers["X-CSRF-Token"])
     }
 
+    // Manage room (v3.10.0): the same snapshot for its members, invitations and settings, then one POST per change.
+    private fun managed(members: String = member(7, "owner"), id: Long = 42, invitations: String =
+        """{"id":99,"username":"Invited fixture","invited_by":7,"invited_by_username":"Owner","created_at":"2026-11-01 10:00:00+00"}""") =
+        """{"room":${room("\"owner\"", id)},"members":[$members],"invitations":[$invitations]}"""
+
+    @Test fun theManagementSnapshotKeepsMembersInvitationsAndTheRoom() = runTest {
+        server.enqueue(json(managed(listOf(member(7, "owner"), member(8, "moderator").replace("\"active_connections\":0", "\"active_connections\":2"),
+            member(9, "member").replace("2026-11-01T00:00:00+00:00", "soon")).joinToString(","))))
+        val result = api.roomSnapshot(42)
+        assertEquals("General", result.room.name)
+        assertEquals(listOf("owner", "moderator", "member"), result.members.map { it.role })
+        assertEquals(listOf(false, true, false), result.members.map { it.here })
+        assertEquals(java.time.Instant.parse("2026-11-01T00:00:00Z"), result.members.first().joinedAt)
+        assertNull("A date that can't be read is left out", result.members.last().joinedAt)
+        assertEquals("Owner", result.invitations.single().invitedBy)
+        assertEquals("The database's own form", java.time.Instant.parse("2026-11-01T10:00:00Z"), result.invitations.single().at)
+        val request = server.takeRequest()
+        assertEquals("GET", request.method); assertEquals("room_id=42", request.url.encodedQuery)
+        for (body in listOf(managed(id = 43), managed(member(7, "owner") + "," + member(8, "owner")), managed(member(8, "guest")),
+            managed(member(7, "owner") + "," + member(7, "member")), managed(member(0, "member")))) {
+            server.enqueue(json(body)); assertEquals(body, FailureKind.INCOMPATIBLE, failure { api.roomSnapshot(42) }.kind); server.takeRequest()
+        }
+    }
+
+    @Test fun eachRoomChangeIsOnePostWithItsOwnAnswer() = runTest {
+        suspend fun sent(answer: String, path: String, body: String, action: suspend () -> Unit) {
+            server.enqueue(json(answer)); action()
+            val request = server.takeRequest()
+            assertEquals("POST", request.method); assertEquals("/api/v1/$path", request.url.encodedPath)
+            assertEquals(csrf, request.headers["X-CSRF-Token"]); assertEquals(body, request.body!!.utf8())
+        }
+        val settings = io.github.thiesi.chitchat.core.rooms.RoomSettings(" Lounge ", " Tea ", "private", 0, 0, "none")
+        sent("""{"room":${room("\"owner\"")}}""", "rooms/update.php",
+            """{"room_id":42,"name":"Lounge","info_line":"Tea","visibility":"private","minimum_age":0,"inactivity_timeout_seconds":0,"guest_access":"none"}""") {
+            assertEquals(42L, api.updateRoom(42, settings, csrf).id) }
+        sent("""{"status":"role_updated"}""", "rooms/role.php", """{"room_id":42,"target_user_id":8,"role":"moderator"}""") { api.setRoomRole(42, 8, "moderator", csrf) }
+        sent("""{"status":"member_removed"}""", "admin/rooms/remove-member.php", """{"room_id":42,"target_user_id":8,"announce":false}""") { api.removeRoomMember(42, 8, false, csrf) }
+        sent("""{"status":"invited"}""", "rooms/invite.php", """{"room_id":42,"target_user_id":8}""") { api.inviteToRoom(42, 8, csrf) }
+        sent("""{"status":"invitation_revoked"}""", "admin/rooms/revoke-invitation.php", """{"room_id":42,"target_user_id":8}""") { api.withdrawRoomInvitation(42, 8, csrf) }
+        server.enqueue(json("""{"status":"member_removed"}"""))
+        assertEquals("Another answer proves nothing", FailureKind.INCOMPATIBLE, failure { api.inviteToRoom(42, 8, csrf) }.kind)
+        server.enqueue(json("""{"error":{"code":"already_a_member","message":"x"}}""", 409))
+        assertEquals("already_a_member", failure { api.inviteToRoom(42, 8, csrf) }.code)
+        val before = server.requestCount
+        assertEquals("guest_access_scope", failure { api.updateRoom(42, settings.copy(guestAccess = "read"), csrf) }.code)
+        assertEquals("Nothing the server would refuse is sent", before, server.requestCount)
+    }
+
+    @Test fun peopleToInviteAreLookedUpByTheStartOfAName() = runTest {
+        server.enqueue(json("""{"users":[{"id":8,"username":"Anna"},{"id":9,"username":"Anneke"}]}"""))
+        assertEquals(listOf("Anna", "Anneke"), api.roomCandidates(42, "ann").map { it.username })
+        val request = server.takeRequest()
+        assertEquals("/api/v1/admin/rooms/search-users.php", request.url.encodedPath)
+        assertEquals("room_id=42&search=ann&limit=20", request.url.encodedQuery)
+        server.enqueue(json("""{"users":[{"id":8,"username":"Anna"},{"id":8,"username":"Anna"}]}"""))
+        assertEquals(FailureKind.INCOMPATIBLE, failure { api.roomCandidates(42, "ann") }.kind)
+        for (name in listOf("a", "a b", "a&limit=100", "ä".repeat(3), "a".repeat(33))) assertFalse(name, io.github.thiesi.chitchat.core.rooms.validRoomPersonSearch(name))
+    }
+
     @Test fun malformedTransferSnapshotsAreIncompatible() = runTest {
         for (body in listOf(snapshot(member(7, "owner"), roomId = 43),                       // another room
             snapshot(member(7, "owner"), member(7, "member")),                               // duplicate id

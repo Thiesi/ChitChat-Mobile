@@ -15,6 +15,7 @@ import io.github.thiesi.chitchat.core.session.PublicSession
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.settings.APP_GUIDELINES_VERSION
+import io.github.thiesi.chitchat.core.settings.GUESTS_ACCOUNT
 import io.github.thiesi.chitchat.core.settings.GuidelinesAcceptance
 import io.github.thiesi.chitchat.core.settings.GuidelinesAcceptanceStore
 import io.github.thiesi.chitchat.core.settings.covers
@@ -63,6 +64,17 @@ class GuidelinesViewModelTest {
         var afterRefresh: (SessionState) -> SessionState = { it }
         override suspend fun acceptRules(version: Int, expected: SessionState): RulesAcceptResult { posts += version; return result() }
         override suspend fun refresh() { refreshes++; state.value = afterRefresh(state.value) }
+    }
+
+    /** A guest has no account yet: one local record per server, no request; the start itself carries the server's rules. */
+    @Test fun aGuestsAgreementIsKeptPerServerAndSendsNothing() = runTest(dispatcher) {
+        val store = Store(); val ops = Rules(session(required = null)); val model = GuidelinesViewModel(ops, store)
+        var agreed = 0
+        model.agreeAsGuest(server.value) { agreed++ }; advanceUntilIdle()
+        assertEquals(1, agreed); assertEquals(emptyList<Int>(), ops.posts)
+        assertEquals(setOf(GuidelinesAcceptance(server.value, GUESTS_ACCOUNT, APP_GUIDELINES_VERSION)), store.accepted.value)
+        assertFalse("It says nothing about an account", store.accepted.value.covers(server.value, 7))
+        store.forgetServer(server.value); assertTrue(store.accepted.value.isEmpty())
     }
 
     @Test fun withoutServerRulesIAgreeRecordsOnlyTheLocalAcceptance() = runTest(dispatcher) {

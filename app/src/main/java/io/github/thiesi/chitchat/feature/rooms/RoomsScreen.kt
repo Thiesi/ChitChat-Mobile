@@ -74,7 +74,6 @@ import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.rooms.RoomInfo
 import io.github.thiesi.chitchat.core.rooms.canCreateRooms
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.ui.InlineError
 import kotlinx.coroutines.delay
@@ -101,7 +100,7 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
             while (now < session.retryAtMillis)
         }
     }
-    val ready = session.phase == SessionPhase.AUTHENTICATED && !session.busy &&
+    val ready = session.signedIn && !session.busy &&
         !session.refreshRequired && !session.storageWarning && now >= session.retryAtMillis
     val canMutate = ready && !state.busy && !state.stale && !state.mutationUncertain
     val directory = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -137,9 +136,12 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
                         .testTag("rooms_new")) { Text(stringResource(R.string.rooms_new)) }
                 }
             }
+            if (state.busy && !state.loaded && state.rooms.isEmpty()) item(key = "loading") {
+                io.github.thiesi.chitchat.core.ui.LoadingRows(io.github.thiesi.chitchat.core.theme.Lantern.room, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            }
             items(joined, key = { it.id }) { room ->
                 // Opening is a departure with its own guards, so a list refresh never blocks it.
-                RoomRow(room, session.chatPolicy?.display, current = !state.stale, enabled = session.phase == SessionPhase.AUTHENTICATED,
+                RoomRow(room, session.chatPolicy?.display, current = !state.stale, enabled = session.signedIn,
                     onDetails = { if (rowsEnabled) model.select(room.id) }) { onOpenRoom(room.id) }
             }
             if (joined.isNotEmpty()) item(key = "hint") {
