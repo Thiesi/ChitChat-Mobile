@@ -149,31 +149,23 @@ private fun CappedText(maxHeight: androidx.compose.ui.unit.Dp, background: Color
 @Composable
 internal fun AttachChoiceSheet(filters: AttachmentPickFilters, rateLimit: UploadRateLimit?,
     onPhoto: () -> Unit, onFile: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, modifier = Modifier.testTag("attach_sheet").lanternDialogEdge(),
-        title = { Text(stringResource(R.string.attach_label)) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (filters.photo != null) LanternTextButton(onClick = onPhoto,
-                modifier = Modifier.fillMaxWidth().heightIn(min = Lantern.target).testTag("attach_photo")) {
-                Text(stringResource(R.string.attach_photo), Modifier.fillMaxWidth())
+    ChoiceSheet(stringResource(R.string.attach_label), "attach_sheet", onDismiss) {
+        if (filters.photo != null) SheetRow(R.drawable.ic_image, stringResource(R.string.attach_photo), onPhoto, "attach_photo")
+        SheetRow(R.drawable.ic_document, stringResource(R.string.attach_file), onFile, "attach_file")
+        rateLimit?.takeIf { it.maximumAttempts > 0 && it.windowSeconds > 0 }?.let { limit ->
+            val count = limit.maximumAttempts.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val uploads = pluralStringResource(R.plurals.attach_rate_uploads, count, count)
+            val window = when (val value = uploadRateWindow(limit.windowSeconds)) {
+                UploadRateWindow.Hour -> stringResource(R.string.attach_rate_per_hour)
+                is UploadRateWindow.Minutes -> value.minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    .let { pluralStringResource(R.plurals.attach_rate_minutes, it, it) }
+                is UploadRateWindow.Seconds -> value.seconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    .let { pluralStringResource(R.plurals.attach_rate_seconds, it, it) }
             }
-            LanternTextButton(onClick = onFile, modifier = Modifier.fillMaxWidth().heightIn(min = Lantern.target).testTag("attach_file")) {
-                Text(stringResource(R.string.attach_file), Modifier.fillMaxWidth())
-            }
-            rateLimit?.takeIf { it.maximumAttempts > 0 && it.windowSeconds > 0 }?.let { limit ->
-                val count = limit.maximumAttempts.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                val uploads = pluralStringResource(R.plurals.attach_rate_uploads, count, count)
-                val window = when (val value = uploadRateWindow(limit.windowSeconds)) {
-                    UploadRateWindow.Hour -> stringResource(R.string.attach_rate_per_hour)
-                    is UploadRateWindow.Minutes -> value.minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                        .let { pluralStringResource(R.plurals.attach_rate_minutes, it, it) }
-                    is UploadRateWindow.Seconds -> value.seconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                        .let { pluralStringResource(R.plurals.attach_rate_seconds, it, it) }
-                }
-                Text(stringResource(R.string.attach_rate_line, uploads, window), style = MaterialTheme.typography.bodySmall,
-                    color = ChitChatTheme.colors.textMuted, modifier = Modifier.padding(top = 8.dp).testTag("attach_rate"))
-            }
-        } },
-        confirmButton = { LanternTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+            Text(stringResource(R.string.attach_rate_line, uploads, window), style = MaterialTheme.typography.bodySmall,
+                color = ChitChatTheme.colors.textMuted, modifier = Modifier.padding(horizontal = SheetEdge, vertical = 8.dp).testTag("attach_rate"))
+        }
+    }
 }
 
 @Composable

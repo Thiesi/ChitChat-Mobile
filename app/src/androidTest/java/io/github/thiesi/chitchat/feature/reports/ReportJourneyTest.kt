@@ -124,12 +124,12 @@ class ReportJourneyTest {
     private fun closeActions() { Espresso.pressBack(); compose.waitUntil(5_000) { !present("message_actions") } }
 
     /**
-     * The sheet's own Cancel, for the DM gating case only: its first system Back once didn't close the sheet on API36
+     * The sheet's own Close, for the DM gating case only: its first system Back once didn't close the sheet on API36
      * (run 44831339730), a one-off, since other Back closes passed in the same run. [backClosesTheMessageActionsInADm]
      * keeps Back's own coverage in a DM (TL).
      */
     private fun cancelActions() {
-        compose.onNode(androidx.compose.ui.test.hasText(text(R.string.cancel)) and hasAnyAncestor(hasTestTag("message_actions"))).performClick()
+        compose.onNodeWithTag("sheet_close").performClick()
         compose.waitUntil(5_000) { !present("message_actions") }
     }
     private fun report(messageId: Long) {

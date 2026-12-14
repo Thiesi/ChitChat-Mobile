@@ -132,6 +132,7 @@ import io.github.thiesi.chitchat.feature.targets.MessageTargetViewModel
 import io.github.thiesi.chitchat.feature.targets.ReplyPreview
 import io.github.thiesi.chitchat.feature.targets.RequestedMessageMarker
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
@@ -198,6 +199,9 @@ fun DirectInboxScreen(model: DirectInboxViewModel, thread: DirectThreadViewModel
                 if (drafts.isNotEmpty()) item(key = "drafts") { ListSection(stringResource(R.string.dm_drafts)) }
                 items(drafts.values.toList(), key = { "draft:${it.peer}" }) { draft ->
                     DraftRow(draft, ready, onOpen = { onSelect(draft.peer) }) { if (isCurrentEntry()) discard = draft }
+                }
+                if (state.inbox == null && state.busy) item(key = "loading") {
+                    io.github.thiesi.chitchat.core.ui.LoadingRows(io.github.thiesi.chitchat.core.theme.Lantern.person, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 }
                 val conversations = state.inbox?.conversations.orEmpty()
                 if (conversations.isNotEmpty() && (drafts.isNotEmpty() || state.results.isNotEmpty()))
@@ -354,6 +358,10 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             val lifecycleState by lifecycle.currentStateAsState()
             val window = LocalWindowInfo.current
             var actions by remember { mutableStateOf<MessageActionSelection?>(null) }
+            // The request behind a tap in the actions' reaction row: its picker stays away while that one change is on its way.
+            var quickReaction by remember { mutableStateOf<DirectReactionRequest?>(null) }
+            // Only for that change: what follows in the picker (checking the history, a fresh choice) is the picker's own.
+            LaunchedEffect(quickReaction) { if (quickReaction != null) { model.state.first { !it.busy }; quickReaction = null } }
             var replyOptions by remember { mutableStateOf<ComposerReply?>(null) }
             var focusReply by remember { mutableStateOf<ComposerReply?>(null) }
             val composerFocus = remember { FocusRequester() }
@@ -618,7 +626,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                         contentPadding = PaddingValues(horizontal = 16.dp)) {
                         item("older") { if (state.mayHaveOlder) TextButton(onClick = model::older, enabled = !state.busy && !state.stale) {
                             Text(stringResource(R.string.conversation_older))
-                        } }
+                        }
+                        else if (state.firstLoadPlaceholders) io.github.thiesi.chitchat.core.ui.LoadingBubbles(Modifier.padding(top = 8.dp)) }
                         if (state.loaded && state.messages.isEmpty()) item("empty") {
                             Text(when {
                                 !state.latestWindow || state.newerAvailable -> stringResource(R.string.dm_empty_range)
@@ -827,6 +836,14 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                             actions = null; focus.clearFocus()
                         }
                     } }, canReact = message?.let { model.canBeginReactions(displayedSession, peer, it) } == true,
+                    quickReactions = message?.takeIf { !it.deleted }?.let { original -> io.github.thiesi.chitchat.core.ui.QuickReactions(original.reactions,
+                        displayedSession.user?.id ?: 0, model.canBeginReactions(displayedSession, peer, original)) { emoji, selected ->
+                        // One explicit Add or Remove through the picker's own path. The picker shows only if it can't be done at once.
+                        if (actions === request && interactive() && model.beginReactions(displayedSession, peer, original)) {
+                            actions = null; focus.clearFocus()
+                            model.state.value.reactionDialog?.request?.let { quickReaction = it; model.setReaction(it, emoji, selected) }
+                        }
+                    } }, excerpt = message?.body,
                     links = links, onOpenLink = { target ->
                         if (actions === request && interactive() && message != null &&
                             model.canUseMessage(displayedSession, peer, message) && links.any { it.target == target }) {
@@ -877,7 +894,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                 R.string.rate_wait_mutations, R.string.rate_wait_mutations_unknown, "author_rate_line", parity = state.mutationLimitRepeats % 2 == 1,
                 drawnPadding = slot.padding, modifier = slot.modifier, onShown = slot.onShown) })
             }
-            state.reactionDialog?.takeIf { paneInteractive() }?.let { dialog ->
+            state.reactionDialog?.takeIf { paneInteractive() && !(state.busy && quickReaction === it.request) }?.let { dialog ->
                 val request = dialog.request
                 val current = model.reactionCurrentRow(request)
                 val pending = state.reactionUnknown?.takeIf { it.peerId == peer && it.messageId == request.original.id }
@@ -924,7 +941,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
 private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadState, attention: DirectAttention?,
     ready: Boolean, inDetails: Boolean = false, dismiss: () -> Unit = {}, onAuthorCheck: (DirectAuthorUnknown) -> Unit,
     onReactionCheck: (DirectReactionUnknown) -> Unit) {
-    if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    // A first load with nothing kept shows its placeholders in the transcript instead.
+    if (state.showsBusyBar(inDetails)) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (state.anchorLost) Text(stringResource(R.string.conversation_anchor_unavailable))
     if (state.incompleteRange) Text(stringResource(R.string.conversation_range_unavailable))
     state.error?.let { InlineError(directError(it)) }

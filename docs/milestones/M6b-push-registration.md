@@ -113,6 +113,21 @@ server; the explicit revoke covers a failed logout. A logout failure is caught i
 scope, so it never cancels the revoke. If logout wins and the revoke then gets a 401, that isn't an
 error either. Neither result is shown, and neither touches the next session.
 
+### After a sign-in that ended by itself (#437)
+
+A sign-in can end without anyone asking for it: unused for longer than the server allows, or replaced by a new one after a
+password change. The record, its keys and the registration go as for any other end. What stays is one note in
+`noBackupFilesDir` (`PushResume`): the server, the account and the delivery app. It's written only while the setup hadn't
+failed.
+
+- The **same account's** next sign-in on this phone sets notifications up again from the note, once, with new keys, through the
+  ordinary Turn on path. It waits until the session says whether the server offers push.
+- The same delivery app must still be installed, and the phone must still allow the app's notifications. Otherwise the note
+  goes and notifications stay off. Another delivery app never stands in, and Google delivery comes back only for someone who
+  had chosen it.
+- Signing out, turning notifications off, deleting the account, a session the server ends on purpose (`forced_logout`), and
+  anyone else signing in delete the note.
+
 A session the server ended gets local cleanup only, with no request. A failing cleanup never blocks
 sign-out. Copy never claims the server removed the device.
 

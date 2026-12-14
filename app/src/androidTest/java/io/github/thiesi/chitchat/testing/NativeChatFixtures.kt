@@ -38,6 +38,8 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         var sendFailure: ApiFailure? = null
         val sent = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, String, Long?>>()
         var sendGate: CompletableDeferred<Unit>? = null
+        /** Holds every history and window read (a check reads the window once it is loaded) until completed. */
+        @Volatile var historyGate: CompletableDeferred<Unit>? = null
         var ignoreSendCancellation = false
         val deleted = mutableSetOf<Pair<Long, Long>>()
         val bodyOverrides = mutableMapOf<Pair<Long, Long>, String>()
@@ -78,12 +80,15 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         }
         override suspend fun history(roomId: Long, beforeId: Long?, limit: Int): MessagePage {
             histories += Triple(roomId, beforeId, limit)
+            historyGate?.await()
             val rows = rows(roomId).filter { beforeId == null || it.id < beforeId }.takeLast(limit)
             return MessagePage(rows, rows.firstOrNull()?.id, rows.size == limit)
         }
-        override suspend fun window(roomId: Long, lowerInclusive: Long, upperInclusive: Long?) = WindowSnapshot(
-            rows(roomId).filter { it.id >= lowerInclusive && (upperInclusive == null || it.id <= upperInclusive) },
-            true, lowerInclusive, lowerInclusive > 1)
+        override suspend fun window(roomId: Long, lowerInclusive: Long, upperInclusive: Long?): WindowSnapshot {
+            historyGate?.await()
+            return WindowSnapshot(rows(roomId).filter { it.id >= lowerInclusive && (upperInclusive == null || it.id <= upperInclusive) },
+                true, lowerInclusive, lowerInclusive > 1)
+        }
         override suspend fun pings(roomId: Long) = (100L downTo 1L).map {
             RoomPing(it, roomId, MessagePerson(if (it == 80L) 8 else 9, "Peer"), MessagePerson(7, "Viewer"), "Private ping $it", timestamp)
         }
@@ -178,6 +183,8 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         var sendFailure: ApiFailure? = null
         val sent = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, String, Long?>>()
         var sendGate: CompletableDeferred<Unit>? = null
+        /** Holds every history and window read (a check reads the window once it is loaded) until completed. */
+        @Volatile var historyGate: CompletableDeferred<Unit>? = null
         var ignoreSendCancellation = false
         val deleted = mutableSetOf<Pair<Long, Long>>()
         val bodyOverrides = mutableMapOf<Pair<Long, Long>, String>()
@@ -217,11 +224,14 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
                 own?.second ?: bodyOverrides[peer to id] ?: "Direct $peer message $id", false) else null)
         }
         override suspend fun history(peerId: Long, beforeId: Long?, limit: Int): DirectPage {
+            historyGate?.await()
             val rows = rows(peerId).filter { beforeId == null || it.id < beforeId }.takeLast(limit)
             return DirectPage(rows, rows.firstOrNull()?.id, rows.size == limit)
         }
-        override suspend fun window(peerId: Long, lower: Long, upper: Long?) = DirectWindow(
-            rows(peerId).filter { it.id >= lower && (upper == null || it.id <= upper) }, true, lower, lower > 1)
+        override suspend fun window(peerId: Long, lower: Long, upper: Long?): DirectWindow {
+            historyGate?.await()
+            return DirectWindow(rows(peerId).filter { it.id >= lower && (upper == null || it.id <= upper) }, true, lower, lower > 1)
+        }
         override suspend fun inbox() = DirectInbox(emptyList(), privacy, policy.display)
         /** #323b3b: the people search's refusal, for the rate presentation test. */
         var searchFailure: ApiFailure? = null
