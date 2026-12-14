@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun RealtimeConsumers(realtime: RealtimeController?, session: SessionState,
     rooms: RoomsViewModel, conversations: ConversationViewModel, inbox: DirectInboxViewModel? = null,
-    direct: DirectThreadViewModel? = null, onOwnNameChanged: () -> Unit = {}) {
+    direct: DirectThreadViewModel? = null, onSessionChanged: () -> Unit = {}) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(realtime, lifecycle, inbox, direct, session.server, session.generation, session.phase,
         session.user?.id, session.user?.sessionVersion) {
@@ -54,8 +54,11 @@ internal fun RealtimeConsumers(realtime: RealtimeController?, session: SessionSt
                             val user = event.payload["user"] as? kotlinx.serialization.json.JsonObject
                             val own = conversations.session.value.user
                             if ((user?.get("id") as? kotlinx.serialization.json.JsonPrimitive)?.content == own?.id?.toString() &&
-                                (user?.get("username") as? kotlinx.serialization.json.JsonPrimitive)?.content != own?.username) onOwnNameChanged()
+                                (user?.get("username") as? kotlinx.serialization.json.JsonPrimitive)?.content != own?.username) onSessionChanged()
                         }
+                        // #496: whether this account may upload changed, or the server's setting did (a broadcast);
+                        // the session's own uploads_allowed is the answer, never the event's value.
+                        "uploads_allowed_changed" -> onSessionChanged()
                         "direct_message" -> { inbox?.invalidate(); direct?.invalidate() }
                     }
                 }

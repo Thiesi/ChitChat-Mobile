@@ -102,6 +102,28 @@ class ModerationViewModelTest {
         model.cancelForm(); assertNull(model.state.value.form); assertTrue(server.sent.isEmpty())
     }
 
+    /** A length the kind doesn't offer is never sent, and never reaches the request (#530 review). */
+    @Test fun onlyALengthTheKindOffersCanBeSent() = runTest(dispatcher) {
+        server.guest = true
+        val model = opened()
+        model.choose(ModerationKind.BLOCK_CONNECTION)
+        model.edit { it.copy(span = ModerationSpan.OPEN) }; assertFalse(model.state.value.form!!.complete)
+        model.confirm(); advanceUntilIdle(); assertTrue(server.sent.isEmpty()); assertNull(model.result)
+        model.edit { it.copy(span = ModerationSpan.MONTH) }; model.confirm(); advanceUntilIdle(); assertTrue(server.sent.isEmpty())
+        model.edit { it.copy(span = ModerationSpan.WEEK) }; assertTrue(model.state.value.form!!.complete)
+        model.confirm(); advanceUntilIdle()
+        assertEquals(listOf(ModerationSpan.WEEK), server.sent.map { it.span })
+    }
+
+    @Test fun aLengthOutsideTheKindsListOrOnAKindWithoutOneIsNeverSent() = runTest(dispatcher) {
+        val model = opened()
+        model.choose(ModerationKind.BAN); model.edit { it.copy(span = ModerationSpan.HOUR) }
+        assertFalse(model.state.value.form!!.complete); model.confirm(); advanceUntilIdle(); assertTrue(server.sent.isEmpty())
+        model.cancelForm()
+        model.choose(ModerationKind.SIGN_OUT); model.edit { it.copy(span = ModerationSpan.DAY) }
+        assertFalse(model.state.value.form!!.complete); model.confirm(); advanceUntilIdle(); assertTrue(server.sent.isEmpty())
+    }
+
     @Test fun aLostAnswerIsSettledByReadingThePerson() = runTest(dispatcher) {
         val model = opened()
         // It happened.
