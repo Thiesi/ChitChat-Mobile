@@ -450,7 +450,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             val dmDrafts by model.drafts.collectAsStateWithLifecycle()
             val attachPolicy = session.attachmentPolicy
             val attachAvailable = attachAvailability(attachPolicy)
-            val attachVisible = session.user?.guest == false && attachPolicy != AttachmentPolicy.Unavailable &&
+            // #496: only while this account may upload; a file already attached keeps its card (Send, Remove).
+            val attachVisible = session.user?.guest == false && session.uploadsAllowed == true && attachPolicy != AttachmentPolicy.Unavailable &&
                 state.context?.let { it.relationship.messagingAvailable && it.mutedEverywhere == null } == true
             // The drafts flow is the recomposition signal; the VM's actual-entry query is the authority.
             val attachment = dmDrafts[peer]?.attachment?.let { model.visibleAttachment(displayedSession, peer, isCurrentEntry) }
@@ -627,7 +628,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                         item("older") { if (state.mayHaveOlder) TextButton(onClick = model::older, enabled = !state.busy && !state.stale) {
                             Text(stringResource(R.string.conversation_older))
                         }
-                        else if (state.busy && !state.loaded && state.messages.isEmpty()) io.github.thiesi.chitchat.core.ui.LoadingBubbles(Modifier.padding(top = 8.dp)) }
+                        else if (state.firstLoadPlaceholders) io.github.thiesi.chitchat.core.ui.LoadingBubbles(Modifier.padding(top = 8.dp)) }
                         if (state.loaded && state.messages.isEmpty()) item("empty") {
                             Text(when {
                                 !state.latestWindow || state.newerAvailable -> stringResource(R.string.dm_empty_range)
@@ -943,8 +944,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
 private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadState, attention: DirectAttention?,
     ready: Boolean, inDetails: Boolean = false, dismiss: () -> Unit = {}, onAuthorCheck: (DirectAuthorUnknown) -> Unit,
     onReactionCheck: (DirectReactionUnknown) -> Unit) {
-    // A first load shows its placeholders in the transcript instead.
-    if (state.busy && (state.loaded || inDetails)) LinearProgressIndicator(Modifier.fillMaxWidth())
+    // A first load with nothing kept shows its placeholders in the transcript instead.
+    if (state.showsBusyBar(inDetails)) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (state.anchorLost) Text(stringResource(R.string.conversation_anchor_unavailable))
     if (state.incompleteRange) Text(stringResource(R.string.conversation_range_unavailable))
     state.error?.let { InlineError(directError(it)) }

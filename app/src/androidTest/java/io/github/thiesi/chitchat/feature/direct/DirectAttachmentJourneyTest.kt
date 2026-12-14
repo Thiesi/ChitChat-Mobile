@@ -112,6 +112,19 @@ class DirectAttachmentJourneyTest {
         compose.runOnIdle { assertEquals(0, picks.get()) }
     }
 
+    /** #496: the DM paperclip shows only on the server's yes; no and not read yet (null) both hide it. */
+    @Test fun thePaperclipShowsOnlyWhileThisAccountMayUpload() {
+        openThread()
+        compose.onNodeWithTag("dm_attach").assertIsDisplayed()
+        for (value in listOf(false, null)) {
+            compose.runOnIdle { sessions.state.value = sessions.state.value.copy(uploadsAllowed = value) }
+            compose.onNodeWithTag("dm_attach").assertDoesNotExist()
+        }
+        compose.runOnIdle { sessions.state.value = sessions.state.value.copy(uploadsAllowed = true) }
+        compose.onNodeWithTag("dm_attach").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, picks.get()) }
+    }
+
     private class Uploads : AttachmentUploadOperations {
         @Volatile var calls = 0
         private val stop = CompletableDeferred<Unit>()

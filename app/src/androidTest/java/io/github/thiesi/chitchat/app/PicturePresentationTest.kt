@@ -193,6 +193,29 @@ class PicturePresentationTest {
         assertNull(exif.latLong); assertNull(exif.getAttribute(androidx.exifinterface.media.ExifInterface.TAG_MODEL))
     }
 
+    /**
+     * #496: Choose only on the server's yes. The server's no says why and keeps Remove for a picture the account has; not
+     * read yet (null) shows neither Choose nor the line.
+     */
+    @Test fun withoutUploadPermissionChooseIsReplacedAndRemoveStays() {
+        for (value in listOf(false, null)) {
+            val server = Server().apply { own = OwnPicture(true, 3); session.value = session.value.copy(uploadsAllowed = value) }
+            val pictures = ProfilePicturesViewModel(server.session, object : NetworkConditions {
+                override val state = MutableStateFlow(NetworkState(online = true, metered = false))
+            }) { _, _, _ -> PictureReply.None }
+            val model = PictureViewModel(server, Codec(InstrumentationRegistry.getInstrumentation().targetContext.contentResolver), pictures.pictures)
+            var chosen = 0
+            show(1f, dark = false, model, pictures) { chosen++ }
+            compose.waitUntil(5_000) { exists("picture_remove") }
+            compose.onNodeWithTag("picture_choose").assertDoesNotExist()
+            if (value == false) compose.onNodeWithTag("picture_not_allowed").performScrollTo()
+                .assertTextEquals(text(R.string.picture_not_allowed))
+            else compose.onNodeWithTag("picture_not_allowed").assertDoesNotExist()
+            compose.onNodeWithTag("picture_remove").performScrollTo().assertIsEnabled()
+            compose.runOnIdle { assertEquals(0, chosen); assertEquals(0, server.uploads.size) }
+        }
+    }
+
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     private fun show(scale: Float, dark: Boolean, model: PictureViewModel<ByteArray>, pictures: ProfilePicturesViewModel, onChoose: () -> Unit) {
