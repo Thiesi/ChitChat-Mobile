@@ -29,7 +29,10 @@ room (Super-Administrator, Administrator, Chat Administrator); the server decide
 
 Not here yet: an Ownership section in Room settings (the transfer stays in the room's details), and ending guest visits.
 
-**Delivery.** The requests and `ManageRoomViewModel` come first, with nothing new on screen. The screens, their ways in and
-the new form for New room follow.
+**Delivery.** The requests and `ManageRoomViewModel` came first, with nothing new on screen. Then the room form
+(`RoomFormFields` in `RoomSettingsForm.kt`): New room uses it now, with a short name that follows the room's name until it's
+typed by hand, the quiet time as a choice, and each refusal under its own field. Manage room's screens and their ways in
+follow, with the same form for a room's settings.
 
-Tests: `RoomHttpTest` (the five writes, the snapshot, the lookup) and `ManageRoomViewModelTest`.
+Tests: `RoomHttpTest` (the five writes, the snapshot, the lookup), `ManageRoomViewModelTest`, `RoomsViewModelTest` and
+`RoomsJourneyTest` (New room's form).
