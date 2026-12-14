@@ -61,6 +61,7 @@ internal fun requireValidRealtimePayload(event: RealtimeEvent, viewerId: Long) {
                 // M4 owns the full DM model/reducer. For now this is only a typed invalidation hint.
                 (payload.required("message") as? JsonObject ?: incompatible()).positiveId("id")
             }
+            // uploads_allowed_changed (#496) is only a hint to read the session again; its value is never used.
             // rooms_changed really has an empty PHP array normalized by the transport.
             // forced_logout's version/control shape is handled by the session-bound transport.
             // Additive unknown event types trigger reconciliation rather than guessed semantics.
