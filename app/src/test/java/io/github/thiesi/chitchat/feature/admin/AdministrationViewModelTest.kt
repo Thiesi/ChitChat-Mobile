@@ -93,6 +93,27 @@ class AdministrationViewModelTest {
         assertNotNull(model.state.value.open!!.error); assertFalse(model.state.value.open!!.gone); assertEquals("Still shown", 9L, model.state.value.open!!.person!!.id)
     }
 
+    /** Older accounts whose names start the same way can fill whole pages first (#532 review). */
+    @Test fun someoneIsFoundPastTheFirstPageAndOnlyADefiniteMissIsGone() = runTest(dispatcher) {
+        val model = PeopleViewModel(server, server); advanceUntilIdle()
+        server.pages = listOf(listOf(2L, 3L), listOf(4L, 5L), listOf(6L, 8L))
+        model.open(8); advanceUntilIdle()
+        assertEquals(8L, model.state.value.open!!.person!!.id)
+        assertEquals(listOf("profile 8", "people 'Person8' EVERYONE ACCOUNT", "people 'Person8' EVERYONE ACCOUNT after p1",
+            "people 'Person8' EVERYONE ACCOUNT after p2"), server.calls)
+        // A page past their ID ends it: they aren't there.
+        server.profileFailure = ApiFailure(FailureKind.HTTP, 404, "user_not_found")
+        server.pages = listOf(listOf(2L, 3L), listOf(9L, 10L), listOf(11L))
+        server.calls.clear(); model.open(8); advanceUntilIdle()
+        assertTrue(model.state.value.open!!.gone); assertEquals(3, server.calls.size)
+        // Pages that never reach them: after the bound nobody can say, and the account isn't called gone.
+        server.pages = (1L..8L).map { listOf(it) }
+        model.load(); advanceUntilIdle()
+        server.calls.clear(); model.open(9); advanceUntilIdle()
+        assertNull(model.state.value.open!!.profile)
+        assertFalse(model.state.value.open!!.gone); assertEquals(1 + PeopleViewModel.LOOKUP_PAGES, server.calls.size)
+    }
+
     private fun TestScope.lockdown(): LockdownViewModel {
         val model = LockdownViewModel(server, server.accounts); advanceUntilIdle()
         model.load(); advanceUntilIdle(); assertNotNull(model.state.value.lockdown); server.calls.clear()
@@ -157,11 +178,15 @@ class AdministrationViewModelTest {
         var on = false; var message: String? = null
         var works = true; var stepUp = false; var after: (() -> Unit)? = null; var hold: CompletableDeferred<Unit>? = null
 
+        /** When set, a search finds these pages of IDs, in ascending order as the server sends them; the list stays as it is. */
+        var pages: List<List<Long>>? = null
         private fun person(id: Long) = DirectoryPerson(id, "Person$id", listOf("member"), AT, null, null, null, null)
         override suspend fun people(expected: SessionState, query: PeopleQuery, after: String?): PeoplePage {
             calls += "people '${query.search}' ${query.filter} ${query.sort}" + (after?.let { " after $it" } ?: "")
             readFailure?.let { throw it }
             val everyone = PeopleFilter.entries.associateWith { 1 }
+            pages?.takeIf { query.search.isNotEmpty() }?.let { all -> val at = after?.removePrefix("p")?.toInt() ?: 0
+                return PeoplePage(all[at].map(::person), everyone, "p${at + 1}".takeIf { at + 1 < all.size }) }
             return if (after == null) PeoplePage(listOf(person(8), person(9)), everyone, "next") else PeoplePage(listOf(person(9), person(10)), everyone, null)
         }
         override suspend fun status(expected: SessionState): ServerStatus {
