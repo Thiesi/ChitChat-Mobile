@@ -23,14 +23,13 @@
     <string name="dm_additional_read">Messages you haven’t seen here may have been marked as read too, so check further up. The count of new messages here is this app’s own.</string>
     <string name="dm_checked_additional">I’ve checked</string>
     <string name="dm_read_policy">This conversation is marked as read only when the newest message is on your screen. That covers every message from this person, not just the ones you see.</string>
-    <string name="dm_no_push">Direct message alerts are optional. You can choose them in Account → Notifications.</string>
+    <string name="dm_no_push">Direct message alerts are optional. You can choose them in You → Notifications.</string>
     <string name="dm_privacy_short">Not end-to-end encrypted. Retention: %1$s.</string>
     <string name="dm_bar_privacy">Not end-to-end encrypted</string>
     <string name="dm_privacy">Privacy and retention</string>
     <string name="dm_details">Conversation details</string>
     <string name="dm_inbox_details">Messaging details</string>
     <string name="dm_details_attention">Updates or actions need attention</string>
-    <string name="dm_close">Close</string>
     <string name="dm_inspection">Canonical DM inspection is enabled for %1$s.</string>
     <string name="dm_no_inspection">Canonical DM inspection is disabled by this server’s policy.</string>
     <string name="dm_revision_review">Separate retained-revision review is enabled for %1$s.</string>

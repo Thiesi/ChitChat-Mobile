@@ -5,6 +5,13 @@ who already uses a ChitChat installation bring a friend to it without spelling o
 server address. Mockups: `Invite` and `Scan` on the canvas, sources under `mockups/project/`.
 Onboarding context: [onboarding.md](onboarding.md).
 
+**Built 2026-12-11:** "Sharing an invite" (`feature/invite/InviteScreen`, You → Invite someone; `InvitePresentationTest`
+reads the drawn code back). Two changes: no server tile beside the name, and the context line says when new accounts are
+closed, as far as the app knows. **Scanning inside the app isn't built yet** and stays open. For now a phone's own camera
+opens the server's website, and the shared link can be pasted into "Where do you chat?". Once the website hands its address
+to the app ([server prefill](../milestones/server-prefill.md); no released server does as of v3.23.0), a scanner may not be
+worth a camera permission and a camera library. P-44 (a second phone scans the code) is open.
+
 ## What an invite code is
 
 **An invite code is the installation's plain HTTPS origin, for example
