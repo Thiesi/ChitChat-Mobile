@@ -215,7 +215,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     val roomDrafts by conversations.drafts.collectAsStateWithLifecycle()
     val roomDraftCount = roomDrafts.values.count { it.matches(displayedSession) }
     val connection = realtime?.state?.collectAsStateWithLifecycle()?.value
-    RealtimeConsumers(realtime, session, rooms, conversations, directInbox, directThread, onOwnNameChanged = auth::refresh)
+    RealtimeConsumers(realtime, session, rooms, conversations, directInbox, directThread, onSessionChanged = auth::refresh)
     LaunchedEffect(state.hasLoadedSettings, state.settings.server) {
         if (state.hasLoadedSettings) auth.selectServer(state.settings.server)
     }

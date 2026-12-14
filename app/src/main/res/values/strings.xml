@@ -675,6 +675,7 @@
     <string name="attach_refused_empty">Your server refused this file because it’s empty.</string>
     <string name="attach_refused_rate_wait">You’ve reached the upload limit. Try again in %1$s.</string>
     <string name="attach_refused_rate">You’ve reached the upload limit. Try again later.</string>
+    <string name="attach_refused_not_allowed">Your account can’t send files on this server yet, so nothing was sent. The people who run the server can allow it.</string>
     <string name="attach_refused_other">Your server didn’t accept this file. Nothing was sent.</string>
     <string name="attach_not_sent">Couldn’t send the file. Check your connection, then send again.</string>
     <string name="attach_policy_changed">This server’s file settings changed, so this file can’t be sent as it is.</string>
@@ -1226,6 +1227,7 @@
     <string name="picture_remove_title">Remove your profile picture?</string>
     <string name="picture_remove_body">People see the first letter of your name instead.</string>
     <string name="picture_remove_confirm">Remove</string>
+    <string name="picture_not_allowed">Your account can’t upload pictures on this server yet. The people who run the server can allow it.</string>
     <string name="picture_unsupported">%1$s doesn’t support profile pictures right now.</string>
     <string name="picture_no_picker">There’s no app on this phone to choose a photo with.</string>
     <string name="picture_opening">Opening the photo…</string>
