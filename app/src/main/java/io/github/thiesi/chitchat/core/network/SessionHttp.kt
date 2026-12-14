@@ -5,6 +5,7 @@ import io.github.thiesi.chitchat.core.policies.isUsernameChangeRefusal
 import io.github.thiesi.chitchat.core.server.ServerAddress
 import io.github.thiesi.chitchat.core.session.BrowserPurpose
 import io.github.thiesi.chitchat.core.session.OriginCookieJar
+import io.github.thiesi.chitchat.core.session.isUploadTrustRefusal
 import io.github.thiesi.chitchat.core.account.PersonalExport
 import io.github.thiesi.chitchat.core.account.VerificationMethods
 import io.github.thiesi.chitchat.core.rooms.CreateRoom
@@ -84,9 +85,12 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
     @Volatile internal var onRulesRefused: ((Any?) -> Unit)? = null
     /** The same for `403 username_change_required`. */
     @Volatile internal var onUsernameRefused: ((Any?) -> Unit)? = null
+    /** The same for `403 upload_trust_required` (upload-trust.md, #496). */
+    @Volatile internal var onUploadTrustRefused: ((Any?) -> Unit)? = null
     private fun tellRefusal(failure: ApiFailure, started: Any?) {
         if (failure.isRulesRefusal()) onRulesRefused?.invoke(started)
         if (failure.isUsernameChangeRefusal()) onUsernameRefused?.invoke(started)
+        if (failure.isUploadTrustRefusal()) onUploadTrustRefused?.invoke(started)
     }
     private val jar = OriginCookieJar(origin)
     private val client = base.newBuilder()
@@ -187,6 +191,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.browserSignInOffered = io.github.thiesi.chitchat.core.session.browserSignInOffered(raw.body)
         reply.appPasskeysOffered = io.github.thiesi.chitchat.core.account.appPasskeysOffered(raw.body)
         reply.pendingSignUp = io.github.thiesi.chitchat.core.session.pendingSignUp(raw.body)
+        reply.uploadsAllowed = io.github.thiesi.chitchat.core.session.uploadsAllowed(raw.body, reply.discovery?.version)
         requireValidCsrf(reply.csrfToken)
         reply.user?.let(::requireValidUser)
         reply.ignoredUserIds?.let { incompatibleUnless(it.all { id -> id > 0 } && it.distinct().size == it.size) }

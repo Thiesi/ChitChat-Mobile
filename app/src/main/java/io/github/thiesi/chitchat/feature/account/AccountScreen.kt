@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.feature.account
 
+import io.github.thiesi.chitchat.core.session.isUploadTrustRefusal
 import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.needsSessionRefresh
 import android.content.ActivityNotFoundException
@@ -166,6 +167,7 @@ internal fun accountErrorRes(failure: ApiFailure, refreshShown: Boolean = true):
     failure.code == "invalid_recovery_code" -> R.string.invalid_recovery_code
     failure.code == "invalid_totp" -> R.string.invalid_totp // #436
     failure.code == "step_up_required" -> R.string.step_up_retry_rejected
+    failure.isUploadTrustRefusal() -> R.string.picture_not_allowed // #496: only the picture upload gets it
     // #426: the short line where Refresh session isn't on screen (a dialog, an ended session).
     failure.needsSessionRefresh() -> if (refreshShown) R.string.session_refresh_needed else R.string.session_refresh_needed_short
     failure.code == LocalRefusal.SESSION_STORAGE_UNAVAILABLE -> R.string.session_storage_failed // #428: before any request
