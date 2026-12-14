@@ -135,7 +135,7 @@ fun ManageRoomScreen(model: ManageRoomViewModel, session: SessionState, roomId: 
             onModerator = { person = 0; model.setModerator(member, it) }, onRemove = { person = 0; removing = member.id })
     }
     snapshot.invitations.firstOrNull { it.id == invitation }?.let { row ->
-        ChoiceSheet(row.username, "invitation_sheet", { invitation = 0 }, subtitle = invitationLine(row), leading = { Pebble(row.username, row.id, size = 48.dp) }) {
+        ChoiceSheet(row.username, "invitation_sheet", { invitation = 0 }, subtitle = invitationLine(row), subtitleLines = Int.MAX_VALUE, leading = { Pebble(row.username, row.id, size = 48.dp) }) {
             SheetRow(R.drawable.ic_close, stringResource(R.string.room_withdraw), { invitation = 0; model.withdraw(row) }, "invitation_withdraw",
                 enabled = state.canChange, destructive = true)
         }
@@ -228,7 +228,7 @@ private fun roomSummary(room: RoomInfo) = listOfNotNull(stringResource(visibilit
 
 @Composable
 private fun MemberSheet(member: RoomMember, self: Boolean, enabled: Boolean, onDismiss: () -> Unit, onModerator: (Boolean) -> Unit, onRemove: () -> Unit) {
-    ChoiceSheet(member.username, "member_sheet", onDismiss, subtitle = memberLine(member, self), leading = { Pebble(member.username, member.id, size = 48.dp) }) {
+    ChoiceSheet(member.username, "member_sheet", onDismiss, subtitle = memberLine(member, self), subtitleLines = Int.MAX_VALUE, leading = { Pebble(member.username, member.id, size = 48.dp) }) {
         when {
             member.role == "owner" -> SheetNote(stringResource(if (self) R.string.room_owner_note_self else R.string.room_owner_note))
             self -> SheetNote(stringResource(R.string.room_self_note))
