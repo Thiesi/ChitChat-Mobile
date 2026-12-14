@@ -8,6 +8,8 @@ M3a adds the [native room directory/membership/creation slice](milestones/M3a-ro
 
 Install Android Studio or Android command-line tools, **JDK17**, Android SDK platform **36** and an API26+ device/emulator. Accept the Android SDK licenses. AGP uses build-tools35.0.0 by default and can install it when licenses allow. Set `JAVA_HOME` and `ANDROID_HOME` to your own installation paths, or use Android Studio's SDK location/local `local.properties`. The wrapper downloads checksum-verified **Gradle8.13**. AGP8.13.2, Kotlin2.3.21 and Compose BOM2026.06.01 are pinned in `gradle/libs.versions.toml`; compile/target SDK36, minimum26. These are a deliberately compatible stable set, not a claim of newest-available versions. Review upgrades together and rerun all gates. Keep `local.properties`, SDK paths and signing keys out of Git.
 
+**Gradle heap (2026-12-14):** `gradle.properties` gives the Gradle daemon `-Xmx4g`, raised from 3 GB. With the moderation, report and administration code, a fresh daemon's release minify reached about 3,049 MB of 3,072 MB, and a reused daemon failed in `minifyReleaseWithR8` with `OutOfMemoryError` (sima01 jobs 84 and 87). R8 runs inside the daemon, so its heap sets the limit. If minify nears it again, raise it here; never work around it by turning shrinking off.
+
 For the agent validation environment, the JDK, SDK, Gradle cache and emulator were downloaded under ignored `.tooling/` and configured only per shell. They are not checked in and do not exist in a fresh clone. No Firebase project or `google-services.json` is needed. Windows restricted-profile execution can prevent adb finding its user directory; local connected tests used the approved unsandboxed runner, not weakened application security.
 
 ## Local checks
