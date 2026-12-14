@@ -5,14 +5,19 @@ import io.github.thiesi.chitchat.core.account.AccountOperations
 import io.github.thiesi.chitchat.core.account.CreatedRecoveryKey
 import io.github.thiesi.chitchat.core.account.PasswordChange
 import io.github.thiesi.chitchat.core.account.PersonalExport
+import io.github.thiesi.chitchat.core.account.SignInMethods
 import io.github.thiesi.chitchat.core.account.SignInPlaces
 import io.github.thiesi.chitchat.core.account.StepUpProof
 import io.github.thiesi.chitchat.core.account.VerificationMethods
 import io.github.thiesi.chitchat.core.account.placeLabel
+import io.github.thiesi.chitchat.core.account.signInMethods
 import io.github.thiesi.chitchat.core.account.signInPlaces
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.network.SessionUser
+import io.github.thiesi.chitchat.core.network.SignInProvider
+import io.github.thiesi.chitchat.core.session.BrowserPurpose
+import io.github.thiesi.chitchat.core.session.BrowserSignIn
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import java.time.OffsetDateTime
@@ -131,6 +136,116 @@ class SignInSecurityViewModelTest {
         assertEquals("Another sign-in starts empty", SignInPlacesUiState(), model.state.value)
     }
 
+    // Sign-in methods (docs/milestones/sign-in-methods.md).
+    @Test fun connectingWaitsInTheBrowserAcrossASwitchAndReadsTheListAgain() = runTest(dispatcher) {
+        val model = SignInMethodsViewModel(fake); advanceUntilIdle()
+        model.load(); advanceUntilIdle()
+        assertEquals(listOf("Google"), model.state.value.methods!!.connected.map { it.provider.label })
+        model.connect(GOOGLE); advanceUntilIdle()
+        assertEquals("Already connected", 0, fake.connects)
+        fake.verified = true; fake.hold = CompletableDeferred()
+        model.connect(DISCORD); model.connect(DISCORD); advanceUntilIdle()
+        assertEquals("discord", model.state.value.working)
+        val reads = fake.methodReads
+        fake.session.value = fake.session.value.copy(browser = BrowserSignIn(DISCORD, BrowserPurpose.CONNECT)); advanceUntilIdle()
+        model.background(); advanceUntilIdle(); model.load(); advanceUntilIdle()
+        assertEquals("Still waiting for the person", "discord", model.state.value.working); assertEquals(reads, fake.methodReads)
+        fake.session.value = fake.session.value.copy(browser = null)
+        fake.hold!!.complete(Unit); advanceUntilIdle()
+        assertEquals(MethodsOutcome.Connected("Discord"), model.state.value.outcome)
+        assertEquals(1, fake.connects); assertEquals(reads + 1, fake.methodReads)
+        fake.hold = CompletableDeferred(); model.connect(DISCORD); advanceUntilIdle()
+        model.background(); advanceUntilIdle()
+        assertNull("Nothing waits for the person, so it ends", model.state.value.working)
+        model.connect(DISCORD); advanceUntilIdle(); model.cancel(); advanceUntilIdle()
+        assertNull(model.state.value.working); assertNull(model.state.value.outcome)
+    }
+
+    @Test fun disconnectingNeverSendsTheLastWayInAndSaysWhatTheServerKept() = runTest(dispatcher) {
+        val model = SignInMethodsViewModel(fake); advanceUntilIdle()
+        model.load(); advanceUntilIdle()
+        model.disconnect(GOOGLE); advanceUntilIdle()
+        assertEquals("Known to be the last one", 0, fake.disconnects)
+        fake.hasPassword = true; model.load(); advanceUntilIdle()
+        model.disconnect(GOOGLE); advanceUntilIdle()
+        assertNotNull(model.stepUp.value)
+        model.verify("yes", StepUpProof.PASSWORD); advanceUntilIdle()
+        assertEquals(MethodsOutcome.Disconnected("Google"), model.state.value.outcome); assertEquals(2, fake.disconnects)
+        for ((answer, outcome) in listOf(ApiFailure(FailureKind.HTTP, 409, "last_sign_in_method") to MethodsOutcome.LastWayIn,
+            ApiFailure(FailureKind.HTTP, 404, "identity_not_found") to MethodsOutcome.Disconnected("Google"),
+            ApiFailure(FailureKind.TIMEOUT) to MethodsOutcome.Unconfirmed)) {
+            fake.disconnectFailure = answer
+            val reads = fake.methodReads; val posts = fake.disconnects
+            model.disconnect(GOOGLE); advanceUntilIdle()
+            assertEquals(outcome, model.state.value.outcome)
+            assertEquals(reads + 1, fake.methodReads); assertEquals("Posted once", posts + 1, fake.disconnects)
+        }
+    }
+
+    /** Leaving never cuts off a change that was sent: it settles, and the list is read again. */
+    @Test fun aSentDisconnectSettlesAfterTheScreenIsLeft() = runTest(dispatcher) {
+        val model = SignInMethodsViewModel(fake); advanceUntilIdle()
+        fake.hasPassword = true; fake.verified = true; model.load(); advanceUntilIdle()
+        for (leave in listOf(model::leave, model::background)) {
+            fake.disconnectHold = CompletableDeferred()
+            val reads = fake.methodReads; val posts = fake.disconnects
+            model.disconnect(GOOGLE); advanceUntilIdle()
+            leave(); model.cancel(); advanceUntilIdle()
+            assertEquals("Still on its way", "google", model.state.value.working)
+            fake.disconnectHold!!.complete(Unit); advanceUntilIdle()
+            assertEquals(MethodsOutcome.Disconnected("Google"), model.state.value.outcome); assertNull(model.state.value.working)
+            assertEquals("Sent once", posts + 1, fake.disconnects); assertEquals("Read again", reads + 1, fake.methodReads)
+        }
+        // Refused for want of a proof with nobody there to give one: nothing changed, and no question waits.
+        fake.verified = false; fake.disconnectHold = CompletableDeferred()
+        val posts = fake.disconnects
+        model.disconnect(GOOGLE); advanceUntilIdle(); model.leave()
+        fake.disconnectHold!!.complete(Unit); advanceUntilIdle()
+        assertNull(model.stepUp.value); assertNull(model.state.value.working); assertNull(model.state.value.outcome)
+        assertEquals(posts + 1, fake.disconnects)
+        fake.disconnectHold = null
+        model.load(); advanceUntilIdle(); model.disconnect(GOOGLE); advanceUntilIdle()
+        assertNotNull("Back on the screen, it asks again", model.stepUp.value)
+    }
+
+    /** The browser takes as long as the person does: the dialog stays usable, a refusal stays in it, and one at a time. */
+    @Test fun confirmingInTheBrowserKeepsTheDialogOpen() = runTest(dispatcher) {
+        fake.providers = listOf(GOOGLE); fake.password = false
+        val model = SignInPlacesViewModel(fake); advanceUntilIdle()
+        model.load(); advanceUntilIdle(); model.signOutOthers(); advanceUntilIdle()
+        model.verify("nope", StepUpProof.PASSWORD); advanceUntilIdle()
+        assertFalse("No password to ask for", fake.verified)
+        fake.confirmHold = CompletableDeferred()
+        model.verify("google", StepUpProof.PROVIDER); model.verify("google", StepUpProof.PROVIDER); advanceUntilIdle()
+        assertEquals(1, fake.confirms); assertFalse(model.stepUp.value!!.busy)
+        model.background(); advanceUntilIdle()
+        assertNotNull("Over to the browser and back", model.stepUp.value)
+        fake.confirmHold!!.completeExceptionally(ApiFailure(FailureKind.HTTP, 410, "code_expired")); advanceUntilIdle()
+        assertEquals("code_expired", model.stepUp.value!!.error!!.code)
+        fake.confirmHold = null
+        model.verify("google", StepUpProof.PROVIDER); advanceUntilIdle()
+        assertNull(model.stepUp.value); assertEquals(PlacesOutcome.SignedOut(2), model.state.value.outcome)
+    }
+
+    @Test fun aFirstPasswordAsksWhoYouAreAndCancelKeepsTheForm() = runTest(dispatcher) {
+        val model = PasswordViewModel(fake); advanceUntilIdle()
+        model.set("new"); advanceUntilIdle()
+        assertNotNull(model.stepUp.value); assertTrue(model.state.value.sending)
+        model.cancelVerification(); advanceUntilIdle()
+        assertNull(model.stepUp.value); assertEquals(PasswordUiState(), model.state.value)
+        model.set("new"); advanceUntilIdle(); model.verify("yes", StepUpProof.PASSWORD); advanceUntilIdle()
+        assertEquals(PasswordUiState(), model.state.value); assertEquals(3, fake.sets)
+    }
+
+    @Test fun theMethodsListIsAllOrNothing() {
+        val list = signInMethods(methods(false))
+        assertEquals("Google", list.connected.single().provider.label); assertNull(list.connected.single().lastUsedAt)
+        assertTrue(list.isLast("google")); assertFalse(signInMethods(methods(true)).isLast("google"))
+        for (broken in listOf(methods(false).replace("\"has_password\":false", "\"has_password\":\"false\""), methods(false).replace("2026-10-04T12:00:00+00:00", "once"),
+            methods(false).replace("\"provider\":\"google\",", ""), "[]", "{}"))
+            assertEquals(FailureKind.INCOMPATIBLE, (runCatching { signInMethods(broken) }.exceptionOrNull() as ApiFailure).kind)
+    }
+
     @Test fun theListIsAllOrNothingAndItsLabelsAreOneSafeLine() {
         val places = signInPlaces(LIST)
         assertEquals(50, places.maximum)
@@ -163,11 +278,24 @@ class SignInSecurityViewModelTest {
         var signOutFailure: ApiFailure? = null
         var readFailure: ApiFailure? = null
         var wrongPassword = false
-        private var verified = false
+        var verified = false
+        var providers = emptyList<SignInProvider>()
+        var password = true
+        var hasPassword = false
+        var connects = 0; var disconnects = 0; var methodReads = 0; var confirms = 0; var sets = 0
+        var disconnectFailure: ApiFailure? = null
+        var disconnectHold: CompletableDeferred<Unit>? = null
+        var confirmHold: CompletableDeferred<Unit>? = null
+        private fun proven() { if (!verified) throw ApiFailure(FailureKind.HTTP, 403, "step_up_required") }
         override suspend fun open() = object : AccountAccess {
             override fun ensureCurrent() {}
             override suspend fun export(): PersonalExport = error("unused")
-            override suspend fun verificationMethods() = VerificationMethods(false, true, 0)
+            override suspend fun verificationMethods() = VerificationMethods(false, password, 0, providers = providers)
+            override suspend fun confirmInBrowser(provider: String) { confirms++; confirmHold?.await(); verified = true }
+            override suspend fun connect(provider: String) { proven(); connects++; hold?.await() }
+            override suspend fun disconnect(provider: String) { disconnects++; disconnectHold?.await(); proven(); disconnectFailure?.let { throw it } }
+            override suspend fun signInMethods(): SignInMethods { methodReads++; return signInMethods(methods(hasPassword)) }
+            override suspend fun setPassword(next: String): PasswordChange { sets++; proven(); return PasswordChange.Changed }
             override suspend fun verifyPassword(password: String) {
                 if (wrongPassword) throw ApiFailure(FailureKind.HTTP, 403, "step_up_invalid_credentials")
                 verified = true
@@ -186,6 +314,9 @@ class SignInSecurityViewModelTest {
     }
 
     private companion object {
+        val GOOGLE = SignInProvider("google", "Google"); val DISCORD = SignInProvider("discord", "Discord")
+        fun methods(password: Boolean) =
+            """{"providers":[],"identities":[{"provider":"google","label":"Google","linked_at":"2026-10-04T12:00:00+00:00","last_used_at":null}],"has_password":$password}"""
         val CURRENT = "c".repeat(43); val FIREFOX = "f".repeat(43); val PIXEL = "p".repeat(43)
         private fun row(id: String, current: Boolean, hint: String, label: String) =
             """{"id":"$id","current":$current,"created_at":"2026-11-09T12:00:00+00:00","last_active_at":"2026-11-09T12:05:00+00:00","client_hint":"$hint","device_label":$label}"""

@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.heightIn
 import io.github.thiesi.chitchat.core.ui.rateWaitState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.LaunchedEffect
-import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.AttentionBadge
 import io.github.thiesi.chitchat.core.ui.MoreIcon
+import io.github.thiesi.chitchat.core.ui.SheetRow
+import io.github.thiesi.chitchat.core.ui.SheetEdge
+import io.github.thiesi.chitchat.core.ui.ChoiceSheet
 import io.github.thiesi.chitchat.core.ui.attentionDescription
 import io.github.thiesi.chitchat.core.ui.attentionKind
 
@@ -38,17 +40,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
-import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
@@ -63,6 +62,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -132,6 +132,7 @@ import io.github.thiesi.chitchat.feature.targets.MessageTargetViewModel
 import io.github.thiesi.chitchat.feature.targets.ReplyPreview
 import io.github.thiesi.chitchat.feature.targets.RequestedMessageMarker
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
@@ -198,6 +199,9 @@ fun DirectInboxScreen(model: DirectInboxViewModel, thread: DirectThreadViewModel
                 if (drafts.isNotEmpty()) item(key = "drafts") { ListSection(stringResource(R.string.dm_drafts)) }
                 items(drafts.values.toList(), key = { "draft:${it.peer}" }) { draft ->
                     DraftRow(draft, ready, onOpen = { onSelect(draft.peer) }) { if (isCurrentEntry()) discard = draft }
+                }
+                if (state.inbox == null && state.busy) item(key = "loading") {
+                    io.github.thiesi.chitchat.core.ui.LoadingRows(io.github.thiesi.chitchat.core.theme.Lantern.person, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 }
                 val conversations = state.inbox?.conversations.orEmpty()
                 if (conversations.isNotEmpty() && (drafts.isNotEmpty() || state.results.isNotEmpty()))
@@ -354,6 +358,10 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             val lifecycleState by lifecycle.currentStateAsState()
             val window = LocalWindowInfo.current
             var actions by remember { mutableStateOf<MessageActionSelection?>(null) }
+            // The request behind a tap in the actions' reaction row: its picker stays away while that one change is on its way.
+            var quickReaction by remember { mutableStateOf<DirectReactionRequest?>(null) }
+            // Only for that change: what follows in the picker (checking the history, a fresh choice) is the picker's own.
+            LaunchedEffect(quickReaction) { if (quickReaction != null) { model.state.first { !it.busy }; quickReaction = null } }
             var replyOptions by remember { mutableStateOf<ComposerReply?>(null) }
             var focusReply by remember { mutableStateOf<ComposerReply?>(null) }
             val composerFocus = remember { FocusRequester() }
@@ -618,7 +626,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                         contentPadding = PaddingValues(horizontal = 16.dp)) {
                         item("older") { if (state.mayHaveOlder) TextButton(onClick = model::older, enabled = !state.busy && !state.stale) {
                             Text(stringResource(R.string.conversation_older))
-                        } }
+                        }
+                        else if (state.firstLoadPlaceholders) io.github.thiesi.chitchat.core.ui.LoadingBubbles(Modifier.padding(top = 8.dp)) }
                         if (state.loaded && state.messages.isEmpty()) item("empty") {
                             Text(when {
                                 !state.latestWindow || state.newerAvailable -> stringResource(R.string.dm_empty_range)
@@ -714,7 +723,27 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                                     state.reactionUnknown != null || state.reactionLimit || state.reactionNotice != null ||
                                     attention[peer] != null || state.draftLimit || !model.canEditDraft() || rateFit.hidden ||
                                     context?.relationship?.messagingAvailable == false || context?.mutedEverywhere != null || !ready ||
-                                    connection?.let { it.phase != RealtimePhase.LIVE || it.broadcasts.any { it.roomId == null } } == true) { dismiss ->
+                                    connection?.let { it.phase != RealtimePhase.LIVE || it.broadcasts.any { it.roomId == null } } == true,
+                                peer = context?.peer, rows = { dismiss ->
+                                    if (onProfile != null && context != null) SheetRow(R.drawable.ic_nav_you, stringResource(R.string.profile_open), {
+                                        val current = model.state.value
+                                        // Details is the producer modal. Keep it until the root accepts the exact peer.
+                                        if (detailsOpen && profileSource != null && profileDetailsToken === profileSource &&
+                                            isCurrentEntry() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                                            !obscured && model.belongsTo(displayedSession) && current.peerId == peer &&
+                                            current.context === context && !current.busy && !current.stale &&
+                                            current.authorDialog == null && current.reactionDialog == null && onProfile(peer)) {
+                                            dismiss(); focus.clearFocus()
+                                        }
+                                    }, "dm_profile", enabled = ready && !state.busy && !state.stale && !obscured)
+                                    SheetRow(R.drawable.ic_arrow_down, stringResource(R.string.dm_latest), { dismiss(); model.latest() }, "dm_details_latest",
+                                        enabled = ready && !state.busy)
+                                    SheetRow(R.drawable.ic_refresh, stringResource(R.string.dm_refresh), { dismiss(); model.refresh() }, "dm_details_refresh",
+                                        enabled = ready && !state.busy)
+                                    if (context != null) SheetRow(R.drawable.ic_block, stringResource(if (context.relationship.blockedByMe) R.string.dm_unblock
+                                        else R.string.dm_block), { dismiss(); blockConfirm = true }, "dm_details_block",
+                                        enabled = ready && !state.busy && !state.uncertainBlock, destructive = !context.relationship.blockedByMe)
+                                }) { dismiss ->
                                 // PL refinement: when the composer shows the short wait line or none, the full line comes first here (silent).
                                 if (rateFit.detailsFirst) state.sendLimit?.let { limit ->
                                     io.github.thiesi.chitchat.core.ui.RateWaitLine(session, limit, R.string.rate_wait_messages,
@@ -726,7 +755,6 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                                     io.github.thiesi.chitchat.feature.realtime.AnnouncementCard(connection, model.realtime::dismissBroadcast, roomId = null)
                                 } else io.github.thiesi.chitchat.feature.status.StatusSlot(session, null, {}, onRefreshSession, onRefreshSession,
                                     syncing = session.busy, stale = state.stale && state.loaded, connection = false)
-                                Text(context?.peer?.username ?: stringResource(R.string.dm_title), style = MaterialTheme.typography.titleMedium)
                                 if (compact) { attachNotices(androidx.compose.ui.unit.Dp.Infinity); attachmentCard(androidx.compose.ui.unit.Dp.Infinity) }
                                 if (completionComposer.choice!=null) {
                                     Text(stringResource(R.string.completion_title))
@@ -735,23 +763,6 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                                     })
                                 }
                                 ThreadFeedback(model, state, attention[peer], ready, true, dismiss, checkAuthorHistory, checkReactionHistory)
-                                if (onProfile != null && context != null) TextButton(onClick = {
-                                    val current = model.state.value
-                                    // Details is the producer modal. Keep it until the root accepts the exact peer.
-                                    if (detailsOpen && profileSource != null && profileDetailsToken === profileSource &&
-                                        isCurrentEntry() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
-                                        !obscured && model.belongsTo(displayedSession) && current.peerId == peer &&
-                                        current.context === context && !current.busy && !current.stale &&
-                                        current.authorDialog == null && current.reactionDialog == null && onProfile(peer)) {
-                                        dismiss(); focus.clearFocus()
-                                    }
-                                }, enabled = ready && !state.busy && !state.stale && !obscured,
-                                    modifier = Modifier.heightIn(min = 48.dp).testTag("dm_profile")) {
-                                    Text(stringResource(R.string.profile_open))
-                                }
-                                if (context != null) TextButton(onClick = { dismiss(); blockConfirm = true }, enabled = ready && !state.busy && !state.uncertainBlock) {
-                                    Text(stringResource(if (context.relationship.blockedByMe) R.string.dm_unblock else R.string.dm_block))
-                                }
                             }
                         }
                         if (replyInline) replyControl(true)
@@ -827,6 +838,14 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                             actions = null; focus.clearFocus()
                         }
                     } }, canReact = message?.let { model.canBeginReactions(displayedSession, peer, it) } == true,
+                    quickReactions = message?.takeIf { !it.deleted }?.let { original -> io.github.thiesi.chitchat.core.ui.QuickReactions(original.reactions,
+                        displayedSession.user?.id ?: 0, model.canBeginReactions(displayedSession, peer, original)) { emoji, selected ->
+                        // One explicit Add or Remove through the picker's own path. The picker shows only if it can't be done at once.
+                        if (actions === request && interactive() && model.beginReactions(displayedSession, peer, original)) {
+                            actions = null; focus.clearFocus()
+                            model.state.value.reactionDialog?.request?.let { quickReaction = it; model.setReaction(it, emoji, selected) }
+                        }
+                    } }, excerpt = message?.body,
                     links = links, onOpenLink = { target ->
                         if (actions === request && interactive() && message != null &&
                             model.canUseMessage(displayedSession, peer, message) && links.any { it.target == target }) {
@@ -877,7 +896,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
                 R.string.rate_wait_mutations, R.string.rate_wait_mutations_unknown, "author_rate_line", parity = state.mutationLimitRepeats % 2 == 1,
                 drawnPadding = slot.padding, modifier = slot.modifier, onShown = slot.onShown) })
             }
-            state.reactionDialog?.takeIf { paneInteractive() }?.let { dialog ->
+            state.reactionDialog?.takeIf { paneInteractive() && !(state.busy && quickReaction === it.request) }?.let { dialog ->
                 val request = dialog.request
                 val current = model.reactionCurrentRow(request)
                 val pending = state.reactionUnknown?.takeIf { it.peerId == peer && it.messageId == request.original.id }
@@ -924,7 +943,8 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
 private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadState, attention: DirectAttention?,
     ready: Boolean, inDetails: Boolean = false, dismiss: () -> Unit = {}, onAuthorCheck: (DirectAuthorUnknown) -> Unit,
     onReactionCheck: (DirectReactionUnknown) -> Unit) {
-    if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    // A first load with nothing kept shows its placeholders in the transcript instead.
+    if (state.showsBusyBar(inDetails)) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (state.anchorLost) Text(stringResource(R.string.conversation_anchor_unavailable))
     if (state.incompleteRange) Text(stringResource(R.string.conversation_range_unavailable))
     state.error?.let { InlineError(directError(it)) }
@@ -973,8 +993,7 @@ private fun ThreadFeedback(model: DirectThreadViewModel, state: DirectThreadStat
         context.mutedEverywhere?.let { Text(stringResource(R.string.conversation_muted, it.reason,
             it.expiresAt?.let { expires -> messageTime(expires, context.display) } ?: stringResource(R.string.conversation_indefinite))) }
     }
-    if (inDetails || state.stale || state.error != null) TextButton(onClick = { dismiss(); model.refresh() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_refresh)) }
-    if (inDetails) TextButton(onClick = { dismiss(); model.latest() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_latest)) }
+    if (!inDetails && (state.stale || state.error != null)) TextButton(onClick = { dismiss(); model.refresh() }, enabled = ready && !state.busy) { Text(stringResource(R.string.dm_refresh)) }
     if (state.draftLimit || !model.canEditDraft()) Text(stringResource(R.string.dm_draft_limit))
 }
 
@@ -1011,6 +1030,10 @@ internal fun DirectPrivacyNotice(privacy: MessagePrivacy?, title: Int = R.string
     needsAttention: Boolean = false,
     expanded: Boolean, onExpandedChange: (Boolean) -> Unit,
     uncertain: Boolean = false, failed: Boolean = false,
+    /** Whose conversation this is; null for the list of conversations. */
+    peer: io.github.thiesi.chitchat.core.conversation.MessagePerson? = null,
+    /** The sheet's choices, below what needs attention. */
+    rows: @Composable (() -> Unit) -> Unit = {},
     actions: @Composable (() -> Unit) -> Unit = {}) {
     if (!compact) privacy?.let { Text(stringResource(R.string.dm_privacy_short, it.direct.retention), style = MaterialTheme.typography.bodySmall) }
     val label = stringResource(title)
@@ -1026,8 +1049,17 @@ internal fun DirectPrivacyNotice(privacy: MessagePrivacy?, title: Int = R.string
             }) { MoreIcon() }
         }
     }
-    if (expanded) AlertDialog(onDismissRequest = { onExpandedChange(false) }, title = { Text(stringResource(title)) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (!expanded) return
+    val close = { onExpandedChange(false) }
+    ChoiceSheet(peer?.username ?: label, "dm_details_sheet", close, leading = peer?.let { person ->
+        { Pebble(person.username ?: stringResource(R.string.conversation_unknown_user), person.id, size = 48.dp) } }) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = SheetEdge, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            actions(close)
+        }
+        rows(close)
+        // What the server does with the messages: always here, in full, below what can be done.
+        Column(Modifier.fillMaxWidth().padding(start = SheetEdge, end = SheetEdge, top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.dm_privacy), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             privacy?.let { privacy ->
                 Text(stringResource(R.string.dm_privacy_short, privacy.direct.retention))
                 Text(stringResource(R.string.dm_retained_edits))
@@ -1043,9 +1075,8 @@ internal fun DirectPrivacyNotice(privacy: MessagePrivacy?, title: Int = R.string
             }
             Text(stringResource(R.string.dm_read_policy))
             Text(stringResource(R.string.dm_no_push))
-            actions { onExpandedChange(false) }
         }
-    }, confirmButton = { TextButton(onClick = { onExpandedChange(false) }) { Text(stringResource(R.string.dm_close)) } }, modifier = Modifier.lanternDialogEdge())
+    }
 }
 
 @Composable

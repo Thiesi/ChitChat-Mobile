@@ -1,6 +1,10 @@
 package io.github.thiesi.chitchat.feature.conversation
 
 import io.github.thiesi.chitchat.core.ui.JumpToLatestPill
+import io.github.thiesi.chitchat.core.ui.RoomLantern
+import io.github.thiesi.chitchat.core.ui.ChoiceSheet
+import io.github.thiesi.chitchat.core.ui.SheetEdge
+import io.github.thiesi.chitchat.core.ui.SheetRow
 import io.github.thiesi.chitchat.core.ui.jumpPillSpace
 import io.github.thiesi.chitchat.core.ui.StayAtEnd
 import io.github.thiesi.chitchat.core.ui.rememberInView
@@ -12,7 +16,6 @@ import io.github.thiesi.chitchat.core.ui.mutationNotice
 import io.github.thiesi.chitchat.core.ui.rateFitTimeline
 import io.github.thiesi.chitchat.core.ui.rateWaitState
 import androidx.compose.ui.focus.onFocusChanged
-import io.github.thiesi.chitchat.core.theme.lanternDialogEdge
 import io.github.thiesi.chitchat.core.theme.lanternSurfaceBorder
 
 import io.github.thiesi.chitchat.core.mutations.AuthorChangeKind
@@ -52,9 +55,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import io.github.thiesi.chitchat.core.ui.AttentionBadge
 import io.github.thiesi.chitchat.core.ui.MoreIcon
 import io.github.thiesi.chitchat.core.ui.detailsStateDescription
@@ -142,6 +142,7 @@ import io.github.thiesi.chitchat.feature.targets.MessageTargetViewModel
 import io.github.thiesi.chitchat.feature.targets.ReplyPreview
 import io.github.thiesi.chitchat.feature.targets.RequestedMessageMarker
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import io.github.thiesi.chitchat.feature.completion.*
@@ -153,12 +154,14 @@ fun ConversationScreen(model: ConversationViewModel, roomId: Long, onRefreshSess
     completion: CompletionViewModel? = null, completionEntryId: String = "",
     images: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel? = null,
     /** Identity only: this nav entry is still the current one (a departure closes its viewer, F4). */
-    isEntryCurrent: () -> Boolean = { true }, isCurrentEntry: () -> Boolean = { true }) {
+    isEntryCurrent: () -> Boolean = { true },
+    /** A guest's way to an account, offered where guests can only read. */
+    onJoin: (() -> Unit)? = null, isCurrentEntry: () -> Boolean = { true }) {
     val session by model.session.collectAsStateWithLifecycle()
     val displayedSession = session
     key(roomId, session.server, session.generation, session.user?.id, session.user?.sessionVersion) {
         LaunchedEffect(roomId) { model.open(roomId, expected = displayedSession) }
-        ConversationContent(model, roomId, onRefreshSession, ignores, targets, obscured, onStopped, onProfile, completion, completionEntryId, isCurrentEntry, images, isEntryCurrent)
+        ConversationContent(model, roomId, onRefreshSession, ignores, targets, obscured, onStopped, onProfile, completion, completionEntryId, isCurrentEntry, images, isEntryCurrent, onJoin)
     }
 }
 
@@ -166,7 +169,8 @@ fun ConversationScreen(model: ConversationViewModel, roomId: Long, onRefreshSess
 private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRefreshSession: () -> Unit,
     ignores: IgnorePersonViewModel?, targets: MessageTargetViewModel?, obscured: Boolean,
     onStopped: ((owner: Any) -> Unit)?, onProfile: ((Long) -> Boolean)?, completion: CompletionViewModel?, completionEntryId: String,
-    isCurrentEntry: () -> Boolean, images: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel?, isEntryCurrent: () -> Boolean) {
+    isCurrentEntry: () -> Boolean, images: io.github.thiesi.chitchat.core.media.AttachmentImagesViewModel?, isEntryCurrent: () -> Boolean,
+    onJoin: (() -> Unit)?) {
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val displayedSession = session // Freeze callback origin; delegated Flow values can change before recomposition.
@@ -201,6 +205,10 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     val reportOrigin = io.github.thiesi.chitchat.feature.reports.ReportOrigin.Room(roomId)
     val reportModal = io.github.thiesi.chitchat.feature.reports.reportModalOpen(reportOrigin)
     val reports = io.github.thiesi.chitchat.feature.reports.LocalReports.current
+    // The request behind a tap in the actions' reaction row: its picker stays away while that one change is on its way.
+    var quickReaction by remember { mutableStateOf<RoomReactionRequest?>(null) }
+    // Only for that change: what follows in the picker (checking the history, a fresh choice) is the picker's own.
+    LaunchedEffect(quickReaction) { if (quickReaction != null) { model.state.first { !it.busy }; quickReaction = null } }
     val composerDialog = reportModal || actions != null || replyOptions != null || state.authorDialog != null || state.reactionDialog != null ||
         attach.modalOpen || state.attachmentReview != null || viewerOpen ||
         io.github.thiesi.chitchat.core.ui.LocalFileTransfers.current?.dialogOpen == true
@@ -226,7 +234,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             current.messages.any { it === message } && onProfile(sender)) focus.clearFocus()
     }
     fun canIgnore(message: RoomMessage) = ignores != null && message.senderId != null &&
-        message.senderId != displayedSession.user?.id && displayedSession.user?.guest == false
+        message.senderId != displayedSession.user?.id
     fun openIgnore(message: RoomMessage) {
         val sender = message.senderId ?: return
         if (canIgnore(message) && !model.state.value.busy && !session.busy && interactive() && actions == null && replyOptions == null) ignores?.open(displayedSession, roomId, sender, message.username)
@@ -477,17 +485,12 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 CompletionSuggestions(completionComposer,fromDetails=true,onAccepted=close)
             }
             // The name and who's here stand in the top bar. Only what needs attention stands above the messages; Details has it all.
-            if (inDetails) Text(state.context?.room?.name ?: stringResource(R.string.conversation_title), style = MaterialTheme.typography.titleLarge)
             // Live updates need no line: the status slot speaks only when something is wrong (S1b).
             if (inDetails && model.realtime == null) Text(stringResource(R.string.conversation_manual), style = MaterialTheme.typography.bodySmall)
-            if (model.realtime != null && state.loaded && (inDetails || presenceHere?.presencePhase == PresencePhase.WARNING)) RoomPresencePanel(
-                presenceHere,
-                state.context?.let(model::presenceEligible) == true,
-                canEnter = ready && !state.busy && !state.stale, people = inDetails, enter = { close(); model.enterRoom() })
+            if (!inDetails && model.realtime != null && state.loaded && presenceHere?.presencePhase == PresencePhase.WARNING) RoomPresencePanel(
+                presenceHere, state.context?.let(model::presenceEligible) == true,
+                canEnter = ready && !state.busy && !state.stale, people = false, enter = { close(); model.enterRoom() })
             if (state.anchorUnavailable && state.messages.isNotEmpty()) Text(stringResource(R.string.conversation_anchor_unavailable))
-            if (inDetails && state.newerAvailable) TextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) {
-                Text(stringResource(R.string.conversation_jump_new))
-            }
             if (state.draftLimit || !model.canEditDraft()) Text(stringResource(R.string.room_draft_limit))
             if (state.authorLimit || model.authorCapacityFull()) Text(stringResource(R.string.author_limit))
             state.authorUnknown?.let { pending -> UnsureNotice(stringResource(R.string.author_unconfirmed),
@@ -505,9 +508,6 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     Text(stringResource(R.string.reaction_check_history))
                 }
             } }
-            if (inDetails && draftCount > 0) TextButton(onClick = { close(); model.showDrafts(displayedSession) }) {
-                Text(stringResource(R.string.room_drafts_count, draftCount))
-            }
             state.error?.let { InlineError(conversationError(it)) }
             state.syncError?.let {
                 InlineError(if (it.code == "history_range_unavailable") stringResource(R.string.conversation_range_unavailable)
@@ -528,9 +528,6 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 "reaction_changed" -> R.string.reaction_changed; "reaction_checked" -> R.string.reaction_checked
                 else -> R.string.conversation_cancelled
             }), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-            if (inDetails && (!state.atLatest || !state.latestWindow)) TextButton(onClick = { close(); model.latest() }, enabled = ready && !state.busy) {
-                Text(stringResource(R.string.conversation_latest))
-            }
             if (state.uncertainSend) UnsureNotice(stringResource(R.string.conversation_uncertain),
                 stringResource(if (state.reconciledAfterUncertain) R.string.send_unsure_checked else R.string.send_unsure_check), plain = inDetails) {
                 // The explicit history check the duplicate-risk choice needs. Neither button sends anything.
@@ -545,7 +542,6 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     context.mute != null -> Text(stringResource(R.string.conversation_muted, context.mute!!.reason,
                         context.mute!!.expiresAt?.let { displayTime(it, context) } ?: stringResource(R.string.conversation_indefinite)))
                     !context.room.isMember -> Text(stringResource(R.string.conversation_membership))
-                    session.user?.guest == true && context.room.guestAccess != "write" -> Text(stringResource(R.string.conversation_guest_readonly))
                 }
                 if (model.realtime != null && model.presenceEligible(context) && !activePresence &&
                     (inDetails || state.loaded && presenceHere?.presencePhase != PresencePhase.CONNECTING)) {
@@ -560,11 +556,6 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             }
             if (!inDetails && state.loaded && (state.stale || state.error != null)) TextButton(onClick = model::refresh, enabled = ready && !state.busy) {
                 Text(stringResource(R.string.conversation_refresh))
-            }
-            if (inDetails) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { close(); model.refresh() }, enabled = ready && !state.busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.conversation_refresh)) }
-                TextButton(onClick = { close(); pingsOpen = true }, enabled = state.loaded, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.conversation_pings)) }
-                if (state.busy || state.syncing) TextButton(onClick = { close(); model.cancelRequest() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.cancel)) }
             }
     }
     io.github.thiesi.chitchat.feature.status.ReportScreenStatus(syncing = state.syncing, stale = state.stale && state.loaded)
@@ -620,7 +611,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         LazyColumn(Modifier.fillMaxSize().rateFitTimeline(rateFit, rateWindow).testTag("conversation_timeline"), state = timeline) {
             item(key = "history_header") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
-                    if (state.busy && !state.sending) CircularProgressIndicator()
+                    if (state.busy && !state.loaded && state.messages.isEmpty()) io.github.thiesi.chitchat.core.ui.LoadingBubbles()
+                    else if (state.busy && !state.sending) CircularProgressIndicator()
                     if (state.loaded && state.messages.isEmpty()) Text(stringResource(
                         if (state.latestWindow) R.string.conversation_empty else R.string.conversation_empty_range))
                     if (state.mayHaveOlder) TextButton(onClick = model::older, enabled = !state.busy && !state.stale && !state.uncertainSend) {
@@ -712,6 +704,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         if (state.waitingToSend) io.github.thiesi.chitchat.core.ui.WaitingToSendNotice(stringResource(R.string.room_waiting_to_send)) {
             if (interactive()) model.cancelWaiting()
         }
+        // A guest in a room that guests may only read: one calm line in the composer's place (guests.md).
+        val guestReads = session.user?.guest == true && state.context?.let { it.room.isMember && it.room.guestAccess != "write" } == true
         // One pinned block: a single row, or the field alone above Details/Attach/Send when narrow (P-216).
         ComposerLayout(Modifier.fillMaxWidth().heightIn(max = composerLimit).padding(horizontal = if (compact) 4.dp else 16.dp, vertical = 4.dp),
             leading = {
@@ -738,13 +732,18 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             }
             if (replyInline) replyControl(true)
             }, field = {
-            MessageInput(completionComposer.value, completionComposer::input,
+            if (guestReads) Text(stringResource(R.string.guest_reads_only), Modifier.padding(vertical = 12.dp).testTag("guest_reads_only"),
+                color = io.github.thiesi.chitchat.core.theme.ChitChatTheme.colors.textMuted)
+            else MessageInput(completionComposer.value, completionComposer::input,
                 !state.sending && model.canEditDraft() && !composerDialog && !obscured,
                 stringResource(if (attachment != null) R.string.attach_caption else R.string.conversation_message), compact,
                 Modifier.onPreInterceptKeyBeforeSoftKeyboard(completionComposer::key).onPreviewKeyEvent(completionComposer::navigationKey).focusRequester(composerFocus).onFocusChanged { rateComposerFocused = it.hasFocus }.testTag("conversation_composer"),
                 // Waiting text is read-only (selectable, normal ink), not a disabled field.
                 readOnly = state.waitingToSend)
             }, trailing = {
+            if (guestReads) { if (onJoin != null) io.github.thiesi.chitchat.core.theme.LanternTextButton(onClick = { if (interactive()) onJoin() },
+                Modifier.heightIn(min = 48.dp).testTag("guest_reads_join")) { Text(stringResource(io.github.thiesi.chitchat.app.guestJoinLabel(session))) } }
+            else {
             if (attachVisible) AttachButton(attachAvailable, enabled = !obscured && !composerDialog && !state.sending &&
                 (attachAvailable != AttachAvailability.AVAILABLE || (ready && model.canBeginAttachment() &&
                     attachment?.removable() != false)), onClick = ::onAttach, modifier = Modifier.testTag("conversation_attach"))
@@ -764,6 +763,7 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     // #323b (PL, TL): Send reads the wait on focus (no live region); see rateWaitState.
                     Modifier.rateWaitState(io.github.thiesi.chitchat.core.ui.rateWaitSpoken(session, state.sendLimit, rateKnown, rateUnknown))),
                 progress = attachment == null && !state.waitingToSend)
+            }
             })
     }
     actions?.let { request ->
@@ -803,6 +803,14 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                     actions = null; focus.clearFocus()
                 }
             } }, canReact = message?.let { model.canBeginReactions(displayedSession, roomId, it) } == true,
+            quickReactions = message?.takeIf { !it.deleted }?.let { original -> io.github.thiesi.chitchat.core.ui.QuickReactions(original.reactions,
+                displayedSession.user?.id ?: 0, model.canBeginReactions(displayedSession, roomId, original)) { emoji, selected ->
+                // One explicit Add or Remove through the picker's own path. The picker shows only if it can't be done at once.
+                if (actions === request && interactive() && model.beginReactions(displayedSession, roomId, original)) {
+                    actions = null; focus.clearFocus()
+                    model.state.value.reactionDialog?.request?.let { quickReaction = it; model.setReaction(it, emoji, selected) }
+                }
+            } }, excerpt = message?.body,
             links = links, onOpenLink = { target ->
                 if (actions === request && interactive() && message != null &&
                     model.canUseMessage(displayedSession, roomId, message) && links.any { it.target == target }) {
@@ -838,12 +846,12 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             val name = if (person != null) reported.name else message?.username
             val ignoring = session.chatPolicy?.ignoredUserIds
             if (ignores == null || sender == null || (person == null && message == null) || ignoring == null || sender in ignoring ||
-                sender == session.user?.id || session.user?.guest != false) null
+                sender == session.user?.id) null
             else io.github.thiesi.chitchat.feature.reports.ReportFollowUp(name ?: reportUnknownUser, direct = false) {
                 ignores.open(displayedSession, roomId, sender, name)
             }
         })
-    state.reactionDialog?.takeIf { paneInteractive() }?.let { dialog ->
+    state.reactionDialog?.takeIf { paneInteractive() && !(state.busy && quickReaction === it.request) }?.let { dialog ->
         val request = dialog.request
         val pending = state.reactionUnknown?.takeIf { it.roomId == roomId && it.messageId == request.original.id }
         RoomReactionPicker(dialog, model.reactionCurrentRow(request), displayedSession.user?.id ?: 0, state.busy,
@@ -912,29 +920,48 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 model.checkAttachmentHistory(displayedSession, roomId, completionEntryId, it, isCurrentEntry) } },
             onClose = { model.closeAttachmentReview(displayedSession, roomId, completionEntryId, review, isCurrentEntry) })
     }
-    if (detailsOpen) AlertDialog(onDismissRequest = { if (completionDetailsToken===detailsSource) { detailsOpen=false;completionDetailsToken=null } },
-        title = { Text(stringResource(R.string.conversation_details)) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            // PL refinement: when the composer shows the short wait line or none, the full line comes first here (silent).
-            if (rateFit.detailsFirst) state.sendLimit?.let { limit ->
-                val ping = limit.budget == io.github.thiesi.chitchat.core.session.RateBudget.ROOM_PING
-                val broadcast = limit.budget == io.github.thiesi.chitchat.core.session.RateBudget.ROOM_BROADCAST_MENTION
-                io.github.thiesi.chitchat.core.ui.RateWaitLine(session, limit,
-                    if (ping) R.string.rate_wait_pings else if (broadcast) R.string.rate_wait_broadcast else R.string.rate_wait_messages,
-                    if (ping) R.string.rate_wait_pings_unknown else if (broadcast) R.string.rate_wait_broadcast_unknown
-                    else R.string.rate_wait_messages_unknown, Modifier.fillMaxWidth())
+    if (detailsOpen) {
+        val close = { if (completionDetailsToken === detailsSource) { detailsOpen = false; completionDetailsToken = null } }
+        val room = state.context?.room
+        ChoiceSheet(room?.name ?: stringResource(R.string.conversation_details), "conversation_details_sheet", close,
+            leading = room?.let { { RoomLantern(it.name, it.id, locked = it.visibility == "private") } }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = SheetEdge, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // PL refinement: when the composer shows the short wait line or none, the full line comes first here (silent).
+                if (rateFit.detailsFirst) state.sendLimit?.let { limit ->
+                    val ping = limit.budget == io.github.thiesi.chitchat.core.session.RateBudget.ROOM_PING
+                    val broadcast = limit.budget == io.github.thiesi.chitchat.core.session.RateBudget.ROOM_BROADCAST_MENTION
+                    io.github.thiesi.chitchat.core.ui.RateWaitLine(session, limit,
+                        if (ping) R.string.rate_wait_pings else if (broadcast) R.string.rate_wait_broadcast else R.string.rate_wait_messages,
+                        if (ping) R.string.rate_wait_pings_unknown else if (broadcast) R.string.rate_wait_broadcast_unknown
+                        else R.string.rate_wait_messages_unknown, Modifier.fillMaxWidth())
+                }
+                val current = connection?.takeIf { it.generation == session.generation }
+                if (current != null) {
+                    val realtime = model.realtime
+                    io.github.thiesi.chitchat.feature.status.StatusSlot(session, current, realtime::retry, onRefreshSession, onRefreshSession,
+                        syncing = state.syncing || session.busy, stale = state.stale && state.loaded)
+                    io.github.thiesi.chitchat.feature.realtime.AnnouncementCard(current, realtime::dismissBroadcast, roomId = roomId)
+                } else io.github.thiesi.chitchat.feature.status.StatusSlot(session, null, {}, onRefreshSession, onRefreshSession,
+                    syncing = state.syncing || session.busy, stale = state.stale && state.loaded, connection = false)
+                // Suggestions were asked for from the message field, so nothing stands before them.
+                if (completionComposer.choice == null) room?.infoLine?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                header(true, close)
             }
-            val current = connection?.takeIf { it.generation == session.generation }
-            if (current != null) {
-                val realtime = model.realtime
-                io.github.thiesi.chitchat.feature.status.StatusSlot(session, current, realtime::retry, onRefreshSession, onRefreshSession,
-                    syncing = state.syncing || session.busy, stale = state.stale && state.loaded)
-                io.github.thiesi.chitchat.feature.realtime.AnnouncementCard(current, realtime::dismissBroadcast, roomId = roomId)
-            } else io.github.thiesi.chitchat.feature.status.StatusSlot(session, null, {}, onRefreshSession, onRefreshSession,
-                syncing = state.syncing || session.busy, stale = state.stale && state.loaded, connection = false)
-            header(true) { if (completionDetailsToken===detailsSource) { detailsOpen=false;completionDetailsToken=null } }
-        } },
-        confirmButton = { TextButton(onClick = { if (completionDetailsToken===detailsSource) { detailsOpen=false;completionDetailsToken=null } }) { Text(stringResource(R.string.rooms_close)) } }, modifier = Modifier.lanternDialogEdge())
+            if (model.realtime != null && state.loaded) RoomPresencePanel(presenceHere, state.context?.let(model::presenceEligible) == true,
+                canEnter = ready && !state.busy && !state.stale, enter = { close(); model.enterRoom() })
+            if (!state.atLatest || !state.latestWindow || state.newerAvailable) SheetRow(R.drawable.ic_arrow_down,
+                stringResource(if (state.latestWindow && state.newerAvailable) R.string.conversation_jump_new else R.string.conversation_latest),
+                { close(); model.latest() }, "conversation_details_latest", enabled = ready && !state.busy)
+            SheetRow(R.drawable.ic_refresh, stringResource(R.string.conversation_refresh), { close(); model.refresh() },
+                "conversation_details_refresh", enabled = ready && !state.busy)
+            SheetRow(R.drawable.ic_ping, stringResource(R.string.conversation_pings), { close(); pingsOpen = true },
+                "conversation_details_pings", enabled = state.loaded)
+            if (draftCount > 0) SheetRow(R.drawable.ic_edit, stringResource(R.string.room_drafts_count, draftCount),
+                { close(); model.showDrafts(displayedSession) }, "conversation_details_drafts")
+            if (state.busy || state.syncing) SheetRow(R.drawable.ic_close, stringResource(R.string.cancel), { close(); model.cancelRequest() },
+                "conversation_details_cancel")
+        }
+    }
     }
     if (pingsVisible) {
         val choice = state.pingSelection // Freeze the close callback's original selection, not a delegated live value.
@@ -949,11 +976,10 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
         val close: () -> Unit = { if (isCurrentEntry()) {
             pingsOpen = false; choice?.let(model::dismissTargetPing)
         } }
-        AlertDialog(onDismissRequest = close, modifier = Modifier.testTag("private_pings_dialog").lanternDialogEdge(),
-        title = { Text(stringResource(if (targetMissing) R.string.ping_target_missing_title else R.string.conversation_pings)) },
-        text = { LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), state = pingList,
+        io.github.thiesi.chitchat.core.ui.ChoiceSheet(stringResource(if (targetMissing) R.string.ping_target_missing_title else R.string.conversation_pings),
+            "private_pings_dialog", close, scrolls = false) { LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp), state = pingList,
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item(key = "explanation") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "explanation") { Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.conversation_pings_private))
                 if (choice != null) Text(stringResource(R.string.ping_target_limit))
                 if (targetMissing) Text(stringResource(R.string.ping_target_unavailable))
@@ -965,14 +991,14 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
                 Card(Modifier.fillMaxWidth().testTag("private_ping:${ping.id}").semantics {
                     selected = isTarget
                     if (isTarget) stateDescription = selectedLabel
-                }, shape = MaterialTheme.shapes.large, border = lanternSurfaceBorder()) { Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                }, shape = MaterialTheme.shapes.large, border = lanternSurfaceBorder()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isTarget) Text(selectedLabel, style = MaterialTheme.typography.labelMedium)
                     Text(stringResource(R.string.conversation_ping_people, ping.sender.username ?: stringResource(R.string.conversation_unknown_user),
                         ping.target.username ?: stringResource(R.string.conversation_unknown_user)))
                     Text(ping.message); Text(displayTime(ping.createdAt, state.context), style = MaterialTheme.typography.labelSmall)
                 } }
             }
-        } }, confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.rooms_close)) } })
+        } }
     }
     if (ignores != null && ignoreState != null) IgnorePersonDialog(ignores, ignoreState, session, roomId, now, onRefreshSession)
 }

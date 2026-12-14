@@ -57,6 +57,9 @@ sealed interface PushPhoneStatus {
     /** The subscribe request may or may not have reached the server. */
     data object Unconfirmed : PushPhoneStatus
     data class DistributorFailed(val reason: DistributorFailure) : PushPhoneStatus
+
+    /** Set up, or being set up: the same account's next sign-in sets it up again by itself (#437). */
+    val comesBack: Boolean get() = this == On || this == Waiting || this == Finishing
 }
 
 enum class DistributorFailure { NETWORK, ACTION_REQUIRED, OTHER }
@@ -68,6 +71,9 @@ enum class DistributorFailure { NETWORK, ACTION_REQUIRED, OTHER }
 class PushLocal(
     private val vault: PushVault,
     private val connector: PushConnector,
+    private val resume: PushResumeStore = PushResumeStore.NONE,
+    /** The delivery app in use, which a later sign-in would use again. */
+    private val distributor: () -> String? = { null },
     private val cancelNotifications: () -> Unit,
 ) : PushTeardown {
     private val mutableStatus = MutableStateFlow<PushPhoneStatus>(PushPhoneStatus.Off)
@@ -97,19 +103,27 @@ class PushLocal(
         if (sessionOrigin != origin || sessionUser != userId) return null
         val existing = record()
         if (existing?.ownedBy(origin, userId, signedInAt) == true) return existing
-        if (existing != null) retire(null, null) else clearQuietly() // Also drops an unreadable leftover file.
-        session = Triple(origin, userId, signedInAt) // retire() forgets the session; this one continues.
+        if (existing != null) wipe(null, null) else clearQuietly() // Also drops an unreadable leftover file.
+        resume.clear() // Set up now, whoever asked for it.
+        session = Triple(origin, userId, signedInAt) // wipe() forgets the session; this one continues.
         return PushRecord.create(origin, userId, signedInAt).also { vault.save(it) }
     }
 
-    override fun active() = record() != null
+    override fun stopsForGood() = record()?.let { it.needsSetup || distributor() == null } ?: false
 
-    /** Under the session lock: a restored session keeps its record, any other session drops it. */
+    /**
+     * Under the session lock: a restored session keeps its record, any other session drops it. If it's the same account
+     * without its sign-in, or with a new one, the choice to have notifications stays (#437); anyone else's doesn't.
+     */
     @Synchronized override fun sessionChanged(origin: String, userId: Long?, signedInAt: Long?) {
         val next = if (userId != null && signedInAt != null) Triple(origin, userId, signedInAt) else null
         if (next != null && next == session) return
         val record = record()
-        if (record != null && (next == null || !record.ownedBy(next.first, next.second, next.third))) retire(null, null)
+        if (record != null && (next == null || !record.ownedBy(next.first, next.second, next.third))) {
+            if (record.origin == origin && (next == null || record.userId == next.second)) remember(record)
+            wipe(null, null)
+        }
+        if (next != null && resume.read()?.belongsTo(next.first, next.second) == false) resume.clear()
         session = next
     }
 
@@ -200,7 +214,31 @@ class PushLocal(
         return record
     }
 
+    /** Signed out, turned off or closed: nothing of it stays, not even the choice. */
     @Synchronized override fun retire(origin: String?, userId: Long?): Long? {
+        resume.clear()
+        return wipe(origin, userId)
+    }
+
+    /** The sign-in ended by itself: the keys go as ever, the choice stays for this account's next sign-in. */
+    @Synchronized override fun expired(origin: String, userId: Long?) {
+        record()?.takeIf { userId != null && it.belongsTo(origin, userId) }?.let(::remember)
+        wipe(origin, userId)
+    }
+
+    /** This account's note, while there's no record. */
+    @Synchronized fun resumable(origin: String, userId: Long): PushResume? =
+        resume.read()?.takeIf { it.belongsTo(origin, userId) && record() == null }
+
+    @Synchronized fun forgetResume() = resume.clear()
+
+    /** A registration that had already failed isn't worth repeating by itself. */
+    private fun remember(record: PushRecord) {
+        val app = if (record.needsSetup) null else try { distributor() } catch (_: Exception) { null }
+        if (app != null) resume.save(PushResume(record.origin, record.userId, app))
+    }
+
+    private fun wipe(origin: String?, userId: Long?): Long? {
         val record = record()
         try { cancelNotifications() } catch (_: Exception) { /* Nothing shown, or the system refused; continue. */ }
         recent.clear()
@@ -231,6 +269,9 @@ class PushRegistrar(
     private val sessions: SessionRepository,
     private val scope: CoroutineScope,
     private val io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    private val distributors: PushDistributors? = null,
+    /** Whether the phone still lets this app show notifications. */
+    private val allowed: () -> Boolean = { false },
     private val poster: PushPoster = PushPoster { },
 ) : PushPhone {
     override val status: StateFlow<PushPhoneStatus> = local.status
@@ -243,11 +284,31 @@ class PushRegistrar(
                 if (state.phase != SessionPhase.AUTHENTICATED || state.busy) return@collect
                 val origin = state.server?.value ?: return@collect
                 val userId = state.user?.takeIf { !it.guest }?.id ?: return@collect
+                resume(state, origin, userId)
                 val held = withContext(io) { local.record() }
                     ?.takeIf { it.pendingEndpoint != null && it.belongsTo(origin, userId) } ?: return@collect
                 lock.withLock { sendHeld(held.instance) }
             }
         }
+    }
+
+    /**
+     * #437: the same person is back after their sign-in ended by itself, or with a new one after a password change. Sets
+     * notifications up as they were, once: the same delivery app, if it's still there and the phone and the server still
+     * allow them. Otherwise they stay off, as the settings say. No step of it is repeated.
+     */
+    private suspend fun resume(state: SessionState, origin: String, userId: Long) {
+        val apps = distributors ?: return
+        if (state.webPush is WebPushDiscovery.Unknown) return
+        val note = withContext(io) { local.resumable(origin, userId) } ?: return
+        val possible = withContext(io) {
+            state.webPush is WebPushDiscovery.Available && allowed() &&
+                (apps.installed() + listOfNotNull(apps.google())).any { it.packageName == note.distributor }
+        }
+        if (!possible) { withContext(io) { local.forgetResume() }; return }
+        // Used up before anything is tried, so a start that can't happen now isn't tried again at the next session change.
+        withContext(io) { local.forgetResume(); apps.choose(note.distributor) }
+        start(state)
     }
 
     /** Registers with the distributor the person already chose. False when this session can't turn push on. */

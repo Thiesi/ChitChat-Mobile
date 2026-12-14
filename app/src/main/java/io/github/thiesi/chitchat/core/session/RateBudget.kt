@@ -75,7 +75,7 @@ enum class RateBudget {
     PERSONAL_DATA_EXPORT,
 
     /** `attachment_upload`: `public/api/v1/attachments/upload.php:25–26`, before AttachmentService (room uploads),
-     * and `account/avatar/upload.php`, which consumes the same policy before AvatarService (your profile picture). */
+     * and `account/avatar/upload.php:23`, which consumes the same policy before AvatarService (your profile picture). */
     ATTACHMENT_UPLOAD,
 
     /**
@@ -110,6 +110,12 @@ enum class RateBudget {
     MFA_RECOVERY,
 
     /**
+     * `mfa_assertion`: `src/Auth/MfaService.php:214` (a passkey's options) and `:238` (its answer), each before its work.
+     * Only confirming while signed in is mapped; a pending sign-in or reset has no account session to keep it with.
+     */
+    MFA_ASSERTION,
+
+    /**
      * `recovery_key_management`: `public/api/v1/account/recovery-key.php:22` via `src/Auth/RecoveryKeyService.php:27`,
      * before its transaction (:28).
      */
@@ -121,12 +127,18 @@ enum class RateBudget {
      */
     SESSIONS_MANAGEMENT,
 
+    /**
+     * `native_auth_start`: `src/Auth/NativeAuth/NativeAuthTransactions.php:60–61` (per address and per app session), before
+     * the step-up check. Only the signed-in starts are mapped; signing in has no session to keep it with.
+     */
+    NATIVE_AUTH_START,
+
     /** `username_change`: `public/api/v1/account/username.php:25`, before UsernameChangeService. */
     USERNAME_CHANGE,
 
     /**
-     * `mfa_management`: `src/Auth/MfaService.php:474` (recovery codes), `:499` (rename), `:519` (remove) and
-     * `src/Auth/Totp/TotpService.php` `managementAttempt` (begin, cancel, remove), each before its work. Confirm also
+     * `mfa_management`: `src/Auth/MfaService.php:120` and `:153` (adding a passkey), `:474` (recovery codes), `:499`
+     * (rename), `:519` (remove) and `src/Auth/Totp/TotpService.php` `managementAttempt` (begin, cancel, remove), each before its work. Confirm also
      * spends the two code-verification policies, so it stays unmapped.
      */
     MFA_MANAGEMENT,

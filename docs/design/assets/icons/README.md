@@ -33,6 +33,7 @@ Material Symbols copy, and they are covered by this repository's BSD 2-Clause li
 | `copy` | Copy | message actions |
 | `edit` | Edit | message actions |
 | `delete` | Delete | message actions |
+| `refresh` | Refresh | profile card |
 | `report` | Report (flag) | reporting.md |
 | `ping` | Private ping (paper plane), used as a badge | communication.md, lists-restyle.md |
 | `share` | Share to another app | files-media.md |

@@ -8,6 +8,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.thiesi.chitchat.core.account.AccountAccess
 import io.github.thiesi.chitchat.core.account.AccountOperations
 import io.github.thiesi.chitchat.core.account.allowedBy
+import io.github.thiesi.chitchat.core.account.holdsDialog
+import io.github.thiesi.chitchat.core.account.prove
+import io.github.thiesi.chitchat.core.account.refusesProof
 import io.github.thiesi.chitchat.core.account.ClosureResult
 import io.github.thiesi.chitchat.core.account.ClosureState
 import io.github.thiesi.chitchat.core.account.VerificationMethods
@@ -127,17 +130,13 @@ class AccountDeletionViewModel(private val operations: AccountOperations) : View
         val current = access ?: return
         val waiting = gate ?: return
         val methods = mutable.value.methods ?: return
-        if (mutable.value.stage != DeletionStage.VERIFYING || mutable.value.verificationBusy || secret.isEmpty() ||
+        if (mutable.value.stage != DeletionStage.VERIFYING || mutable.value.verificationBusy || verification?.isActive == true || secret.isEmpty() ||
             !proof.allowedBy(methods)) return
         val attempt = sequence
-        mutable.value = mutable.value.copy(verificationBusy = true, error = null)
+        mutable.value = mutable.value.copy(verificationBusy = proof.holdsDialog, error = null)
         verification = viewModelScope.launch {
             try {
-                when (proof) {
-                    io.github.thiesi.chitchat.core.account.StepUpProof.RECOVERY_CODE -> current.verifyRecovery(secret)
-                    io.github.thiesi.chitchat.core.account.StepUpProof.PASSWORD -> current.verifyPassword(secret)
-                    io.github.thiesi.chitchat.core.account.StepUpProof.TOTP -> current.verifyTotp(secret)
-                }
+                current.prove(secret, proof)
                 current.ensureCurrent()
                 if (sequence == attempt) {
                     mutable.value = mutable.value.copy(stage = DeletionStage.RUNNING, methods = null, verificationBusy = false)
@@ -147,7 +146,7 @@ class AccountDeletionViewModel(private val operations: AccountOperations) : View
             catch (failure: ApiFailure) {
                 if (sequence != attempt) return@launch
                 when {
-                    failure.code in setOf("step_up_invalid_credentials", "invalid_recovery_code", "invalid_totp") ->
+                    failure.refusesProof(proof) ->
                         mutable.value = mutable.value.copy(error = failure, verificationBusy = false)
                     // #436: definite; the authenticator isn't offered again in this dialog, the other choices remain.
                     proof == io.github.thiesi.chitchat.core.account.StepUpProof.TOTP && failure.isTotpUnavailable() ->

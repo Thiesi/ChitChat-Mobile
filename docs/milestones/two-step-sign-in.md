@@ -47,9 +47,10 @@ possibly lost, with the advice to make new ones.
   exchange (`SessionRepository.renewSignIn`, [account sign-in](account-sign-in.md)). Its dialog says when this phone's
   notifications turn off and unsent messages are cleared. A lost answer never touches what the app says about the password.
 
-## Not here
+## Passkeys
 
-Adding a passkey (B1; the screen names the website), and signing in with one.
+Adding one from the phone, and signing in or confirming with one: [passkeys](passkeys.md). Where the app can't use them, the
+screen names the website.
 
 ## Evidence
 

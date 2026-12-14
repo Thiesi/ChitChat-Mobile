@@ -25,6 +25,14 @@ internal fun messageClock(value: String, preferences: DisplayPreferences?): Stri
     return messageClockText(instant.atZone(ZoneId.systemDefault()), displayLocale(preferences), twentyFourHours(preferences))
 }
 
+/** A time ahead of us: the clock time today, with the date on any other day. */
+@Composable
+internal fun untilTime(at: java.time.Instant, preferences: DisplayPreferences?): String {
+    val local = at.atZone(ZoneId.systemDefault())
+    return if (local.toLocalDate() == java.time.LocalDate.now(local.zone)) messageClockText(local, displayLocale(preferences), twentyFourHours(preferences))
+        else messageTimeText(local, displayLocale(preferences), twentyFourHours(preferences))
+}
+
 @Composable
 internal fun displayLocale(preferences: DisplayPreferences?): Locale =
     preferences?.dateLocale?.let(Locale::forLanguageTag) ?: LocalConfiguration.current.locales[0]

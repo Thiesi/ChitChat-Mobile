@@ -35,14 +35,15 @@ upload in an hour, for example) then blocked reading, sending and everything els
 | `USER_REPORT` | `user_report` | `reports/user.php:24` | person reports |
 | `PUSH_SUBSCRIPTION_MANAGEMENT` | `push_subscription_management` | `push/update-preferences.php:23–24`, `push/revoke-device.php:23–24` | preferences, device revoke, Turn off's revoke, the unregistered revoke |
 | `PERSONAL_DATA_EXPORT` | `personal_data_export` | `account/export.php:24–25` | the export |
-| `ATTACHMENT_UPLOAD` | `attachment_upload` | `attachments/upload.php:25–26`, `account/avatar/upload.php` | room uploads, your profile picture |
+| `ATTACHMENT_UPLOAD` | `attachment_upload` | `attachments/upload.php:25–26`, `account/avatar/upload.php:23` | room uploads, your profile picture |
 | `DIRECT_MESSAGE_ATTACHMENT_UPLOAD` | `direct_message_attachment_upload` | `direct-messages/attachments/upload.php:25–26` | DM uploads |
 | `PRIVILEGED_STEP_UP` | `privileged_step_up` | `PrivilegedStepUpService.php:37` (via `step-up.php:24`) | the password step-up |
 | `MFA_RECOVERY` | `mfa_recovery` | `MfaService.php:263`, before :269 (via `mfa/step-up-recovery.php:22`) | the recovery-code step-up |
 | `RECOVERY_KEY_MANAGEMENT` | `recovery_key_management` | `RecoveryKeyService.php:27`, before :28 (via `account/recovery-key.php:22`) | Create or Replace key |
 | `SESSIONS_MANAGEMENT` | `sessions_management` | `account/sessions/revoke.php:24`, `revoke-others.php:24` | Where you're signed in: both sign-outs ([account sign-in](account-sign-in.md)) |
 | `USERNAME_CHANGE` | `username_change` | `account/username.php:25`, before UsernameChangeService | Choose a new username ([required username](required-username.md)) |
-| `MFA_MANAGEMENT` | `mfa_management` | `MfaService.php:474`, `:499`, `:519`; `TotpService.php` `managementAttempt` | Two-step sign-in: new codes, rename, remove, begin, cancel ([two-step](two-step-sign-in.md)) |
+| `MFA_ASSERTION` | `mfa_assertion` | `MfaService.php:214`, `:238` (via `mfa/step-up-options.php`, `step-up-finish.php`) | confirming with a passkey ([passkeys](passkeys.md)) |
+| `MFA_MANAGEMENT` | `mfa_management` | `MfaService.php:120`, `:153`, `:474`, `:499`, `:519`; `TotpService.php` `managementAttempt` | Two-step sign-in: new codes, add, rename and remove a passkey, begin, cancel ([two-step](two-step-sign-in.md)) |
 | `MODERATION_ACTION` | `moderation_action` | `moderation/guest-end.php:24`, `guest-block.php:25`, `require-username-change.php:26`, `claim.php:23`, `resolve.php:23` | Moderating in place: ending a visit, blocking a connection, requiring a new username ([moderation](moderation-in-place.md)); claiming, releasing and closing a report ([reports](report-queue.md)) |
 | `MODERATION_QUEUE` | `moderation_queue` | `moderation/cases.php:21`, `case.php:21`, `case-avatar.php:20` | The list of reports, one report and its picture ([reports](report-queue.md)) |
 
@@ -291,5 +292,7 @@ row 7 and the session-wide wait:
 - `guest_room_send`: guests are M7.
 - Since [Manage room](room-management.md), `ROOM_INVITE` (`room_invite`, `rooms/invite.php:23–26`) and
   `ROOM_INVITABLE_USER_SEARCH` (`room_invitable_user_search`, `admin/rooms/search-users.php:21–24`) have their own line.
+- Since [sign-in methods](sign-in-methods.md), `NATIVE_AUTH_START` (`native_auth_start`, `NativeAuthTransactions.php:60–61`) covers the
+  starts of a signed-in account; its 429, and the exchange's, stay with the step they belong to.
 - No client exists for the rest of moderation and admin, `application_icon_update`
   or `policy_preview`.

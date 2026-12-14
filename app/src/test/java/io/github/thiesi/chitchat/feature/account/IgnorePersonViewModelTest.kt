@@ -42,14 +42,19 @@ class IgnorePersonViewModelTest {
         model.change(target, true); runCurrent(); assertTrue(fake.calls.isEmpty())
         model.change(target, false); runCurrent(); assertEquals(listOf(8L to false), fake.calls)
     }
-    @Test fun unknownGuestSelfAndInvalidTargetsNeverPost() = runTest(dispatcher) {
+    @Test fun unknownSignedOutSelfAndInvalidTargetsNeverPost() = runTest(dispatcher) {
         runCurrent(); model.open(fake.session.value, 42, 7, "Self"); assertNull(model.state.value.target)
         val target = open()
         fake.session.value = fake.session.value.copy(chatPolicy = null)
         model.change(target, true); runCurrent(); assertTrue(fake.calls.isEmpty())
-        fake.session.value = fake.session.value.copy(phase = SessionPhase.GUEST)
+        fake.session.value = fake.session.value.copy(phase = SessionPhase.SIGNED_OUT)
         runCurrent(); assertNull(model.state.value.target)
         model.open(fake.session.value, 42, 8, "Peer"); assertNull(model.state.value.target)
+    }
+    @Test fun aGuestCanIgnoreSomeone() = runTest(dispatcher) {
+        fake.session.value = fake.session.value.copy(phase = SessionPhase.GUEST, user = fake.session.value.user!!.copy(guest = true))
+        runCurrent(); fake.result = setOf(8)
+        model.change(open(), true); runCurrent(); assertEquals(listOf(8L to true), fake.calls)
     }
     @Test fun failureRequiresFreshGetNotRepeatedChoice() = runTest(dispatcher) {
         val target = open(); fake.failure = ApiFailure(FailureKind.NETWORK)

@@ -249,7 +249,7 @@ class NotificationRoutingJourneyTest {
         compose.runOnIdle { sessions.state.value = sessions.state.value.copy(chatPolicy = ChatPolicy(setOf(8), null, api.policy.display)) }
         compose.onNodeWithText(text(R.string.ping_target_missing_title)).assertIsDisplayed()
         compose.onNodeWithTag("private_ping:80").assertDoesNotExist()
-        dialog(R.string.rooms_close).assertIsDisplayed().performClick()
+        compose.onNodeWithTag("sheet_close").assertIsDisplayed().performClick()
         compose.waitUntil(5_000) { room.state.value.pingSelection == null }; back()
     }
     @Test fun expiredPingAndChangedIgnorePolicyRemainExplicitWithoutLatestRoomFallback() {

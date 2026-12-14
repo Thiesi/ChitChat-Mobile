@@ -24,9 +24,10 @@ class MessageTargetsTest {
         val viewer = checkNotNull(original.user)
         listOf(original.copy(server = address("other.example.test")), original.copy(generation = 2),
             original.copy(user = viewer.copy(id = 9)), original.copy(user = viewer.copy(sessionVersion = 2)),
-            original.copy(phase = SessionPhase.SIGNED_OUT), original.copy(phase = SessionPhase.GUEST),
-            original.copy(user = viewer.copy(guest = true))).forEach { assertFalse(request.matches(it)) }
+            original.copy(phase = SessionPhase.SIGNED_OUT), original.copy(phase = SessionPhase.PENDING_MFA)).forEach { assertFalse(request.matches(it)) }
         assertTrue(request.matches(original.copy(shareTyping = true)))
+        val guest = original.copy(phase = SessionPhase.GUEST, user = SessionUser(4821, "Guest 4821", listOf("guest"), 1, true))
+        assertTrue(TargetRequest(guest, MessageTarget.RoomMessage(42, 18)).matches(guest)); assertFalse(request.matches(guest))
     }
     @Test fun selectorsRejectInvalidNamespacesAndSelfDirectButAcceptMaximumInteger() {
         assertTrue(MessageTarget.RoomMessage(42, Long.MAX_VALUE).valid(7)); assertTrue(MessageTarget.RoomPing(42, 1).valid(7))

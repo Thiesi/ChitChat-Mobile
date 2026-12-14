@@ -177,14 +177,19 @@ class NotificationCenterViewModelTest {
         assertTrue(model.state.value.notifications.isEmpty()); assertNull(model.state.value.unreadCount)
         assertFalse(model.state.value.loaded)
     }
-    @Test fun rateLimitAndGuestScopesCannotStartWritesOrSilentlyRetryThem() = runTest(dispatcher) {
+    @Test fun rateLimitAndSignedOutScopesCannotStartWritesOrSilentlyRetryThem() = runTest(dispatcher) {
         open(); api.session.value = api.session.value.copy(retryAtMillis = 2000)
         model.markRead(api.session.value, 650); model.requestAll(api.session.value); runCurrent()
         assertEquals(0, api.ones); assertEquals(0, api.alls)
         now = 3000; model.refresh(api.session.value); runCurrent(); assertEquals(0, api.ones)
-        api.session.value = api.session.value.copy(phase = SessionPhase.GUEST)
+        api.session.value = api.session.value.copy(phase = SessionPhase.SIGNED_OUT)
         model.markRead(api.session.value, 650); runCurrent()
         assertFalse(model.belongsTo(api.session.value)); assertTrue(model.state.value.notifications.isEmpty())
+    }
+    @Test fun aGuestReadsAndAnswersTheirOwnNotices() = runTest(dispatcher) {
+        api.session.value = api.session.value.copy(phase = SessionPhase.GUEST, user = SessionUser(4821, "Guest 4821", listOf("guest"), 1, true))
+        open(); assertTrue(model.state.value.notifications.isNotEmpty())
+        model.markRead(api.session.value, 650); runCurrent(); assertEquals(1, api.ones)
     }
     @Test fun generatedPresentationStringsNeverContainPrivateNoticeText() = runTest(dispatcher) {
         open(); assertFalse(model.state.value.toString().contains("Private fixture message"))

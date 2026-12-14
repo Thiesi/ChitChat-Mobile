@@ -13,6 +13,12 @@ import kotlinx.coroutines.flow.Flow
 /** The current app guidelines version. A higher version shows the guidelines screen again. */
 const val APP_GUIDELINES_VERSION = 1
 
+/**
+ * Guests have no lasting account, so their acceptance belongs to the phone and the server (guests.md): one record under an
+ * account ID no server hands out.
+ */
+const val GUESTS_ACCOUNT = Long.MAX_VALUE
+
 data class GuidelinesAcceptance(val origin: String, val accountId: Long, val version: Int)
 
 interface GuidelinesAcceptanceStore {
