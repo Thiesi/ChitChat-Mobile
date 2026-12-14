@@ -1,5 +1,8 @@
 package io.github.thiesi.chitchat.core.media
 
+import io.github.thiesi.chitchat.core.network.ApiFailure
+import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.RateBudget
 import io.github.thiesi.chitchat.core.session.SessionRepository
 import io.github.thiesi.chitchat.core.session.SessionState
@@ -56,6 +59,8 @@ internal class SessionAttachmentRepository(private val sessions: SessionReposito
     private fun checkPolicy(upload: AttachmentUpload) {
         val current = sessions.state.value
         if (current.user?.guest != false) throw AttachmentUploadPolicyFailure(AttachmentPolicyObservation.Unavailable)
+        // #496: the session says this account may not upload; the server would refuse with 403 upload_trust_required.
+        if (!current.uploadsAllowed) throw ApiFailure(FailureKind.HTTP, code = LocalRefusal.UPLOADS_NOT_ALLOWED)
         when (val observation = observeAttachmentPolicy(current.attachmentPolicy, upload.sizeBytes, upload.mimeType)) {
             AttachmentPolicyObservation.Unadvertised, AttachmentPolicyObservation.WithinAdvertisedFacts -> Unit
             else -> throw AttachmentUploadPolicyFailure(observation)

@@ -158,6 +158,49 @@ class SessionRepositoryTest {
         assertEquals(before + 4, server.requestCount) // No policy-specific request or replay.
     }
 
+    // #496 (upload-trust.md): uploads_allowed is read from every bootstrap; only exactly true allows.
+    private fun uploadsBody(value: String?, version: String = "3.24.0") =
+        attachmentBootstrap().replace("\"3.10.0\"", "\"$version\"").dropLast(1) + (if (value == null) "}" else """, "uploads_allowed":$value}""")
+
+    @Test fun uploadsAllowedFollowsEachBootstrapAndOnlyExactlyTrueAllows() = runTest {
+        login()
+        for ((reply, allowed) in listOf(uploadsBody("true") to true, uploadsBody("false") to false, uploadsBody("null") to false,
+                uploadsBody("\"true\"") to false, uploadsBody(null) to false, uploadsBody(null, "3.23.9") to true,
+                uploadsBody("false", "3.23.9") to false, uploadsBody("true") to true)) {
+            server.enqueue(json(reply)); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+            assertEquals(reply, allowed, sessions.state.value.uploadsAllowed)
+            assertFalse(sessions.state.value.updateRequired)
+        }
+    }
+
+    @Test fun theServersUploadTrustRefusalClearsUploadsAndTheNextUploadIsRefusedBeforeAnyRequest() = runTest {
+        login()
+        server.enqueue(json(uploadsBody("true"))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        assertTrue(sessions.state.value.uploadsAllowed)
+        val uploads = SessionAttachmentRepository(sessions)
+        val (_, ready, retained) = retainedUploadFixture()
+        try {
+            server.enqueue(error("forbidden", 403))
+            val other = runCatching { uploads.room(sessions.state.value, 42, retained, ready, "") }.exceptionOrNull() as ApiFailure
+            assertEquals("forbidden", other.code); server.takeRequest(5, TimeUnit.SECONDS)
+            withContext(Dispatchers.Default) { settled() }
+            assertTrue("Another 403 leaves uploads as they were", sessions.state.value.uploadsAllowed)
+            server.enqueue(error("upload_trust_required", 403))
+            val refused = runCatching { uploads.room(sessions.state.value, 42, retained, ready, "") }.exceptionOrNull() as ApiFailure
+            assertTrue(refused.isUploadTrustRefusal()); server.takeRequest(5, TimeUnit.SECONDS)
+            withContext(Dispatchers.Default) { repeat(200) { if (sessions.state.value.uploadsAllowed) { kotlinx.coroutines.yield(); Thread.sleep(5) } } }
+            assertFalse("The server's refusal is what a re-read would say", sessions.state.value.uploadsAllowed)
+            assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
+            assertFalse(sessions.state.value.refreshRequired)
+            val before = server.requestCount
+            val local = runCatching { uploads.room(sessions.state.value, 42, retained, ready, "") }.exceptionOrNull() as ApiFailure
+            assertEquals(LocalRefusal.UPLOADS_NOT_ALLOWED, local.code); assertNull(local.status)
+            assertEquals("Refused before any request", before, server.requestCount)
+            server.enqueue(json(uploadsBody("true"))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+            assertTrue("A re-read that allows it again", sessions.state.value.uploadsAllowed)
+        } finally { retained.close() }
+    }
+
     @Test fun invalidPolicyReplacesKnownFactsWithoutBlockingTheAuthenticatedSession() = runTest {
         login()
         server.enqueue(json(attachmentBootstrap())); sessions.refresh(); server.takeRequest()
