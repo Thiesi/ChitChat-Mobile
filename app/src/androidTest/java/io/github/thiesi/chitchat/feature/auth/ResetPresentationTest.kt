@@ -85,6 +85,20 @@ class ResetPresentationTest {
                 capture("reset-light-$name-mfa-totp") }
     }
 
+    /** A pending reset that this phone can finish with a passkey: that first, and the recovery code a tap away. */
+    @Test fun passkeyView() {
+        for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f))
+            scene(false, fontScale, reply = { s -> s.copy(reset = s.reset.copy(pending = PendingReset(listOf("passkey", "recovery_code"),
+                "2026-11-18T10:05:00+00:00", passkeyOffered = true))) }) { toForm(); submit()
+                compose.waitUntil(5_000) { exists("reset_mfa_passkey") }
+                compose.onNodeWithTag("reset_mfa_passkey").assertIsDisplayed()
+                compose.onNodeWithTag("reset_mfa_code").assertDoesNotExist()
+                capture("reset-light-$name-mfa-passkey")
+                compose.onNodeWithTag("mfa_switch_recovery").performScrollTo().performClick()
+                compose.waitUntil(5_000) { exists("reset_mfa_code") }
+                compose.onNodeWithTag("passkey_instead").performScrollTo().assertIsDisplayed() }
+    }
+
     /** TL J2: a 30 s server wait reads "less than a minute"; no server wait shows the unknown form from the refusal on. */
     @Test fun rateLimitedWordsNeverTick() {
         scene(false, 1f, reply = refused(30)) { toForm(); submit()

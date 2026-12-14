@@ -48,13 +48,11 @@ make new ones. Closing the phone's window says "No passkey was added", not an er
 A phone may keep a passkey the server never accepted (a refusal after the phone saved it). The app can't delete it; it's
 harmless, and the phone's password manager lists it.
 
-**Delivery.** The protocol, the session and the phone's passkeys come first, with nothing new on screen. The buttons and
-Add a passkey follow.
-
 ## Evidence
 
-`PasskeysTest`, `SessionRepositoryTest` (sign-in, restoration, reset, confirming, adding, every refusal and lost answer) and
-`PasskeySiteTest` (the public suffix list on a device).
+`PasskeysTest`, `SessionRepositoryTest` (sign-in, restoration, reset, confirming, adding, every refusal and lost answer),
+`TwoStepViewModelTest`, `PasskeySiteTest` (the public suffix list on a device), and captures: `auth-*-mfa-passkey`,
+`stepup-light-*-passkey`, `reset-light-*-mfa-passkey`, `twostep-*-passkey-*`.
 
 **Not verified:** the phone's window itself. It needs a server whose `NATIVE_ANDROID_APPS` lists this app's package and
 signing certificate (the owner's decision, as for [browser sign-in](browser-sign-in.md)) and a real phone.
