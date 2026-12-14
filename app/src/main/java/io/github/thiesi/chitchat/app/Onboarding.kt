@@ -8,12 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,8 +38,10 @@ import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink
+import io.github.thiesi.chitchat.core.ui.ChoiceSheet
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
+import io.github.thiesi.chitchat.core.ui.SheetEdge
 
 /*
  * Onboarding (onboarding-restyle.md, O2a): 1 Welcome, 2 Where do you chat? (ServerEditor), 3 Server found, then the
@@ -84,17 +82,14 @@ internal fun WelcomeScreen(onStart: () -> Unit) {
 }
 
 /** P-55: "What works in this preview" stays reachable before sign-in (AGENTS: keep availability disclosures). */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PreviewDisclosure() {
     var open by rememberSaveable { mutableStateOf(false) }
     LanternTextButton(onClick = { open = true }, Modifier.heightIn(min = 48.dp).testTag("onboarding_preview")) {
         Text(stringResource(R.string.onboarding_preview))
     }
-    if (open) ModalBottomSheet(onDismissRequest = { open = false }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp).testTag("onboarding_preview_sheet")) {
-            Text(stringResource(R.string.preview_limit))
-        }
+    if (open) ChoiceSheet(stringResource(R.string.onboarding_preview), "onboarding_preview_sheet", { open = false }) {
+        Text(stringResource(R.string.preview_limit), Modifier.padding(horizontal = SheetEdge, vertical = 8.dp))
     }
 }
 
@@ -137,11 +132,12 @@ internal fun stepTwoNotice(failure: ApiFailure): Int = when {
 /**
  * Step 3, after a successful anonymous bootstrap (P-52). The name (when the server reports one) with the host always
  * visible, the choices, the privacy line and the P-221 footer. An outdated server shows O1's notice instead of the
- * choices. No guest entry until M7.
+ * choices. A guest visit is offered only while the server offers one.
  */
 @Composable
 internal fun ServerFound(session: SessionState, server: String?, onChoose: (AuthFlow) -> Unit, onOtherServer: () -> Unit,
-    onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null) {
+    onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null,
+    onProvider: ((String) -> Unit)? = null, onGuest: (() -> Unit)? = null) {
     val host = server?.let { runCatching { java.net.URI(it).host }.getOrNull() } ?: server.orEmpty()
     val public = session.public
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -163,7 +159,9 @@ internal fun ServerFound(session: SessionState, server: String?, onChoose: (Auth
             // At most one level-2 notice: lockdown first, then providers-unavailable.
             if (public?.lockdown?.enabled == true) InlineError(public.lockdown.message?.takeIf(String::isNotBlank)
                 ?.let { "${stringResource(R.string.maintenance_notice)} $it" } ?: stringResource(R.string.maintenance_notice))
-            else if (public?.providers?.isNotEmpty() == true) Text(stringResource(R.string.providers_unavailable))
+            else if (public?.providers?.isNotEmpty() == true && !public.browserSignIn) Text(stringResource(R.string.providers_unavailable))
+            if (session.guestStart == io.github.thiesi.chitchat.core.session.GuestStart.NOT_OFFERED) Text(stringResource(R.string.guest_not_offered,
+                session.installationName ?: breakableHost(host)), Modifier.testTag("onboarding_guest_not_offered"))
             // One persimmon primary: Create when sign-up is open (Sign in is then the outlined secondary), else Sign in.
             val canCreate = public?.registrationEnabled == true && !public.lockdown.enabled
             if (canCreate)
@@ -182,6 +180,11 @@ internal fun ServerFound(session: SessionState, server: String?, onChoose: (Auth
                 modifier = Modifier.fillMaxWidth().testTag("onboarding_sign_in").semantics { emphasis = "primary" }) {
                 Text(stringResource(R.string.onboarding_sign_in))
             }
+            if (onProvider != null) io.github.thiesi.chitchat.feature.auth.ProviderButtons(public, enabled = !session.busy, onProvider)
+            if (onGuest != null && public?.guestVisits == true && !public.lockdown.enabled)
+                LanternTextButton(onClick = onGuest, Modifier.heightIn(min = 48.dp).testTag("onboarding_guest")) {
+                    Text(stringResource(R.string.guest_title))
+                }
             LanternTextButton(onClick = { onChoose(AuthFlow.RESTORE) }, Modifier.heightIn(min = 48.dp).testTag("onboarding_restore")) {
                 Text(stringResource(R.string.onboarding_restore))
             }

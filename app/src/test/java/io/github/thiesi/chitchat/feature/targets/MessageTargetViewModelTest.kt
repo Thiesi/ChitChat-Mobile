@@ -140,11 +140,11 @@ class MessageTargetViewModelTest {
         operations.session.value = operations.session.value.copy(shareTyping = true); runCurrent(); assertEquals(1, operations.calls.size)
         operations.failure = null; model.retry(request); runCurrent(); assertTrue(model.state.value.result!!.available); assertEquals(2, operations.calls.size)
     }
-    @Test fun invalidOrSelfTargetsAndNonMemberScopesDoNotReplaceAValidSelection() = runTest(dispatcher) {
+    @Test fun invalidOrSelfTargetsAndSignedOutScopesDoNotReplaceAValidSelection() = runTest(dispatcher) {
         model.foreground(); val current = load(); runCurrent(); val original = operations.session.value
         for (bad in listOf(MessageTarget.RoomMessage(0, 1), MessageTarget.RoomPing(42, 0), MessageTarget.DirectMessage(7, 1)))
             assertNull(model.load(original, bad))
-        assertNull(model.load(original.copy(phase = SessionPhase.GUEST), b))
+        assertNull(model.load(original.copy(phase = SessionPhase.SIGNED_OUT), b))
         assertSame(current, model.state.value.request); assertEquals(1, operations.calls.size)
     }
     @Test fun aSnapshotBoundToAnotherRequestIsNotPublishableEvenInTheSameAccount() = runTest(dispatcher) {

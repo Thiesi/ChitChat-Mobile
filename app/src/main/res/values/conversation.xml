@@ -1,5 +1,4 @@
 <resources>
-    <string name="conversation_title">Conversation</string>
     <string name="conversation_manual">Manual refresh; realtime and active presence are not implemented yet.</string>
     <string name="conversation_refresh">Refresh</string>
     <string name="conversation_pings">Private pings</string>

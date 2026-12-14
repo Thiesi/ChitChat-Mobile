@@ -101,7 +101,9 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
     }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val problem = registrationProblem(username, password, confirmation)
+    // Another service confirmed this person (browser-sign-in.md): the account gets no password, only a username.
+    val provider = state.pendingSignUp
+    val problem = if (provider != null) usernameProblem(username) else registrationProblem(username, password, confirmation)
     val ready = enabled && state.registration == RegistrationPreparation.READY
     // #445 (TL, PL): after register()'s own 429, one fresh check (a challenge GET and the local solve, never register())
     // once the server's wait ends. [waiting] comes from the screen's composition-bound ticker, which runs only while
@@ -156,6 +158,10 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.create_account_title), style = MaterialTheme.typography.titleLarge)
+        if (provider != null) {
+            Text(stringResource(R.string.provider_sign_up_lead, provider.label), Modifier.testTag("provider_sign_up_lead"))
+            Text(stringResource(R.string.provider_sign_up_existing), color = io.github.thiesi.chitchat.core.theme.ChitChatTheme.colors.textMuted)
+        }
         Text(stringResource(R.string.registration_policy))
         Column(Modifier.fillMaxWidth().bringIntoViewRequester(usernameView).then(column(RefusalPlace.USERNAME))) {
             OutlinedTextField(username, { username = it; clearAt(RefusalPlace.USERNAME) }, Modifier.fillMaxWidth()
@@ -163,24 +169,28 @@ internal fun RegistrationForm(state: SessionState, model: AuthViewModel, enabled
                 label = { Text(stringResource(R.string.username)) }, enabled = enabled, singleLine = true,
                 isError = (attempted && problem == RegistrationProblem.USERNAME) || lineAt(RefusalPlace.USERNAME) != null,
                 supportingText = { Text(stringResource(R.string.username_policy)) },
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next), shape = MaterialTheme.shapes.medium)
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false,
+                    imeAction = if (provider != null) ImeAction.Done else ImeAction.Next),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }), shape = MaterialTheme.shapes.medium)
             RefusalLine(lineAt(RefusalPlace.USERNAME), parity, "registration_username_refusal", line(RefusalPlace.USERNAME))
         }
-        Column(Modifier.fillMaxWidth().bringIntoViewRequester(passwordView).then(column(RefusalPlace.PASSWORD))) {
-            OutlinedTextField(password, { password = it; clearAt(RefusalPlace.PASSWORD) }, Modifier.fillMaxWidth()
-                .testTag("registration_password").semantics { contentType = ContentType.NewPassword },
-                label = { Text(stringResource(R.string.password)) }, enabled = enabled, singleLine = true,
-                isError = (attempted && problem == RegistrationProblem.PASSWORD) || lineAt(RefusalPlace.PASSWORD) != null,
+        if (provider == null) {
+            Column(Modifier.fillMaxWidth().bringIntoViewRequester(passwordView).then(column(RefusalPlace.PASSWORD))) {
+                OutlinedTextField(password, { password = it; clearAt(RefusalPlace.PASSWORD) }, Modifier.fillMaxWidth()
+                    .testTag("registration_password").semantics { contentType = ContentType.NewPassword },
+                    label = { Text(stringResource(R.string.password)) }, enabled = enabled, singleLine = true,
+                    isError = (attempted && problem == RegistrationProblem.PASSWORD) || lineAt(RefusalPlace.PASSWORD) != null,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Next), shape = MaterialTheme.shapes.medium)
+                RefusalLine(lineAt(RefusalPlace.PASSWORD), parity, "registration_password_refusal", line(RefusalPlace.PASSWORD))
+            }
+            OutlinedTextField(confirmation, { confirmation = it }, Modifier.fillMaxWidth().testTag("registration_confirmation"),
+                label = { Text(stringResource(R.string.confirm_password)) }, enabled = enabled, singleLine = true,
+                isError = attempted && problem == RegistrationProblem.CONFIRMATION,
                 visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Next), shape = MaterialTheme.shapes.medium)
-            RefusalLine(lineAt(RefusalPlace.PASSWORD), parity, "registration_password_refusal", line(RefusalPlace.PASSWORD))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }), shape = MaterialTheme.shapes.medium)
         }
-        OutlinedTextField(confirmation, { confirmation = it }, Modifier.fillMaxWidth().testTag("registration_confirmation"),
-            label = { Text(stringResource(R.string.confirm_password)) }, enabled = enabled, singleLine = true,
-            isError = attempted && problem == RegistrationProblem.CONFIRMATION,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }), shape = MaterialTheme.shapes.medium)
         if (attempted && problem != null) InlineError(stringResource(when (problem) {
             RegistrationProblem.USERNAME -> R.string.username_policy
             RegistrationProblem.PASSWORD -> R.string.password_policy

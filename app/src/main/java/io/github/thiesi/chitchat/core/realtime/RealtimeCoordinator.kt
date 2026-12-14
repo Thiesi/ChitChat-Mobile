@@ -4,7 +4,6 @@ import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
 import io.github.thiesi.chitchat.core.session.LocalRefusal
 import io.github.thiesi.chitchat.core.session.SessionController
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import java.time.Clock
 import java.util.UUID
@@ -491,7 +490,7 @@ class RealtimeCoordinator(
         result.await().getOrThrow()
     }
     private data class Identity(val server: String?, val generation: Long, val user: Long, val version: Int)
-    private fun SessionState.identity() = user?.takeIf { phase == SessionPhase.AUTHENTICATED }
+    private fun SessionState.identity() = user?.takeIf { signedIn }
         ?.let { Identity(server?.value, generation, it.id, it.sessionVersion) }
     private class Write(val identity: Identity, val connection: String, val ticket: Long, val room: Long?, val interacted: Boolean, val cleanup: Boolean = false)
 }

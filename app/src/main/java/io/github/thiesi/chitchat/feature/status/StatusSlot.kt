@@ -45,7 +45,6 @@ import androidx.lifecycle.compose.currentStateAsState
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.realtime.RealtimePhase
 import io.github.thiesi.chitchat.core.realtime.RealtimeState
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.status.BACK_ONLINE_MILLIS
 import io.github.thiesi.chitchat.core.status.RECONNECT_GRACE_MILLIS
@@ -146,10 +145,10 @@ internal fun StatusSlot(
         stale = stale,
     )
     val notice = resolveStatus(inputs)
-    val shown = notice?.takeIf { session.phase == SessionPhase.AUTHENTICATED }?.level
+    val shown = notice?.takeIf { session.signedIn }?.level
     androidx.compose.runtime.SideEffect { onShownLevel?.invoke(shown) }
     LaunchedEffect(notice, visible) { if (visible && notice.isDisconnection()) disconnected = true }
-    if (notice != null && session.phase == SessionPhase.AUTHENTICATED) key(notice.announcementKey()) {
+    if (notice != null && session.signedIn) key(notice.announcementKey()) {
         StatusNoticeView(notice, session, onRetry, onRefresh, onStorageAction, { clock }, modifier)
     }
 }

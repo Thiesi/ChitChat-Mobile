@@ -10,7 +10,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.session.LocalRefusal
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionRepository
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.CancellationException
@@ -38,7 +37,7 @@ internal fun interface ProfilePictureSource {
 /** One GET through the session it was asked for. The server names no limiter for it; a proxy's refusal stays with the pictures. */
 internal class SessionProfilePictures(private val sessions: SessionRepository) : ProfilePictureSource {
     override suspend fun load(userId: Long, expected: SessionState, ifNoneMatch: String?): PictureReply {
-        val access = sessions.openAccess(expected)
+        val access = sessions.openAccess(expected, guests = true)
         return sessions.authorized(access, decoration = true) { profilePicture(userId, ifNoneMatch) }
     }
 }
@@ -88,7 +87,7 @@ class ProfilePictures internal constructor(private val scope: CoroutineScope, pr
         scope.launch { network.collect { loadShown() } }
     }
 
-    private fun scopeOf(state: SessionState): Scope? = state.user?.takeIf { state.phase == SessionPhase.AUTHENTICATED }
+    private fun scopeOf(state: SessionState): Scope? = state.user?.takeIf { state.signedIn }
         ?.let { Scope(state.generation, state.server?.value, it.id, it.sessionVersion) }
 
     /** Its entry, now the most recently used, so [trim] never takes one that's about to show. */

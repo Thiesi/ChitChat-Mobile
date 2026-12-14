@@ -12,6 +12,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -40,6 +43,7 @@ import io.github.thiesi.chitchat.feature.account.SignInPlacesViewModel
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
 import io.github.thiesi.chitchat.testing.showContent
 import java.time.OffsetDateTime
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -110,23 +114,17 @@ class AccountSignInPresentationTest {
             .assertTextContains(text(R.string.password_change_drafts), substring = true)
         compose.onNodeWithTag("password_submit").performScrollTo().assertIsNotEnabled()
         capture("$prefix-password", top = "password_change_also")
-        enter("password_current", "old-fixture-value"); enter("password_new", "new-fixture-value"); enter("password_confirm", "different-value"); done()
+        enter("password_current", "old-fixture-value"); enter("password_new", "new-fixture-value"); enter("password_confirm", "different-value")
         compose.onNodeWithTag("password_submit").performScrollTo().performClick()
         compose.onNodeWithText(text(R.string.password_mismatch)).assertExists()
         assertEquals("A mismatch sends nothing", 0, accounts.changes)
-        enter("password_confirm", "new-fixture-value"); done()
+        enter("password_confirm", "new-fixture-value")
         compose.onNodeWithTag("password_submit").performScrollTo().performClick()
         compose.waitUntil(5_000) { model.state.value.outcome == PasswordChange.Unknown }
         compose.onNodeWithTag("password_submit").assertDoesNotExist()
         compose.onNodeWithTag("password_check").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertEquals(1, checks); assertEquals("Never sent twice", 1, accounts.changes) }
         capture("$prefix-unconfirmed", top = "password_unknown")
-    }
-
-    /** Setting text can bring the keyboard up, and the button is away while it shows (#275); Done puts it down. */
-    private fun done() {
-        compose.onNodeWithTag("password_confirm").performImeAction()
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("password_submit").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun enter(tag: String, value: String) = compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(value)
@@ -155,17 +153,25 @@ class AccountSignInPresentationTest {
         assertTrue(model.state.value.places!!.others.isEmpty())
     }
 
+    @OptIn(ExperimentalComposeUiApi::class)
+    private val noKeyboard = PlatformTextInputInterceptor { _, _ -> awaitCancellation() }
+
+    @OptIn(ExperimentalComposeUiApi::class)
     private fun show(scale: Float, dark: Boolean, content: @Composable () -> Unit) {
         scenario?.close()
         FontScaleTestActivity.requestedFontScale = scale
         scenario = ActivityScenario.launch(FontScaleTestActivity::class.java).also {
             it.onActivity { activity ->
                 assertEquals("A real Configuration font scale", scale, activity.resources.configuration.fontScale)
-                activity.showContent { ChitChatTheme(dark = dark) { Surface(color = MaterialTheme.colorScheme.background) {
+                // No keyboard here: setting text can bring one up at any later moment, and the button is away while it shows (#275,
+                // with its own tests). No input session ever starts, so nothing asks for one (a window flag alone didn't on API36).
+                // Nothing here is about the keyboard; text is set through semantics, which needs no session.
+                activity.showContent { InterceptPlatformTextInput(noKeyboard) {
+                    ChitChatTheme(dark = dark) { Surface(color = MaterialTheme.colorScheme.background) {
                     // The app's ScreenContent scrolls inside the Scaffold; so does this host.
                     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("account_host")
                         .verticalScroll(rememberScrollState()).padding(16.dp)) { Box { content() } }
-                } } }
+                } } } }
             }
         }
         compose.waitForIdle()

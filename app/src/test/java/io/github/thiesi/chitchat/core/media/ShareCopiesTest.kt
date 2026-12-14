@@ -131,6 +131,19 @@ class ShareCopiesTest {
         assertEquals(listOf("changed 7", "changed 7", "changed 7", "retire 7"), push.calls)
     }
 
+    /** A guest has no account session for push, but their own copies stay until the visit ends. */
+    @Test fun aGuestsCopiesStayForTheVisitAndPushStillSeesNoSession() {
+        val push = RecordingPush()
+        val teardown = ShareCopyTeardown(push, copies)
+        val origin = "https://chat.example.test"
+        val mine = written(alice); copies.handedOff(mine)
+        val theirs = written(bob); copies.handedOff(theirs)
+        teardown.guestSession(origin, 7)
+        assertTrue(mine.exists()); assertFalse(theirs.exists())
+        teardown.retire(origin, 7)
+        assertFalse(mine.exists()); assertEquals(listOf("changed null", "retire 7"), push.calls)
+    }
+
     @Test fun noSessionUnderPushsPredicateKeepsNothingButInFlightCopies() {
         val teardown = ShareCopyTeardown(RecordingPush(), copies)
         val handed = written(alice); copies.handedOff(handed)

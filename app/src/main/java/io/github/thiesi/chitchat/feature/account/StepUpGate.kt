@@ -4,6 +4,9 @@ import io.github.thiesi.chitchat.core.account.AccountAccess
 import io.github.thiesi.chitchat.core.account.StepUpProof
 import io.github.thiesi.chitchat.core.account.VerificationMethods
 import io.github.thiesi.chitchat.core.account.allowedBy
+import io.github.thiesi.chitchat.core.account.holdsDialog
+import io.github.thiesi.chitchat.core.account.prove
+import io.github.thiesi.chitchat.core.account.refusesProof
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.isTotpUnavailable
 import kotlinx.coroutines.CancellationException
@@ -43,21 +46,17 @@ internal class StepUpGate(private val scope: CoroutineScope) {
         val gate = waiting ?: return
         val current = access ?: return
         val shown = mutable.value ?: return
-        if (shown.busy || secret.isEmpty() || !proof.allowedBy(shown.methods)) return
-        mutable.value = shown.copy(busy = true, error = null)
+        if (shown.busy || proofJob?.isActive == true || secret.isEmpty() || !proof.allowedBy(shown.methods)) return
+        mutable.value = shown.copy(busy = proof.holdsDialog, error = null)
         fun still(next: StepUpPrompt) { if (waiting === gate) mutable.value = next }
         proofJob = scope.launch {
             try {
-                when (proof) {
-                    StepUpProof.RECOVERY_CODE -> current.verifyRecovery(secret)
-                    StepUpProof.PASSWORD -> current.verifyPassword(secret)
-                    StepUpProof.TOTP -> current.verifyTotp(secret)
-                }
+                current.prove(secret, proof)
                 gate.complete(Unit)
             } catch (cancelled: CancellationException) { gate.cancel(cancelled); throw cancelled }
             catch (failure: ApiFailure) {
                 when {
-                    failure.code in setOf("step_up_invalid_credentials", "invalid_recovery_code", "invalid_totp") ->
+                    failure.refusesProof(proof) ->
                         still(shown.copy(error = failure))
                     proof == StepUpProof.TOTP && failure.isTotpUnavailable() ->
                         still(shown.copy(methods = shown.methods.copy(totpUsable = false), error = failure))

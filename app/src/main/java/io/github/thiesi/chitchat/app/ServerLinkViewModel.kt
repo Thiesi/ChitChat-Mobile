@@ -35,8 +35,26 @@ class LinkEntryActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) (application as ChitChatApplication).serverLinks.offer(serverLinkFrom(intent))
-        startActivity(Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        finish()
+        openMain()
     }
+}
+
+/**
+ * The browser's way back after signing in with another service (docs/milestones/browser-sign-in.md), and the only handler
+ * of the app's own address. It only hands over what the browser brought: no server is chosen here, and nothing happens
+ * unless it matches the sign-in this app is waiting for.
+ */
+class BrowserReturnActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_VIEW) (application as ChitChatApplication).browserReturns.offer(
+            io.github.thiesi.chitchat.core.session.BrowserReturn.from(intent.dataString, packageName))
+        openMain()
+    }
+}
+
+private fun Activity.openMain() {
+    startActivity(Intent(this, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    finish()
 }

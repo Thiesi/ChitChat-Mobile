@@ -88,7 +88,7 @@ class AccountRecreationTest {
         }
     }
     private fun verifyRecovery() {
-        compose.onNodeWithText("Use an emergency recovery code").performScrollTo().performNativeTap()
+        compose.onNodeWithText("Use a recovery code").performScrollTo().performNativeTap()
         compose.onNodeWithText("Recovery code").performScrollTo()
         // The native input contract (#333's run 45032291123): one physical tap with the strict IME proof, then the text,
         // then an OS-routed tap on Verify with its bounds read after the dialog moved above the keyboard.

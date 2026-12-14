@@ -72,6 +72,14 @@ internal class SessionReply(
     var guestVisitsOffered: Boolean = false
     @kotlinx.serialization.Transient
     var visitEnds: java.time.Instant? = null
+    /** `capabilities.native_auth_handoff` and `pending_sign_up` (native-auth.md), attached from the raw body. */
+    @kotlinx.serialization.Transient
+    var browserSignInOffered: Boolean = false
+    /** `capabilities.native_passkey_origins` (mfa.md), attached from the raw body. */
+    @kotlinx.serialization.Transient
+    var appPasskeysOffered: Boolean = false
+    @kotlinx.serialization.Transient
+    var pendingSignUp: SignInProvider? = null
 }
 
 /** `POST password.php` (authentication.md). */
@@ -217,6 +225,62 @@ internal class RegistrationRequest(
 @Serializable
 internal class PasswordRequest(val username: String, val password: String)
 
+/** `POST native-auth/start.php` (native-auth.md). */
+@Serializable
+internal class BrowserStartRequest(
+    @SerialName("client_id") val clientId: String,
+    val purpose: String,
+    val provider: String,
+    @SerialName("code_challenge_method") val method: String,
+    @SerialName("code_challenge") val challenge: String,
+    val state: String,
+) {
+    override fun toString() = "BrowserStartRequest(redacted)"
+}
+
+@Serializable
+internal class BrowserStartReply(@SerialName("transaction_id") val transaction: String, @SerialName("browser_url") val url: String)
+
+/** `POST native-auth/exchange.php`. */
+@Serializable
+internal class BrowserExchangeRequest(
+    @SerialName("transaction_id") val transaction: String,
+    val code: String,
+    @SerialName("code_verifier") val verifier: String,
+    val state: String,
+) {
+    override fun toString() = "BrowserExchangeRequest(redacted)"
+}
+
+@Serializable
+internal class BrowserCancelRequest(@SerialName("transaction_id") val transaction: String)
+
+/** `POST account/identities/unlink.php`. */
+@Serializable
+internal class DisconnectRequest(val provider: String)
+
+@Serializable
+internal class BrowserExchangeHead(val outcome: String, val purpose: String, @SerialName("csrf_token") val csrfToken: String)
+
+/** A browser sign-in's answer: signed in or waiting for the second step, or someone new who still needs a username. */
+internal sealed interface BrowserReply {
+    class Signed(val reply: AuthReply) : BrowserReply
+    class New(val provider: SignInProvider, val csrfToken: String) : BrowserReply
+}
+
+/** `POST oidc/register.php`: an account without a password. */
+@Serializable
+internal class ProviderRegistrationRequest(
+    val username: String,
+    @SerialName("birth_date") val birthDate: String?,
+    val website: String,
+    @SerialName("challenge_nonce") val nonce: String?,
+    @SerialName("challenge_solution") val solution: String?,
+    @SerialName("accepted_rules_version") val acceptedRulesVersion: Int? = null,
+) {
+    override fun toString() = "ProviderRegistrationRequest(redacted)"
+}
+
 @Serializable
 internal class RecoveryRequest(@SerialName("recovery_code") val code: String)
 
@@ -226,7 +290,10 @@ internal class TotpRequest(val code: String) {
     override fun toString() = "TotpRequest(redacted)"
 }
 
-/** The MFA methods this app can complete (#436): a pending 202 must list at least one. Passkeys wait for B1. */
+/**
+ * The MFA methods this app can always complete (#436): a pending 202 must list at least one. "passkey" isn't here, because
+ * the server lists it for every account, has it or not, and not every phone can use one (see PendingMfa.passkeyOffered).
+ */
 internal val SUPPORTED_MFA_METHODS = setOf("recovery_code", "totp")
 
 @Serializable
