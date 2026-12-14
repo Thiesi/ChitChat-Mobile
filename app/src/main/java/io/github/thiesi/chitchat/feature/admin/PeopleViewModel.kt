@@ -122,12 +122,35 @@ class PeopleViewModel(private val operations: AdminOperations, private val profi
                 val profile = try { profiles.load(session.awaitReady(identity), ProfileRequest(id, null)) }
                     catch (failure: ApiFailure) { if (failure.status == 404) null else throw failure }
                 val name = profile?.profile?.username ?: known.person?.username
-                val found = name?.takeIf(::isUsernamePart)?.let { start ->
-                    operations.people(session.awaitReady(identity), PeopleQuery(start)).people.firstOrNull { it.id == id } }
-                settle { PersonUi(id, found ?: it.person?.takeIf { _ -> profile != null }, profile, gone = profile == null && found == null) }
+                // Without a name there's nothing to look up and nothing to show: as before, that reads as gone.
+                val entry = name?.takeIf(::isUsernamePart)?.let { find(id, it) } ?: Entry.ABSENT
+                // Only an entry the directory definitely doesn't have says that the account is gone.
+                settle { PersonUi(id, entry.person ?: it.person?.takeIf { _ -> profile != null }, profile,
+                    gone = profile == null && entry === Entry.ABSENT) }
             } catch (failure: ApiFailure) { settle { it.copy(loading = false, error = failure) } }
         }
     }
+    /** [person] when the directory has it; [ABSENT] only when it definitely hasn't; [UNKNOWN] when nobody can say. */
+    private class Entry(val person: DirectoryPerson?) {
+        companion object { val ABSENT = Entry(null); val UNKNOWN = Entry(null) }
+    }
+
+    /**
+     * [id]'s directory entry, searched by their full username. The list is in ascending ID, so other accounts whose names
+     * start the same way may come first: follow the pages until it's there, or one passes [id], or they end. At most
+     * [LOOKUP_PAGES] pages; past that it's [Entry.UNKNOWN], never gone.
+     */
+    private suspend fun find(id: Long, name: String): Entry {
+        var cursor: String? = null
+        repeat(LOOKUP_PAGES) {
+            val page = operations.people(session.awaitReady(identity), PeopleQuery(name), cursor)
+            page.people.firstOrNull { it.id == id }?.let { return Entry(it) }
+            if (page.next == null || page.people.any { it.id > id }) return Entry.ABSENT
+            cursor = page.next
+        }
+        return Entry.UNKNOWN
+    }
+
     fun close() { person?.cancel(); mutable.value = mutable.value.copy(open = null) }
 
     /** Another part of the app is in front now; the next visit starts with everyone. */
@@ -135,6 +158,8 @@ class PeopleViewModel(private val operations: AdminOperations, private val profi
     private fun stop() { reading?.cancel(); person?.cancel() }
 
     companion object {
+        /** 250 accounts whose names start with this person's whole name and are older than theirs. */
+        internal const val LOOKUP_PAGES = 5
         fun factory(operations: AdminOperations, profiles: ProfileOperations): ViewModelProvider.Factory =
             viewModelFactory { initializer { PeopleViewModel(operations, profiles) } }
     }
