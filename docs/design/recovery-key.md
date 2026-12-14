@@ -189,11 +189,11 @@ The layout of step 4c ("One more step"), with reset wording:
   finish resetting your password." Then "Finish before {time}" from `expires_at` (device
   time format).
 - Only the methods the server lists in `methods`:
-  - `passkey`: **Use your security key** (the dedicated reset assertion via
-    `mfa-options`/`mfa-finish`; it carries the existing passkey dependency B1, so it's omitted
-    until native passkeys exist). If `passkey` is the only method, the step shows its title and
-    lead, then "This account needs a security key to finish, and this app can't use security
-    keys yet." and only **Cancel reset** (no browser suggestion);
+  - `passkey`: **Use your passkey** (the dedicated reset assertion via `mfa-options`/`mfa-finish`),
+    where the app can use one ([passkeys](../milestones/passkeys.md)). If `passkey` is the only
+    method and it can't, the step shows its title and lead, then "This account needs a passkey to
+    finish, and it can’t be used here. Reset your password on the server’s website instead." and
+    only **Cancel reset**;
   - `recovery_code`: the field "Sign-in recovery code" with the existing finite-code warning
     copy verbatim, and **Use recovery code**. The line under the field reads "This is one of
     the codes you saved when you turned on two-step sign-in, not your recovery key." Use

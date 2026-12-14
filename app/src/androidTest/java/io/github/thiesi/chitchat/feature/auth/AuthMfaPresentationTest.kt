@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -24,6 +27,7 @@ import io.github.thiesi.chitchat.core.settings.ThemePreference
 import io.github.thiesi.chitchat.feature.account.TestChitChatApp
 import io.github.thiesi.chitchat.testing.FontScaleTestActivity
 import io.github.thiesi.chitchat.testing.showContent
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -90,6 +94,39 @@ class AuthMfaPresentationTest {
         }
     }
 
+    /** Passkeys (docs/milestones/passkeys.md): first without an authenticator, beside the code with one. */
+    @Test fun passkeyLight() = passkey(dark = false)
+    @Test fun passkeyDark() = passkey(dark = true)
+
+    private fun passkey(dark: Boolean) {
+        val label = if (dark) "dark" else "light"
+        for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f)) scene(dark, fontScale, setOf("recovery_code"), "mfa_passkey") {
+            compose.onNodeWithText(context.getString(R.string.mfa_passkey_explanation)).assertExists()
+            compose.onNodeWithTag("mfa_code").assertDoesNotExist()
+            compose.onNodeWithTag("mfa_passkey").performScrollTo().assertIsDisplayed()
+            capture("auth-$label-$name-mfa-passkey")
+            sessions.nextPasskey = { it.copy(error = ApiFailure(FailureKind.HTTP, code = "passkey_cancelled")) }
+            compose.onNodeWithTag("mfa_passkey").performClick()
+            compose.waitUntil(5_000) { sessions.passkeys == 1 && sessions.state.value.error != null }
+            compose.onNodeWithText(context.getString(R.string.passkey_cancelled)).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("mfa_switch_recovery").performScrollTo().performClick()
+            compose.waitUntil(5_000) { exists("mfa_code") }
+            compose.onNodeWithText(context.getString(R.string.mfa_recovery_only_explanation)).assertExists()
+            // The account has none after all: it isn't offered again, and the codes stay.
+            sessions.nextPasskey = { it.copy(error = ApiFailure(FailureKind.HTTP, 409, "passkey_not_configured"),
+                pendingMfa = it.pendingMfa?.copy(passkeyOffered = false)) }
+            compose.onNodeWithTag("passkey_instead").performScrollTo().performClick()
+            compose.waitUntil(5_000) { !exists("passkey_instead") }
+            compose.onNodeWithTag("mfa_code").assertExists()
+            assertEquals(2, sessions.passkeys)
+        }
+        scene(dark, 1f, passkeys = true) {
+            compose.onNodeWithTag("mfa_switch_recovery").assertExists()
+            compose.onNodeWithTag("passkey_instead").performScrollTo().performClick()
+            compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.AUTHENTICATED }
+        }
+    }
+
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     private fun fieldText(): String = compose.onNodeWithTag("mfa_code").fetchSemanticsNode().config
         .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.EditableText)?.text.orEmpty()
@@ -103,11 +140,16 @@ class AuthMfaPresentationTest {
         compose.waitForIdle()
     }
 
-    private fun scene(dark: Boolean, fontScale: Float, drive: () -> Unit) {
+    @OptIn(ExperimentalComposeUiApi::class)
+    private val noKeyboard = PlatformTextInputInterceptor { _, _ -> awaitCancellation() }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun scene(dark: Boolean, fontScale: Float, methods: Set<String> = setOf("recovery_code", "totp"), ready: String = "mfa_code",
+        passkeys: Boolean = ready == "mfa_passkey", drive: () -> Unit) {
         FontScaleTestActivity.requestedFontScale = fontScale
         sessions = TestSessions().apply {
             requireMfa = true
-            mfaMethods = setOf("recovery_code", "totp")
+            mfaMethods = methods; passkeyOffered = passkeys
             nextConnect = { it.copy(installationName = "The Common Room") }
         }
         val auth = AuthViewModel(sessions)
@@ -121,7 +163,11 @@ class AuthMfaPresentationTest {
         ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals("A real Configuration font scale", fontScale, activity.resources.configuration.fontScale)
-                activity.showContent { Box(Modifier.fillMaxSize().testTag("auth_host")) { TestChitChatApp(settings, auth) } }
+                // Setting text can bring a keyboard up at any later moment, and the page then scrolls for it and stays there.
+                // No input session ever starts, so nothing asks for one (a window flag alone didn't on API36). Nothing here is
+                // about the keyboard; text is set through semantics, which needs no session.
+                activity.showContent { InterceptPlatformTextInput(noKeyboard) {
+                    Box(Modifier.fillMaxSize().testTag("auth_host")) { TestChitChatApp(settings, auth) } } }
             }
             compose.waitUntil(5_000) { !settings.state.value.loading && exists("onboarding_sign_in") }
             compose.onNodeWithTag("onboarding_sign_in").performScrollTo().performClick()
@@ -130,7 +176,7 @@ class AuthMfaPresentationTest {
             compose.onNodeWithTag("sign_in_password").performScrollTo().performTextReplacement("fixture-password")
             Espresso.closeSoftKeyboard()
             compose.onNodeWithTag("sign_in_submit").performClick()
-            compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.PENDING_MFA && exists("mfa_code") }
+            compose.waitUntil(5_000) { sessions.state.value.phase == SessionPhase.PENDING_MFA && exists(ready) }
             compose.waitForIdle()
             drive()
         }

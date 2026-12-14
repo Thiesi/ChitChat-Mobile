@@ -124,8 +124,8 @@ class AccountJourneyTest {
         prompt(VerificationMethods(true, true, 8))
         compose.onNodeWithText("Current password").assertDoesNotExist()
         compose.onNodeWithText("Recovery code").assertDoesNotExist()
-        compose.onNodeWithText("Use an emergency recovery code").performScrollTo().performClick()
-        compose.onNodeWithText("This is an emergency fallback", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Use a recovery code").performScrollTo().performClick()
+        compose.onNodeWithText("Each recovery code works once.", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Recovery code").performScrollTo()
         enterSecret("UNUSED-FIXTURE-CODE")
         tapDialogButton("Verify and continue")
@@ -136,7 +136,7 @@ class AccountJourneyTest {
 
     @Test fun passwordlessAndExhaustedRecoveryAccountsExplainUnsupportedMethods() {
         prompt(VerificationMethods(false, false, 0))
-        compose.onNodeWithText("This account has no password", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Your account has no password", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Current password").assertDoesNotExist()
         compose.onNodeWithText("Verify and continue").assertDoesNotExist()
         compose.onNodeWithText("Cancel").performClick()
@@ -144,8 +144,8 @@ class AccountJourneyTest {
             fake.methods = VerificationMethods(true, false, 0)
             assertTrue(model.chooseDestination()); model.destinationSelected(destination, 1)
         }
-        compose.onNodeWithText("This account requires a passkey", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Use an emergency recovery code").assertDoesNotExist()
+        compose.onNodeWithText("Your account uses a passkey", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Use a recovery code").assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, fake.passwordChecks); assertEquals(0, fake.recoveries); assertEquals(0, writes) }
     }
 

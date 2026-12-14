@@ -1,5 +1,8 @@
 package io.github.thiesi.chitchat.core.account
 
+import io.github.thiesi.chitchat.core.network.ApiFailure
+import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.session.BrowserPurpose
 import io.github.thiesi.chitchat.core.session.RateBudget
 import io.github.thiesi.chitchat.core.session.SessionRepository
 
@@ -16,7 +19,31 @@ internal class SessionAccountRepository(private val sessions: SessionRepository)
         return object : AccountAccess {
             override fun ensureCurrent() = sessions.ensureCurrent(access)
             override suspend fun export() = sessions.authorized(access, RateBudget.PERSONAL_DATA_EXPORT) { personalExport(access.csrf, access.userId) }
-            override suspend fun verificationMethods() = sessions.authorized(access) { verificationMethods() }
+            override suspend fun verificationMethods(): VerificationMethods {
+                val methods = sessions.authorized(access) { verificationMethods() }
+                // Only what the server still offers, and lets this app open.
+                val offered = session.value.public?.takeIf { it.browserSignIn }?.providers.orEmpty().map { it.id }
+                return methods.copy(providers = methods.providers.filter { it.id in offered },
+                    passkeyUsable = methods.passkeyUsable && session.value.public?.passkeys == true)
+            }
+            override suspend fun confirmInBrowser(provider: String) = inBrowser(provider, BrowserPurpose.CONFIRM)
+            override suspend fun confirmWithPasskey() {
+                val options = sessions.authorized(access, RateBudget.MFA_ASSERTION) { passkeyOptions(PasskeyStep.CONFIRM, access.csrf) }
+                val credential = sessions.passkeys.use(options)
+                sessions.authorized(access, RateBudget.MFA_ASSERTION) { verifyPasskey(credential, access.csrf) }
+            }
+            override suspend fun createPasskey(): String {
+                val options = sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { passkeyOptions(PasskeyStep.ADD, access.csrf) }
+                return sessions.passkeys.create(options)
+            }
+            override suspend fun addPasskey(label: String, credential: String) =
+                sessions.authorized(access, RateBudget.MFA_MANAGEMENT) { addPasskey(label, credential, access.csrf) }
+            override suspend fun connect(provider: String) = inBrowser(provider, BrowserPurpose.CONNECT)
+            private suspend fun inBrowser(provider: String, purpose: BrowserPurpose) = sessions.inBrowser(access,
+                session.value.public?.providers?.firstOrNull { it.id == provider } ?: throw ApiFailure(FailureKind.HTTP, code = "native_auth_unavailable"), purpose)
+            override suspend fun signInMethods() = sessions.authorized(access) { signInMethods() }
+            override suspend fun disconnect(provider: String) = sessions.authorized(access) { disconnect(provider, access.csrf) }
+            override suspend fun setPassword(next: String) = sessions.setPassword(access, next)
             override suspend fun verifyPassword(password: String) = sessions.authorized(access, RateBudget.PRIVILEGED_STEP_UP) { verifyPassword(password, access.csrf) }
             override suspend fun createRecoveryKey(): CreatedRecoveryKey {
                 val created = sessions.authorized(access, RateBudget.RECOVERY_KEY_MANAGEMENT) { createRecoveryKey(access.csrf) }

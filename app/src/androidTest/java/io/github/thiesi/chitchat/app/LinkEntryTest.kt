@@ -78,6 +78,7 @@ class LinkEntryTest {
         val saved = kotlinx.coroutines.runBlocking { app.settingsRepository.settings.first().server }
         check(saved == null) { "LinkEntryTest needs the debug app with no saved server (Welcome); this device has one" }
         app.serverLinks.state.value?.let { app.serverLinks.take(it) }
+        app.browserReturns.state.value?.let { app.browserReturns.take(it) }
     }
 
     @After fun finishEverything() {
@@ -88,6 +89,7 @@ class LinkEntryTest {
         }
         instrumentation.waitForIdleSync()
         app.serverLinks.state.value?.let { app.serverLinks.take(it) }
+        app.browserReturns.state.value?.let { app.browserReturns.take(it) }
     }
 
     @Test fun aColdLinkStartsOneMainActivityAndHandsTheLinkOverOnce() {
@@ -119,6 +121,22 @@ class LinkEntryTest {
         assertEquals(1, mains().size)
         awaitHeldForStepTwo(main, "foreign.example.org")
         assertNull("Taken once", app.serverLinks.state.value)
+    }
+
+    /** The browser's way back opens the app and waits there: with no server and nothing started, it can't do anything. */
+    @Test fun theBrowsersReturnOpensTheAppAndWaitsInMemory() {
+        val fields = "transaction_id=${"t".repeat(20)}&state=${"s".repeat(40)}"
+        fun back(query: String) = Intent(Intent.ACTION_VIEW, Uri.parse("${context.packageName}:/native-auth/callback?$query"))
+            .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(back("code=${"c".repeat(20)}&$fields"))
+        val main = oneMain()
+        await("the return in memory") { app.browserReturns.state.value }
+        assertTrue("MainActivity's own intent never carries the code", main.intent?.data == null)
+        assertTrue("No trampoline left", inStage(Stage.RESUMED).none { it is BrowserReturnActivity })
+        app.browserReturns.take(app.browserReturns.state.value!!)
+        context.startActivity(back(fields))
+        assertSame(main, oneMain())
+        assertNull("An incomplete return is dropped", app.browserReturns.state.value)
     }
 
     @Test fun aRestoredActivityNeverReplaysAnOldLink() {

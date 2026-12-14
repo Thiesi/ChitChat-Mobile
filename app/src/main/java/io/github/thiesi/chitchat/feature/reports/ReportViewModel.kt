@@ -11,7 +11,6 @@ import io.github.thiesi.chitchat.core.reports.ReportOperations
 import io.github.thiesi.chitchat.core.reports.ReportRefusal
 import io.github.thiesi.chitchat.core.reports.ReportResult
 import io.github.thiesi.chitchat.core.reports.ReportTarget
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -170,7 +169,7 @@ class ReportViewModel(private val operations: ReportOperations) : ViewModel() {
 
     private data class Identity(val server: String, val userId: Long, val generation: Long)
     private fun SessionState.identity(): Identity? =
-        user?.takeIf { phase == SessionPhase.AUTHENTICATED }?.let { u -> server?.let { Identity(it.value, u.id, generation) } }
+        user?.takeIf { signedIn }?.let { u -> server?.let { Identity(it.value, u.id, generation) } }
 
     init {
         viewModelScope.launch {

@@ -319,11 +319,11 @@ internal class FileTransfers(
     private fun idleIfNothingRuns() { if (job?.isActive != true) { if (mutable.value == null) owner = null } }
 
     /**
-     * The account a transfer belongs to: origin, account and generation, while a member is published. A revalidation or
+     * The account a transfer belongs to: origin, account and generation, while a member or a guest is published. A revalidation or
      * a passing network failure keeps all three; a sign-out or an ended session clears the user and moves the generation.
      */
     private fun identityOf(state: SessionState): Identity? {
-        val user = state.user?.takeIf { !it.guest } ?: return null
+        val user = state.user ?: return null
         val origin = state.server?.value ?: return null
         return Identity(origin, user.id, state.generation)
     }

@@ -88,8 +88,7 @@ play-readiness.md §1, P-221, released in v3.14.0. Welcome has none.)
     who runs it for an invite."
   - **I already have one, sign in**.
   - **Look around as a guest**, only when the anonymous session reports `guest_access: true`.
-    It leads to the guest explainer in [guests.md](guests.md) (M7). Omit it until that slice
-    ships.
+    It leads to the guest explainer in [guests.md](guests.md).
   - A quiet text link **Restore a closed account** (existing RESTORE flow).
 - Level-2 notices on this screen as needed, at most one at a time, in this precedence:
   maintenance lockdown (with the server's message if any), then providers-unavailable.

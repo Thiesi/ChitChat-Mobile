@@ -8,7 +8,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.thiesi.chitchat.core.realtime.RealtimeController
 import io.github.thiesi.chitchat.core.realtime.RealtimePhase
 import io.github.thiesi.chitchat.core.realtime.RealtimeState
-import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.feature.conversation.ConversationViewModel
 import io.github.thiesi.chitchat.feature.rooms.RoomsViewModel
@@ -27,10 +26,10 @@ internal fun RealtimeConsumers(realtime: RealtimeController?, session: SessionSt
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(realtime, lifecycle, inbox, direct, session.server, session.generation, session.phase,
         session.user?.id, session.user?.sessionVersion) {
-        if (realtime == null || session.phase != SessionPhase.AUTHENTICATED) return@LaunchedEffect
+        if (realtime == null || !session.signedIn) return@LaunchedEffect
         fun currentSession(): Boolean {
             val actual = conversations.session.value
-            return actual.phase == SessionPhase.AUTHENTICATED && actual.server == session.server &&
+            return actual.signedIn && actual.server == session.server &&
                 actual.generation == session.generation && actual.user?.id == session.user?.id &&
                 actual.user?.sessionVersion == session.user?.sessionVersion
         }

@@ -75,6 +75,9 @@ internal object Lantern {
     val wrappingButtonCorner = 28.dp
     val wrappingButton = RoundedCornerShape(wrappingButtonCorner)
     val target = 48.dp
+    /** Bottom sheets: rounded at the top only (modals-restyle.md). */
+    val sheetCorner = 28.dp
+    val sheet = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
     /** Received image frames and file cards: 14dp inner corners (files-media.md). */
     val frame = RoundedCornerShape(14.dp)
     /** A small label chip over an image, such as the GIF badge. */
