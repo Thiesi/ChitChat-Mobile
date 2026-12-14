@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.core.ui
 
+import io.github.thiesi.chitchat.core.session.isUploadTrustRefusal
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,6 +82,7 @@ internal fun attachmentSendFailure(error: ApiFailure?, policyBlocked: Boolean): 
     error.status == 404 && error.code == "room_not_found" -> AttachmentSendFailure.RoomUnavailable
     error.code == "direct_message_unavailable" -> AttachmentSendFailure.Unavailable
     error.code == "username_change_required" -> AttachmentSendFailure.UsernameChange
+    error.isUploadTrustRefusal() -> AttachmentSendFailure.NotAllowed
     error.status == null && error.kind in setOf(FailureKind.NETWORK, FailureKind.TIMEOUT, FailureKind.TLS) -> AttachmentSendFailure.NotSent
     else -> AttachmentSendFailure.Rejected
 }

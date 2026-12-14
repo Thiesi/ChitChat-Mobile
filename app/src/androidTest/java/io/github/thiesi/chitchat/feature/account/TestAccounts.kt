@@ -103,11 +103,13 @@ internal fun TestChitChatApp(settings: SettingsViewModel, auth: AuthViewModel, a
         ChitChatApp(settings, auth, accountModel, rooms, conversations, realtime = realtime, directInbox = directInbox,
             directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion, directCommands = directCommands, dateFormat = dateFormat,
             pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, signInMethods = signInMethods, twoStep = twoStep, usernames = usernames, accountDeletion = accountDeletion,
-            serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, browserReturns = browserReturns, pictures = pictures, ownPicture = ownPicture, shares = shares)
+            serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, browserReturns = browserReturns, pictures = pictures,
+            ownPicture = ownPicture, shares = shares)
     } else {
         ChitChatApp(settings, auth, accountModel, rooms, conversations, realtime = realtime, directInbox = directInbox,
             directThread = directThread, messageTargets = messageTargets, notifications = notifications, search = search, profiles = profiles, completion = completion, directCommands = directCommands, dateFormat = dateFormat,
             pushTaps = pushTaps, policies = policies, guidelines = guidelines, rulesUpdate = rulesUpdate, recoveryKeys = recoveryKeys, passwords = passwords, signInPlaces = signInPlaces, signInMethods = signInMethods, twoStep = twoStep, usernames = usernames, accountDeletion = accountDeletion,
-            serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, browserReturns = browserReturns, pictures = pictures, ownPicture = ownPicture, shares = shares)
+            serverLinks = serverLinks, linkUi = linkUi, referrer = referrer, browserReturns = browserReturns, pictures = pictures,
+            ownPicture = ownPicture, shares = shares)
     }
 }
