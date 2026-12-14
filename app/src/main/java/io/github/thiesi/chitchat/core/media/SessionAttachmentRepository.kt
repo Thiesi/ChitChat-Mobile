@@ -59,8 +59,8 @@ internal class SessionAttachmentRepository(private val sessions: SessionReposito
     private fun checkPolicy(upload: AttachmentUpload) {
         val current = sessions.state.value
         if (current.user?.guest != false) throw AttachmentUploadPolicyFailure(AttachmentPolicyObservation.Unavailable)
-        // #496: the session says this account may not upload; the server would refuse with 403 upload_trust_required.
-        if (!current.uploadsAllowed) throw ApiFailure(FailureKind.HTTP, code = LocalRefusal.UPLOADS_NOT_ALLOWED)
+        // #496: the server said this account may not upload (not read yet refuses nothing here); the server would refuse with 403 upload_trust_required.
+        if (current.uploadsAllowed == false) throw ApiFailure(FailureKind.HTTP, code = LocalRefusal.UPLOADS_NOT_ALLOWED)
         when (val observation = observeAttachmentPolicy(current.attachmentPolicy, upload.sizeBytes, upload.mimeType)) {
             AttachmentPolicyObservation.Unadvertised, AttachmentPolicyObservation.WithinAdvertisedFacts -> Unit
             else -> throw AttachmentUploadPolicyFailure(observation)

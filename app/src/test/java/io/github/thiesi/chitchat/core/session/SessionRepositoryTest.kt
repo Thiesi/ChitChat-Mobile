@@ -173,10 +173,17 @@ class SessionRepositoryTest {
         }
     }
 
+    @Test fun uploadsAreUnreadBeforeTheMembersSessionLoads() = runTest {
+        login() // Its anonymous bootstrap read null (signed out), and the sign-in doesn't fill it in.
+        assertNull("A sign-in whose session hasn't loaded: not read", sessions.state.value.uploadsAllowed)
+        server.enqueue(json(uploadsBody("false"))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals(false, sessions.state.value.uploadsAllowed)
+    }
+
     @Test fun theServersUploadTrustRefusalClearsUploadsAndTheNextUploadIsRefusedBeforeAnyRequest() = runTest {
         login()
         server.enqueue(json(uploadsBody("true"))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
-        assertTrue(sessions.state.value.uploadsAllowed)
+        assertEquals(true, sessions.state.value.uploadsAllowed)
         val uploads = SessionAttachmentRepository(sessions)
         val (_, ready, retained) = retainedUploadFixture()
         try {
@@ -184,12 +191,12 @@ class SessionRepositoryTest {
             val other = runCatching { uploads.room(sessions.state.value, 42, retained, ready, "") }.exceptionOrNull() as ApiFailure
             assertEquals("forbidden", other.code); server.takeRequest(5, TimeUnit.SECONDS)
             withContext(Dispatchers.Default) { settled() }
-            assertTrue("Another 403 leaves uploads as they were", sessions.state.value.uploadsAllowed)
+            assertEquals("Another 403 leaves uploads as they were", true, sessions.state.value.uploadsAllowed)
             server.enqueue(error("upload_trust_required", 403))
             val refused = runCatching { uploads.room(sessions.state.value, 42, retained, ready, "") }.exceptionOrNull() as ApiFailure
             assertTrue(refused.isUploadTrustRefusal()); server.takeRequest(5, TimeUnit.SECONDS)
-            withContext(Dispatchers.Default) { repeat(200) { if (sessions.state.value.uploadsAllowed) { kotlinx.coroutines.yield(); Thread.sleep(5) } } }
-            assertFalse("The server's refusal is what a re-read would say", sessions.state.value.uploadsAllowed)
+            withContext(Dispatchers.Default) { repeat(200) { if (sessions.state.value.uploadsAllowed != false) { kotlinx.coroutines.yield(); Thread.sleep(5) } } }
+            assertEquals("The server's refusal is what a re-read would say", false, sessions.state.value.uploadsAllowed)
             assertEquals(SessionPhase.AUTHENTICATED, sessions.state.value.phase)
             assertFalse(sessions.state.value.refreshRequired)
             val before = server.requestCount
@@ -197,7 +204,7 @@ class SessionRepositoryTest {
             assertEquals(LocalRefusal.UPLOADS_NOT_ALLOWED, local.code); assertNull(local.status)
             assertEquals("Refused before any request", before, server.requestCount)
             server.enqueue(json(uploadsBody("true"))); sessions.refresh(); server.takeRequest(5, TimeUnit.SECONDS)
-            assertTrue("A re-read that allows it again", sessions.state.value.uploadsAllowed)
+            assertEquals("A re-read that allows it again", true, sessions.state.value.uploadsAllowed)
         } finally { retained.close() }
     }
 

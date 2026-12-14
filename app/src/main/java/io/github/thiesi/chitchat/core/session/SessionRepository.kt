@@ -157,13 +157,14 @@ data class SessionState(
     val shareTyping: Boolean? = null,
     val attachmentPolicy: AttachmentPolicy = AttachmentPolicy.Unknown,
     /**
-     * `uploads_allowed` (upload-trust.md, #496): this member may upload attachments and a profile picture. Upload
-     * controls show only while it's true. False for guests and signed out; a `403 upload_trust_required` sets it false
-     * at once (fenced, like the rules refusal), and the `uploads_allowed_changed` event re-reads the session. Memory only.
-     * Every bootstrap sets it from the server's answer ([uploadsAllowed]'s rule) and a guest or pending sign-in clears
-     * it; the default only stands for a state no bootstrap has filled in yet, where the server's 403 stays the backstop.
+     * `uploads_allowed` (upload-trust.md, #496): whether this member may upload attachments and a profile picture.
+     * Upload controls show only while it's true. False is the server's no (a guest always): an upload is then refused
+     * before any request. Null is not read yet (signed out, or a sign-in whose session hasn't loaded); nothing is
+     * refused locally then, and the server's 403 stays the backstop. A `403 upload_trust_required` sets false at once
+     * (fenced, like the rules refusal); the `uploads_allowed_changed` event re-reads the session. Memory only. Every
+     * bootstrap sets it ([uploadsAllowed]'s rule); the default only stands for a state none has filled in yet.
      */
-    val uploadsAllowed: Boolean = true,
+    val uploadsAllowed: Boolean? = true,
     /** Bootstrap Web Push discovery; like the attachment policy, never persisted and cleared on revalidation. */
     val webPush: io.github.thiesi.chitchat.core.push.WebPushDiscovery = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown,
     /** `application.name` from the last bootstrap, for copy only; null means use the host. */
@@ -1388,7 +1389,7 @@ class SessionRepository internal constructor(
                     shareTyping = reply.shareTyping.takeIf { reply.user != null },
                     attachmentPolicy = if (reply.user != null && !reply.user.guest) reply.attachmentPolicy
                         else AttachmentPolicy.Unavailable,
-                    uploadsAllowed = reply.uploadsAllowed && reply.user != null && !reply.user.guest,
+                    uploadsAllowed = when { reply.user == null -> null; reply.user.guest -> false; else -> reply.uploadsAllowed },
                     webPush = if (reply.user != null && !reply.user.guest) reply.webPush else io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unavailable,
                     installationName = io.github.thiesi.chitchat.core.network.installationName(reply.application),
                     updateRequired = reply.discovery?.let { needsServerUpdate(it, member = reply.user != null && !reply.user.guest) } ?: false,
@@ -1446,14 +1447,14 @@ class SessionRepository internal constructor(
                 pendingMfa = PendingMfa(reply.methods.filter { it in io.github.thiesi.chitchat.core.network.SUPPORTED_MFA_METHODS }.toSet(),
                     passkeyOffered = "passkey" in reply.methods && mutable.value.public?.passkeys == true),
                 error = null, recoveryCodesRemaining = null, chatPolicy = null, privacy = null, shareTyping = null,
-                uploadsAllowed = false, attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown)
+                uploadsAllowed = null, attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown)
             persist(active, null)
         } else {
             active.signedInAt = clock.millis()
             active.expectedUserId = reply.user!!.id
             mutable.value = mutable.value.copy(phase = SessionPhase.AUTHENTICATED, user = reply.user, pendingMfa = null,
                 busy = true, error = null, recoveryCodesRemaining = reply.recoveryCodesRemaining,
-                chatPolicy = null, privacy = null, shareTyping = null, uploadsAllowed = false, attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown,
+                chatPolicy = null, privacy = null, shareTyping = null, uploadsAllowed = null, attachmentPolicy = AttachmentPolicy.Unknown, webPush = io.github.thiesi.chitchat.core.push.WebPushDiscovery.Unknown,
                 accountRestored = reply.restored, registrationMayHaveSucceeded = false, rules = reply.rules,
                 requiredUsername = reply.requiredUsername,
                 recoveryKey = reply.recoveryKeyStatus,

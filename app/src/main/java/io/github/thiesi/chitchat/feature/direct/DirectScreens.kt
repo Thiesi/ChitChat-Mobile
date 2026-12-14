@@ -451,7 +451,7 @@ fun DirectThreadScreen(model: DirectThreadViewModel, peer: Long, onRefreshSessio
             val attachPolicy = session.attachmentPolicy
             val attachAvailable = attachAvailability(attachPolicy)
             // #496: only while this account may upload; a file already attached keeps its card (Send, Remove).
-            val attachVisible = session.user?.guest == false && session.uploadsAllowed && attachPolicy != AttachmentPolicy.Unavailable &&
+            val attachVisible = session.user?.guest == false && session.uploadsAllowed == true && attachPolicy != AttachmentPolicy.Unavailable &&
                 state.context?.let { it.relationship.messagingAvailable && it.mutedEverywhere == null } == true
             // The drafts flow is the recomposition signal; the VM's actual-entry query is the authority.
             val attachment = dmDrafts[peer]?.attachment?.let { model.visibleAttachment(displayedSession, peer, isCurrentEntry) }
