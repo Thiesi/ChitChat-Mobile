@@ -105,6 +105,31 @@ class StepUpPresentationTest {
         }
     }
 
+    /** A passkey confirms it (docs/milestones/passkeys.md): the main action without an authenticator, beside the code with one. */
+    @Test fun passkey() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f)) {
+            FontScaleTestActivity.requestedFontScale = fontScale
+            ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
+                var methods by mutableStateOf(VerificationMethods(true, false, 6, passkeyUsable = true))
+                val proofs = mutableListOf<io.github.thiesi.chitchat.core.account.StepUpProof>()
+                scenario.onActivity { it.showContent { ChitChatTheme(dark = false) {
+                    StepUpDialog(stringResource(R.string.step_up_title_export), methods, busy = false, errorMessage = null,
+                        onVerify = { _, proof -> proofs += proof }, onCancel = {})
+                } } }
+                compose.waitForIdle()
+                assertTrue("Nothing to type", compose.onAllNodesWithTag("step_up_secret").fetchSemanticsNodes().isEmpty())
+                compose.onNode(hasText(context.getString(R.string.step_up_passkey_explanation)) and hasAnyAncestor(isDialog()))
+                    .performScrollTo().assertIsDisplayed()
+                capture("stepup-light-$name-passkey")
+                compose.onNodeWithTag("step_up_passkey").performScrollTo().assertIsDisplayed().performClick()
+                compose.runOnIdle { methods = methods.copy(totpUsable = true) }
+                compose.onNodeWithTag("passkey_instead").performScrollTo().assertIsDisplayed().performClick()
+                compose.runOnIdle { assertEquals(List(2) { io.github.thiesi.chitchat.core.account.StepUpProof.PASSKEY }, proofs) }
+            }
+        }
+    }
+
     private fun presentation(dark: Boolean) {
         val label = if (dark) "dark" else "light"
         val heights = mutableMapOf<String, Float>()

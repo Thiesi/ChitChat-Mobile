@@ -57,6 +57,7 @@ import io.github.thiesi.chitchat.core.session.BrowserProblem
 import io.github.thiesi.chitchat.core.session.browserProblem
 import io.github.thiesi.chitchat.core.session.RegistrationPreparation
 import io.github.thiesi.chitchat.core.session.ResetSupport
+import io.github.thiesi.chitchat.core.account.passkeyProblem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -162,17 +163,35 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 val recoveryOffered = state.recoveryCodeOffered()
                 var recoveryChosen by rememberSaveable { mutableStateOf(false) }
                 val authenticator = totpOffered && (!recoveryChosen || !recoveryOffered)
+                // The server names "passkey" for every account, so with an authenticator app it's only an offer beside the
+                // code. Without one, it's most likely what the person has.
+                val passkeyOffered = pending?.passkeyOffered == true
+                val passkeyFirst = passkeyOffered && !totpOffered && !(recoveryChosen && recoveryOffered)
+                val ready = !state.busy && !waiting && !state.refreshRequired
                 Text(stringResource(if (state.authFlow == AuthFlow.RESTORE) R.string.finish_restoration else R.string.finish_sign_in), style = MaterialTheme.typography.titleLarge)
                 if (state.authFlow == AuthFlow.RESTORE) Text(stringResource(R.string.restoration_mfa_pending))
-                Text(stringResource(if (authenticator) R.string.mfa_totp_explanation else R.string.mfa_recovery_explanation))
+                Text(stringResource(when {
+                    passkeyFirst -> R.string.mfa_passkey_explanation
+                    authenticator -> R.string.mfa_totp_explanation
+                    passkeyOffered -> R.string.mfa_recovery_only_explanation
+                    else -> R.string.mfa_recovery_explanation
+                }))
                 if (state.refreshRequired) Text(stringResource(if (pending != null && "totp" in pending.methods)
                     R.string.mfa_restart_needed_totp else R.string.mfa_restart_needed))
-                MfaCodeForm(model, !state.busy && !waiting && !state.refreshRequired, authenticator,
-                    switchTo = when {
-                        authenticator && recoveryOffered -> true
-                        !authenticator && totpOffered -> false
-                        else -> null
-                    }, onSwitch = { recoveryChosen = authenticator })
+                if (passkeyFirst) {
+                    PrimaryButton(onClick = model::passkey, modifier = Modifier.testTag("mfa_passkey"), enabled = ready) {
+                        Text(stringResource(R.string.passkey_use))
+                    }
+                    if (recoveryOffered) MfaSwitch(toRecovery = true, enabled = ready) { recoveryChosen = true }
+                } else {
+                    MfaCodeForm(model, ready, authenticator,
+                        switchTo = when {
+                            authenticator && recoveryOffered -> true
+                            !authenticator && totpOffered -> false
+                            else -> null
+                        }, onSwitch = { recoveryChosen = authenticator })
+                    if (passkeyOffered) PasskeyInstead(enabled = ready, onClick = model::passkey)
+                }
                 TextButton(onClick = model::signOut) { Text(stringResource(R.string.cancel_sign_in)) }
             }
             SessionPhase.AUTHENTICATED -> {
@@ -404,6 +423,7 @@ internal fun authErrorText(failure: ApiFailure, phase: SessionPhase, refreshRequ
     val refreshShown = phase == SessionPhase.AUTHENTICATED || (phase == SessionPhase.ANONYMOUS && refreshRequired)
     return when {
     failure.kind == FailureKind.STORAGE -> R.string.secure_storage_unavailable
+    failure.passkeyProblem() != null -> passkeyText(failure.passkeyProblem()!!)
     failure.browserProblem() != null -> when (failure.browserProblem()!!) {
         BrowserProblem.TOO_LATE -> R.string.browser_too_late
         BrowserProblem.START_AGAIN -> R.string.browser_start_again
