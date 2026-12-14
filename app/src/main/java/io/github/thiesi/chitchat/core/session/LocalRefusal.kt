@@ -17,6 +17,11 @@ internal object LocalRefusal {
      * line); the code tells this refusal before a request apart from a file write that failed after one.
      */
     const val SESSION_STORAGE_UNAVAILABLE = "session_storage_unavailable"
+    /**
+     * #496: this account may not upload (the session's `uploads_allowed` isn't true), so the upload wasn't sent. Worded
+     * like the server's `403 upload_trust_required`; never one of [isLocalRefusal]'s session refusals.
+     */
+    const val UPLOADS_NOT_ALLOWED = "uploads_not_allowed"
 }
 
 /**
@@ -54,3 +59,7 @@ internal fun ApiFailure.isCsrfRefusal() = status == 403 && code == "csrf_failed"
 
 /** A server `csrf_failed` or the local refusal while a refresh is needed: both are ended by Refresh session. */
 internal fun ApiFailure.needsSessionRefresh() = code == "csrf_failed" || code == LocalRefusal.SESSION_REFRESH_REQUIRED
+
+/** #496: the server's `403 upload_trust_required`, or the app's own refusal for the same reason before any request. */
+internal fun ApiFailure.isUploadTrustRefusal() = (status == 403 && code == "upload_trust_required") ||
+    (status == null && code == LocalRefusal.UPLOADS_NOT_ALLOWED)

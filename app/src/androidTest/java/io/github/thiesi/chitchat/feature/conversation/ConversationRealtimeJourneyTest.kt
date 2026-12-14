@@ -107,6 +107,24 @@ class ConversationRealtimeJourneyTest {
         compose.runOnIdle { assertEquals(windows, api.windows) }
     }
 
+    /** #496: uploads_allowed_changed, targeted or broadcast, reads the session again once each; its value is never used. */
+    @Test fun anUploadsChangedHintReadsTheSessionAgain() {
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        compose.setContent { MaterialTheme {
+            RealtimeConsumers(realtime, api.session.collectAsState().value, rooms, model, onSessionChanged = { reads.incrementAndGet() })
+            Box(Modifier.size(320.dp, 640.dp)) { ConversationScreen(model, 42, {}) }
+        } }
+        compose.runOnIdle { rooms.foreground() }
+        settled()
+        for (value in listOf(kotlinx.serialization.json.JsonPrimitive(false), kotlinx.serialization.json.JsonNull)) {
+            val before = reads.get()
+            compose.runOnIdle { assertTrue(realtime.events.tryEmit(RealtimeEvent(78, "uploads_allowed_changed", null, null,
+                buildJsonObject { put("uploads_allowed", value) }, Instant.EPOCH))) }
+            compose.waitUntil(5_000) { reads.get() == before + 1 }
+        }
+        compose.runOnIdle { assertEquals(2, reads.get()); assertEquals(0, api.sends); assertEquals(0, api.reads) }
+    }
+
     @Test fun restoredRouteAndExpiredPresenceRequireExplicitAcknowledgedReentry() {
         content()
         enterDraft("Retained draft")
