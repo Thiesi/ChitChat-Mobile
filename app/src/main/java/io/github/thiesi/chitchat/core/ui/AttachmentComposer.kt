@@ -191,6 +191,8 @@ internal sealed interface AttachmentSendFailure {
     data object Unavailable : AttachmentSendFailure
     /** 403 `username_change_required` (#438): definite, the file stays. */
     data object UsernameChange : AttachmentSendFailure
+    /** #496: this account may not upload (`403 upload_trust_required`, or the app's own refusal before it). The file stays. */
+    data object NotAllowed : AttachmentSendFailure
     data object NotSent : AttachmentSendFailure
     data object PolicyChanged : AttachmentSendFailure
     /**
@@ -247,6 +249,7 @@ private fun sendFailureText(failure: AttachmentSendFailure, locale: java.util.Lo
     AttachmentSendFailure.RoomUnavailable -> stringResource(R.string.attachment_room_unavailable)
     AttachmentSendFailure.Unavailable -> stringResource(R.string.attach_refused_dm_unavailable)
     AttachmentSendFailure.UsernameChange -> stringResource(R.string.username_change_refused)
+    AttachmentSendFailure.NotAllowed -> stringResource(R.string.attach_refused_not_allowed)
     AttachmentSendFailure.NotSent -> stringResource(R.string.attach_not_sent)
     AttachmentSendFailure.PolicyChanged -> stringResource(R.string.attach_policy_changed)
     is AttachmentSendFailure.LocalRefused -> error("Worded by the screen's localRefusalText")

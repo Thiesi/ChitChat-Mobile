@@ -340,7 +340,8 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
     val ready = !session.busy && !session.refreshRequired && !session.storageWarning && now >= session.retryAtMillis
     val attachPolicy = session.attachmentPolicy
     val attachAvailable = attachAvailability(attachPolicy)
-    val attachVisible = session.user?.guest == false && attachPolicy != AttachmentPolicy.Unavailable &&
+    // #496: only while this account may upload; a file already attached keeps its card (Send, Remove).
+    val attachVisible = session.user?.guest == false && session.uploadsAllowed == true && attachPolicy != AttachmentPolicy.Unavailable &&
         state.context?.let { it.room.isMember && it.mute == null } == true
     // The drafts flow is the recomposition signal; the VM's actual-entry query is the authority.
     val attachment = savedDrafts[roomId]?.attachment?.let { model.visibleAttachment(displayedSession, roomId, isCurrentEntry) }
