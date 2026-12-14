@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
@@ -152,23 +154,26 @@ class RoomsJourneyTest {
         compose.runOnIdle { assertEquals(0, fake.leaves); assertEquals(0, fake.creates) }
     }
 
-    @Test fun creationKeepsIncompatibleChoicesAndRequiresExplicitCorrection() {
+    @Test fun creationUsesTheRoomFormAndShowsWhatCannotBeSentUnderItsField() {
         fake.session.value = fake.session.value.copy(user = SessionUser(7, "Alice", listOf("chat_admin"), 1, false))
         content()
         compose.onNodeWithTag("rooms_new").performClick()
-        compose.onNodeWithText("Room key").performScrollTo().performTextInput("native_room")
-        compose.onNodeWithText("Room name").performScrollTo().performTextInput("Native room")
-        compose.onNodeWithText("Read and write").performScrollTo().performClick()
-        compose.onNodeWithText("Private").performScrollTo().performClick()
-        compose.onNodeWithText("Create").performClick()
-        compose.waitUntil(5_000) { model.state.value.validation == "guest_access_scope" }
-        compose.onNodeWithText("Read and write").performScrollTo().assertIsSelected()
-        compose.runOnIdle { assertEquals("private", model.state.value.draft?.visibility); assertEquals(0, fake.creates) }
-        compose.onNodeWithText("No guests").performScrollTo().performClick()
-        compose.onNodeWithText("Create").performClick()
+        compose.onNodeWithTag("room_name").performScrollTo().performTextReplacement("Native room")
+        compose.onNodeWithTag("room_key").performScrollTo().assertTextContains("native-room")
+        compose.onNodeWithTag("room_guests:write").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("room_key").performScrollTo().performTextReplacement("no")
+        compose.onNodeWithTag("create_room_submit").performScrollTo().performClick()
+        compose.waitUntil(5_000) { model.state.value.validation == "invalid_room_key" }
+        compose.runOnIdle { assertEquals(0, fake.creates) }
+        compose.onNodeWithTag("room_key").performScrollTo().performTextReplacement("native_room")
+        // A private room has no guest choice, and says why.
+        compose.onNodeWithTag("room_visibility:private").performScrollTo().performClick()
+        compose.onNodeWithTag("room_guests:write").assertDoesNotExist()
+        compose.onNodeWithTag("room_guests_unavailable").assertExists()
+        compose.onNodeWithTag("create_room_submit").performScrollTo().performClick()
         compose.waitUntil(5_000) { model.state.value.selected?.memberRole == "owner" && !model.state.value.busy }
         compose.onNodeWithText("Room created.").performScrollTo().assertIsDisplayed()
-        compose.runOnIdle { assertEquals(1, fake.creates); assertEquals("private", fake.created?.visibility) }
+        compose.runOnIdle { assertEquals(1, fake.creates); assertEquals("private", fake.created?.visibility); assertEquals("none", fake.created?.guestAccess); assertEquals("native_room", fake.created?.key) }
     }
 
     @Test fun policyErrorIsReadableAndAmbiguousFailureRequiresReconciliation() {
@@ -205,7 +210,7 @@ class RoomsJourneyTest {
         restoration.setContent { MaterialTheme { Box(Modifier.size(320.dp, 480.dp)) { RoomsScreen(model, {}, {}) } } }
         compose.waitUntil(5_000) { model.state.value.loaded && !model.state.value.busy }
         compose.onNodeWithTag("rooms_new").performClick()
-        compose.onNodeWithText("Room name").performScrollTo().performTextInput("Account-scoped draft")
+        compose.onNodeWithTag("room_name").performScrollTo().performTextReplacement("Account-scoped draft")
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("Account-scoped draft").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { fake.session.value = SessionState(generation = 2, phase = SessionPhase.SIGNED_OUT) }
@@ -218,9 +223,9 @@ class RoomsJourneyTest {
         var refreshes = 0
         content { refreshes++; fake.session.value = fake.session.value.copy(refreshRequired = false) }
         compose.onNodeWithTag("rooms_new").performClick()
-        compose.onNodeWithText("Room name").performScrollTo().performTextInput("Retained draft")
+        compose.onNodeWithTag("room_name").performScrollTo().performTextReplacement("Retained draft")
         compose.runOnIdle { fake.session.value = fake.session.value.copy(refreshRequired = true) }
-        compose.onNodeWithText("Create").assertIsNotEnabled()
+        compose.onNodeWithTag("create_room_submit").performScrollTo().assertIsNotEnabled()
         compose.onNode(hasText("Refresh session") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, refreshes); assertEquals("Retained draft", model.state.value.draft?.name); assertEquals(0, fake.creates) }
     }
