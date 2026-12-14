@@ -158,7 +158,7 @@ internal fun ShellBar(tabs: List<ShellTab>, current: ShellTab, unread: Int?, cou
 internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: String?, pushAvailable: Boolean,
     onNotifications: () -> Unit, onAppearance: () -> Unit, onAccount: () -> Unit, onChangeServer: () -> Unit,
     onLicences: () -> Unit, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null,
-    onChooseUsername: (() -> Unit)? = null, onPicture: (() -> Unit)? = null) {
+    onChooseUsername: (() -> Unit)? = null, onPicture: (() -> Unit)? = null, onInvite: (() -> Unit)? = null) {
     @Composable fun Row(text: Int, tag: String, onClick: () -> Unit) =
         LanternTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) { Text(stringResource(text)) }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -171,6 +171,7 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
             if (onPicture != null && !session.updateRequired) Row(R.string.picture_title, "you_picture", onPicture)
             Row(R.string.appearance, "you_appearance", onAppearance)
             Row(R.string.you_privacy_security, "you_account", onAccount)
+            if (onInvite != null) Row(R.string.invite_title, "you_invite", onInvite)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.saved_server), style = MaterialTheme.typography.titleMedium)
