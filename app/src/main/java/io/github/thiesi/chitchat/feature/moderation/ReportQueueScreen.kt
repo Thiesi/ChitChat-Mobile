@@ -45,39 +45,49 @@ import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.ListRow
 import io.github.thiesi.chitchat.core.ui.LoadingRows
 import io.github.thiesi.chitchat.core.ui.Pebble
+import io.github.thiesi.chitchat.core.ui.PullRefreshList
 import io.github.thiesi.chitchat.core.ui.RateWaitDialogLine
 import io.github.thiesi.chitchat.core.ui.listTime
 import io.github.thiesi.chitchat.feature.account.accountError
 
-/** What people reported, newest first. Rows say what a report is about and where, never what it contains. */
+/**
+ * What people reported, newest first. Rows say what a report is about and where, never what it contains. Pulling down or
+ * Refresh reads the first page again for the same filters; nothing reads on its own while the screen stays open.
+ */
 @Composable
 fun ReportQueueScreen(model: ReportQueueViewModel, session: SessionState, onOpen: (Long) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.load() }
     val cases = state.cases
-    LazyColumn(Modifier.fillMaxSize().testTag("report_queue")) {
-        item(key = "header") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.refused) { Text(stringResource(R.string.cases_refused), Modifier.testTag("queue_refused")); return@Column }
-                Filters(state, model)
-                if (state.loading && cases != null) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("queue_busy"))
-                RateWaitDialogLine(session, state.limit, R.string.moderation_rate, R.string.moderation_rate_unknown, "queue_rate", parity = state.refusals % 2 == 1)
-                state.error?.let { Retry(it, R.string.cases_load_failed, !state.loading && !state.loadingMore, "queue_retry", model::load) }
-                if (cases?.isEmpty() == true && !state.loading) Text(stringResource(when {
-                    state.filter != CaseFilter() -> R.string.cases_empty_filter
-                    looksAfterEveryRoom(session.user) -> R.string.cases_none_open
-                    else -> R.string.cases_empty_rooms
-                }), Modifier.padding(vertical = 8.dp).testTag("queue_empty"), color = ChitChatTheme.colors.textMuted)
+    val canRead = !state.refused && !state.loading && !state.loadingMore
+    PullRefreshList(state.loading, { model.state.value.loading }, enabled = canRead && cases != null, onRefresh = model::load) {
+        LazyColumn(Modifier.fillMaxSize().testTag("report_queue")) {
+            item(key = "header") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.refused) { Text(stringResource(R.string.cases_refused), Modifier.testTag("queue_refused")); return@Column }
+                    Filters(state, model)
+                    // The same read as pulling, for a keyboard, a switch or TalkBack.
+                    if (cases != null) LanternTextButton(onClick = model::load, enabled = canRead,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("queue_refresh")) { Text(stringResource(R.string.cases_refresh)) }
+                    if (state.loading && cases != null) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("queue_busy"))
+                    RateWaitDialogLine(session, state.limit, R.string.moderation_rate, R.string.moderation_rate_unknown, "queue_rate", parity = state.refusals % 2 == 1)
+                    state.error?.let { Retry(it, R.string.cases_load_failed, !state.loading && !state.loadingMore, "queue_retry", model::load) }
+                    if (cases?.isEmpty() == true && !state.loading) Text(stringResource(when {
+                        state.filter != CaseFilter() -> R.string.cases_empty_filter
+                        looksAfterEveryRoom(session.user) -> R.string.cases_none_open
+                        else -> R.string.cases_empty_rooms
+                    }), Modifier.padding(vertical = 8.dp).testTag("queue_empty"), color = ChitChatTheme.colors.textMuted)
+                }
             }
-        }
-        if (cases == null) {
-            if (state.loading) item(key = "loading") { LoadingRows(Lantern.person, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
-            return@LazyColumn
-        }
-        items(cases, key = { it.id }) { row -> CaseRow(row, session, onOpen) }
-        if (state.nextBefore != null) item(key = "more") {
-            LanternOutlinedButton(onClick = model::more, enabled = !state.loading && !state.loadingMore,
-                modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 48.dp).testTag("queue_more")) { Text(stringResource(R.string.cases_more)) }
+            if (cases == null) {
+                if (state.loading) item(key = "loading") { LoadingRows(Lantern.person, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+                return@LazyColumn
+            }
+            items(cases, key = { it.id }) { row -> CaseRow(row, session, onOpen) }
+            if (state.nextBefore != null) item(key = "more") {
+                LanternOutlinedButton(onClick = model::more, enabled = !state.loading && !state.loadingMore,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 48.dp).testTag("queue_more")) { Text(stringResource(R.string.cases_more)) }
+            }
         }
     }
 }
