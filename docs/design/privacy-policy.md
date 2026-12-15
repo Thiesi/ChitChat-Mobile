@@ -21,6 +21,9 @@ Additions for two-step codes, passkeys, signing in with another service and shar
 app, and the "from ChitChat" clarification of the share-copy bullet, were approved by the owner
 on 2026-12-15 (asked directly) and applied verbatim; they match NETWORK XXIII's central app text
 (site main 241ea4d), which must not be contradicted.
+The operator clause (NETWORK XXIII also runs ChitChat.NetWorkXXIII.de; short version, "Who is
+responsible" and "Other requests", linking https://NetWorkXXIII.de/privacy/#dienst-chitchat) was
+approved by the owner on 2026-12-15 (asked directly), raised by NETWORK XXIII: dev.
 It is built from the approved data safety facts (`play-readiness.md` §4) and the existing
 in-app disclosures. It will be published at **https://ChitChat.NetWorkXXIII.de/app/privacy** (maintainer
 decision, 2026-11-08). Publisher (NETWORK XXIII) and contact
@@ -39,7 +42,8 @@ Editorial notes for reviewers are in *italic brackets* and aren't part of the pu
 
 - ChitChat is an app for **self-hosted** chat servers. Your account and your messages live on
   the server you choose, run by that server's operators. The people who make this app don't
-  run your server and don't receive your messages or account data.
+  receive your messages or account data, unless you use a server they run themselves, such as
+  ChitChat.NetWorkXXIII.de.
 - The app sends your data **only** to the server you chose, and, if you turn on notifications,
   encrypted notification payloads through the delivery app you chose.
 - The app has **no analytics, no advertising and no crash-reporting services**.
@@ -53,10 +57,11 @@ company. **The operator of your server decides how your data is stored, kept and
 responsible for it** (in GDPR terms, the operator is the controller for the data on their
 server). Questions or requests about your account and messages go to them.
 
-The makers of this app (**NETWORK XXIII**) provide the app only. We don't operate
-servers for you and don't receive your account or message data. *[Reviewer note: if the
-publisher also runs a public ChitChat server, that server needs its own privacy policy. This
-document covers the app.]*
+The makers of this app (**NETWORK XXIII**) provide the app. We don't receive your account or
+message data, unless you use a server NETWORK XXIII runs itself, such as ChitChat.NetWorkXXIII.de.
+For that server we are its operator, and [its privacy notice](https://NetWorkXXIII.de/privacy/#dienst-chitchat) applies. *[Reviewer note:
+the linked notice is NETWORK XXIII's English page; the German page
+(https://NetWorkXXIII.de/datenschutz/#dienst-chitchat, same anchor) is binding.]*
 
 ### What the app sends, and where
 
@@ -156,7 +161,8 @@ your server keeps that record with your account.
 - **Notifications:** turn them off at any time in You → Notifications or in Android's settings.
 - **Other requests** (access, correction, erasure beyond the above) go to **your server's
   operator**, who holds the data. The app makers can't fulfil them, because we don't have your
-  data.
+  data, unless your server is one NETWORK XXIII runs, in which case we handle them as its
+  operator.
 
 ### Children
 
