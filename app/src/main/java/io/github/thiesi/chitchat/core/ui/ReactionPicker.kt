@@ -22,8 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -65,7 +67,7 @@ internal fun MessageReactionPicker(requestKey: Any, messageId: Long, groups: Lis
                     unknownMessageId != null -> Text(stringResource(R.string.reaction_unconfirmed) + " " + stringResource(R.string.unsure_check_first))
                     groups == null -> Text(stringResource(R.string.message_actions_unavailable))
                     checked || changed -> Text(stringResource(R.string.reaction_review_needed))
-                    else -> Text(stringResource(R.string.reaction_choice_explanation), color = quiet, style = MaterialTheme.typography.bodyMedium)
+                    // The rows say what they do, and the numbers stand beside them.
                 }
                 if (deleted) Text(stringResource(R.string.reaction_deleted_removal), color = quiet, style = MaterialTheme.typography.bodyMedium)
                 if (busy) Text(stringResource(R.string.reaction_changing))
@@ -86,7 +88,8 @@ internal fun MessageReactionPicker(requestKey: Any, messageId: Long, groups: Lis
             if (people) {
                 groups?.forEachIndexed { index, group ->
                     item(key = "group:$index") {
-                        Text(stringResource(R.string.reaction_count, group.emoji, group.users.size),
+                        val known = ReactionEmoji.entries.firstOrNull { it.value == group.emoji }?.let { reactionLabel(it) }
+                        Text(listOfNotNull(group.emoji, known, "· ${group.users.size}").joinToString(" "),
                             Modifier.padding(horizontal = SheetEdge, vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                     }
                     items(group.users, key = { "person:$index:${it.id}" }) { person ->
@@ -110,7 +113,13 @@ internal fun MessageReactionPicker(requestKey: Any, messageId: Long, groups: Lis
                         .heightIn(min = 52.dp).padding(horizontal = SheetEdge, vertical = 8.dp).alpha(if (enabled) 1f else 0.38f),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(if (mine) R.string.reaction_remove else R.string.reaction_add,
-                            emoji.value, reactionLabel(emoji), group?.users?.size ?: 0), style = MaterialTheme.typography.bodyLarge)
+                            emoji.value, reactionLabel(emoji)), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        val count = group?.users?.size ?: 0
+                        if (count > 0) {
+                            val spoken = pluralStringResource(R.plurals.reaction_people_count, count, count)
+                            Text(count.toString(), Modifier.padding(start = 12.dp).semantics { contentDescription = spoken },
+                                color = colors.textMuted, style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                 }
                 if (!groups.isNullOrEmpty()) item(key = "people") {

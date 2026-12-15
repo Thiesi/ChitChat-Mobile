@@ -376,7 +376,7 @@ private fun Form(reports: ReportViewModel, state: ReportState, sending: Boolean)
                 .selectable(selected = state.category == category, enabled = !sending, role = Role.RadioButton) { reports.choose(category) }
                 .testTag("report_category:${category.wire}"), verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = state.category == category, onClick = null, enabled = !sending)
-                Column(Modifier.padding(start = 12.dp)) {
+                Column(Modifier.padding(start = 12.dp).padding(vertical = 4.dp)) {
                     Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
                     Text(stringResource(help), style = MaterialTheme.typography.bodySmall, color = ChitChatTheme.colors.textMuted)
                 }

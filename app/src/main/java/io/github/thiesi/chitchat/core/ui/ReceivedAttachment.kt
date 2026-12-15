@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +53,6 @@ import io.github.thiesi.chitchat.core.media.AttachmentRef
 import io.github.thiesi.chitchat.core.media.ImageKey
 import io.github.thiesi.chitchat.core.media.ImagePanes
 import io.github.thiesi.chitchat.core.media.ImageState
-import io.github.thiesi.chitchat.core.media.attachmentExtension
 import io.github.thiesi.chitchat.core.media.attachmentFrameSize
 import io.github.thiesi.chitchat.core.media.attachmentSizeText
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
@@ -244,7 +242,7 @@ private fun ReceivedFileCard(attachment: MessageAttachment, direct: Boolean, mod
                 Column(Modifier.padding(start = 12.dp)) {
                     MiddleElidedName(name)
                     Text(listOfNotNull(type, size).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
-                        maxLines = 1)
+                        modifier = Modifier.testTag("attachment_card_facts"))
                 }
             }
             if (transfers != null) {

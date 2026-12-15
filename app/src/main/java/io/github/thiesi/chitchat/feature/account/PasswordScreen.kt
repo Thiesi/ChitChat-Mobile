@@ -1,6 +1,5 @@
 package io.github.thiesi.chitchat.feature.account
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,13 +64,8 @@ import io.github.thiesi.chitchat.feature.auth.resetProblem
 
 /** A settings row that opens a screen: a title and, when there's something to say, a muted line. */
 @Composable
-internal fun AccountRow(title: String, supporting: String?, tag: String, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onOpen).padding(vertical = 8.dp).testTag(tag),
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        supporting?.let { Text(it, color = ChitChatTheme.colors.textMuted) }
-    }
-}
+internal fun AccountRow(title: String, supporting: String?, tag: String, onOpen: () -> Unit) =
+    io.github.thiesi.chitchat.core.ui.OpenRow(title, tag, supporting = supporting, onOpen = onOpen)
 
 /**
  * Change password, or the [first] one of an account that has none (no current one to ask for). The fields live in composition memory only: never saved, cleared when the app leaves the screen,

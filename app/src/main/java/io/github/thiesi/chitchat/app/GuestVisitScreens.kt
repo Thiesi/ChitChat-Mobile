@@ -169,9 +169,7 @@ internal fun GuestYouScreen(session: SessionState, server: String?, onJoin: () -
                 Text(stringResource(R.string.guest_leave))
             }
         }
-        LanternTextButton(onClick = onAppearance, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("you_appearance")) {
-            Text(stringResource(R.string.appearance))
-        }
+        io.github.thiesi.chitchat.core.ui.OpenRow(stringResource(R.string.appearance), "you_appearance", onOpen = onAppearance)
         AboutSection(session, server, onLicences, onPolicy)
         PrivacyCard()
     }

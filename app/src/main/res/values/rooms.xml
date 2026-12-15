@@ -46,7 +46,7 @@
     <string name="rooms_join">Join room</string>
     <string name="rooms_leave">Leave room</string>
     <string name="rooms_leave_title">Leave this room?</string>
-    <string name="rooms_leave_warning">This removes your membership, not past messages. A private room may require a new invitation to rejoin.</string>
+    <string name="rooms_leave_warning">Your messages stay. You can join again later, but a private room may need a new invitation.</string>
     <!-- Room ownership transfer (P-217, presentation lead). -->
     <string name="rooms_owner_explanation">Owners can’t leave their room. Hand it to someone else first.</string>
     <string name="rooms_transfer_row">Transfer ownership…</string>

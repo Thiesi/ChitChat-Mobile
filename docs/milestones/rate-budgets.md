@@ -71,8 +71,8 @@ goes away is the session-wide reaction to these refusals: row 7, the P-25 gate, 
 
 - **Which policy a room send hits:** `isPrivatePingCommand` (phpTrim, then `/ping` or `/ping `) mirrors
   `src/Realtime/PingCommand.php:14–15` exactly. A bare `/ping` is that parse's 400, before any consume, unchanged.
-- **Guests:** a guest also consumes `guest_room_send` (`rooms/send.php:37`) for the same action. Guests are M7 and the app
-  has none, so there's no budget for it.
+- **Guests:** a guest's room message also consumes `guest_room_send` (`rooms/send.php:37`), always together with `room_send`.
+  Both refuse the same action, so either one's wait is `ROOM_SEND`'s: there's no budget of its own.
 - **Display:** `SessionState.rateWaits` mirrors each known deadline (written under the repository lock, memory only, gone
   with the state on any runtime replacement). `rateWaitMillis(budget, now)` also fences it to the generation and
   account. Screens read the same monotonic clock as the gate through `LocalMonotonicClock`, never wall time.
@@ -290,7 +290,7 @@ row 7 and the session-wide wait:
   session, already typed on their own forms (AuthScreen's `rate_limited`, ResetPasswordForm's wait line), never row 7.
 - `mfa/step-up-totp.php` (#436): `totp_verification_ip`, `totp_verification` and `mfa_assertion`, three policies
   (`TotpService.php:218–219`, `:178` at b2791a0), so its 429 keeps the session-wide path.
-- `guest_room_send`: guests are M7.
+- `guest_room_send`: counted under `ROOM_SEND` (above).
 - Since [Manage room](room-management.md), `ROOM_INVITE` (`room_invite`, `rooms/invite.php:23–26`) and
   `ROOM_INVITABLE_USER_SEARCH` (`room_invitable_user_search`, `admin/rooms/search-users.php:21–24`) have their own line.
 - Since [sign-in methods](sign-in-methods.md), `NATIVE_AUTH_START` (`native_auth_start`, `NativeAuthTransactions.php:60–61`) covers the

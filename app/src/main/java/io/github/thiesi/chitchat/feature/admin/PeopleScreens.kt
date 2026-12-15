@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
@@ -226,7 +225,7 @@ fun PersonScreen(model: PeopleViewModel, session: SessionState, id: Long, sheetO
             Pebble(name, id, size = 64.dp)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(name, style = MaterialTheme.typography.titleLarge)
-                person?.roles?.let(::highestRole)?.let { Text(stringResource(it), Modifier.testTag("person_role").background(colors.steward, CircleShape)
+                person?.roles?.let(::highestRole)?.let { Text(stringResource(it), Modifier.testTag("person_role").background(colors.steward, Lantern.wrappingButton)
                     .padding(horizontal = 10.dp, vertical = 2.dp), color = colors.onSteward, style = MaterialTheme.typography.labelMedium) }
             }
         }

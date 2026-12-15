@@ -82,7 +82,7 @@ class RestDialogPresentationTest {
         when (which) {
             "forget-server" -> ForgetServerDialog(onForget = {}, onCancel = {})
             "dm-discard" -> DirectDiscardDraftDialog(onDiscard = {}, onCancel = {})
-            "dm-block" -> DirectBlockDialog(blocked = false, onConfirm = {}, onCancel = {})
+            "dm-block" -> DirectBlockDialog("Marlene", blocked = false, onConfirm = {}, onCancel = {})
             "rooms-leave" -> RoomLeaveDialog(canLeave = true, onLeave = {}, onCancel = {})
         }
     }

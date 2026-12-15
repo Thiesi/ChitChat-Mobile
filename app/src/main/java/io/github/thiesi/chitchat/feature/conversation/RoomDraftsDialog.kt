@@ -51,7 +51,7 @@ fun RoomDraftsDialog(model: ConversationViewModel, session: SessionState, onOpen
                     }
                     TextButton(onClick = { model.discardDraft(draft) }, enabled = !state.sending,
                         modifier = Modifier.weight(1f).testTag("room_draft_discard:${draft.roomId}")) {
-                        Text(stringResource(R.string.room_draft_discard))
+                        io.github.thiesi.chitchat.core.ui.DestructiveLabel(stringResource(R.string.room_draft_discard), !state.sending)
                     }
                 }
             }

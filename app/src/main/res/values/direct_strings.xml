@@ -47,7 +47,9 @@
     <string name="dm_peer_missing">This person or conversation is no longer available.</string>
     <string name="dm_block">Block</string>
     <string name="dm_unblock">Unblock</string>
-    <string name="dm_block_help">Blocking stops direct messaging in both directions; it does not delete history or change room ignores. Unblock removes only your own block.</string>
+    <string name="dm_block_title">Block %1$s?</string>
+    <string name="dm_unblock_title">Unblock %1$s?</string>
+    <string name="dm_block_help">Blocking stops direct messages in both directions. Earlier messages stay, and who you ignore in rooms doesn’t change. Unblocking removes only your own block.</string>
     <string name="dm_block_unknown">We’re not sure the block change went through. Refresh before sending or changing it again.</string>
     <string name="dm_you_blocked">You blocked this person. You can still read what’s here.</string>
     <string name="dm_drafts">Drafts</string>
@@ -63,7 +65,8 @@
     <string name="dm_state_blocked">You blocked this person</string>
     <string name="dm_state_unavailable">Messaging unavailable</string>
     <string name="dm_discard_draft">Discard draft</string>
-    <string name="dm_discard_warning">Discard this in-memory draft and its local resend warning? This does not unsend anything. If delivery was unknown, check the conversation before retyping and sending the same text.</string>
+    <string name="dm_discard_title">Discard this draft?</string>
+    <string name="dm_discard_warning">This deletes what you wrote. It doesn’t unsend anything. If you’re not sure a message went out, look at the conversation before you send it again.</string>
     <string name="dm_draft_limit">You have 100 unsent drafts. Discard or send one under Direct to write a new one. Nothing was removed.</string>
     <string name="dm_outgoing_preview">You: %1$s</string>
     <string name="dm_compat">The app couldn’t read this server’s settings for direct messages. Everything else may still work.</string>
