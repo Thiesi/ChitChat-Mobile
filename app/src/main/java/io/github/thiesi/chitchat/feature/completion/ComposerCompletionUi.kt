@@ -83,6 +83,11 @@ internal class ComposerCompletion internal constructor(private val editor: Compl
         val edit=editor.snapshot()
         return model.choose(original,candidate,edit) { accept(it,edit,fromDetails) }
     }
+    /** A command picked from the list (room-commands.md): the field, which held only its start, becomes the word and a space. */
+    fun command(word: String): Boolean {
+        val edit=editor.snapshot(); val text="/$word "
+        return edit.text.startsWith("/") && accept(ComposerEdit(text,text.length),edit,false)
+    }
     fun retry(original: CompletionSelection, fromDetails: Boolean) {
         if (original===choice && canEdit(fromDetails) && canOffer()) model?.retry(original)
     }

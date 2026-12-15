@@ -11,8 +11,12 @@ private val mentionBeforeCaret = Regex("(?:^|[^A-Za-z0-9_.@-])@([A-Za-z0-9_.-]{0
 // ECMAScript whitespace: ASCII whitespace, Unicode separators and BOM; not NEL.
 private val nameBeforeCaret = Regex("(^|[\\s\\p{Z}\\uFEFF])(@?)([A-Za-z0-9][A-Za-z0-9_.-]*)\\z")
 
+/**
+ * The name being typed at the caret. A phone keyboard marks nearly every word it's still offering corrections for as
+ * composing, so that doesn't hide the suggestions; taking one replaces the word and ends the composition.
+ */
 fun mentionToken(edit: ComposerEdit): MentionToken? {
-    if (!edit.caret()) return null
+    if (edit.start != edit.end || edit.start !in 0..edit.text.length) return null
     val found = mentionBeforeCaret.find(edit.text.substring(0, edit.start)) ?: return null
     val prefix = found.groupValues[1]
     return MentionToken(edit.start - prefix.length - 1, edit.start, prefix)

@@ -84,7 +84,8 @@ class ProfileJourneyTest {
             val bottom=WindowInsets.ime.getBottom(LocalDensity.current); SideEffect { ime=bottom }
             Box(Modifier.fillMaxSize()) { androidx.compose.runtime.CompositionLocalProvider(io.github.thiesi.chitchat.feature.reports.LocalReports provides reports) {
                 TestChitChatApp(settings,auth,conversationModel=room,directInbox=inbox,directThread=thread,
-                notifications=notices,messageTargets=targets,profiles=model) } }
+                notifications=notices,messageTargets=targets,profiles=model,
+                directCommands=ViewModelProvider(activity,DirectCommandViewModel.factory(api.directs))[DirectCommandViewModel::class.java]) } }
         }
     }
     private fun text(id: Int)=InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
@@ -130,6 +131,43 @@ class ProfileJourneyTest {
         compose.onNodeWithTag("message_actions").assertDoesNotExist()
         compose.runOnIdle { assertEquals("Kept room draft",room.state.value.draft) }
         close()
+    }
+    private fun inThread(body: String) {
+        compose.waitUntil(5_000) { thread.state.value.let { it.peerId==8L && it.loaded && !it.busy && !it.stale } }
+        compose.runOnIdle { assertEquals(body,thread.state.value.draft); assertEquals("Opening it sends nothing",1,api.directs.sends) }
+    }
+    /** The way from someone in a room to writing to them directly. Their own card in their conversation doesn't offer it. */
+    @Test fun messageOpensThatPersonsConversationAndSendsNothing() {
+        enter(roomTarget=true); openRoom(); loaded()
+        compose.onNodeWithTag("profile_message").performScrollTo().assertHeightIsAtLeast(48.dp)
+            .assertTextContains(InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.profile_message,"Profile peer")).performNativeTap()
+        compose.onNodeWithTag("profile_dialog").assertDoesNotExist(); inThread("")
+        compose.runOnIdle { assertEquals("Kept room draft",room.state.value.draft) }
+        openDirect(); loaded(); compose.onNodeWithTag("profile_message").assertDoesNotExist(); close()
+    }
+    /** room-commands.md through the real app: the list, the help, a shrug, and a direct message that waits to be sent. */
+    @Test fun commandsWorkFromTheRoomAndADirectOneWaitsInItsConversation() {
+        enter(roomTarget=true)
+        fun send() { compose.onNodeWithTag("conversation_send").assertIsEnabled().performNativeTap() }
+        compose.runOnIdle { room.updateDraft("/") }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("command_choices").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("command:topic").assertDoesNotExist() // A member, not who looks after the room.
+        compose.onNodeWithTag("command:shrug").performScrollTo().assertHeightIsAtLeast(48.dp).performNativeTap()
+        compose.runOnIdle { assertEquals("/shrug ",room.state.value.draft) }
+        compose.onNodeWithTag("command_choices").assertDoesNotExist(); send()
+        compose.waitUntil(5_000) { api.rooms.sends==1 && !room.state.value.busy }
+        assertEquals("\u00AF\\_(\u30C4)_/\u00AF",api.rooms.sent.single().second)
+        compose.runOnIdle { room.updateDraft("/help") }; send()
+        compose.onNodeWithTag("command_help").assertIsDisplayed(); compose.onNodeWithTag("sheet_close").performNativeTap()
+        compose.onNodeWithTag("command_help").assertDoesNotExist()
+        compose.runOnIdle { assertEquals("",room.state.value.draft); room.updateDraft("/dm Nobody hi") }; send()
+        val nobody=InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.command_direct_nobody,"Nobody")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText(nobody)).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { api.directs.found=listOf(io.github.thiesi.chitchat.core.conversation.MessagePerson(8,"Peer"))
+            room.updateDraft("/dm peer Just for you") }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText(nobody)).fetchSemanticsNodes().isEmpty() }
+        send(); inThread("Just for you")
+        compose.runOnIdle { assertEquals("",room.state.value.draft); assertEquals("Only the shrug went to the room",1,api.rooms.sends) }
     }
     private fun openDirect() {
         compose.onNodeWithContentDescription(text(R.string.dm_details)).assertIsDisplayed().performNativeTap()

@@ -63,14 +63,23 @@ class ComposerCompletionUiTest {
         bridge().input(editor.value);advanceTimeBy(1000);runCurrent()
         assertEquals(before,api.requests.size);assertSame(choice,original());assertEquals(0,writes);assertEquals(0,typingInputs)
     }
-    @Test fun activeImeCompositionSurvivesTheBridgeWithoutMentionRequestsUntilCommit()=runTest(dispatcher) {
+    /** What a phone keyboard does for every letter: the word stays composing, and the suggestions are there all the same. */
+    @Test fun aWordBeingComposedIsKeptAsItIsAndOffersItsSuggestions()=runTest(dispatcher) {
         runCurrent();val value=TextFieldValue("@An",TextRange(3),TextRange(0,3));bridge().input(value)
         advanceTimeBy(500);runCurrent()
         assertEquals(value,editor.value);assertEquals("@An",body);assertEquals(1,writes);assertEquals(1,typingInputs)
-        assertNull(model.state.value.selection);assertTrue(api.requests.none { it.limit==8 })
+        assertEquals("An",original().token.prefix);assertEquals(1,api.requests.count { it.limit==8 })
         assertFalse(bridge().tab());assertFalse(bridge().traverseTab());assertEquals(0,traversals)
-        bridge().input(TextFieldValue("@An",TextRange(3)));advanceTimeBy(150);runCurrent()
-        assertEquals("An",original().token.prefix);assertEquals(1,writes);assertEquals(1,typingInputs)
+        val person=model.state.value.candidates.first { it.username=="Ann" }
+        assertTrue(bridge().choose(original(),person,false))
+        assertEquals("@Ann ",body);assertNull(editor.value.composition);assertEquals(TextRange(5),editor.value.selection)
+        assertEquals(2,writes);assertEquals(2,typingInputs)
+    }
+    @Test fun aCommandFromTheListReplacesOnlyItsOwnStart()=runTest(dispatcher) {
+        body="/sh";editor.value=TextFieldValue("/sh",TextRange(3),TextRange(1,3))
+        assertTrue(bridge().command("shrug"));assertEquals("/shrug ",body);assertEquals(TextRange(7),editor.value.selection)
+        body="Hello";editor.value=TextFieldValue("Hello",TextRange(5))
+        assertFalse(bridge().command("shrug"));assertEquals("Hello",body)
     }
     @Test fun aDetailsCallbackCannotEditOrDismissASuccessorDetailsWindow()=runTest(dispatcher) {
         offer();details=Any();val old=bridge();val choice=original();val candidate=model.state.value.candidates.first()

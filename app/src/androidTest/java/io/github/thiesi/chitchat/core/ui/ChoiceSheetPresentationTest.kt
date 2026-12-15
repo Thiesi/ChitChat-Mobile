@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -142,7 +144,7 @@ class ChoiceSheetPresentationTest {
             show(scale, dark) { ComposerReplyOptions("Replying to Maya", "Are you coming to the kitchen later?", true, {}, {}, {}) }
             capture("$prefix-reply")
             show(scale, dark) { ProfileDialog(ProfileState(snapshot = ProfileSnapshot(BasicProfile(8, "Maya", "2025-03-14T10:00:00+00:00", "Moderator",
-                false, false, null, false), 42, false)), canRefresh = true, onRefresh = {}, onClose = {}, onReport = {}) }
+                false, false, null, false), 42, false)), canRefresh = true, onRefresh = {}, onClose = {}, onReport = {}, onMessage = {}) }
             capture("$prefix-profile")
 
             val rooms = RoomsViewModel(Rooms())
@@ -161,6 +163,18 @@ class ChoiceSheetPresentationTest {
             details(R.string.conversation_details, "conversation_details_sheet"); capture("$prefix-details-room")
             for (tag in listOf("conversation_details_refresh", "conversation_details_pings"))
                 compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(52.dp)
+            compose.onNodeWithTag("conversation_details_help").performScrollTo().assertHeightIsAtLeast(52.dp).performClick()
+            compose.onNodeWithTag("conversation_details_sheet").assertDoesNotExist()
+            capture("$prefix-help")
+            compose.onNodeWithText(text(R.string.format_links)).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("sheet_close").performClick()
+            // The list stands above the field; with large text there's no room for it, and Details has the same help.
+            compose.runOnIdle { room.updateDraft("/") }
+            if (scale == 1f) {
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("command:me").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("command:me").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+                capture("$prefix-commands", compose.onRoot())
+            } else compose.onNodeWithTag("command_choices").assertDoesNotExist()
             compose.runOnIdle { room.cancel() }
             val direct = DirectThreadViewModel(ReceivedDirects(ReceivedFiles.session()).apply { rows = listOf(dm(3, BODY, null)) })
             show(scale, dark) { DirectThreadScreen(direct, 8, {}) }
@@ -214,14 +228,14 @@ class ChoiceSheetPresentationTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag(sheet).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    private fun capture(name: String) {
+    private fun capture(name: String, node: SemanticsNodeInteraction = compose.onNode(isDialog())) {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { java.io.File(it) }
             ?: checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
         val folder = java.io.File(output, "ccm-you-presentation")
         assertTrue(folder.isDirectory || folder.mkdirs())
-        val bitmap = compose.onNode(isDialog()).captureToImage().asAndroidBitmap()
+        val bitmap = node.captureToImage().asAndroidBitmap()
         try {
             java.io.File(folder, "$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         } finally { bitmap.recycle() }

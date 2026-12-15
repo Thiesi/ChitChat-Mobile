@@ -57,6 +57,20 @@ class ManageRoomViewModelTest {
         assertEquals(reads, fake.reads)
     }
 
+    /** `/topic` (room-commands.md): fills in the form, keeps the rest of it, and leaves saving to the person. */
+    @Test fun aSuggestedInfoLineWaitsInTheFormUntilItIsSaved() = runTest(dispatcher) {
+        val model = ManageRoomViewModel(fake); advanceUntilIdle()
+        model.suggestInfo(42, "Tea at five"); model.open(42); advanceUntilIdle()
+        assertEquals("Tea at five", model.state.value.form!!.info); assertTrue(fake.sent.isEmpty())
+        // Reading the room again doesn't bring back a suggestion that was already edited away.
+        model.discardEdits(); model.load(); advanceUntilIdle(); assertNull(model.state.value.form)
+        // Already open, with something else changed: both stay.
+        model.edit(RoomForm.of(model.state.value.snapshot!!.room).copy(name = "Kitchen")); model.suggestInfo(42, "Tea at six")
+        assertEquals("Kitchen", model.state.value.form!!.name); assertEquals("Tea at six", model.state.value.form!!.info)
+        model.suggestInfo(42, "Never shown"); model.leave(); model.open(42); advanceUntilIdle()
+        assertNull("Leaving forgets it", model.state.value.form); assertTrue(fake.sent.isEmpty())
+    }
+
     @Test fun aLostAnswerIsReadOnceAndNeverSentAgain() = runTest(dispatcher) {
         val model = opened()
         // It went through after all.

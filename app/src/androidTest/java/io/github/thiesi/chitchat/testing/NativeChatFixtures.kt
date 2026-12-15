@@ -182,6 +182,8 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         var firstRead = 100
         var sends = 0
         var sendFailure: ApiFailure? = null
+        /** Who a search finds, whatever was typed. */
+        @Volatile var found = emptyList<MessagePerson>()
         val sent = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, String, Long?>>()
         var sendGate: CompletableDeferred<Unit>? = null
         /** Holds every history and window read (a check reads the window once it is loaded) until completed. */
@@ -238,7 +240,7 @@ internal class NativeChatFixtures(val sessions: TestSessions) {
         var searchFailure: ApiFailure? = null
         override suspend fun search(prefix: String, limit: Int): List<MessagePerson> {
             searchFailure?.let { throw it }
-            return emptyList()
+            return found
         }
         override suspend fun send(peerId: Long, body: String, replyId: Long?): Long {
             sends++; sent += Triple(peerId, body, replyId)

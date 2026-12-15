@@ -112,6 +112,8 @@ class ManageRoomViewModel(private val operations: RoomManagementOperations) : Vi
     private var visit = 0L
     private var reading: Job? = null
     private var search: Job? = null
+    /** `/topic`'s text, until the room has been read and the form can hold it. */
+    private var suggestedInfo: String? = null
 
     init {
         viewModelScope.launch {
@@ -124,6 +126,21 @@ class ManageRoomViewModel(private val operations: RoomManagementOperations) : Vi
         if (roomId <= 0 || identity == null) return
         if (mutable.value.roomId != roomId) { clear(); mutable.value = ManageRoomUi(roomId = roomId) }
         load()
+    }
+
+    /** `/topic` (room-commands.md): the settings open with this info line filled in. Nothing is sent before Save. */
+    fun suggestInfo(roomId: Long, info: String) {
+        if (roomId <= 0 || identity == null) return
+        if (mutable.value.roomId != roomId) { clear(); mutable.value = ManageRoomUi(roomId = roomId) }
+        suggestedInfo = info
+        applySuggestion()
+    }
+    private fun applySuggestion() {
+        val info = suggestedInfo ?: return
+        val room = mutable.value.snapshot?.room ?: return
+        if (mutable.value.working is RoomChange.Settings) return
+        suggestedInfo = null
+        edit((mutable.value.form ?: RoomForm.of(room)).copy(info = info))
     }
 
     /** Opening, returning, Try again, and Check after a lost answer: one GET. */
@@ -161,6 +178,7 @@ class ManageRoomViewModel(private val operations: RoomManagementOperations) : Vi
         val saved = outcome?.result == ChangeResult.DONE && open?.change is RoomChange.Settings
         val form = mutable.value.form?.takeIf { !saved && it != RoomForm.of(fresh.room) }
         mutable.value = mutable.value.copy(snapshot = fresh, loadError = null, outcome = outcome, form = form)
+        applySuggestion()
     }
 
     fun edit(form: RoomForm) {
@@ -270,7 +288,7 @@ class ManageRoomViewModel(private val operations: RoomManagementOperations) : Vi
         }
     }
 
-    private fun clear() { visit++; reading?.cancel(); search?.cancel(); mutable.value = ManageRoomUi() }
+    private fun clear() { visit++; suggestedInfo = null; reading?.cancel(); search?.cancel(); mutable.value = ManageRoomUi() }
 
     companion object {
         fun factory(operations: RoomManagementOperations): ViewModelProvider.Factory = viewModelFactory {
