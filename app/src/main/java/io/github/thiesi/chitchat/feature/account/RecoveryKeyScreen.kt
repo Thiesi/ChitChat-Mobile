@@ -59,7 +59,7 @@ import java.time.OffsetDateTime
 import java.util.Locale
 
 /** The key's date in the medium style, from the server's ISO or SQL-style timestamp; null when it can't be read. */
-internal fun recoveryKeyDate(createdAt: String?, locale: Locale = Locale.getDefault(Locale.Category.FORMAT)): String? = createdAt?.let { raw ->
+internal fun recoveryKeyDate(createdAt: String?, locale: Locale): String? = createdAt?.let { raw ->
     runCatching { noBreakDate(OffsetDateTime.parse(raw), locale) }.getOrNull()
         ?: runCatching { noBreakDate(LocalDateTime.parse(raw.replace(' ', 'T')), locale) }.getOrNull()
         ?: runCatching { noBreakDate(LocalDate.parse(raw.take(10)), locale) }.getOrNull()
