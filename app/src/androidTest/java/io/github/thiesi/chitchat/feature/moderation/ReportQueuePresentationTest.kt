@@ -85,6 +85,17 @@ class ReportQueuePresentationTest {
         compose.onNodeWithTag("report_queue").performScrollToNode(hasTestTag("report_case:8"))
         compose.onNodeWithTag("report_case:8").assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertEquals(8L, opened) }
+        // Someone else claims a report while the list stays open: only Refresh shows it, and it reads once.
+        val reads = server.reads
+        server.claimElsewhere(9)
+        compose.runOnIdle { assertEquals(CaseStatus.OPEN, model.state.value.cases?.first { it.id == 9L }?.status) }
+        node("queue_refresh").assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitUntil(5_000) { !model.state.value.loading }
+        compose.runOnIdle {
+            assertEquals(reads + 1, server.reads)
+            assertEquals(CaseStatus.IN_REVIEW, model.state.value.cases?.first { it.id == 9L }?.status)
+        }
+        server.forget(9)
     }
 
     private fun message(prefix: String, scale: Float, dark: Boolean, server: Server) {
@@ -208,8 +219,12 @@ class ReportQueuePresentationTest {
             return ReportCaseDetail(case, reports, "FreeCoins".takeIf { case.about == CaseSubject.PERSON }, false, case.about == CaseSubject.PERSON, null,
                 CasePerson(7, "Viewer").takeIf { case.status.closed })
         }
-        override suspend fun cases(expected: SessionState, filter: CaseFilter, before: Long?, limit: Int) = CasePage(listOf(9L, 8L, 7L).map(::fixture), null,
-            filter.personId?.let { mapOf(CaseStatus.OPEN to 2, CaseStatus.IN_REVIEW to 0, CaseStatus.RESOLVED to 1, CaseStatus.DISMISSED to 3) })
+        @Volatile var reads = 0
+        fun claimElsewhere(id: Long) = change(id, CaseStatus.IN_REVIEW, CasePerson(21, "Mara"), null)
+        fun forget(id: Long) { changed.remove(id) }
+        override suspend fun cases(expected: SessionState, filter: CaseFilter, before: Long?, limit: Int): CasePage { reads++
+            return CasePage(listOf(9L, 8L, 7L).map(::fixture), null,
+                filter.personId?.let { mapOf(CaseStatus.OPEN to 2, CaseStatus.IN_REVIEW to 0, CaseStatus.RESOLVED to 1, CaseStatus.DISMISSED to 3) }) }
         override suspend fun case(expected: SessionState, id: Long): ReportCaseDetail { if (lost) throw ApiFailure(FailureKind.NETWORK); return detail(id) }
         override suspend fun message(expected: SessionState, case: ReportCase) = message
         override suspend fun removeMessage(expected: SessionState, case: ReportCase) { sent += "remove ${case.id}"; message = ReportedMessageState.GONE }
