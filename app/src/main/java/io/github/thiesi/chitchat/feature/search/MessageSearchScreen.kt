@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,14 +46,14 @@ private fun privacyReady(scope: MessageSearchScope, session: SessionState) =
     scope == MessageSearchScope.ROOMS || runCatching { validatedDirectPrivacy(session.privacy) }.isSuccess
 
 @Composable
-private fun SearchLifecycle(model: MessageSearchViewModel, expected: SessionState, id: String, isCurrentEntry: () -> Boolean) {
+private fun SearchLifecycle(model: MessageSearchViewModel, expected: SessionState, id: String, roomId: Long?, isCurrentEntry: () -> Boolean) {
     val activity = LocalActivity.current
     val value by model.state.collectAsStateWithLifecycle()
     val entry = value.entry?.takeIf { it.navigationEntryId == id && it.matches(expected) }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { if (isCurrentEntry()) model.open(expected, id) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { if (isCurrentEntry()) model.open(expected, id, roomId) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) entry?.let(model::background) }
     LaunchedEffect(id, expected.server, expected.generation, expected.user?.id, expected.user?.sessionVersion, expected.phase) {
-        if (isCurrentEntry()) model.open(expected, id)
+        if (isCurrentEntry()) model.open(expected, id, roomId)
     }
     DisposableEffect(model, entry, id) { onDispose {
         if (activity?.isChangingConfigurations != true) entry?.let(model::close)
@@ -63,8 +64,10 @@ private fun SearchLifecycle(model: MessageSearchViewModel, expected: SessionStat
 internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: SessionState, navigationEntryId: String,
     refreshSession: () -> Unit,
     onOpen: ((MessageSearchEntry, MessageSearchResults, MessageSearchHit) -> Unit)? = null,
+    /** Opened from this room's details: only it is searched until the person says otherwise. */
+    roomId: Long? = null, roomName: (Long) -> String? = { null },
     isCurrentEntry: () -> Boolean) {
-    SearchLifecycle(model, expected, navigationEntryId, isCurrentEntry)
+    SearchLifecycle(model, expected, navigationEntryId, roomId, isCurrentEntry)
     val observed by model.state.collectAsStateWithLifecycle()
     val entry = observed.entry?.takeIf { it.navigationEntryId == navigationEntryId && it.matches(expected) }
     if (entry == null) CircularProgressIndicator()
@@ -122,7 +125,14 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
                     })
             }
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MessageSearchScope.entries.forEach { scope -> key(scope) {
+                val room = value.roomId
+                if (room != null) {
+                    val everywhere = stringResource(R.string.message_search_everywhere)
+                    InputChip(selected = true, onClick = { if (isCurrentEntry()) model.everywhere(entry) },
+                        label = { Text(placeName(MessageSearchScope.ROOMS, room, roomName), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingIcon = { Icon(painterResource(R.drawable.ic_close), contentDescription = null, Modifier.size(18.dp)) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_room").semantics { onClick(everywhere, null) })
+                } else MessageSearchScope.entries.forEach { scope -> key(scope) {
                     FilterChip(selected = value.scope == scope, onClick = {
                         if (isCurrentEntry()) model.scope(entry, scope)
                     }, label = { Text(scopeName(scope)) }, modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_scope_${scope.name}"))
@@ -155,14 +165,16 @@ internal fun MessageSearchScreen(model: MessageSearchViewModel, expected: Sessio
                         value.error?.let(::searchErrorRes)?.let { InlineError(stringResource(it)) }
                         val failed = value.failedAttempt
                         if (failed != null) key(failed) {
-                            Text(stringResource(R.string.message_search_results_for, failed.request.query, scopeName(failed.request.scope)),
+                            Text(stringResource(R.string.message_search_results_for, failed.request.query,
+                                placeName(failed.request.scope, failed.request.roomId, roomName)),
                                 maxLines = 3, overflow = TextOverflow.Ellipsis)
                             TextButton(onClick = { if (permitted(failed.request.scope)) model.retry(failed) },
                                 enabled = ready && !value.busy && privacyReady(failed.request.scope, expected) && !value.inputTooLong,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("message_search_retry")) { Text(stringResource(R.string.retry)) }
                         }
                         if (visible != null) {
-                            Text(stringResource(R.string.message_search_results_for, visible.attempt.request.query, scopeName(visible.attempt.request.scope)),
+                            Text(stringResource(R.string.message_search_results_for, visible.attempt.request.query,
+                                placeName(visible.attempt.request.scope, visible.attempt.request.roomId, roomName)),
                                 maxLines = 3, overflow = TextOverflow.Ellipsis)
                             if (visible.attempt.request.scope != MessageSearchScope.ROOMS && privacy != null)
                                 Text(stringResource(R.string.dm_privacy_short, privacy.direct.retention), style = MaterialTheme.typography.bodySmall)
@@ -213,6 +225,11 @@ private fun SearchResultRow(row: MessageSearchHit, time: String, enabled: Boolea
     }
 }
 
+/** "In {room}" for a search of one room, else the scope's name. */
+@Composable private fun placeName(scope: MessageSearchScope, roomId: Long?, roomName: (Long) -> String?): String =
+    if (roomId == null) scopeName(scope)
+    else roomName(roomId)?.let { stringResource(R.string.message_search_in_room, it) } ?: stringResource(R.string.message_search_in_this_room)
+
 @Composable private fun scopeName(scope: MessageSearchScope) = stringResource(when (scope) {
     MessageSearchScope.ALL -> R.string.message_search_all
     MessageSearchScope.ROOMS -> R.string.message_search_rooms
@@ -230,6 +247,7 @@ internal fun searchErrorRes(failure: ApiFailure): Int? = when {
     failure.code == LocalRefusal.SESSION_NOT_READY -> R.string.session_not_ready_plain
     failure.status == 400 -> R.string.message_search_validation
     failure.status == 429 -> R.string.message_search_rate
+    failure.status == 404 && failure.code == MessageSearchViewModel.ROOM_GONE -> R.string.message_search_room_gone
     failure.status in setOf(403, 404) && failure.code != "csrf_failed" -> R.string.message_search_access_lost
     failure.kind == FailureKind.INCOMPATIBLE -> R.string.message_search_incompatible
     else -> R.string.message_search_error

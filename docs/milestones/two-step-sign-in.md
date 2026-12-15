@@ -44,8 +44,8 @@ possibly lost, with the advice to make new ones.
 - Remove shows only where the server allows it (an authenticator needs a usable passkey beside it; the last passkey needs a
   working authenticator). `409 last_mfa_method` and `last_passkey` say so and read the status again.
 - **Turn off** ends every sign-in, this one included, and answers with a new one, so it runs through the password change's
-  exchange (`SessionRepository.renewSignIn`, [account sign-in](account-sign-in.md)). Its dialog says when this phone's
-  notifications turn off and unsent messages are cleared. A lost answer never touches what the app says about the password.
+  exchange (`SessionRepository.renewSignIn`, [account sign-in](account-sign-in.md)). Its dialog says when unsent messages are
+  cleared, and that this phone's notifications [come back by themselves](M6b-push-registration.md#after-a-sign-in-that-ended-by-itself-437). A lost answer never touches what the app says about the password.
 
 ## Passkeys
 

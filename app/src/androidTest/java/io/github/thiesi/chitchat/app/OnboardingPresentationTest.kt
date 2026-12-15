@@ -1,7 +1,12 @@
 package io.github.thiesi.chitchat.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
@@ -19,9 +24,15 @@ import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.network.InstallationAbout
+import io.github.thiesi.chitchat.core.network.Lockdown
+import io.github.thiesi.chitchat.core.server.AddressResult
 import io.github.thiesi.chitchat.core.server.ServerAddress
+import io.github.thiesi.chitchat.core.session.PublicSession
 import io.github.thiesi.chitchat.core.session.SessionPhase
+import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.settings.*
+import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.feature.account.TestChitChatApp
 import io.github.thiesi.chitchat.feature.auth.AuthViewModel
 import io.github.thiesi.chitchat.feature.auth.TestSessions
@@ -93,6 +104,30 @@ class OnboardingPresentationTest {
                     compose.onNodeWithTag("onboarding_continue").performScrollTo().assertIsDisplayed()
                     capture("onboarding-$label-$name-failure")
                 }
+            }
+        }
+    }
+
+    /** The installation's own words stand below the choices, whole, also at 200%. */
+    @Test fun theInstallationsOwnWordsAreShownBelowTheChoices() {
+        for ((name, dark, fontScale) in listOf(Triple("light-default", false, 1f), Triple("dark-default", true, 1f), Triple("light-font200", false, 2f))) {
+            FontScaleTestActivity.requestedFontScale = fontScale
+            val words = listOf("A place for people who build and repair old radios.\nNew here? Say hello in the Workshop.",
+                "We keep messages for a year. Questions? Ask one of the moderators.")
+            val session = SessionState(server = (ServerAddress.parse("https://chat.example.test") as AddressResult.Valid).address,
+                phase = SessionPhase.ANONYMOUS, generation = 1, installationName = "Radio Workshop",
+                public = PublicSession(true, emptyList(), Lockdown(false), about = InstallationAbout(words, "en")))
+            ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
+                scenario.onActivity { activity -> activity.showContent { ChitChatTheme(dark = dark) {
+                    Surface(Modifier.fillMaxSize().testTag("onboarding_host")) { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        ServerFound(session, session.server?.value, onChoose = {}, onOtherServer = {})
+                    } }
+                } } }
+                compose.onNodeWithTag("onboarding_about").performScrollTo()
+                capture("onboarding-$name-about")
+                words.forEach { compose.onNodeWithText(it).assertExists() }
+                val choice = compose.onNodeWithTag("onboarding_other_server").fetchSemanticsNode().positionInRoot.y
+                assertTrue("Below the choices ($name)", compose.onNodeWithTag("onboarding_about").fetchSemanticsNode().positionInRoot.y > choice)
             }
         }
     }

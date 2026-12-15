@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.feature.search
 
 import androidx.lifecycle.ViewModelStore
+import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.network.*
 import io.github.thiesi.chitchat.core.search.*
 import io.github.thiesi.chitchat.core.server.AddressResult
@@ -202,6 +203,39 @@ class MessageSearchViewModelTest {
         assertEquals(429, model.state.value.error?.status)
     }
 
+    @Test fun aSearchOpenedFromARoomAsksOnlyThereUntilThePersonSaysEverywhere() = runTest(dispatcher) {
+        val entry = checkNotNull(model.open(operations.session.value, "entry", 42))
+        assertEquals(42L, model.state.value.roomId); assertEquals(MessageSearchScope.ROOMS, model.state.value.scope)
+        model.scope(entry, MessageSearchScope.DIRECT)
+        assertEquals("The room stands in for the scopes", MessageSearchScope.ROOMS, model.state.value.scope)
+        search(entry); runCurrent()
+        model.next(entry, results()); runCurrent()
+        assertEquals(listOf(42L, 42L), operations.calls.map { it.second.roomId })
+        assertTrue(operations.calls.all { it.second.scope == MessageSearchScope.ROOMS })
+        model.everywhere(entry); runCurrent()
+        assertEquals("Nothing is sent by itself", 2, operations.calls.size)
+        assertNull(model.state.value.roomId); assertEquals("original query", model.state.value.query)
+        assertEquals("What's shown still says where it was found", 42L, results().attempt.request.roomId)
+        model.search(entry); runCurrent()
+        assertNull(operations.calls.last().second.roomId); assertEquals(MessageSearchScope.ALL, operations.calls.last().second.scope)
+    }
+    @Test fun theRoomStaysAcrossTheBackgroundAndAnotherEntryStartsWithoutIt() = runTest(dispatcher) {
+        val entry = checkNotNull(model.open(operations.session.value, "entry", 42)); model.query(entry, "private draft")
+        model.background(entry)
+        assertEquals(42L, model.state.value.roomId); assertEquals("", model.state.value.query)
+        assertSame(entry, model.open(operations.session.value, "entry", 42))
+        model.close(entry); assertNull(model.state.value.roomId)
+        open("other"); assertNull(model.state.value.roomId); assertEquals(MessageSearchScope.ALL, model.state.value.scope)
+    }
+    @Test fun aRoomThatsGoneEndsItsSearchAndKeepsTheQuery() = runTest(dispatcher) {
+        val entry = checkNotNull(model.open(operations.session.value, "entry", 42))
+        operations.failure = ApiFailure(FailureKind.HTTP, 404, "room_not_found"); search(entry); runCurrent()
+        val value = model.state.value
+        assertNull(value.roomId); assertEquals(MessageSearchScope.ALL, value.scope); assertEquals("original query", value.query)
+        assertNull("Trying the same room again can't help", value.failedAttempt)
+        assertEquals(R.string.message_search_room_gone, searchErrorRes(checkNotNull(value.error)))
+        assertEquals(1, operations.calls.size)
+    }
     @Test fun editingAfterFailureRetiresTheOldRetryChoice() = runTest(dispatcher) {
         operations.failure = ApiFailure(FailureKind.HTTP, 400, "validation_error")
         val entry = open(); val failed = search(entry); runCurrent()

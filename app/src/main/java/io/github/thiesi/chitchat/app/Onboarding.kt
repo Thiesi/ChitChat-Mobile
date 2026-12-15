@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.dp
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.network.ApiFailure
@@ -129,6 +131,16 @@ internal fun stepTwoNotice(failure: ApiFailure): Int = when {
     else -> R.string.onboarding_not_answering
 }
 
+/** The installation's own words, below the choices as on the website: plain text, read aloud in its language. */
+@Composable
+private fun AboutInstallation(about: io.github.thiesi.chitchat.core.network.InstallationAbout, name: String) {
+    val language = about.language?.let { SpanStyle(localeList = LocaleList(it)) } ?: SpanStyle()
+    Column(Modifier.testTag("onboarding_about"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.onboarding_about, name), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        about.paragraphs.forEach { Text(AnnotatedString(it, language)) }
+    }
+}
+
 /**
  * Step 3, after a successful anonymous bootstrap (P-52). The name (when the server reports one) with the host always
  * visible, the choices, the privacy line and the P-221 footer. An outdated server shows O1's notice instead of the
@@ -192,6 +204,7 @@ internal fun ServerFound(session: SessionState, server: String?, onChoose: (Auth
                 Text(stringResource(R.string.server_update_other_server))
             }
         }
+        public?.about?.let { AboutInstallation(it, session.installationName ?: breakableHost(host)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = ChitChatTheme.colors.textMuted)
             Text(stringResource(R.string.onboarding_privacy_line), color = ChitChatTheme.colors.textMuted)
