@@ -281,7 +281,7 @@ class RealtimeCoordinator(
                                 }
                                 is RealtimeSignal.Event -> accept(signal.value, expected.user)
                                 is RealtimeSignal.Skipped -> skip(signal.position)
-                                RealtimeSignal.SessionInvalidated -> Unit // The shared session repository invalidates authentication.
+                                RealtimeSignal.SessionInvalidated, RealtimeSignal.SignedOutElsewhere -> Unit // The shared session repository invalidates authentication.
                             }
                         } }
                     }

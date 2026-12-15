@@ -125,7 +125,7 @@ class OnboardingJourneyTest {
         compose.onNodeWithTag("onboarding_sign_in").assertExists(); compose.onNodeWithText("Username").assertDoesNotExist()
         sessions.nextConnect = { it.copy(phase = SessionPhase.INVALIDATED, error = ApiFailure(FailureKind.TIMEOUT)) }
         compose.runOnIdle { auth.reconnect() }
-        compose.onNodeWithText(text(R.string.session_not_available)).assertExists()
+        compose.onNodeWithText(text(R.string.session_unreachable)).assertExists()
         compose.onNodeWithTag("onboarding_server_input").assertDoesNotExist()
     }
 

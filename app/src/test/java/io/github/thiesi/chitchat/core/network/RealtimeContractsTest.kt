@@ -44,7 +44,9 @@ class RealtimeContractsTest {
     }
     /** #431: removing this phone under signed-in sessions sends session_revoked (v3.22.1); any reason ends the session. */
     @Test fun everyUnnumberedForcedLogoutEndsTheSessionWhateverItsReason() {
-        for (data in listOf("""{"reason":"session_revoked"}""", "{}", """{"reason":42}""", """{"reason":"future_reason"}"""))
+        for (id in listOf(null, "41")) assertSame(RealtimeSignal.SignedOutElsewhere,
+            decodeRealtimeSignal(id, "forced_logout", """{"reason":"session_revoked"}"""))
+        for (data in listOf("{}", """{"reason":42}""", """{"reason":"future_reason"}"""))
             for (id in listOf(null, "41")) assertSame(data, RealtimeSignal.SessionInvalidated, decodeRealtimeSignal(id, "forced_logout", data))
         assertTrue("A numbered one is still the persistent event", event(envelope(type = "forced_logout"), type = "forced_logout")
             .invalidatesSession(3))

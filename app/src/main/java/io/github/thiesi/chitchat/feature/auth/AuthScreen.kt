@@ -49,6 +49,7 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.network.ApiFailure
 import io.github.thiesi.chitchat.core.network.FailureKind
+import io.github.thiesi.chitchat.core.network.SESSION_REVOKED
 import io.github.thiesi.chitchat.core.network.isTotpUnavailable
 import io.github.thiesi.chitchat.core.session.SessionPhase
 import io.github.thiesi.chitchat.core.session.SessionState
@@ -206,7 +207,9 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
             }
             SessionPhase.GUEST -> Unit // The visit's own screens are in the shell.
             SessionPhase.INVALIDATED -> {
-                Text(stringResource(R.string.session_not_available), style = MaterialTheme.typography.titleLarge)
+                // Nothing is lost when only the server couldn't be asked: the saved sign-in is still here.
+                Text(stringResource(if (state.serverUnreachable()) R.string.session_unreachable else R.string.session_not_available),
+                    style = MaterialTheme.typography.titleLarge)
                 // A deletion refused after the session ended for another reason (PL, D2): a caption under the title.
                 io.github.thiesi.chitchat.feature.account.EndedRefusalCaption(state.closure)
                 PasswordUnconfirmed(state)
@@ -214,8 +217,12 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
                 // will really happen (the trigger's own predicate); an attempt leaves this page, so it shows no text then.
                 if (state.retriesAutomatically()) Text(stringResource(R.string.session_retry_automatic),
                     Modifier.testTag("session_retry_automatic"), color = io.github.thiesi.chitchat.core.theme.ChitChatTheme.colors.textMuted)
-                PrimaryButton(onClick = model::reconnect, enabled = !waiting) { Text(stringResource(R.string.reconnect)) }
-                TextButton(onClick = model::signOut) { Text(stringResource(R.string.clear_local_session)) }
+                // A sign-in the server ended is already forgotten here, so the one thing left is signing in again.
+                val ended = !state.storageWarning && state.error?.let { it.kind == FailureKind.EXPIRED || it.status == 401 } == true
+                PrimaryButton(onClick = model::reconnect, enabled = !waiting) {
+                    Text(stringResource(if (ended) R.string.back_to_sign_in else R.string.reconnect))
+                }
+                if (!ended) TextButton(onClick = model::signOut) { Text(stringResource(R.string.clear_local_session)) }
             }
             SessionPhase.SIGNED_OUT -> {
                 Text(stringResource(if (state.storageWarning) R.string.sign_out_needs_attention else R.string.signed_out), style = MaterialTheme.typography.titleLarge)
@@ -433,6 +440,7 @@ internal fun authErrorText(failure: ApiFailure, phase: SessionPhase, refreshRequ
     failure.kind == FailureKind.TLS -> R.string.tls_error
     failure.kind == FailureKind.REDIRECT -> R.string.redirect_error
     failure.kind == FailureKind.INCOMPATIBLE -> R.string.incompatible_server
+    failure.code == SESSION_REVOKED -> R.string.session_revoked
     failure.kind == FailureKind.EXPIRED -> R.string.session_expired
     // #426: a dropped sign-in, registration or reset still needs a refresh first (those rotate the session); a dropped
     // session read or anti-bot check doesn't.

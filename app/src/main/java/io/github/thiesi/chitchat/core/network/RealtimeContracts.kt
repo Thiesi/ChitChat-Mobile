@@ -37,8 +37,9 @@ internal fun decodeRealtimeSignal(id: String?, type: String?, data: String): Rea
     // EventSource carries lastId into unnumbered frames. Inspect the control shape FIRST,
     // including after an ordinary numbered event, not only when callback id == null.
     // #431: every unnumbered forced_logout ends the session, whatever its reason (session_invalidated, the v3.22.1
-    // server's session_revoked, none, or a future one). The reason is never shown or kept.
-    if (type == "forced_logout" && "id" !in root) return RealtimeSignal.SessionInvalidated
+    // server's session_revoked, none, or a future one). Only session_revoked is told apart; no other reason is kept.
+    if (type == "forced_logout" && "id" !in root) return if ((root["reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content == SESSION_REVOKED)
+        RealtimeSignal.SignedOutElsewhere else RealtimeSignal.SessionInvalidated
     if (type == "error" && "id" !in root) {
         // #431 (b): an unknown code reconnects through the same capped backoff as the known ones; only a known code is
         // kept as the failure's code.

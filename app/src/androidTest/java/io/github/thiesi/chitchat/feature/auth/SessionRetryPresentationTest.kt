@@ -13,6 +13,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
@@ -41,8 +42,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * #430 for the PL's J, through the real root with a saved server, at a real Configuration font scale: "Session not
- * available" after a start that failed in transit shows the automatic-retry line under the title. The order is the top
+ * #430 for the PL's J, through the real root with a saved server, at a real Configuration font scale: "Can't
+ * reach your server right now" after a start that failed in transit shows the automatic-retry line under the title. The order is the top
  * line, the title, the line, Reconnect, then Clear local session, each whole at 200%. With a deletion refusal caption
  * too, the caption comes first (light, default). Collected into `auth-presentation`. No network.
  */
@@ -69,6 +70,21 @@ class SessionRetryPresentationTest {
         assertEquals("$what whole on screen", shown.size.height.toFloat(), shown.boundsInRoot.height, 1f)
     }
 
+    /** Signed out from another device: it says so, and the one thing to do is to sign in again. */
+    @Test fun signedOutElsewhere() {
+        for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f)) scene(dark = false, fontScale) {
+            compose.runOnIdle { sessions.state.value = sessions.state.value.copy(phase = SessionPhase.INVALIDATED,
+                error = ApiFailure(FailureKind.EXPIRED, code = "session_revoked")) }
+            compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.session_revoked), substring = true).fetchSemanticsNodes().isNotEmpty() }
+            titled(R.string.session_not_available).performScrollTo()
+            capture("auth-invalidated-revoked-light-$name")
+            assertWhole(titled(R.string.session_not_available), "The title ($name)")
+            assertWhole(titled(R.string.back_to_sign_in), "Back to sign-in ($name)")
+            titled(R.string.clear_local_session).assertDoesNotExist()
+            compose.onNodeWithTag("session_retry_automatic").assertDoesNotExist()
+        }
+    }
+
     private fun presentation(dark: Boolean) {
         val label = if (dark) "dark" else "light"
         for ((name, fontScale) in listOf("default" to 1f, "font200" to 2f)) scene(dark, fontScale) {
@@ -76,7 +92,7 @@ class SessionRetryPresentationTest {
                 error = ApiFailure(FailureKind.NETWORK)) }
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("session_retry_automatic").fetchSemanticsNodes().isNotEmpty() }
             // Captured before any assert, so a failing one still leaves its frame (PL).
-            compose.onNode(hasText(text(R.string.session_not_available))).performScrollTo() // The title, then what follows it.
+            compose.onNode(hasText(text(R.string.session_unreachable))).performScrollTo() // The title, then what follows it.
             capture("auth-invalidated-network-$label-$name")
             if (fontScale == 2f) {
                 // At 2.0 the actions sit below that frame: scrolled so Clear local session is whole at the bottom (PL).
@@ -86,13 +102,13 @@ class SessionRetryPresentationTest {
             val line = compose.onNodeWithTag("session_retry_automatic").fetchSemanticsNode()
             assertNull("No live region on the line (PL)", line.config.getOrNull(SemanticsProperties.LiveRegion))
             // The order (the title, the line, Reconnect, Clear local session), read together; then each whole on screen in turn.
-            val title = span(titled(R.string.session_not_available))
+            val title = span(titled(R.string.session_unreachable))
             val retry = span(line())
             val reconnect = span(titled(R.string.reconnect))
             val clear = span(titled(R.string.clear_local_session))
             assertTrue("Order: title $title, line $retry, Reconnect $reconnect, Clear $clear ($label, $name)",
                 title.endInclusive <= retry.start && retry.endInclusive <= reconnect.start && reconnect.endInclusive <= clear.start)
-            assertWhole(titled(R.string.session_not_available), "The title ($label, $name)")
+            assertWhole(titled(R.string.session_unreachable), "The title ($label, $name)")
             assertWhole(line(), "The line ($label, $name)")
             assertWhole(titled(R.string.reconnect), "Reconnect ($label, $name)")
             assertWhole(titled(R.string.clear_local_session), "Clear local session ($label, $name)")
@@ -101,7 +117,7 @@ class SessionRetryPresentationTest {
                 compose.runOnIdle { sessions.state.value = sessions.state.value.copy(
                     closure = ClosureState.EndedWithRefusal(sessions.state.value.server!!.value, 7, ClosureResult.LastSuperAdmin)) }
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("delete_account_ended_refusal").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNode(hasText(text(R.string.session_not_available))).performScrollTo() // The title, then what follows it.
+                compose.onNode(hasText(text(R.string.session_unreachable))).performScrollTo() // The title, then what follows it.
                 capture("auth-invalidated-network-endedrefusal-light-default")
                 val caption = span(compose.onNodeWithTag("delete_account_ended_refusal"))
                 val after = span(line())

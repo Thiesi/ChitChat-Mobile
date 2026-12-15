@@ -2,7 +2,7 @@
     <string name="conversation_manual">Manual refresh; realtime and active presence are not implemented yet.</string>
     <string name="conversation_refresh">Refresh</string>
     <string name="conversation_pings">Private pings</string>
-    <string name="conversation_pings_private">Only pings you sent or received are shown. Pings are private attention signals, not room messages. Ignored senders are hidden.</string>
+    <string name="conversation_pings_private">Only pings you sent or received appear here. Pings are private nudges, not room messages. People you ignore are hidden.</string>
     <string name="conversation_no_pings">No private pings in this room.</string>
     <string name="conversation_ping_people">%1$s → %2$s</string>
     <string name="conversation_empty">It’s quiet in here. Say something!</string>
@@ -111,8 +111,8 @@
     <string name="conversation_indefinite">No expiry</string>
     <string name="conversation_membership">Join this room to post. You can do that in the room list.</string>
     <string name="conversation_guest_readonly">Guests can read this room but not post.</string>
-    <string name="conversation_unavailable">This room or its history is unavailable, or your permission changed. Refresh to check access.</string>
-    <string name="conversation_network">The request could not be confirmed. Check your connection, then refresh. No send is retried automatically.</string>
+    <string name="conversation_unavailable">This room isn’t available to you right now. Refresh to check.</string>
+    <string name="conversation_network">Couldn’t confirm with the server. Nothing was resent. Check your connection, then refresh.</string>
     <string name="conversation_read_failed">Couldn’t mark this room as read. Try again; nothing will be sent twice.</string>
     <string name="conversation_retry_read">Mark as read again</string>
     <string name="conversation_empty_message">Enter a message, or text after /me.</string>
@@ -120,7 +120,7 @@
     <string name="conversation_ping_long">A private ping may contain up to 500 characters.</string>
     <string name="conversation_ping_help">Use /ping username followed by an optional private message.</string>
     <string name="conversation_ping_target">That active user is not a member of this room. Check the username and refresh before trying again.</string>
-    <string name="conversation_ping_self">You cannot send a private ping to yourself.</string>
-    <string name="conversation_guest_ping">Guests cannot send private pings. An account is required.</string>
-    <string name="conversation_commands">Only /me and /ping are available in this build. Other native commands arrive later.</string>
+    <string name="conversation_ping_self">You can’t ping yourself.</string>
+    <string name="conversation_guest_ping">Guests can’t send pings. Create an account to use them.</string>
+    <string name="conversation_commands">Only /me and /ping work in the app so far.</string>
 </resources>

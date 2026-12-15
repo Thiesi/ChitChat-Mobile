@@ -163,7 +163,7 @@ class DirectJourneyTest {
         content()
         details()
         compose.onNodeWithText("Editing or deleting", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Canonical DM inspection is disabled", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("reading other people’s direct messages is turned off", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("sheet_close").performClick()
         send("Native multiline fixture\nSecond line")
         compose.waitUntil(5_000) { api.sends == 1 && !model.state.value.busy }
@@ -255,7 +255,7 @@ class DirectJourneyTest {
     @Test fun modalConversationDetailsCannotAcknowledgeAnArrivalBehindTheDialog() {
         content()
         details()
-        compose.onNodeWithText("Canonical DM inspection is disabled", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("reading other people’s direct messages is turned off", substring = true).performScrollTo().assertIsDisplayed()
         compose.runOnIdle { api.rows += row(19, read = null); model.invalidate() }
         compose.waitUntil(5_000) { model.state.value.messages.lastOrNull()?.id == 19L && !model.state.value.busy }
         compose.runOnIdle { assertEquals(0, api.reads); assertTrue(model.attention.value[8]?.ids?.contains(19) == true) }
@@ -273,7 +273,7 @@ class DirectJourneyTest {
         compose.onNodeWithTag("dm_composer").assertTextContains("Retained recovery draft")
         compose.onNodeWithTag("dm_send").assertIsNotEnabled()
         details()
-        compose.onNodeWithText("The network request failed.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Couldn’t confirm with the server.", substring = true).performScrollTo().assertIsDisplayed()
         compose.runOnIdle { api.contextFailure = null; assertEquals(0, api.sends); assertEquals(0, api.reads) }
         compose.onNodeWithText("Refresh").performScrollTo().performClick()
         compose.waitUntil(5_000) { model.state.value.loaded && !model.state.value.busy }

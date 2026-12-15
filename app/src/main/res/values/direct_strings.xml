@@ -30,10 +30,10 @@
     <string name="dm_details">Conversation details</string>
     <string name="dm_inbox_details">Messaging details</string>
     <string name="dm_details_attention">Updates or actions need attention</string>
-    <string name="dm_inspection">Canonical DM inspection is enabled for %1$s.</string>
-    <string name="dm_no_inspection">Canonical DM inspection is disabled by this server’s policy.</string>
-    <string name="dm_revision_review">Separate retained-revision review is enabled for %1$s.</string>
-    <string name="dm_no_revision_review">Retained-revision review is disabled by this server’s policy.</string>
+    <string name="dm_inspection">On this server, direct messages can be read by %1$s.</string>
+    <string name="dm_no_inspection">On this server, reading other people’s direct messages is turned off for administrators.</string>
+    <string name="dm_revision_review">Earlier versions of edited or deleted messages can be read by %1$s.</string>
+    <string name="dm_no_revision_review">On this server, reading earlier versions of messages is turned off for administrators.</string>
     <string name="dm_admin">administrators</string>
     <string name="dm_super_admin">Super-Administrators</string>
     <string name="dm_reason_required">The server requires a review reason.</string>
@@ -42,7 +42,7 @@
     <string name="dm_review_not_audited">The server does not report a per-review audit requirement.</string>
     <string name="dm_participant_notice">The server reports participant notifications enabled.</string>
     <string name="dm_no_participant_notice">The server does not promise participant notifications.</string>
-    <string name="dm_retained_edits">Editing or deleting a message does not erase retained previous versions. Retention and access are controlled by this installation, not by end-to-end encryption.</string>
+    <string name="dm_retained_edits">Editing or deleting a message doesn’t erase the earlier versions the server keeps. The people who run this server decide how long they’re kept and who can read them, because messages aren’t end-to-end encrypted.</string>
     <string name="dm_unavailable">You can’t message this person right now. You can still read what’s here.</string>
     <string name="dm_peer_missing">This person or conversation is no longer available.</string>
     <string name="dm_block">Block</string>
@@ -66,9 +66,9 @@
     <string name="dm_discard_warning">Discard this in-memory draft and its local resend warning? This does not unsend anything. If delivery was unknown, check the conversation before retyping and sending the same text.</string>
     <string name="dm_draft_limit">You have 100 unsent drafts. Discard or send one under Direct to write a new one. Nothing was removed.</string>
     <string name="dm_outgoing_preview">You: %1$s</string>
-    <string name="dm_compat">This server did not provide compatible direct-message policy or data. Other features may still work.</string>
+    <string name="dm_compat">The app couldn’t read this server’s settings for direct messages. Everything else may still work.</string>
     <string name="dm_too_large">The history response exceeds the app’s 16 MiB safety bound. Use the server’s browser client for this unusually large response.</string>
-    <string name="dm_network">The network request failed. Keep your draft, refresh the session if needed, then reconcile history. No message was retried automatically.</string>
+    <string name="dm_network">Couldn’t confirm with the server. Nothing was resent, and your draft is kept. Check your connection, then refresh.</string>
     <string name="dm_empty_body">Write a message before sending.</string>
     <string name="dm_long_body">Messages may contain at most 4000 Unicode characters.</string>
     <plurals name="dm_unread_count">

@@ -90,7 +90,7 @@
     <string name="rooms_unconfirmed">We’re not sure your last room change went through. Nothing was sent twice. Check the room list before you try again.</string>
     <string name="rooms_network">Couldn’t update the room list. Check your connection, then refresh.</string>
     <string name="rooms_invalid_id">Enter a room number, using digits only.</string>
-    <string name="rooms_unavailable">This room is unavailable or you no longer have permission to view it.</string>
+    <string name="rooms_unavailable">This room isn’t available, or you can’t see it any more.</string>
     <string name="rooms_invitation_required">A current invitation is required to join this private room.</string>
     <string name="rooms_birth_date_required">This room requires a birth date on your account. Update your account in the browser, then refresh here.</string>
     <string name="rooms_minimum_age_not_met">Your account does not meet this room’s minimum age.</string>
