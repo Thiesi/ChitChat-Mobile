@@ -542,7 +542,6 @@ private fun ConversationContent(model: ConversationViewModel, roomId: Long, onRe
             }
             // The name and who's here stand in the top bar. Only what needs attention stands above the messages; Details has it all.
             // Live updates need no line: the status slot speaks only when something is wrong (S1b).
-            if (inDetails && model.realtime == null) Text(stringResource(R.string.conversation_manual), style = MaterialTheme.typography.bodySmall)
             if (!inDetails && model.realtime != null && state.loaded && presenceHere?.presencePhase == PresencePhase.WARNING) RoomPresencePanel(
                 presenceHere, state.context?.let(model::presenceEligible) == true,
                 canEnter = ready && !state.busy && !state.stale, people = false, enter = { close(); model.enterRoom() })

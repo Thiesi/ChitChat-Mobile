@@ -19,7 +19,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -182,12 +181,9 @@ class ConversationJourneyTest {
 
     @Test fun multilineSendUsesExplicitActionAndAcknowledgedMessageClearsDraft() {
         content()
-        if (!compose.onNodeWithText("Manual refresh; realtime", substring = true).isDisplayed()) {
-            compose.onNodeWithContentDescription("Room details").performClick()
-            compose.onNodeWithText("Manual refresh; realtime", substring = true).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithTag("sheet_close").performClick()
-        }
-        else compose.onNodeWithText("Manual refresh; realtime", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Room details").performClick()
+        compose.onNodeWithTag("conversation_details_refresh").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("sheet_close").performClick()
         val body = (1..30).joinToString("\n") { "Tall fixture line $it" }
         var readAtLiveEdge = false
         fake.onRead = { id -> if (id == 4L) readAtLiveEdge = model.state.value.atLatest }
@@ -216,7 +212,7 @@ class ConversationJourneyTest {
         content(height = 220)
         compose.waitUntil(5_000) { fake.lastRead == 3L }
         compose.onNodeWithContentDescription("Room details").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Manual refresh; realtime", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("conversation_details_refresh").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { fake.messages += message(4, "Arrival fixture"); model.refresh() }
         compose.waitUntil(5_000) { model.state.value.messages.lastOrNull()?.id == 4L && !model.state.value.busy }
         compose.runOnIdle { assertEquals(3L, fake.lastRead); assertEquals(0, fake.sends) }
