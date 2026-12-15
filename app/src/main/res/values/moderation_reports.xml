@@ -35,6 +35,7 @@
     <string name="cases_empty_rooms">No open reports in the rooms you look after.</string>
     <string name="cases_empty_filter">No reports match.</string>
     <string name="cases_more">Show more</string>
+    <string name="cases_refresh">Refresh</string>
     <string name="cases_refused">You don’t look after any reports on this server.</string>
     <string name="cases_load_failed">Couldn’t load the reports. Check your connection, then try again.</string>
 
