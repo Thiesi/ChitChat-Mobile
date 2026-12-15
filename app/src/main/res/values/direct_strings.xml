@@ -24,7 +24,7 @@
     <string name="dm_checked_additional">I’ve checked</string>
     <string name="dm_read_policy">This conversation is marked as read only when the newest message is on your screen. That covers every message from this person, not just the ones you see.</string>
     <string name="dm_no_push">Direct message alerts are optional. You can choose them in You → Notifications.</string>
-    <string name="dm_privacy_short">Not end-to-end encrypted. Messages are kept %1$s.</string>
+    <string name="dm_privacy_short">Not end-to-end encrypted. Retention: %1$s.</string>
     <string name="dm_bar_privacy">Not end-to-end encrypted</string>
     <string name="dm_privacy">Privacy and retention</string>
     <string name="dm_details">Conversation details</string>
