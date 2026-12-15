@@ -6,7 +6,9 @@ conversation, and what they shared waits in its message field. **Nothing is ever
 ## What happens
 
 1. `ShareEntryActivity` (`ACTION_SEND`, any type) is the only exported handler: no UI, no history, not in recents. It puts
-   the share into the process's `PendingShare` and starts MainActivity like a server link does.
+   the share into the process's `PendingShare` and starts MainActivity like a server link does. Like the link and browser-return
+   entries it runs in a task of its own (`taskAffinity=""`): as the root of the app's task a cold entry made a second,
+   identical share only bring that task forward (it never arrived) and hid the app from Recents.
 2. Signed in, the **Share** screen opens over whatever was on screen. It shows the file's name and the start of the text,
    and lists the joined rooms and the people with a conversation, with a search from nine places on. A room or person the
    server has already said can't be written to isn't listed.

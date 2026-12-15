@@ -29,11 +29,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The three no-UI entries below each run in a task of their own (taskAffinity ""), which ends with them. In the
+             app's task a cold entry became its root: a second identical intent then only brought that task forward and
+             never arrived, and the task took the entry's excludeFromRecents. MainActivity heads the app's task instead. -->
         <!-- Server prefill P1 (CC #417): chitchat://connect?server=... only prefills "Where do you chat?". The only exported
              VIEW handler, a no-UI trampoline into MainActivity (TL: MainActivity's launch mode stays unchanged). -->
         <activity
             android:name=".app.LinkEntryActivity"
             android:exported="true"
+            android:taskAffinity=""
             android:noHistory="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.NoDisplay">
@@ -49,6 +53,7 @@
         <activity
             android:name=".app.BrowserReturnActivity"
             android:exported="true"
+            android:taskAffinity=""
             android:noHistory="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.NoDisplay">
@@ -64,6 +69,7 @@
         <activity
             android:name=".app.ShareEntryActivity"
             android:exported="true"
+            android:taskAffinity=""
             android:noHistory="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.NoDisplay">

@@ -101,6 +101,30 @@ class LinkEntryTest {
         assertNull("Taken once", app.serverLinks.state.value)
         assertTrue("No trampoline left", inStage(Stage.RESUMED).none { it is LinkEntryActivity })
         assertEquals(1, mains().size)
+        assertHeadsItsTask(main)
+    }
+
+    /** MainActivity, not an entry, is the root of the app's task, so Recents shows the app. */
+    private fun assertHeadsItsTask(main: MainActivity) {
+        var root = false
+        instrumentation.runOnMainSync { root = main.isTaskRoot }
+        assertTrue("MainActivity heads the app's task", root)
+    }
+
+    /**
+     * The same share twice arrives twice. Each entry has a task of its own: in the app's task a cold entry was the root,
+     * and a second intent equal to that root's only brought the task forward, so the share never arrived.
+     */
+    @Test fun theSameShareTwiceArrivesTwice() {
+        fun share() = context.startActivity(Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(Intent.EXTRA_TEXT, "Twice"))
+        share()
+        val first = await("the first share") { app.shares.state.value }
+        assertHeadsItsTask(oneMain())
+        share()
+        val second = await("the same share again") { app.shares.state.value?.takeIf { it !== first } }
+        assertEquals("Twice", second.text)
+        assertEquals(1, mains().size)
     }
 
     @Test fun aLinkWhileRunningReachesTheSameMainActivity() {
@@ -135,6 +159,7 @@ class LinkEntryTest {
         await("the return in memory") { app.browserReturns.state.value }
         assertTrue("MainActivity's own intent never carries the code", main.intent?.data == null)
         assertTrue("No trampoline left", inStage(Stage.RESUMED).none { it is BrowserReturnActivity })
+        assertHeadsItsTask(main)
         app.browserReturns.take(app.browserReturns.state.value!!)
         context.startActivity(back(fields))
         assertSame(main, oneMain())
