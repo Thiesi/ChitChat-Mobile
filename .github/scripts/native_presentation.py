@@ -142,7 +142,8 @@ FIND_PEOPLE_NAME = re.compile(r"find-people-(light|dark)-(default|font200)-(top|
     r"manage-room-(light|dark)-(default|font200)-(list|member|remove|unsure|settings|settings-guests|invite|create|create-taken)[.]png|"
     r"moderate-person-(light|dark)-(default|font200)-(sheet|mute|ban|unsure)[.]png|"
     r"reports-(light|dark)-(default|font200)-(list|message|close|direct)[.]png|"
-    r"remove-message-(light|dark)-(default|font200)[.]png")
+    r"remove-message-(light|dark)-(default|font200)[.]png|"
+    r"admin-(light|dark)-(default|font200)-(you|people|person|status|lockdown|lockdown-form)[.]png")
 ONBOARDING_NAME = re.compile(r"onboarding-(light|dark)-(default|font200)-(welcome|address|foundtop|found|failure|found-termsprivacy|found-all)[.]png")
 UPDATE_DESTINATION = ROOT / "app/build/reports/androidTests/update-presentation"
 UPDATE_NAME = re.compile(r"update-(light|dark)-(default|font200)-(setup|session)(-actions)?[.]png")
@@ -487,14 +488,15 @@ def collect_find_people():
     # Moderating someone: what can be done, muting, banning, and a lost answer; the same four (16).
     # Reports: the list, a message, closing it, and a direct message; the same four (16).
     # Removing someone's message in a room; the same four (4).
-    files = list(islice(SOURCE.rglob("ccm-find-people-presentation/*"), 89))
-    if (not files or len(files) > 88 or len({p.name for p in files}) != len(files)
+    # Looking after the server: the You tab's rows, the people, one of them, the status, the lockdown and its form; the same four (24).
+    files = list(islice(SOURCE.rglob("ccm-find-people-presentation/*"), 113))
+    if (not files or len(files) > 112 or len({p.name for p in files}) != len(files)
         or any(FIND_PEOPLE_NAME.fullmatch(p.name) is None for p in files)):
         raise ValueError("Missing or ambiguous Find your people presentation output")
     FIND_PEOPLE_DESTINATION.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, FIND_PEOPLE_DESTINATION / path.name)
-    print(f"Find your people presentation captures collected: {len(files)} of 88.")
+    print(f"Find your people presentation captures collected: {len(files)} of 112.")
 
 
 def collect_guidelines():

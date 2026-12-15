@@ -159,7 +159,8 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
     onNotifications: () -> Unit, onAppearance: () -> Unit, onAccount: () -> Unit, onChangeServer: () -> Unit,
     onLicences: () -> Unit, onPolicy: ((io.github.thiesi.chitchat.core.policies.PolicyDocumentName) -> Unit)? = null,
     onChooseUsername: (() -> Unit)? = null, onPicture: (() -> Unit)? = null, onInvite: (() -> Unit)? = null,
-    openReports: io.github.thiesi.chitchat.feature.moderation.OpenReports? = null, onReports: () -> Unit = {}) {
+    openReports: io.github.thiesi.chitchat.feature.moderation.OpenReports? = null,
+    steward: io.github.thiesi.chitchat.feature.admin.StewardRoutes? = null) {
     @Composable fun Row(text: Int, tag: String, onClick: () -> Unit) =
         LanternTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) { Text(stringResource(text)) }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -174,7 +175,7 @@ internal fun YouScreen(session: SessionState, auth: AuthViewModel, server: Strin
             Row(R.string.you_privacy_security, "you_account", onAccount)
             if (onInvite != null) Row(R.string.invite_title, "you_invite", onInvite)
         }
-        if (openReports != null && !session.updateRequired) io.github.thiesi.chitchat.feature.moderation.ReportsEntry(openReports, session, onReports)
+        if (steward != null && !session.updateRequired) io.github.thiesi.chitchat.feature.admin.LookingAfter(openReports, session, steward)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.saved_server), style = MaterialTheme.typography.titleMedium)
             server?.let { Text(it) }
@@ -225,10 +226,6 @@ private fun LegalNoticeRow(session: SessionState, server: String?) {
     if (choosing) io.github.thiesi.chitchat.core.ui.ExternalLinkChoice(url, title, "you_legal_notice") { choosing = false }
 }
 
-/** The global roles the server reports, highest first; anything else (member, unknown) shows no badge. */
-private val GLOBAL_ROLES = listOf("super_admin" to R.string.role_super_admin, "admin" to R.string.role_admin,
-    "chat_admin" to R.string.role_chat_admin, "global_moderator" to R.string.role_global_moderator)
-
 /** You's header: your picture or initial, username and a display-only badge for the highest reported global role. */
 @Composable
 private fun ProfileHeader(username: String, userId: Long, roles: List<String>) {
@@ -237,7 +234,7 @@ private fun ProfileHeader(username: String, userId: Long, roles: List<String>) {
         io.github.thiesi.chitchat.core.ui.Pebble(username, userId, size = 48.dp)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(username, style = MaterialTheme.typography.titleLarge)
-            GLOBAL_ROLES.firstOrNull { it.first in roles }?.let { (_, label) ->
+            io.github.thiesi.chitchat.feature.admin.highestRole(roles)?.let { label ->
                 Text(stringResource(label), Modifier.testTag("you_role").background(colors.steward, CircleShape)
                     .padding(horizontal = 10.dp, vertical = 2.dp), color = colors.onSteward, style = MaterialTheme.typography.labelMedium)
             }

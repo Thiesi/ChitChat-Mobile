@@ -30,7 +30,5 @@ Design: [administration.md](../design/administration.md) (P-205 to P-207, P-209)
 On the website on purpose: global roles, password resets, the audit log, deleting and restoring rooms, the rules editor and
 all other settings.
 
-**Delivery.** The requests and the models come first, with nothing new on screen. The screens and their rows in the You tab
-follow.
-
-Tests: `AdministrationProtocolTest`, `AdministrationViewModelTest`.
+Tests: `AdministrationProtocolTest`, `AdministrationViewModelTest`, `AdministrationPresentationTest` (captures `admin-*` in
+`find-people-presentation`).
