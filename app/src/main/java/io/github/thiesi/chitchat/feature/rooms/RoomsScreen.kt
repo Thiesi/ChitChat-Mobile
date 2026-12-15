@@ -73,7 +73,7 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom: (Long) -> Unit,
-    isCurrentEntry: () -> Boolean = { true }) {
+    onManageRoom: ((Long) -> Unit)? = null, isCurrentEntry: () -> Boolean = { true }) {
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
@@ -181,7 +181,8 @@ fun RoomsScreen(model: RoomsViewModel, onRefreshSession: () -> Unit, onOpenRoom:
                 io.github.thiesi.chitchat.feature.auth.installationOf(session)) { roomError(it, refreshShown = false) }
         } else RoomDetailDialog(state, model, canMutate,
             session.user?.roles?.any { it in setOf("super_admin", "admin", "chat_admin", "global_moderator") } == true,
-            onOpenRoom) {
+            onOpenRoom, onManageRoom?.takeIf { state.selected?.let { room ->
+                io.github.thiesi.chitchat.core.rooms.canManageRoom(session.user, room) } == true }) {
             RoomSessionFeedback(session, now, onRefreshSession)
         }
     }
@@ -232,7 +233,7 @@ private fun RoomSessionFeedback(session: SessionState, now: Long, onRefresh: () 
 
 @Composable
 private fun RoomDetailDialog(state: RoomsUiState, model: RoomsViewModel, canMutate: Boolean,
-    canReadPrivate: Boolean, onOpenRoom: (Long) -> Unit, sessionFeedback: @Composable () -> Unit) {
+    canReadPrivate: Boolean, onOpenRoom: (Long) -> Unit, onManageRoom: ((Long) -> Unit)?, sessionFeedback: @Composable () -> Unit) {
     val room = state.selected
     ChoiceSheet(room?.name ?: stringResource(R.string.rooms_details), "room_details_sheet", model::closeDetail, busy = state.busy,
         leading = if (room != null) ({ RoomLantern(room.name, room.id, locked = room.visibility == "private") }) else null) {
@@ -266,6 +267,8 @@ private fun RoomDetailDialog(state: RoomsUiState, model: RoomsViewModel, canMuta
                 Text(stringResource(R.string.rooms_reconcile))
             }
         }
+        if (room != null && onManageRoom != null) SheetRow(R.drawable.ic_people, stringResource(R.string.room_manage),
+            { model.closeDetail(); onManageRoom(room.id) }, "room_manage", enabled = !state.busy)
         if (room != null && room.isMember && room.memberRole != "owner") SheetRow(R.drawable.ic_sign_out, stringResource(R.string.rooms_leave),
             { model.confirmLeave(true) }, "room_leave", enabled = canMutate, destructive = true)
     }

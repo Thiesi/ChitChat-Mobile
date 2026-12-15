@@ -17,8 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,12 +30,47 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.thiesi.chitchat.R
+import io.github.thiesi.chitchat.core.session.SessionState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
+import io.github.thiesi.chitchat.core.theme.Lantern
+import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.ChoiceSheet
 import io.github.thiesi.chitchat.core.ui.InlineError
+import io.github.thiesi.chitchat.core.ui.LoadingRows
+import io.github.thiesi.chitchat.core.ui.PinnedAction
+import io.github.thiesi.chitchat.core.ui.PrimaryButton
 import io.github.thiesi.chitchat.core.ui.SheetEdge
+import io.github.thiesi.chitchat.core.ui.WarningNotice
 import io.github.thiesi.chitchat.feature.account.AccountRow
+
+/** Room settings: the whole editable state in one form. What's typed stays until the room's screens are left. */
+@Composable
+fun RoomSettingsScreen(model: ManageRoomViewModel, session: SessionState, roomId: Long) {
+    val state by model.state.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { model.open(roomId) }
+    val room = state.snapshot?.room
+    val saving = state.working is RoomChange.Settings
+    Column(Modifier.fillMaxWidth().testTag("room_settings"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        ManageNotices(state, session, model::load) { it is RoomChange.Settings }
+        if (room == null) { if (state.loading) LoadingRows(Lantern.room); return@Column }
+        val form = state.form ?: RoomForm.of(room)
+        RoomFormFields(form, state.problem, enabled = !saving, onChange = model::edit)
+        if (room.guestAccess != "none" && form.settings()?.guestAccess == "none") WarningNotice(stringResource(R.string.room_guests_leave_lead),
+            stringResource(R.string.room_guests_leave_body), Modifier.testTag("room_guests_leave"))
+        if (state.form != null) LanternTextButton(onClick = model::discardEdits, enabled = !saving,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("room_settings_discard")) { Text(stringResource(R.string.room_settings_discard)) }
+        PinnedAction {
+            PrimaryButton(onClick = model::save, Modifier.fillMaxWidth().testTag("room_settings_save"),
+                enabled = state.form != null && state.canChange && !session.busy) {
+                Text(stringResource(if (saving) R.string.room_settings_saving else R.string.room_settings_save))
+            }
+        }
+    }
+}
 
 /** The fields a room has, in plain words. A problem shows under its own field. */
 @Composable

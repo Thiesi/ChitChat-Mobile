@@ -59,13 +59,14 @@ import kotlinx.coroutines.launch
  * only: the caller keeps every guard and passes the dismissal bound to its own original request.
  *
  * [busy] refuses every way of closing. A dismissal the caller refuses on its own brings the sheet back, so a hidden sheet
- * never covers the screen. Sheets never hold a text field; those stay form dialogs.
+ * never covers the screen. Sheets never hold a text field; those stay form dialogs. [subtitleLines] clamps an excerpt;
+ * facts such as a role and a date pass Int.MAX_VALUE, so they wrap and are never cut off.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChoiceSheet(title: String, tag: String, onDismiss: () -> Unit, modifier: Modifier = Modifier, busy: Boolean = false,
     /** One quiet line under the title: what the sheet is about. */
-    subtitle: String? = null, titleTag: String? = null, closeTag: String = "sheet_close",
+    subtitle: String? = null, subtitleLines: Int = 2, titleTag: String? = null, closeTag: String = "sheet_close",
     /** A view inside the sheet, such as the people who reacted: the button then goes back instead of closing. */
     onBack: (() -> Unit)? = null, backLabel: String? = null,
     /** The subject's picture or tile, before the title. */
@@ -101,7 +102,7 @@ internal fun ChoiceSheet(title: String, tag: String, onDismiss: () -> Unit, modi
                     Text(title, (if (titleTag == null) Modifier else Modifier.testTag(titleTag)).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge)
                     if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        maxLines = subtitleLines, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = { if (onBack != null) onBack() else dismiss() }, enabled = !busy, modifier = Modifier.testTag(closeTag)) {
                     Icon(painterResource(if (onBack != null) R.drawable.ic_back else R.drawable.ic_close),
