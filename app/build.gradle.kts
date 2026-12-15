@@ -15,10 +15,11 @@ android {
         applicationId = "de.networkxxiii.chitchat"
         minSdk = 26
         targetSdk = 36
-        // versionName 1.0.0 (owner, 2026-11-29). versionCode 3 is the first public Play build, carrying the terms slice (TL,
-        // 2026-11-30); versionCode 2 stays in internal testing and versionCode 1 belonged to the earlier 0.1.0 builds. A code
-        // is never reused. Debug builds say "-dev".
-        versionCode = 3
+        // versionName 1.0.0 (owner, 2026-11-29). versionCode 4 (2026-12-15) is the internal-testing build with guests, room
+        // management, moderation, administration, sharing in and the plain wording; versionCode 3 (the terms slice) stays in
+        // internal testing too (owner, 2026-12-09: nothing public until the app is finished), 2 and 1 were earlier builds.
+        // A code is never reused. Debug builds say "-dev".
+        versionCode = 4
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
