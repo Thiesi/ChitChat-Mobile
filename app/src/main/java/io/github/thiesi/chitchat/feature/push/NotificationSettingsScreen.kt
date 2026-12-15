@@ -89,13 +89,15 @@ fun NotificationSettingsScreen(model: NotificationSettingsViewModel, session: Se
                 modifier = Modifier.semantics { heading() })
             val devices = settings.devices.sortedByDescending { it.currentSession }
             if (devices.isEmpty()) Text(stringResource(R.string.push_no_devices), color = colors.textMuted)
+            // One locale for both dates on a line: the account's date format, like every signed-in screen (date-format.md).
+            val dateLocale = io.github.thiesi.chitchat.core.ui.shownLocale()
             devices.forEach { device ->
                 Row(Modifier.fillMaxWidth().testTag("push_device:${device.id}"), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (device.currentSession) stringResource(R.string.push_this_phone)
                             else pushDeviceLabel(device) ?: stringResource(R.string.push_unknown_device), maxLines = 2)
-                        Text(stringResource(R.string.push_device_dates, pushDate(device.createdAt),
-                            device.lastUsedAt?.let(::pushDate) ?: stringResource(R.string.push_never_used)),
+                        Text(stringResource(R.string.push_device_dates, pushDate(device.createdAt, dateLocale),
+                            device.lastUsedAt?.let { pushDate(it, dateLocale) } ?: stringResource(R.string.push_never_used)),
                             style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
                     }
                     TextButton(onClick = { if (canChoose) removing = device }, enabled = canChoose,
@@ -168,8 +170,9 @@ private fun HourChoice(label: String, hour: Int, enabled: Boolean, tag: String, 
     }
 }
 
-internal fun pushDate(value: String): String = runCatching {
-    noBreakDate(OffsetDateTime.parse(value).toLocalDate())
+/** No default locale: a caller passes the shown one (`shownLocale()`), so no date on a line falls back to the phone's. */
+internal fun pushDate(value: String, locale: java.util.Locale): String = runCatching {
+    noBreakDate(OffsetDateTime.parse(value).toLocalDate(), locale)
 }.getOrDefault(value)
 
 private fun pushWriteError(failure: ApiFailure) = when {

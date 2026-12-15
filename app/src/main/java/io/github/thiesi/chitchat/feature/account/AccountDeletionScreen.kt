@@ -91,6 +91,7 @@ private fun Block(lead: String, body: AnnotatedString, tag: String) {
  * time each stay together (no-break spaces, including before AM/PM); the line may break only between them (J2).
  */
 internal fun closureDeadline(finalizesAt: String, zone: ZoneId = ZoneId.systemDefault()): String? = runCatching {
+    // Shown once nobody is signed in any more, so the phone's own format (date-format.md).
     noBreakDateTime(OffsetDateTime.parse(finalizesAt).atZoneSameInstant(zone), FormatStyle.MEDIUM, FormatStyle.SHORT)
 }.getOrNull()
 

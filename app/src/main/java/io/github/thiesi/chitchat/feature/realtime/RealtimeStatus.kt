@@ -30,11 +30,13 @@ import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.realtime.RealtimeState
 import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.ui.ChoiceSheet
+import io.github.thiesi.chitchat.core.ui.LocalDisplayPreferences
 import io.github.thiesi.chitchat.core.ui.SheetEdge
 import io.github.thiesi.chitchat.core.ui.SheetRow
-import io.github.thiesi.chitchat.core.ui.noBreakDateTime
+import io.github.thiesi.chitchat.core.ui.displayLocale
+import io.github.thiesi.chitchat.core.ui.messageTimeText
+import io.github.thiesi.chitchat.core.ui.twentyFourHours
 import java.time.ZoneId
-import java.time.format.FormatStyle
 
 /**
  * A server or room announcement: a message from the people who run the server, not status and not a chat
@@ -62,7 +64,7 @@ fun AnnouncementCard(state: RealtimeState, dismiss: (Long) -> Unit, modifier: Mo
         }
     }
     if (expanded) ChoiceSheet(stringResource(R.string.realtime_notice_title), "announcement_sheet", { expanded = false },
-        subtitle = noBreakDateTime(notice.createdAt.atZone(ZoneId.systemDefault()), FormatStyle.SHORT, FormatStyle.SHORT)) {
+        subtitle = LocalDisplayPreferences.current.let { messageTimeText(notice.createdAt.atZone(ZoneId.systemDefault()), displayLocale(it), twentyFourHours(it)) }) {
         Text(notice.text, Modifier.padding(horizontal = SheetEdge, vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
         SheetRow(R.drawable.ic_check, stringResource(R.string.realtime_dismiss_notice), { dismiss(notice.id) }, "announcement_dismiss")
     }

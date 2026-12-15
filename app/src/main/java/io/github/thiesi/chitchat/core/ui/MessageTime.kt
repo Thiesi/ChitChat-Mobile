@@ -2,6 +2,7 @@ package io.github.thiesi.chitchat.core.ui
 
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -33,10 +34,17 @@ internal fun untilTime(at: java.time.Instant, preferences: DisplayPreferences?):
         else messageTimeText(local, displayLocale(preferences), twentyFourHours(preferences))
 }
 
+/** The signed-in account's choice, for dates outside a conversation (date-format.md); null while nobody is signed in. */
+internal val LocalDisplayPreferences = compositionLocalOf<DisplayPreferences?> { null }
+
+/** The locale every shown date uses. */
+@Composable
+internal fun shownLocale(): Locale = displayLocale(LocalDisplayPreferences.current)
+
 @Composable
 internal fun displayLocale(preferences: DisplayPreferences?): Locale =
     preferences?.dateLocale?.let(Locale::forLanguageTag) ?: LocalConfiguration.current.locales[0]
 
 @Composable
-private fun twentyFourHours(preferences: DisplayPreferences?): Boolean =
+internal fun twentyFourHours(preferences: DisplayPreferences?): Boolean =
     when (preferences?.hourCycle) { "h23" -> true; "h12" -> false; else -> DateFormat.is24HourFormat(LocalContext.current) }

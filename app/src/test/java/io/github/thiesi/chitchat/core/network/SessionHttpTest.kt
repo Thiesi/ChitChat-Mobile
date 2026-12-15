@@ -128,6 +128,22 @@ class SessionHttpTest {
         }
     }
 
+    @Test fun dateFormatIsOnePostWithAutomaticAsNullAndTheServersAnswerCounts() = runTest {
+        server.enqueue(response("""{"preferences":{"date_locale":null,"hour_cycle":"h12"}}"""))
+        val saved = api.setDisplayPreferences(io.github.thiesi.chitchat.core.conversation.DisplayPreferences(null, "h23"), token)
+        assertEquals(io.github.thiesi.chitchat.core.conversation.DisplayPreferences(null, "h12"), saved)
+        val request = server.takeRequest()
+        assertEquals("/api/v1/account/display-preferences.php", request.url.encodedPath)
+        assertEquals("POST", request.method)
+        assertEquals(token, request.headers["X-CSRF-Token"])
+        assertEquals("""{"date_locale":null,"hour_cycle":"h23"}""", request.body!!.utf8())
+        for (body in listOf("{}", """{"preferences":null}""", """{"preferences":{"date_locale":null,"hour_cycle":"h24"}}""")) {
+            server.enqueue(response(body))
+            try { api.setDisplayPreferences(saved, token); fail("Not an answer: $body") }
+            catch (failure: ApiFailure) { assertEquals(FailureKind.INCOMPATIBLE, failure.kind) }
+        }
+    }
+
     @Test fun typingSignalPostsExactlyOneDestinationNoTextAndAcceptsSuppression() = runTest {
         for ((target, expected) in listOf(
             io.github.thiesi.chitchat.core.typing.TypingTarget.Room(42) to """{"room_id":42}""",

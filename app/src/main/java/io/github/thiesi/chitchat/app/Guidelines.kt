@@ -149,11 +149,13 @@ internal fun DocumentRow(label: String, caption: String?, tag: String, enabled: 
     }
 }
 
-/** "Updated {date}" in the device's medium date format, as on the document screen; nothing when the date is unreadable. */
+/** "Updated {date}" in the medium date format, as on the document screen; nothing when the date is unreadable. */
 @Composable
-private fun updatedCaption(updatedAt: String?): String? = updatedAt
-    ?.let { runCatching { noBreakDate(OffsetDateTime.parse(it)) }.getOrNull() }
-    ?.let { stringResource(R.string.policy_updated, it) }
+private fun updatedCaption(updatedAt: String?): String? {
+    val locale = io.github.thiesi.chitchat.core.ui.shownLocale()
+    return updatedAt?.let { runCatching { noBreakDate(OffsetDateTime.parse(it), locale) }.getOrNull() }
+        ?.let { stringResource(R.string.policy_updated, it) }
+}
 
 /** The existing status ladder for a refused or unconfirmed accept, and a failed local save. The screen stays. */
 @Composable

@@ -206,7 +206,8 @@ private fun groupLists(blocks: List<DocumentBlock>): List<List<DocumentBlock>> {
 
 @Composable
 private fun caption(name: PolicyDocumentName, version: Int?, updatedAt: String?): String? {
-    val date = updatedAt?.let { runCatching { noBreakDate(OffsetDateTime.parse(it)) }.getOrNull() }
+    val locale = io.github.thiesi.chitchat.core.ui.shownLocale()
+    val date = updatedAt?.let { runCatching { noBreakDate(OffsetDateTime.parse(it), locale) }.getOrNull() }
         ?: return null
     // Only rules have versions; privacy and terms show "Updated {date}" alone (hosted terms send version 0, read as null).
     return when (name) {

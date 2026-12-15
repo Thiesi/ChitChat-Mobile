@@ -159,7 +159,7 @@ private fun filterLabel(filter: PeopleFilter) = when (filter) {
 }
 
 @Composable private fun moment(at: Instant, session: SessionState) = messageTime(at.toString(), session.chatPolicy?.display)
-private fun date(at: Instant) = noBreakDate(at.atZone(ZoneId.systemDefault()))
+@Composable private fun date(at: Instant) = noBreakDate(at.atZone(ZoneId.systemDefault()), io.github.thiesi.chitchat.core.ui.shownLocale())
 
 @Composable
 private fun banLine(ban: DirectoryBan, session: SessionState) =

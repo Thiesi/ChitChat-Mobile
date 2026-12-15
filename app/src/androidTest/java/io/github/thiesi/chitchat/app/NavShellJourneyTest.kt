@@ -82,6 +82,15 @@ class NavShellJourneyTest {
         override suspend fun savePureBlack(enabled: Boolean) = Unit
         override suspend fun saveTheme(theme: ThemePreference) = Unit
     })
+    private val dateFormat = io.github.thiesi.chitchat.feature.account.DateFormatViewModel(
+        object : io.github.thiesi.chitchat.core.account.DisplayPreferenceOperations {
+            override val session = sessions.state
+            override suspend fun change(expected: io.github.thiesi.chitchat.core.session.SessionState,
+                value: io.github.thiesi.chitchat.core.conversation.DisplayPreferences) {
+                sessions.state.value = sessions.state.value.copy(chatPolicy =
+                    io.github.thiesi.chitchat.core.conversation.ChatPolicy(emptySet(), null, value))
+            }
+        })
     @Volatile private var ime = 0
     private var taps: PendingPushTap? = null
     private var targets: io.github.thiesi.chitchat.feature.targets.MessageTargetViewModel? = null
@@ -95,7 +104,8 @@ class NavShellJourneyTest {
         val bottom = WindowInsets.ime.getBottom(LocalDensity.current)
         SideEffect { ime = bottom }
         Box(Modifier.fillMaxSize()) { TestChitChatApp(settings, auth, roomModel = directory, conversationModel = room,
-            directInbox = inbox, directThread = thread, notifications = notices, messageTargets = targets, pushTaps = taps) }
+            directInbox = inbox, directThread = thread, notifications = notices, messageTargets = targets, pushTaps = taps,
+            dateFormat = dateFormat) }
     }
     private fun signedIn() {
         compose.runOnUiThread { install(compose.activity) }
@@ -315,6 +325,18 @@ class NavShellJourneyTest {
             if (shown == null) compose.onNodeWithTag("you_role").assertDoesNotExist()
             else compose.onNodeWithTag("you_role").assertTextEquals(text(shown))
         }
+    }
+
+    @Test fun appearanceOffersTheAccountsDateFormatAndClockOnlyWhileSignedIn() {
+        signedIn(); compose.openTab("you").performClick()
+        compose.onNodeWithTag("you_appearance").performScrollTo().performClick()
+        compose.onNodeWithTag("date_format_format").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("date_format:de-DE").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("date_format:de-DE").performScrollTo().performClick()
+        compose.waitUntil(5_000) { sessions.state.value.chatPolicy!!.display.dateLocale == "de-DE" }
+        compose.onNodeWithTag("date_format_format").performScrollTo().assertTextContains("Deutsch (Deutschland)")
+        compose.runOnIdle { sessions.state.value = sessions.state.value.copy(chatPolicy = null) }
+        compose.onNodeWithTag("date_format").assertDoesNotExist() // Unknown is never shown as Automatic.
     }
 
     @Test fun youHoldsEveryOldHubAccountAndSettingsControl() {

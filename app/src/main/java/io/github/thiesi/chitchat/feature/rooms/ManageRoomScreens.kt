@@ -219,7 +219,8 @@ private fun memberLine(member: RoomMember, self: Boolean) = listOfNotNull(
 private fun invitationLine(invitation: RoomInvitation) = invitation.at?.let { stringResource(R.string.room_invited_by_on, invitation.invitedBy, day(it)) }
     ?: stringResource(R.string.room_invited_by, invitation.invitedBy)
 
-private fun day(at: Instant) = noBreakDate(at.atZone(ZoneId.systemDefault()))
+@Composable
+private fun day(at: Instant) = noBreakDate(at.atZone(ZoneId.systemDefault()), io.github.thiesi.chitchat.core.ui.shownLocale())
 
 @Composable
 private fun roomSummary(room: RoomInfo) = listOfNotNull(stringResource(visibilityLabel(room.visibility)),
