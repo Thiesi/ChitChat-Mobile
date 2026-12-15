@@ -17,6 +17,10 @@ Six factual corrections from the pre-publication check against main 70efd14 (the
 reports about people, the session key, the notification keys and guidelines agreement, the
 Direct labels and the Google Play read) were approved on 2026-11-28 (issue #1, comment
 7245403516), relayed by the technical lead and applied verbatim.
+Additions for two-step codes, passkeys, signing in with another service and sharing into the
+app, and the "from ChitChat" clarification of the share-copy bullet, were approved by the owner
+on 2026-12-15 (asked directly) and applied verbatim; they match NETWORK XXIII's central app text
+(site main 241ea4d), which must not be contradicted.
 It is built from the approved data safety facts (`play-readiness.md` §4) and the existing
 in-app disclosures. It will be published at **https://ChitChat.NetWorkXXIII.de/app/privacy** (maintainer
 decision, 2026-11-08). Publisher (NETWORK XXIII) and contact
@@ -29,7 +33,7 @@ Editorial notes for reviewers are in *italic brackets* and aren't part of the pu
 
 ## Privacy policy for the ChitChat Android app
 
-*Last updated: 10 December 2026*
+*Last updated: 15 December 2026*
 
 ### The short version
 
@@ -59,7 +63,13 @@ document covers the app.]*
 **To the server you choose:**
 - **Account details:** your username and password when you sign in or register, and, if you
   reset a forgotten password, your recovery key and new password. Registration can also send an
-  optional birth date, which the server uses for age-restricted rooms.
+  optional birth date, which the server uses for age-restricted rooms. If you use two-step
+  sign-in, the code from your authenticator app or a recovery code. If you sign in with a
+  passkey, only your password manager's one-time answer to your server's request; when you add a
+  passkey, its public part, which your server stores.
+- **Signing in with another service** (only if your server offers it): you sign in to that
+  service in your browser, and the app never sees that password. Your server's page sends back a
+  one-use code, which the app exchanges with your server once.
 - **What you create:** messages, replies, reactions, edits and deletions; files and photos you
   send; reports you submit about messages or people: the reason and any details you add (for a
   report about a person, your server also records their name and profile picture at that moment,
@@ -91,6 +101,8 @@ software, and it doesn't sell or share your data.
 
 - **Your sign-in session**, encrypted with a key held in Android's keystore, in your phone's
   secure hardware where it has it. The key can't be exported.
+- **Passkeys** (Android 14 and later) are created and kept by the password manager you chose in
+  Android, not by ChitChat. You delete a passkey in the password manager.
 - **Notification keys** (only if you turn notifications on): the delivery address and
   encryption keys for this phone, stored encrypted with a separate key in Android's keystore.
   They're deleted when you turn notifications off or sign out.
@@ -104,7 +116,10 @@ software, and it doesn't sell or share your data.
   once it has an answer. It isn't sent anywhere.
 - **Unsent drafts and temporary display data** (for example images you opened) are kept **in
   memory only** while the app runs. They aren't saved to storage.
-- When you **share** a file to another app, a temporary copy is made for that app. It is kept
+- When you **share** text, a link, a photo or a file **into** ChitChat from another app, it waits
+  in memory, in the message field of the conversation you choose. It reaches your server only
+  when you tap Send, and photos have their location removed, as with files you attach.
+- When you **share** a file **from** ChitChat to another app, a temporary copy is made for that app. It is kept
   for 24 hours so the other app can finish opening it. After that it's deleted the next time
   you open the app or share a file. Signing out deletes it straight away.
 - Files you **save** or **export** go to a location you choose, and stay there under your
@@ -170,4 +185,5 @@ Questions about your account or messages: the operator of your ChitChat server.
 - [x] Embedded FCM distributor ships (maintainer, 2026-11-08); the FCM sentence is final. Verify it's used only when no UnifiedPush distributor is installed.
 - [x] Publisher (NETWORK XXIII) and contact (chitchat@NetWorkXXIII.de) filled in; confirm the mail alias works before publishing. URL: https://ChitChat.NetWorkXXIII.de/app/privacy.
 - [ ] Re-verify the Install Referrer read (once, on device, host only, nothing sent) against the shipped build.
+- [ ] Re-verify passkeys (Android 14+, Credential Manager only, nothing stored by the app), browser sign-in (one-use code, memory only) and share-in (memory only, nothing sent without Send, location removed) against the shipped build.
 - [ ] Wording consistent with the data safety form answers.
