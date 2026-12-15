@@ -79,6 +79,7 @@ class LinkEntryTest {
         check(saved == null) { "LinkEntryTest needs the debug app with no saved server (Welcome); this device has one" }
         app.serverLinks.state.value?.let { app.serverLinks.take(it) }
         app.browserReturns.state.value?.let { app.browserReturns.take(it) }
+        app.shares.state.value?.let { app.shares.drop(it) }
     }
 
     @After fun finishEverything() {
@@ -90,6 +91,7 @@ class LinkEntryTest {
         instrumentation.waitForIdleSync()
         app.serverLinks.state.value?.let { app.serverLinks.take(it) }
         app.browserReturns.state.value?.let { app.browserReturns.take(it) }
+        app.shares.state.value?.let { app.shares.drop(it) }
     }
 
     @Test fun aColdLinkStartsOneMainActivityAndHandsTheLinkOverOnce() {
@@ -98,6 +100,30 @@ class LinkEntryTest {
         awaitHeldForStepTwo(main, "cold.example.org")
         assertNull("Taken once", app.serverLinks.state.value)
         assertTrue("No trampoline left", inStage(Stage.RESUMED).none { it is LinkEntryActivity })
+        assertEquals(1, mains().size)
+        assertHeadsItsTask(main)
+    }
+
+    /** MainActivity, not an entry, is the root of the app's task, so Recents shows the app. */
+    private fun assertHeadsItsTask(main: MainActivity) {
+        var root = false
+        instrumentation.runOnMainSync { root = main.isTaskRoot }
+        assertTrue("MainActivity heads the app's task", root)
+    }
+
+    /**
+     * The same share twice arrives twice. Each entry has a task of its own: in the app's task a cold entry was the root,
+     * and a second intent equal to that root's only brought the task forward, so the share never arrived.
+     */
+    @Test fun theSameShareTwiceArrivesTwice() {
+        fun share() = context.startActivity(Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(Intent.EXTRA_TEXT, "Twice"))
+        share()
+        val first = await("the first share") { app.shares.state.value }
+        assertHeadsItsTask(oneMain())
+        share()
+        val second = await("the same share again") { app.shares.state.value?.takeIf { it !== first } }
+        assertEquals("Twice", second.text)
         assertEquals(1, mains().size)
     }
 
@@ -133,10 +159,42 @@ class LinkEntryTest {
         await("the return in memory") { app.browserReturns.state.value }
         assertTrue("MainActivity's own intent never carries the code", main.intent?.data == null)
         assertTrue("No trampoline left", inStage(Stage.RESUMED).none { it is BrowserReturnActivity })
+        assertHeadsItsTask(main)
         app.browserReturns.take(app.browserReturns.state.value!!)
         context.startActivity(back(fields))
         assertSame(main, oneMain())
         assertNull("An incomplete return is dropped", app.browserReturns.state.value)
+    }
+
+    /**
+     * Another app's file (share-in.md): its right to be read belongs to the screen it was given to, so it has to outlive the
+     * trampoline. A foreign package with a provider of its own shares it; it's read only after the trampoline is gone.
+     */
+    @Test fun aSharedFileCanStillBeReadOnceTheEntryIsGone() {
+        context.startActivity(Intent().setClassName(instrumentation.context.packageName, "io.github.thiesi.chitchat.testing.ShareFixtureActivity")
+            .putExtra("target", context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val content = await("the share in memory") { app.shares.state.value }
+        val main = oneMain()
+        await("the trampoline's end") { true.takeIf { inStage(Stage.DESTROYED).any { it is ShareEntryActivity } ||
+            Stage.entries.filter { it != Stage.DESTROYED }.none { stage -> inStage(stage).any { it is ShareEntryActivity } } } }
+        assertEquals("The minutes", content.text)
+        val read = kotlinx.coroutines.runBlocking { checkNotNull(content.file).open() }
+        assertEquals("minutes.pdf", read.filename); assertEquals("application/pdf", read.mimeType)
+        assertEquals("%PDF-1.4 shared", kotlinx.coroutines.runBlocking { read.snapshot(1_024) }.bytes.utf8())
+        assertTrue("MainActivity's own intent carries no text", main.intent?.extras?.isEmpty != false)
+        assertSame("Nobody is signed in, so it waits", content, app.shares.state.value)
+    }
+
+    @Test fun aShareNeverReachesTheAppsOwnFilesAndAnEmptyOneIsSaid() {
+        fun share(text: String?, stream: Uri?) = context.startActivity(Intent(Intent.ACTION_SEND).setType("*/*").setPackage(context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { text?.let { putExtra(Intent.EXTRA_TEXT, it) }; stream?.let { putExtra(Intent.EXTRA_STREAM, it) } })
+        share("Only this", Uri.parse("content://${context.packageName}.files/shared/private.txt"))
+        val text = await("the text") { app.shares.state.value }
+        assertEquals("Only this", text.text); assertNull(text.file)
+        oneMain()
+        share(null, Uri.parse("file:///data/data/${context.packageName}/shared_prefs/private.xml"))
+        val nothing = await("the second share") { app.shares.state.value?.takeIf { it !== text } }
+        assertEquals(io.github.thiesi.chitchat.core.share.SharedContent.Problem.UNREADABLE, nothing.problem); assertNull(nothing.file)
     }
 
     @Test fun aRestoredActivityNeverReplaysAnOldLink() {

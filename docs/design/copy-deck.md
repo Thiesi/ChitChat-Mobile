@@ -308,6 +308,8 @@ here matches `strings.xml` on main.
 | `totp_unavailable_use_recovery` / `totp_unavailable_try_later` | Authenticator codes aren’t working on %1$s right now. Use a recovery code. / Authenticator codes aren’t working on %1$s right now. Try again later. | `503 totp_unavailable` until B1: the first while a recovery code can be entered here, the second otherwise ({installation}) | #436 (g), PR #480 |
 | `username_change_refused` | Choose a new username to write. You can still read everything. | a write refused with `403 username_change_required`, rooms, direct messages and uploads | #438 |
 | `forgot_password_check_failed` | The server didn’t answer. Try again in a moment. | under Forgot password? after its tap couldn't check | #438 |
+| `share_hint` | Choose where it goes. Nothing is sent until you tap Send there. | Under what another app shared, on the Share screen | [share-in.md](../milestones/share-in.md) |
+| `share_occupied` / `share_refused` | There’s already a file here, so the shared one wasn’t added. Send or remove it, then share again. / The shared file wasn’t added, because files can’t be sent here right now. | Above the message field, when a shared file couldn’t go in | [share-in.md](../milestones/share-in.md) |
 | `incompatible_server` | The server sent a response this app couldn’t read. ChitChat for Android needs server version 3.10.0 or newer. | everywhere outside onboarding step 2 | #438 |
 
 A write refused while connecting keeps `session_not_ready` ("Nothing was sent: …"). A read never says "Nothing was

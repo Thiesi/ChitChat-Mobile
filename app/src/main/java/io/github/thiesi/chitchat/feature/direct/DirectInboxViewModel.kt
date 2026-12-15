@@ -52,12 +52,16 @@ class DirectInboxViewModel(private val operations: DirectOperations,
 
     /** #447: decided at entry (an unloaded inbox's foreground) and consumed by the next drain, which reads a fresh policy. */
     private var entryPending = false
-    fun foreground() {
+    /** The screen that last brought the list to the foreground; a late stop of the one before it changes nothing. */
+    private var foregroundOwner: Any = Unit
+    fun foreground(owner: Any = Unit) {
+        foregroundOwner = owner
         active = true
         if (mutable.value.inbox == null) entryPending = true
         invalidate()
     }
-    fun background() {
+    fun background(owner: Any? = null) {
+        if (owner != null && foregroundOwner !== owner) return
         active = false; retire()
         mutable.value = mutable.value.copy(busy = false, searching = false, stale = true)
     }

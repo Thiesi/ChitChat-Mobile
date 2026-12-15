@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
                 referrer = (application as ChitChatApplication).referrerPrefill,
                 linkUi = viewModel<io.github.thiesi.chitchat.app.ServerLinkViewModel>(),
                 pictures = pictures.pictures, ownPicture = ownPicture, passkeys = (application as ChitChatApplication).passkeys,
+                shares = (application as ChitChatApplication).shares,
                 onThemeChanged = { dark ->
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },

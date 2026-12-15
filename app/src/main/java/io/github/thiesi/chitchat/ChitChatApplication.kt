@@ -45,6 +45,8 @@ import kotlinx.coroutines.launch
 class ChitChatApplication : Application() {
     /** Server prefill P1: the link LinkEntryActivity received, waiting for onboarding (memory only, taken once). */
     val serverLinks = io.github.thiesi.chitchat.core.server.PendingServerLink()
+    /** What another app shared, until it's in a message field (docs/milestones/share-in.md). */
+    internal val shares = io.github.thiesi.chitchat.core.share.PendingShare()
     /** What a browser sign-in brought back, waiting for the app (memory only, taken once). */
     val browserReturns = io.github.thiesi.chitchat.core.session.PendingBrowserReturn()
     /** Server prefill P2: the one bounded Play referrer read of this process, offered into [serverLinks]. */

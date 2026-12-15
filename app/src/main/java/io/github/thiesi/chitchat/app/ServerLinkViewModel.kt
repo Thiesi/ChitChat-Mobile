@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.app
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.os.Bundle
 import androidx.lifecycle.ViewModel
@@ -53,8 +54,13 @@ class BrowserReturnActivity : Activity() {
     }
 }
 
-private fun Activity.openMain() {
-    startActivity(Intent(this, MainActivity::class.java)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+/** [readable]: another app's file this intent also lets MainActivity read, for as long as MainActivity lives. */
+internal fun Activity.openMain(readable: android.net.Uri? = null) {
+    val main = Intent(this, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    if (readable == null) startActivity(main)
+    else try {
+        startActivity(Intent(main).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(null, readable) })
+    } catch (_: SecurityException) { startActivity(main) } // Not ours to pass on: reading it then fails like any unreadable file.
     finish()
 }

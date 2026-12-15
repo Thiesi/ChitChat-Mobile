@@ -46,4 +46,5 @@ internal fun DirectAttachmentHost(controls: DirectAttachmentControls, model: Dir
     settled: Boolean, waitingCanEnd: Boolean) = AttachmentPickerHost(controls, session.attachmentPolicy,
     (session.attachmentPolicy as? AttachmentPolicy.Known)?.rateLimits?.directMessage, interactive, settled, waitingCanEnd,
     admit = { model.selectAttachment(session, peer, entryId, it.read, it.source, it.original, isCurrentEntry) },
-    stillReplaceable = { original -> model.visibleAttachment(session, peer, isCurrentEntry)?.let { it === original && it.removable() } == true })
+    stillReplaceable = { original -> model.visibleAttachment(session, peer, isCurrentEntry)?.let { it === original && it.removable() } == true },
+    occupied = { model.visibleAttachment(session, peer, isCurrentEntry) != null })

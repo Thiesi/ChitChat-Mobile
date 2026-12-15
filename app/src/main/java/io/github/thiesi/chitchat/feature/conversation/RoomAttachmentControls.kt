@@ -37,4 +37,5 @@ internal fun RoomAttachmentHost(controls: RoomAttachmentControls, model: Convers
     settled: Boolean, waitingCanEnd: Boolean) = AttachmentPickerHost(controls, session.attachmentPolicy,
     (session.attachmentPolicy as? AttachmentPolicy.Known)?.rateLimits?.room, interactive, settled, waitingCanEnd,
     admit = { model.selectAttachment(session, roomId, entryId, it.read, it.source, it.original, isCurrentEntry) },
-    stillReplaceable = { original -> model.visibleAttachment(session, roomId, isCurrentEntry)?.let { it === original && it.removable() } == true })
+    stillReplaceable = { original -> model.visibleAttachment(session, roomId, isCurrentEntry)?.let { it === original && it.removable() } == true },
+    occupied = { model.visibleAttachment(session, roomId, isCurrentEntry) != null })

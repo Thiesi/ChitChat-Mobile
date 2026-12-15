@@ -149,7 +149,7 @@ import androidx.lifecycle.compose.currentStateAsState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountViewModel, rooms: RoomsViewModel,
+internal fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountViewModel, rooms: RoomsViewModel,
     conversations: ConversationViewModel, realtime: RealtimeController? = null,
     directInbox: DirectInboxViewModel? = null, directThread: DirectThreadViewModel? = null,
     typingPreferences: TypingPreferenceViewModel? = null, ignores: IgnorePersonViewModel? = null,
@@ -188,6 +188,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     people: io.github.thiesi.chitchat.feature.admin.PeopleViewModel? = null,
     serverStatus: io.github.thiesi.chitchat.feature.admin.ServerStatusViewModel? = null,
     lockdown: io.github.thiesi.chitchat.feature.admin.LockdownViewModel? = null,
+    shares: io.github.thiesi.chitchat.core.share.PendingShare? = null,
     onThemeChanged: (Boolean) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val session = auth.state.collectAsStateWithLifecycle().value
@@ -231,6 +232,7 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
     ChitChatTheme(dark = dark, pureBlack = state.settings.pureBlack) { androidx.compose.runtime.CompositionLocalProvider(
         io.github.thiesi.chitchat.core.ui.LocalConversationBar provides conversationBar,
         io.github.thiesi.chitchat.core.ui.LocalProfilePictures provides pictures,
+        io.github.thiesi.chitchat.feature.share.LocalPendingShare provides shares,
         io.github.thiesi.chitchat.core.ui.LocalDisplayPreferences provides session.chatPolicy?.display,
         io.github.thiesi.chitchat.feature.auth.LocalBrowserConfirmation provides
             session.browser?.takeIf { it.purpose == io.github.thiesi.chitchat.core.session.BrowserPurpose.CONFIRM },
@@ -500,6 +502,27 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
             if (tap.matches(session)) {
                 if (!inNotifications && entryStarted && nav.currentBackStackEntry === entry) selectTab(ShellTab.ACTIVITY, restore = false)
             } else if (pushTapSettled(session, state.hasLoadedSettings, state.settings.server != null)) pushTaps.take(tap)
+        }
+        // What another app shared (docs/milestones/share-in.md): the choice of a conversation opens over whatever is on
+        // screen, like any navigation. It waits while nobody is signed in and ends when that choice is left without one.
+        val offeredShare = shares?.state?.collectAsStateWithLifecycle()?.value
+        var shownShare by remember { mutableStateOf<io.github.thiesi.chitchat.core.share.SharedContent?>(null) }
+        LaunchedEffect(offeredShare, session.signedIn, session.updateRequired, entry, entryStarted) {
+            if (shares == null || entry == null || !entryStarted || nav.currentBackStackEntry !== entry) return@LaunchedEffect
+            val choosing = entry.destination.route == SHARE_ROUTE
+            when {
+                // Nothing to choose a place for: the process was replaced since.
+                offeredShare == null -> { shownShare = null; if (choosing) nav.popBackStack() }
+                choosing -> shownShare = offeredShare
+                shownShare === offeredShare -> { shownShare = null; shares.drop(offeredShare) }
+                session.signedIn && !session.updateRequired && inShell() -> { focus.clearFocus(); nav.navigate(SHARE_ROUTE) { launchSingleTop = true } }
+            }
+        }
+        val sharePlacement = shares?.placement?.collectAsStateWithLifecycle()?.value
+        LaunchedEffect(sharePlacement, entry, entryStarted) {
+            if (sharePlacement == null || entry == null || !entryStarted || nav.currentBackStackEntry !== entry) return@LaunchedEffect
+            if (shareTargetOf(entry.destination.route, entry.arguments?.getLong("roomId", -1), entry.arguments?.getLong("peerId", -1)) != sharePlacement.target)
+                shares.abandon(sharePlacement)
         }
         // A password change gave this phone a fresh sign-in: every open screen belonged to the old one, so it starts on
         // Rooms, where the notice is. Once per sign-in (saved), never again on rotation or after the person moved on.
@@ -1152,6 +1175,38 @@ fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account: AccountV
                                 }
                             }
                         }
+                        composable(SHARE_ROUTE) { destination ->
+                            // Still drawn while the screen leaves, after its share was used.
+                            val drawn = remember { arrayOfNulls<io.github.thiesi.chitchat.core.share.SharedContent>(1) }
+                            val content = offeredShare?.also { drawn[0] = it } ?: drawn[0]
+                            if (session.signedIn && content != null && shares != null) {
+                                fun here() = nav.currentBackStackEntry === destination && displayedSession.roomDraftAccount() != null &&
+                                    auth.state.value.roomDraftAccount() == displayedSession.roomDraftAccount()
+                                val withFile = displayedSession.user?.guest == false
+                                /** Back to the conversation the share was started over, or a new one in place of this choice. */
+                                fun show(target: io.github.thiesi.chitchat.core.share.ShareTarget, route: String) {
+                                    val below = nav.previousBackStackEntry
+                                    focus.clearFocus()
+                                    if (shareTargetOf(below?.destination?.route, below?.arguments?.getLong("roomId", -1), below?.arguments?.getLong("peerId", -1)) == target)
+                                        nav.popBackStack()
+                                    else nav.navigate(route) { popUpTo(SHARE_ROUTE) { inclusive = true } }
+                                }
+                                io.github.thiesi.chitchat.feature.share.ShareScreen(content, session, rooms,
+                                    directInbox.takeIf { directThread != null }, isCurrentEntry = { nav.currentBackStackEntry === destination },
+                                    onRoom = { id ->
+                                        val target = io.github.thiesi.chitchat.core.share.ShareTarget.Room(id)
+                                        if (here() && id > 0 && shares.place(content, target, withFile)) {
+                                            conversations.open(id, interacted = true, expected = displayedSession)
+                                            show(target, "conversation/$id")
+                                        }
+                                    },
+                                    onPerson = { id ->
+                                        val route = directRoute(auth.state.value, id)
+                                        val target = io.github.thiesi.chitchat.core.share.ShareTarget.Person(id)
+                                        if (here() && route != null && shares.place(content, target, withFile)) show(target, route)
+                                    })
+                            }
+                        }
                         composable("conversation/{roomId}", arguments = listOf(navArgument("roomId") { type = NavType.LongType })) { destination ->
                             val id = destination.arguments?.getLong("roomId") ?: 0L
                             if (session.signedIn && id > 0)
@@ -1353,6 +1408,14 @@ private fun installationLabel(session: io.github.thiesi.chitchat.core.session.Se
 private const val LICENCES_ROUTE = "licences"
 private const val PICTURE_ROUTE = "profile-picture"
 private const val INVITE_ROUTE = "invite"
+private const val SHARE_ROUTE = "share"
+
+/** The conversation a destination shows, for a share that still has something to put into it. */
+internal fun shareTargetOf(route: String?, roomId: Long?, peerId: Long?): io.github.thiesi.chitchat.core.share.ShareTarget? = when (route) {
+    "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE -> roomId?.let { io.github.thiesi.chitchat.core.share.ShareTarget.Room(it) }
+    DIRECT_THREAD_ROUTE -> peerId?.let { io.github.thiesi.chitchat.core.share.ShareTarget.Person(it) }
+    else -> null
+}
 private const val RECOVERY_KEY_ROUTE = "recovery-key"
 private const val DELETE_ACCOUNT_ROUTE = "delete-account"
 private const val FOCUS_EXPORT_KEY = "focus_export"
@@ -1404,6 +1467,7 @@ internal fun barTitleFor(route: String?, tabRoot: Boolean): Int = when {
         "account", NOTIFICATION_ACCOUNT_ROUTE -> R.string.you_privacy_security
         PICTURE_ROUTE -> R.string.picture_title
         INVITE_ROUTE -> R.string.invite_title
+        SHARE_ROUTE -> R.string.share_title
         RECOVERY_KEY_ROUTE -> R.string.recovery_key_row
         PASSWORD_ROUTE -> R.string.password_change
         TWO_STEP_ROUTE -> R.string.two_step_title
@@ -1445,7 +1509,7 @@ internal val BAR_ROUTES: List<String> = listOf(HOME_ROUTE) +
     listOf(PASSWORD_ROUTE, TWO_STEP_ROUTE, AUTHENTICATOR_ROUTE, SIGN_IN_PLACES_ROUTE, SIGN_IN_METHODS_ROUTE, SET_PASSWORD_ROUTE, RECOVERY_KEY_ROUTE, LICENCES_ROUTE, LICENCE_ROUTE, "notification_settings", NOTIFICATION_ACCOUNT_ROUTE, ROOMS_ROUTE,
         MANAGE_ROOM_ROUTE, ROOM_SETTINGS_ROUTE, ROOM_INVITE_ROUTE, REPORTS_ROUTE, REPORT_ROUTE,
         PEOPLE_ROUTE, PERSON_ROUTE, SERVER_STATUS_ROUTE, LOCKDOWN_ROUTE,
-        NOTIFICATIONS_ROUTE, SEARCH_ROUTE, "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE, DIRECT_INBOX_ROUTE, DIRECT_THREAD_ROUTE)
+        NOTIFICATIONS_ROUTE, SEARCH_ROUTE, SHARE_ROUTE, "conversation/{roomId}", NOTIFICATION_ROOM_ROUTE, DIRECT_INBOX_ROUTE, DIRECT_THREAD_ROUTE)
 
 /**
  * One document screen: opened for the rendered session (server and generation), and dropped when the screen genuinely
