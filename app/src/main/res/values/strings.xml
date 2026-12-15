@@ -32,7 +32,7 @@
     <string name="privacy_title">Private by choice</string>
     <string name="privacy_body">Your server hosts your conversations. ChitChat messages are not end-to-end encrypted.</string>
     <string name="push_title">Notifications</string>
-    <string name="push_body">Turn on notifications for this phone in Notifications. A UnifiedPush delivery app you choose wakes ChitChat when something arrives; no publisher relay is needed.</string>
+    <string name="push_body">Turn on notifications for this phone in Notifications.</string>
     <string name="settings_error">Couldn’t load or save your settings. Try again.</string>
     <string name="loading">Loading…</string>
     <string name="still_loading">Still loading…</string>
@@ -286,7 +286,7 @@
     <string name="export_cancelled">Export cancelled. A chosen file may be empty or incomplete.</string>
     <string name="export_picker_missing">This phone has no app for choosing where to save a file. Install or turn on one, such as Files.</string>
     <string name="export_save_failed">The file couldn’t be saved. Check the place you chose; an incomplete file may be there.</string>
-    <string name="export_too_large">Your export is too large for this app (over 16 MiB). Use the server’s website instead. Nothing was saved this time.</string>
+    <string name="export_too_large">Your export is too large for this app. Use the server’s website instead. Nothing was saved this time.</string>
     <string name="export_network_failed">The connection failed, and nothing is tried again by itself. Refresh the session before you try again. The file you chose may be empty or incomplete.</string>
     <!-- One step-up title per flow, never shared, so no flow inherits another's wording (each caller passes its own). -->
     <string name="step_up_title_export">Confirm it\'s you to export your personal data</string>

@@ -236,6 +236,11 @@ technical-lead sign-off, and the affected tests are listed.
 - Single words and labels that already fit: Sign in, Username, Password, Back, Cancel, Send,
   Reply, Block, Unblock, Join room, Leave room, Create room, Mark as read, Mark all as read.
   Most are also asserted by text in tests.
+- `push_body` (2026-12-15): only "Turn on notifications for this phone in Notifications." The
+  delivery explanation ("A UnifiedPush delivery app you choose wakes ChitChat…; no publisher
+  relay is needed") was jargon and no longer the whole story (Use Google, M6e); Notifications
+  explains delivery. `dm_too_large` says the history is too large to load in the app and points
+  to the server's website, like `export_too_large`; neither names the 16 MiB figure any more.
 - Development disclosures (`preview_limit`, `auth_preview_limit`, `push_body`, `dm_no_push`,
   `conversation_commands`, `rooms_create_ownership`, `conversation_manual`): updated by the slice
   that ships the feature. `conversation_manual` is gone (2026-12-15): the app always has live
