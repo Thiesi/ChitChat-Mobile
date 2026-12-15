@@ -29,11 +29,12 @@ import java.time.ZoneId
 /**
  * The read-only profile card (modals-restyle.md "Profile card"). R3 (P-165): [onReport] is Report {name}…, passed only
  * when the server allows a report and the card has a conversation to report from; [reported] shows "You've reported
- * {name}." instead. Both come from the rendered profile's own facts. Neither shows while loading or after an error.
+ * {name}." instead. [onModerate] is Moderate {name}…, passed only when this account may do something to the person. All come
+ * from the rendered profile's own facts. None shows while loading or after an error.
  */
 @Composable
 fun ProfileDialog(state: ProfileState, canRefresh: Boolean, onRefresh: () -> Unit, onClose: () -> Unit,
-    onReport: (() -> Unit)? = null, reported: Boolean = false) {
+    onReport: (() -> Unit)? = null, reported: Boolean = false, onModerate: (() -> Unit)? = null) {
     val locale = LocalConfiguration.current.locales[0]
     val colors = ChitChatTheme.colors
     val shown = state.snapshot?.profile
@@ -71,6 +72,8 @@ fun ProfileDialog(state: ProfileState, canRefresh: Boolean, onRefresh: () -> Uni
                 Text(stringResource(R.string.report_person_reported, shown.username), Modifier.weight(1f).testTag("profile_reported"),
                     style = MaterialTheme.typography.bodyLarge, color = colors.textMuted)
             }
+            if (onModerate != null) SheetRow(R.drawable.ic_steward, stringResource(R.string.moderation_open, shown.username), onModerate,
+                "profile_moderate", iconTint = colors.steward)
         }
     }
 }
