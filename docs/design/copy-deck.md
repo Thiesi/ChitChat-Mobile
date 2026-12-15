@@ -238,9 +238,9 @@ technical-lead sign-off, and the affected tests are listed.
   Most are also asserted by text in tests.
 - Development disclosures (`preview_limit`, `auth_preview_limit`, `push_body`, `dm_no_push`,
   `conversation_commands`, `rooms_create_ownership`, `conversation_manual`): updated by the slice
-  that ships the feature. `conversation_manual` and `notifications_link_pending` are still
-  referenced in code; revisit their copy when the status and navigation slices touch those
-  screens.
+  that ships the feature. `conversation_manual` is gone (2026-12-15): the app always has live
+  updates, so it showed only in test fixtures. `notifications_link_pending` is still referenced
+  in code; revisit its copy when the navigation slices touch that screen.
 - **S2a (gap 1 honesty pass):**
   - `preview_limit` and `auth_preview_limit` become one short line naming only what's actually missing
     today: downloading, previewing and sharing files; profile pictures; guest invite links.

@@ -120,11 +120,13 @@ class LinkEntryTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(Intent.EXTRA_TEXT, "Twice"))
         share()
         val first = await("the first share") { app.shares.state.value }
-        assertHeadsItsTask(oneMain())
+        val main = oneMain()
+        assertHeadsItsTask(main)
         share()
         val second = await("the same share again") { app.shares.state.value?.takeIf { it !== first } }
         assertEquals("Twice", second.text)
-        assertEquals(1, mains().size)
+        // The share lands in ShareEntryActivity.onCreate, before MainActivity resumes again: wait for it (run 49491037291).
+        assertSame("The same MainActivity takes it", main, oneMain())
     }
 
     @Test fun aLinkWhileRunningReachesTheSameMainActivity() {
