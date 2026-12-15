@@ -70,7 +70,7 @@
     <string name="dm_draft_limit">You have 100 unsent drafts. Discard or send one under Direct to write a new one. Nothing was removed.</string>
     <string name="dm_outgoing_preview">You: %1$s</string>
     <string name="dm_compat">The app couldn’t read this server’s settings for direct messages. Everything else may still work.</string>
-    <string name="dm_too_large">The history response exceeds the app’s 16 MiB safety bound. Use the server’s browser client for this unusually large response.</string>
+    <string name="dm_too_large">This conversation’s history is too large to load in the app. Open it on your server’s website instead.</string>
     <string name="dm_network">Couldn’t confirm with the server. Nothing was resent, and your draft is kept. Check your connection, then refresh.</string>
     <string name="dm_empty_body">Write a message before sending.</string>
     <string name="dm_long_body">Messages may contain at most 4000 Unicode characters.</string>
