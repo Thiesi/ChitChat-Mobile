@@ -121,12 +121,12 @@ class DateTimeTextTest {
                     assertEquals("The default locale is the device's", noBreakDate(at, locale), noBreakDate(OffsetDateTime.ofInstant(instant, zone)))
                 }
                 for (raw in listOf("2026-12-02T10:00:00+00:00", "2026-12-02 10:00:00", "2026-12-02"))
-                    assertEquals("Recovery key $locale $raw", "", breakable(recoveryKeyDate(raw)!!))
-                val push = pushDate("2026-12-02T10:00:00+00:00")
+                    assertEquals("Recovery key $locale $raw", "", breakable(recoveryKeyDate(raw, locale)!!))
+                val push = pushDate("2026-12-02T10:00:00+00:00", locale)
                 assertEquals("Push device $locale: \"$push\"", "", breakable(push))
-                assertEquals(noBreakDate(LocalDate.of(2026, 12, 2)), push)
+                assertEquals(noBreakDate(LocalDate.of(2026, 12, 2), locale), push)
             }
-            assertEquals("An unreadable push date stays as sent", "not a date", pushDate("not a date"))
+            assertEquals("An unreadable push date stays as sent", "not a date", pushDate("not a date", Locale.UK))
         } finally { Locale.setDefault(previous) }
     }
 
