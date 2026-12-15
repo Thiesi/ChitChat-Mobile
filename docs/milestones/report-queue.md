@@ -29,6 +29,5 @@ Design: [moderation.md](../design/moderation.md). Server contract: ChitChat v3.1
 - **Remove message…** is there while the room still has the reported message and this account may remove it
   ([removing a message](moderation-in-place.md#removing-someones-message)); one read of the message's own state says so.
 
-**Delivery.** The requests and both models come first, with nothing new on screen. The screens and their ways in follow.
-
-Tests: `ReportCaseProtocolTest` and `ReportCaseViewModelTest`.
+Tests: `ReportCaseProtocolTest`, `ReportCaseViewModelTest`, `ReportQueuePresentationTest` (captures `reports-*` in
+`find-people-presentation`).

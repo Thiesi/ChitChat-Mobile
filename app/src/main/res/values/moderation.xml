@@ -105,4 +105,12 @@
     <string name="moderation_connection_unknown">This server doesn’t know which connection they’re on, so it can’t block it.</string>
     <string name="moderation_name_already">%1$s already has to choose a new username.</string>
     <string name="moderation_picture_gone">%1$s doesn’t have a profile picture any more.</string>
+
+    <!-- Someone else's room message. -->
+    <string name="remove_message_action">Remove message…</string>
+    <string name="remove_message_title">Remove this message?</string>
+    <string name="remove_message_quote">“%1$s”</string>
+    <string name="remove_message_body">It disappears for everyone in the room, together with its file. %1$s is told that a moderator removed it.</string>
+    <string name="remove_message_confirm">Remove</string>
+    <string name="remove_message_done">Message removed.</string>
 </resources>

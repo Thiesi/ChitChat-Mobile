@@ -214,6 +214,9 @@ private fun outcomeLine(outcome: ReportOutcome, state: ReportState, place: Repor
 private fun NoticeLine(text: String, tag: String) = Text(text, color = ChitChatTheme.colors.textMuted, style = MaterialTheme.typography.bodyMedium,
     modifier = Modifier.padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag(tag))
 
+/** A category's name, for the moderators who read the report. */
+internal fun reportCategoryLabel(category: ReportCategory): Int = categoryText.getValue(category).first
+
 private val categoryText = mapOf(
     ReportCategory.SPAM to (R.string.report_spam to R.string.report_spam_help),
     ReportCategory.HARASSMENT to (R.string.report_harassment to R.string.report_harassment_help),
