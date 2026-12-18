@@ -22,7 +22,7 @@ a substitute.
 | [invite-codes.md](invite-codes.md) | Sharing and scanning the server address as a QR code or link (D5) |
 | [room-presence.md](room-presence.md) | Implementation spec for the room header, presence and inactivity moments, the people sheet and room details |
 | [copy-deck.md](copy-deck.md) | String audit against communication.md, grouped by the slice that applies each change, with affected tests and flagged contract strings |
-| [store-listing.md](store-listing.md) | Proposal: Play listing fields, description, icon, feature graphic, screenshot set (maintainer decision) |
+| [store-listing.md](store-listing.md) | Play listing fields, description, icon, feature graphic and the seven screenshots (approved 2026-12-18) |
 | [privacy-policy.md](privacy-policy.md) | App privacy policy (approved 2026-11-08; published with the first Play build after its pre-publication checklist passes) |
 | [server-update.md](server-update.md) | The "This server needs an update" state at setup and on revalidation (minimum server version) |
 | [play-readiness.md](play-readiness.md) | Google Play: guidelines acceptance, in-app account deletion, deletion web page content, privacy surfaces |
