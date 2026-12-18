@@ -4,13 +4,16 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Owned bytes and their charge, never privacy/send authority. READY uploads hold the same
  * reservation independently of the private draft, until the concrete transport operation ends.
- * Other byte users (including future thumbnails) still need an explicit lifetime protocol.
+ * The card's preview is charged with them and lives exactly as long as this handle: a draft shows it only
+ * while it holds the handle. Other byte users still need an explicit lifetime protocol.
  */
 internal class RetainedAttachmentPreparation internal constructor(
     preparation: AttachmentPreparation,
     reservation: AttachmentMemoryBudget.Reservation,
+    thumbnail: DecodedImage? = null,
 ) : AutoCloseable {
-    private class Owned(val preparation: AttachmentPreparation, val reservation: AttachmentMemoryBudget.Reservation) {
+    private class Owned(val preparation: AttachmentPreparation, val reservation: AttachmentMemoryBudget.Reservation,
+        val thumbnail: DecodedImage?) {
         private val lock = Any()
         private var draftOpen = true
         private var uploadOpen = false
@@ -33,8 +36,9 @@ internal class RetainedAttachmentPreparation internal constructor(
             if (!draftOpen) reservation.close()
         }
     }
-    private val owned = AtomicReference<Owned?>(Owned(preparation, reservation))
+    private val owned = AtomicReference<Owned?>(Owned(preparation, reservation, thumbnail))
     val preparation: AttachmentPreparation? get() = owned.get()?.preparation
+    val thumbnail: DecodedImage? get() = owned.get()?.thumbnail
     val reservedBytes: Long get() = owned.get()?.reservation?.reservedBytes ?: 0
 
     override fun close() { owned.getAndSet(null)?.closeDraft() }
@@ -52,7 +56,7 @@ internal class RetainedAttachmentPreparation internal constructor(
             val current = owned.get() ?: return null
             if (current.preparation !== expected) return null
             if (owned.compareAndSet(current, null)) {
-                try { return OriginalAttachmentAllocation(expected, current.reservation) }
+                try { return OriginalAttachmentAllocation(expected, current.reservation, current.thumbnail) }
                 catch (failure: Throwable) { current.reservation.close(); throw failure }
             }
         }
@@ -73,16 +77,19 @@ internal class UploadAttachmentAllocation internal constructor(payload: Prepared
 internal class OriginalAttachmentAllocation internal constructor(
     choice: AttachmentPreparation.NeedsChoice,
     reservation: AttachmentMemoryBudget.Reservation,
+    thumbnail: DecodedImage? = null,
 ) : AutoCloseable {
-    private class Owned(val choice: AttachmentPreparation.NeedsChoice, val reservation: AttachmentMemoryBudget.Reservation)
-    private val owned = AtomicReference<Owned?>(Owned(choice, reservation))
+    private class Owned(val choice: AttachmentPreparation.NeedsChoice, val reservation: AttachmentMemoryBudget.Reservation,
+        val thumbnail: DecodedImage?)
+    private val owned = AtomicReference<Owned?>(Owned(choice, reservation, thumbnail))
+    val thumbnail: DecodedImage? get() = owned.get()?.thumbnail
     val original: PickedAttachmentSnapshot get() = checkNotNull(owned.get()) { "Original preparation retired" }.choice.original
     val reservedBytes: Long get() = owned.get()?.reservation?.reservedBytes ?: 0
     fun resize(bytes: Long) = owned.get()?.reservation?.resize(bytes) == true
 
     fun retain(prepared: AttachmentPreparation.Ready): RetainedAttachmentPreparation {
         val current = checkNotNull(owned.getAndSet(null)) { "Original preparation retired" }
-        try { return RetainedAttachmentPreparation(prepared, current.reservation) }
+        try { return RetainedAttachmentPreparation(prepared, current.reservation, current.thumbnail) }
         catch (failure: Throwable) { current.reservation.close(); throw failure }
     }
 

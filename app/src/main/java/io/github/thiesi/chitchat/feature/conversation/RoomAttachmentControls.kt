@@ -21,7 +21,7 @@ internal fun RoomAttachmentDraft.cardFacts(observation: AttachmentPolicyObservat
         RoomAttachmentPhase.CONFIRMED -> AttachmentCardPhase.CONFIRMED
     }, privacy, privacyFailure, failure, observation, sentBytes = transfer?.fileBytesBuffered,
     sendFailure = if (phase == RoomAttachmentPhase.READY) attachmentSendFailure(uploadError, policyBlocked) else null,
-    captionTooLong = captionTooLong && phase == RoomAttachmentPhase.READY)
+    captionTooLong = captionTooLong && phase == RoomAttachmentPhase.READY, thumbnail = thumbnail)
 
 private val replaceablePhases = setOf(RoomAttachmentPhase.PREPARING, RoomAttachmentPhase.READY,
     RoomAttachmentPhase.PRIVACY_CHOICE, RoomAttachmentPhase.FAILED)

@@ -43,13 +43,15 @@ internal class OriginalPhotoPreparationTask(
                         input = owned
                         val snapshot = owned.original
                         val size = snapshot.bytes.size.toLong()
+                        // The choice's preview moves along: the file is still the same picture.
+                        val preview = rounded(owned.thumbnail?.byteCount ?: 0)
                         if (size == 0L) throw AttachmentPreparationFailure(PreparationFailureKind.EMPTY)
-                        if (size > MAX_ATTACHMENT_SNAPSHOT_BYTES || !owned.resize(rounded(size) * 2 + WORKSPACE_BYTES))
+                        if (size > MAX_ATTACHMENT_SNAPSHOT_BYTES || !owned.resize(rounded(size) * 2 + preview + WORKSPACE_BYTES))
                             throw AttachmentPreparationFailure(PreparationFailureKind.CLIENT_BUDGET)
                         val payload = PreparedAttachmentPayload.create(snapshot.filename, snapshot.mimeType, snapshot.bytes)
                         ensureActive()
                         // The Default hash worker ended before working space is released.
-                        check(owned.resize(rounded(size) * 2 + RETAINED_OVERHEAD_BYTES)) { "Original preparation retired" }
+                        check(owned.resize(rounded(size) * 2 + preview + RETAINED_OVERHEAD_BYTES)) { "Original preparation retired" }
                         val handle = owned.retain(AttachmentPreparation.Ready(payload, AttachmentPhotoPrivacy.UNCHANGED_AFTER_CHOICE))
                         retained = handle
                         AttachmentPreparationOutcome.Prepared(handle)

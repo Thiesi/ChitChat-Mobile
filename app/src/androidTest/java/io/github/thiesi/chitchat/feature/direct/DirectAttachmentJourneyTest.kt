@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,7 @@ class DirectAttachmentJourneyTest {
     private val auth = AuthViewModel(sessions)
     private val store = ViewModelStore().also { it.put("thread", thread); it.put("inbox", inbox); it.put("auth", auth) }
     private val picks = AtomicInteger()
+    private var nextPick = { PickedAttachmentRead("notes.txt", "text/plain") { ByteArrayInputStream("dm fixture body".toByteArray()) } }
 
     @Before fun configuration() {
         compose.activityRule.scenario.onActivity { it.enableEdgeToEdge() }
@@ -74,7 +76,7 @@ class DirectAttachmentJourneyTest {
             override suspend fun savePureBlack(enabled: Boolean) = Unit
         }).also { store.put("settings", it) }
         val picker = AttachmentPickerOverride { _, _, deliver ->
-            picks.incrementAndGet(); deliver(PickedAttachmentRead("notes.txt", "text/plain") { ByteArrayInputStream("dm fixture body".toByteArray()) })
+            picks.incrementAndGet(); deliver(nextPick())
         }
         compose.setContent { CompositionLocalProvider(LocalAttachmentPickerOverride provides picker) {
             Box(Modifier.size(320.dp, 640.dp)) { TestChitChatApp(settings, auth, directInbox = inbox, directThread = thread) }
@@ -103,6 +105,25 @@ class DirectAttachmentJourneyTest {
         compose.waitUntil(5_000) { thread.drafts.value[8] == null && !thread.state.value.busy }
         compose.onNodeWithTag("attachment_card").assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, picks.get()); assertEquals(1, wire.calls); assertEquals(0, api.sends.get()) }
+    }
+
+    private fun jpeg(): ByteArray = java.io.ByteArrayOutputStream().also { out ->
+        android.graphics.Bitmap.createBitmap(400, 300, android.graphics.Bitmap.Config.ARGB_8888)
+            .apply { eraseColor(android.graphics.Color.rgb(20, 160, 60)) }
+            .compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, out)
+    }.toByteArray()
+
+    @Test fun aPickedPhotoShowsItsOwnPicture() {
+        nextPick = { PickedAttachmentRead("lake.jpg", "image/jpeg") { ByteArrayInputStream(jpeg()) } }
+        openThread()
+        compose.onNodeWithTag("dm_attach").assertIsDisplayed().assertIsEnabled().performNativeTap()
+        compose.onNodeWithTag("attach_photo").assertIsDisplayed().performNativeTap()
+        compose.waitUntil(5_000) { thread.drafts.value[8]?.attachment?.phase == DirectAttachmentPhase.READY }
+        val pixels = compose.onNodeWithTag("attachment_card_thumbnail", useUnmergedTree = true).assertIsDisplayed()
+            .captureToImage().toPixelMap()
+        val centre = pixels[pixels.width / 2, pixels.height / 2]
+        assertTrue("the photo's own green, not a glyph: $centre", centre.green > 0.5f && centre.red < 0.2f && centre.blue < 0.35f)
+        compose.runOnIdle { assertEquals(0, wire.calls); assertEquals(0, api.sends.get()) }
     }
 
     @Test fun unavailableMessagingHidesThePaperclip() {

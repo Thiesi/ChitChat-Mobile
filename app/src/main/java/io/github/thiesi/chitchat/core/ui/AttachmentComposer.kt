@@ -1,5 +1,6 @@
 package io.github.thiesi.chitchat.core.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,10 +28,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import io.github.thiesi.chitchat.R
 import io.github.thiesi.chitchat.core.media.*
 import io.github.thiesi.chitchat.core.network.ApiFailure
@@ -217,6 +221,8 @@ internal class AttachmentCardFacts(
     val sentBytes: Long? = null,
     val sendFailure: AttachmentSendFailure? = null,
     val captionTooLong: Boolean = false,
+    /** A local preview of a picked image, decorative beside the file name. Null shows the type glyph. */
+    val thumbnail: DecodedImage? = null,
 ) {
     override fun toString() = "AttachmentCardFacts"
     /** Something the person needs to act on before this file could be sent. */
@@ -362,12 +368,16 @@ internal fun AttachmentCard(facts: AttachmentCardFacts, enabled: Boolean, onRemo
                 Box(Modifier.size(40.dp).background(colors.surface, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
                     val total = facts.sizeBytes?.takeIf { it > 0 }
                     val sent = facts.sentBytes
+                    val picture = facts.thumbnail?.bitmap
                     if (facts.phase == AttachmentCardPhase.UPLOADING && total != null && sent != null)
                         CircularProgressIndicator(progress = { (sent.toFloat() / total).coerceIn(0f, 1f) },
                             Modifier.size(24.dp).testTag("attachment_card_progress"), strokeWidth = 2.dp)
                     else if (facts.phase in setOf(AttachmentCardPhase.PREPARING, AttachmentCardPhase.UPLOADING,
                             AttachmentCardPhase.FINISHING, AttachmentCardPhase.CANCELLING))
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else if (picture != null) Image(remember(picture) { picture.asImageBitmap() }, contentDescription = null,
+                        Modifier.fillMaxSize().clip(MaterialTheme.shapes.small).testTag("attachment_card_thumbnail"),
+                        contentScale = ContentScale.Crop)
                     else Icon(painterResource(if (facts.mimeType?.startsWith("image/", ignoreCase = true) == true ||
                         facts.privacy == AttachmentPhotoPrivacy.LOCATION_REMOVED || facts.privacyFailure != null)
                         R.drawable.ic_image else R.drawable.ic_document), contentDescription = null, Modifier.size(24.dp),
