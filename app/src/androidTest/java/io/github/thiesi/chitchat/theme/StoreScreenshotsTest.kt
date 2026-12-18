@@ -91,8 +91,8 @@ class StoreScreenshotsTest {
     private fun reaction(emoji: String, vararg users: MessagePerson) = MessageReaction(emoji, users.toList(), users.any { it.id == 7L })
 
     private val sailing: List<RoomMessage> = run {
-        val plan = message(1, 101, mara, 46, "The boat's back in the water! Who's in for Saturday?", reactions = listOf(reaction("\uD83C\uDF89", jonas, ines, theo, nora)))
-        val ask = message(1, 102, jonas, 41, "Me! I'll bring coffee and the big thermos.")
+        val plan = message(1, 101, mara, 46, "The boat’s back in the water! Who’s in for Saturday?", reactions = listOf(reaction("\uD83C\uDF89", jonas, ines, theo, nora)))
+        val ask = message(1, 102, jonas, 41, "Me! I’ll bring coffee and the big thermos.")
         listOf(plan, ask,
             message(1, 103, nora, 38, "Count me in. Same time as last week?", reply = plan),
             message(1, 104, mara, 36, "Ten at the pier."),
@@ -103,12 +103,12 @@ class StoreScreenshotsTest {
     private val garden: List<RoomMessage> = listOf(
         message(2, 201, priya, 95, "Seed swap on Sunday, tables are up from two."),
         message(2, 202, theo, 88, "I have far too many tomato plants again.", reactions = listOf(reaction("\uD83D\uDE02", priya, mara, nora))),
-        message(2, 203, nora, 84, "I'll take two. Actually, make it three."),
-        message(2, 204, theo, 83, "Deal. They're looking for a good home."),
+        message(2, 203, nora, 84, "I’ll take two. Actually, make it three."),
+        message(2, 204, theo, 83, "Deal. They’re looking for a good home."),
         message(2, 205, priya, 34, "We still need someone for the watering rota next week. Any takers?"),
         message(2, 206, jonas, 30, "Tuesday and Thursday work for me."),
-        message(2, 207, nora, 28, "Then I'll take the weekend.", reactions = listOf(reaction("\u2764\uFE0F", priya))),
-        message(2, 208, priya, 26, "You two are the best. Cake's on me."))
+        message(2, 207, nora, 28, "Then I’ll take the weekend.", reactions = listOf(reaction("\u2764\uFE0F", priya))),
+        message(2, 208, priya, 26, "You two are the best. Cake’s on me."))
     private val spam: List<RoomMessage> = garden.take(4) + message(2, 209, MessagePerson(31, "best_deals_4u"), 2, "Cheap followers, click my link now!!! Limited offer!!!")
     @Volatile private var gardenRows = garden
 
@@ -119,7 +119,7 @@ class StoreScreenshotsTest {
         room(2, "garden", "Community garden", "Seeds, tools and spare tomatoes", "public", 0, 3, 26, 0, 208),
         room(3, "filmnight", "Film night", "Fridays at eight. Vote for the next one!", "public", 4, 2, 51),
         room(4, "repair", "Repair café", "Bring it broken, take it home fixed", "public", 0, 1, 130),
-        room(5, "boardgames", "Board games", "Who's free on Wednesday?", "private", 0, 0, 260),
+        room(5, "boardgames", "Board games", "Who’s free on Wednesday?", "private", 0, 0, 260),
         room(6, "books", "Book club", "This month: something short", "private", 1, 0, 345))
 
     private val roomOperations = object : RoomOperations {
@@ -149,15 +149,15 @@ class StoreScreenshotsTest {
         direct(302, ines, true, 61, "Yes! It was behind the bookshelf the whole time."),
         direct(303, ines, false, 60, "Of course it was \uD83D\uDE04"),
         direct(304, ines, true, 58, "Want to borrow it before Saturday?"),
-        direct(305, ines, false, 15, "Yes please. I'll trade you for this one:", photo(71, true), listOf(reaction("\u2764\uFE0F", nora))),
-        direct(306, ines, true, 12, "Wow. That's going on the wall."))
+        direct(305, ines, false, 15, "Yes please. I’ll trade you for this one:", photo(71, true), listOf(reaction("\u2764\uFE0F", nora))),
+        direct(306, ines, true, 12, "Wow. That’s going on the wall."))
     private fun conversation(peer: MessagePerson, id: Long, minutes: Long, out: Boolean, body: String?, unread: Int, attachment: MessageAttachment? = null) =
         DirectConversation(peer, DirectPreview(id, body, ago(minutes), out, false, null, attachment), unread)
     private val directs = object : DirectOperations {
         override val session: StateFlow<SessionState> = sessions.state
         override suspend fun inbox() = DirectInbox(listOf(
             conversation(theo, 401, 4, false, "Found them! Two big, one small.", 2),
-            conversation(ines, 306, 12, true, "Wow. That's going on the wall.", 0),
+            conversation(ines, 306, 12, true, "Wow. That’s going on the wall.", 0),
             conversation(mara, 402, 73, false, "Can you take the first shift at the pier?", 1),
             conversation(priya, 403, 190, true, "Thank you for the basil!", 0),
             conversation(jonas, 404, 305, false, "Coffee tomorrow?", 0)), privacy, DisplayPreferences())
@@ -217,7 +217,7 @@ class StoreScreenshotsTest {
             val reports = model(ReportViewModel::class.java, ReportViewModel.factory(reportOperations))
             val source = ReceivedSource(budget).apply { bytes = { photoBytes } }
             images = AttachmentImagesViewModel(sessions.state, FixedNetwork(), source, 32L * 1024 * 1024)
-            val picker = AttachmentPickerOverride { _, _, deliver -> deliver(PickedAttachmentRead("lake.jpg", "image/jpeg") { ByteArrayInputStream(photoBytes) }) }
+            val picker = AttachmentPickerOverride { _, _, deliver -> deliver(PickedAttachmentRead("tomatoes.jpg", "image/jpeg") { ByteArrayInputStream(photoBytes) }) }
             activity.setContent {
                 CompositionLocalProvider(LocalAttachmentPickerOverride provides picker, LocalReports provides reports) {
                     ChitChatApp(settings, auth, account, directory, conversation, directInbox = inbox, directThread = directThread,
@@ -268,12 +268,14 @@ class StoreScreenshotsTest {
         signIn()
         shot("rooms")
         open("Sailing crew", 1); photosShown(); shot("room")
+        back()
+        open("Community garden", 2)
         compose.onNodeWithTag("conversation_attach").performClick()
         compose.onNodeWithTag("attach_photo").performClick()
-        compose.waitUntil(10_000) { conversation.drafts.value[1]?.attachment?.phase == RoomAttachmentPhase.READY }
+        compose.waitUntil(10_000) { conversation.drafts.value[2]?.attachment?.phase == RoomAttachmentPhase.READY }
         shot("photo")
         compose.onNodeWithTag("attachment_card_remove").performClick()
-        compose.waitUntil(10_000) { conversation.drafts.value[1]?.attachment == null }
+        compose.waitUntil(10_000) { conversation.drafts.value[2]?.attachment == null }
         back()
         compose.openTab("direct").performClick()
         compose.waitUntil(10_000) { inbox.state.value.let { it.inbox != null && !it.busy } }
@@ -284,6 +286,7 @@ class StoreScreenshotsTest {
         gardenRows = spam
         compose.openTab("rooms").performClick()
         open("Community garden", 2)
+        compose.waitUntil(10_000) { present("message:209") }
         val label = instrumentation.targetContext.getString(R.string.message_actions)
         compose.onNode(SemanticsMatcher("actions") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label } and
             hasAnyAncestor(hasTestTag("message:209"))).performSemanticsAction(SemanticsActions.OnClick)

@@ -28,6 +28,7 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
+          profile: pixel_6
           emulator-build: '16740729'
           disable-animations: true
           pre-emulator-launch-script: python3 -B .github/scripts/pin_journey_image.py

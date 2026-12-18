@@ -9,10 +9,13 @@ adb shell date "$(date +%m%d)1842$(date +%Y).00"
 adb shell wm size 1080x2160; adb shell wm density 420
 adb shell settings put global sysui_demo_allowed 1
 demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
-demo enter; demo clock -e hhmm 1842; demo battery -e level 100 -e plugged false
-demo network -e wifi show -e level 4 -e fully true; demo network -e mobile hide; demo notifications -e visible false
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+sleep 20
+adb shell wm size; adb shell wm density
+demo enter; demo clock -e hhmm 1842; demo battery -e level 100 -e plugged false
+demo network -e wifi show -e level 4 -e fully true; demo network -e mobile hide; demo notifications -e visible false
+sleep 3
 out=0
 for t in light pureBlack; do
   adb shell am instrument -w -e class io.github.thiesi.chitchat.theme.StoreScreenshotsTest#$t \
