@@ -6,16 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -40,11 +35,9 @@ import io.github.thiesi.chitchat.core.theme.ChitChatTheme
 import io.github.thiesi.chitchat.core.theme.LanternOutlinedButton
 import io.github.thiesi.chitchat.core.theme.LanternTextButton
 import io.github.thiesi.chitchat.core.ui.AccessibilityFeedbackLink
-import io.github.thiesi.chitchat.core.ui.ChoiceSheet
 import io.github.thiesi.chitchat.core.ui.InlineError
 import io.github.thiesi.chitchat.core.ui.OpenRow
 import io.github.thiesi.chitchat.core.ui.PrimaryButton
-import io.github.thiesi.chitchat.core.ui.SheetEdge
 
 /*
  * Onboarding (onboarding-restyle.md, O2a): 1 Welcome, 2 Where do you chat? (ServerEditor), 3 Server found, then the
@@ -77,22 +70,9 @@ internal fun WelcomeScreen(onStart: () -> Unit) {
         PrimaryButton(onClick = onStart, modifier = Modifier.fillMaxWidth().testTag("onboarding_welcome_start")) {
             Text(stringResource(R.string.onboarding_get_started))
         }
-        PreviewDisclosure()
         // The app's own privacy policy at Welcome's foot (PL, play-readiness surface table): "Privacy policy", since
         // Welcome has no server context. No accessibility-feedback footer here (P-221 stays on the forms).
         AppPrivacyTextLink(stringResource(R.string.app_privacy_policy_short), "welcome_app_privacy")
-    }
-}
-
-/** P-55: "What works in this preview" stays reachable before sign-in (AGENTS: keep availability disclosures). */
-@Composable
-internal fun PreviewDisclosure() {
-    var open by rememberSaveable { mutableStateOf(false) }
-    LanternTextButton(onClick = { open = true }, Modifier.heightIn(min = 48.dp).testTag("onboarding_preview")) {
-        Text(stringResource(R.string.onboarding_preview))
-    }
-    if (open) ChoiceSheet(stringResource(R.string.onboarding_preview), "onboarding_preview_sheet", { open = false }) {
-        Text(stringResource(R.string.preview_limit), Modifier.padding(horizontal = SheetEdge, vertical = 8.dp))
     }
 }
 
@@ -208,7 +188,6 @@ internal fun ServerFound(session: SessionState, server: String?, onChoose: (Auth
         }
         // The server's own documents, only when discovery publishes them (P-173/P-176; O2a deferred this link).
         if (onPolicy != null && !session.updateRequired) PolicyRows(session, server, onPolicy, "onboarding")
-        PreviewDisclosure()
         AccessibilityFeedbackLink(public?.accessibilityFeedback) // P-221: below every action.
     }
 }

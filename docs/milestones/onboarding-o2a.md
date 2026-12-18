@@ -6,9 +6,8 @@ Welcome) is deferred to the Fable overhaul. Find your people is O2b.
 
 ## Steps
 
-1. **Welcome** (no server saved): the copy-table title and body, Get started (`onboarding_welcome_start`), and "What
-   works in this preview" (`onboarding_preview`), a sheet with the existing disclosure (P-55). Back exits. No Scan
-   button until invite codes ship.
+1. **Welcome** (no server saved): the copy-table title and body, and Get started (`onboarding_welcome_start`). Back
+   exits. ("What works in this preview" and its sheet were removed for the public release, 2026-12-18.)
 2. **Where do you chat?** (`ServerEditor`): validation on press, Continue (`onboarding_continue`, IME Go, no
    autocorrect).
    - Connecting is shown in place: "Looking for {host}…", with the field read-only.

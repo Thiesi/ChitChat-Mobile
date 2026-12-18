@@ -9,7 +9,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
@@ -160,26 +159,6 @@ class ReceivedFilesPresentationTest {
                     compose.runOnIdle { room.cancel(); direct.background() }
                 }
             } finally { store.clear() }
-        }
-    }
-
-    @Test fun previewSheet() {
-        // PL (#310 J3): the disclosure as people see it before signing in, light and dark, default and 200%.
-        for (dark in listOf(false, true)) for ((scaleName, fontScale) in listOf("default" to 1f, "font200" to 2f)) {
-            FontScaleTestActivity.requestedFontScale = fontScale
-            ActivityScenario.launch(FontScaleTestActivity::class.java).use { scenario ->
-                scenario.onActivity { activity ->
-                    activity.showContent { ChitChatTheme(dark = dark) {
-                        androidx.compose.material3.Surface(Modifier.fillMaxSize().testTag("files_host"),
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
-                            io.github.thiesi.chitchat.app.PreviewDisclosure()
-                        }
-                    } }
-                }
-                compose.onNodeWithTag("onboarding_preview").performClick()
-                compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.preview_limit)).fetchSemanticsNodes().isNotEmpty() }
-                capture("files-${if (dark) "dark" else "light"}-$scaleName-preview-sheet", "onboarding_preview_sheet")
-            }
         }
     }
 

@@ -232,5 +232,5 @@ changes in this slice.
 | P-52 | Step 3 appears only after a successful anonymous bootstrap and shows the host (not the health default name). Create appears only when registration is enabled and there is no lockdown. Guest stays hidden until M7. | C |
 | P-53 | Sign-in, registration and recovery behavior, secret handling and error mapping are unchanged apart from the copy table. Existing auth tests pass unchanged in meaning. | C, U, existing tests |
 | P-54 | New accounts see Find your people. Returning sign-ins don't. Each Join is confirmed individually and never replayed. | C |
-| P-55 | The feature-preview disclosure and the not-end-to-end-encrypted line are reachable before sign-in. | C |
+| P-55 | The not-end-to-end-encrypted line is reachable before sign-in. (The feature-preview disclosure went with the public release, 2026-12-18.) | C |
 | P-56 | No permission is requested anywhere in this flow. Camera permission arrives only with the invite slice, on Scan. | R |

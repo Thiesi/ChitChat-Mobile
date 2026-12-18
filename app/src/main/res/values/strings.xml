@@ -23,7 +23,6 @@
     <string name="date_format_scope">Saved with your account, so it’s the same on the website and your other devices. Times are always in this phone’s time zone.</string>
     <string name="date_format_unconfirmed">We couldn’t tell whether that was saved. Choose it again to be sure.</string>
     <string name="saved_server">Your server</string>
-    <string name="preview_limit">This is a development build. Not in the app yet: guest invite links.</string>
     <string name="change_server">Change server</string>
     <string name="forget_server">Forget server</string>
     <string name="forget_title">Forget this server?</string>
@@ -85,7 +84,6 @@
     <string name="totp_unavailable_use_recovery">Authenticator codes aren’t working on %1$s right now. Use a recovery code.</string>
     <string name="totp_unavailable_try_later">Authenticator codes aren’t working on %1$s right now. Try again later.</string>
     <string name="signed_in_as">Signed in as %1$s</string>
-    <string name="auth_preview_limit">Not in the app yet: guest invite links.</string>
     <string name="session_retention">Your sign-in is stored encrypted on this phone. You’ll need to sign in again after 7 days without use, or 30 days after signing in. Your server may end it sooner.</string>
     <string name="recovery_remaining">Recovery codes left: %1$d</string>
     <string name="session_unreachable">Can’t reach your server right now</string>
@@ -763,7 +761,6 @@
     <string name="you_about">About and privacy</string>
     <string name="you_app_version">App version %1$s</string>
     <string name="onboarding_get_started">Get started</string>
-    <string name="onboarding_preview">What works in this preview</string>
     <string name="onboarding_where_title">Where do you chat?</string>
     <!-- Server prefill P1 (PL copy): a chitchat://connect link only prefills; never a host in the filled line. -->
     <string name="prefill_filled">Filled in from a link. Check the address before you continue.</string>
