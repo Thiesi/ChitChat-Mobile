@@ -26,7 +26,7 @@ XXIII**, and the public pages are at **https://ChitChat.NETWORKXXIII.de**.
 
 ### Full description (≤ 4,000 characters)
 
-Rewritten 2026-12-18 against build 4. Awaiting the owner's approval.
+Rewritten against build 4; approved by the owner on 2026-12-18.
 
 > **Your community's chat, on your community's server.**
 >
@@ -75,8 +75,8 @@ Night ink, a full-bleed square (Play applies its own mask), no text and no glow.
 
 ### Feature graphic (1024×500)
 
-`assets/store/feature-graphic-1024x500.png`, rendered from `assets/store/feature-graphic.html`. Awaiting the owner's
-approval:
+`assets/store/feature-graphic-1024x500.png`, rendered from `assets/store/feature-graphic.html`. Approved by the
+owner on 2026-12-18, with the icon:
 - Night ink background with one soft honey glow behind the mark (the only place besides Welcome
   where the glow belongs to the mark);
 - the Lantern mark on the left third;

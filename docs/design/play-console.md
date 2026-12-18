@@ -65,8 +65,7 @@ their own action. **The owner decides the final answers.**
 - Search: ChitChat's code never stores a search term (CC: dev, v3.25.2). Message search sends it in the request body. People
   search and @-mention completion send the start of a username in the address, which a web server's access log can keep.
   That's up to each operator, so "processed only in memory" can't be promised.
-- **Privacy policy gap:** it doesn't say that the app sends search terms to the server. Add a line before release, with
-  the owner's approval.
+  The privacy policy says so since 18 December 2026.
 - Encrypted in transit: yes. People can ask for deletion: yes, with the page above.
 - Nothing is sold or used for advertising or analytics. The app has no such library (dependencies re-read 2026-12-18).
 

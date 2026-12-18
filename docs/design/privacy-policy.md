@@ -25,7 +25,9 @@ The operator clause (NETWORK XXIII also runs ChitChat.NETWORKXXIII.de; short ver
 responsible" and "Other requests", linking https://NETWORKXXIII.de/privacy/#dienst-chitchat) was
 approved by the owner on 2026-12-15 (asked directly), raised by NETWORK XXIII: dev.
 Web and mail addresses are spelled with NETWORKXXIII.de in capitals since 2026-12-18 (approved by the
-owner, asked directly); only the capitalisation changed, so "Last updated" stays 15 December 2026.
+owner, asked directly); only the capitalisation changed.
+The "What you search for" line was approved by the owner on 2026-12-18 (asked directly) and applied verbatim, with a
+new "Last updated" date.
 It is built from the approved data safety facts (`play-readiness.md` §4) and the existing
 in-app disclosures. It will be published at **https://ChitChat.NETWORKXXIII.de/app/privacy** (maintainer
 decision, 2026-11-08). Publisher (NETWORK XXIII) and contact
@@ -38,7 +40,7 @@ Editorial notes for reviewers are in *italic brackets* and aren't part of the pu
 
 ## Privacy policy for the ChitChat Android app
 
-*Last updated: 15 December 2026*
+*Last updated: 18 December 2026*
 
 ### The short version
 
@@ -81,6 +83,8 @@ the linked notice is NETWORK XXIII's English page; the German page
   send; reports you submit about messages or people: the reason and any details you add (for a
   report about a person, your server also records their name and profile picture at that moment,
   as moderators see them).
+- **What you search for:** when you search messages or look for people, the app sends what you
+  typed to your server to find matches. Your server's operator decides whether its logs keep it.
 - **Session data:** cookies and security tokens the server uses to keep you signed in.
 - **Notification settings:** if you turn notifications on, the delivery address and encryption
   keys the server needs to send you notifications.
