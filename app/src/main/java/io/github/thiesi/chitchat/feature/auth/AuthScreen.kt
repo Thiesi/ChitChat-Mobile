@@ -197,7 +197,6 @@ fun AuthScreen(state: SessionState, model: AuthViewModel, onBack: (() -> Unit)? 
             }
             SessionPhase.AUTHENTICATED -> {
                 Text(stringResource(R.string.signed_in_as, state.user?.username.orEmpty()), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.auth_preview_limit))
                 if (state.accountRestored) Text(stringResource(R.string.account_restored))
                 if (!state.storageWarning && !state.busy) Text(stringResource(R.string.session_retention))
                 state.recoveryCodesRemaining?.let { Text(stringResource(R.string.recovery_remaining, it)) }

@@ -57,12 +57,8 @@ class OnboardingJourneyTest {
         compose.onNodeWithTag("onboarding_server_input").assertExists()
     }
 
-    @Test fun theFeatureDisclosureAndPrivacyLineAreReachableBeforeSignIn() {
-        toAddress(); Espresso.pressBack()
-        compose.onNodeWithTag("onboarding_preview").performScrollTo().performClick()
-        compose.onNodeWithText(text(R.string.preview_limit)).performScrollTo().assertExists()
-        Espresso.pressBack()
-        compose.onNodeWithTag("onboarding_welcome_start").performClick(); submit("chat.example.test")
+    @Test fun thePrivacyLineIsReachableBeforeSignIn() {
+        toAddress(); submit("chat.example.test")
         compose.onNodeWithText(text(R.string.onboarding_privacy_line)).performScrollTo().assertExists() // P-55
     }
 

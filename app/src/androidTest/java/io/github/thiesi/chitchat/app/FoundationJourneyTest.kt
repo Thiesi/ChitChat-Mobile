@@ -89,9 +89,6 @@ class FoundationJourneyTest {
         compose.onNodeWithText("Try again").assertIsDisplayed().performClick()
         compose.onNodeWithText("Settings").assertIsDisplayed()
         compose.onNodeWithTag("onboarding_welcome_start").performScrollTo().assertIsDisplayed() // Welcome (O2a)
-        compose.onNodeWithTag("onboarding_preview").performScrollTo().performClick() // P-55: the disclosure before sign-in.
-        compose.onNodeWithText(InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.preview_limit))
-            .performScrollTo().assertIsDisplayed()
     }
 
     @Test fun storageRetryPreservesTypedAddress() {

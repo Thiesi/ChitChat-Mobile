@@ -682,20 +682,20 @@ class PresentationGateTests(unittest.TestCase):
 
     def test_excess_ambiguous_or_foreign_files_output_is_rejected_before_copy(self):
         self.results(0)
-        for files in ([Path(f"files-light-default-normal-{n}.png") for n in range(204)],
+        for files in ([Path(f"files-light-default-normal-{n}.png") for n in range(200)],
             [Path("a/files-dark-default-gone.png"), Path("b/files-dark-default-gone.png")],
             [Path("files-black-font200-normal.png")], [Path("files-dark-font200-viewer-preview.png")], [Path("other.png")]):
             self.copy.reset_mock(); self.mkdir.reset_mock(); self.received_files(files)
             self.assertEqual(0, runner.main())
             self.assertEqual(1, self.copy.call_count); self.mkdir.assert_called_once()
 
-    def test_all_two_hundred_three_files_captures_are_accepted(self):
-        # #442: the 175 before it plus the 28 session-refusal captures, every name the collector expects.
+    def test_all_files_captures_are_accepted(self):
+        # #442: the 171 before it plus the 28 session-refusal captures, every name the collector expects.
         both = [f"{t}-{s}" for t in ("light", "dark") for s in ("default", "font200")]
         light = ["light-default", "light-font200"]
         f3 = ["notloaded", "loading", "failed", "nomemory", "toolarge", "gone", "notallowed", "offline", "normal", "panorama",
             "panorama-show", "panorama-retry", "tall", "small", "nodims", "gif", "card-short", "card-long", "card-apk", "reply",
-            "dm-in-short", "dm-out-long", "preview-sheet"]
+            "dm-in-short", "dm-out-long"]
         f4 = [f"viewer-{v}" for v in ("preview", "loading", "original", "failed", "nomemory", "toolarge-preview", "toolarge",
             "gif", "gif-offline", "caption", "caption-open", "zoomed", "longsender", "gif-api27", "offline", "waiting")] + [
             "frame-gif", "frame-gif-api27"]
@@ -713,10 +713,10 @@ class PresentationGateTests(unittest.TestCase):
             + ["light-default-viewer-caption-hidden", "light-default-viewer-talkback-tap", "light-default-viewer-hidden-failed"]
             + [f"{v}-{n}" for v in both for n in new])
         files = [Path(f"files-{n}.png") for n in names]
-        self.assertEqual(203, len(set(files)))
+        self.assertEqual(199, len(set(files)))
         self.results(0); self.received_files(files)
         self.assertEqual(0, runner.main())
-        self.assertEqual(204, self.copy.call_count)
+        self.assertEqual(200, self.copy.call_count)
 
     def reset_files(self, files):
         self.glob.side_effect = lambda pattern: (iter(files) if pattern == "ccm-reset-presentation/*"

@@ -106,7 +106,7 @@ class AuthJourneyTest {
     @Test fun authenticatedRoomsNavigationReturnsToTheExistingAccountHome() {
         content(); enterCredentials()
         shellTab("you").performClick()
-        compose.onNodeWithText(InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.auth_preview_limit))
+        compose.onNodeWithText(InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.refresh_session))
             .performScrollTo().assertIsDisplayed()
         compose.openTab("rooms").performClick()
         compose.onNodeWithText("No rooms yet. When someone opens a room on this server, it shows up here.").performScrollTo().assertIsDisplayed()

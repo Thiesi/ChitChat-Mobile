@@ -26,9 +26,10 @@ room or person in the sentence.
 - **Contract strings** (duplicate-risk consent, non-E2EE, retention and inspection disclosures,
   step-up, recovery, no-replay statements) are **not** in the slice tables. They are in the
   flagged section at the end and need the technical lead's sign-off first.
-- **Development disclosures** (`preview_limit`, `auth_preview_limit`, "not in this build"
-  lines) stay as they are until the feature ships. `AGENTS.md` requires availability
-  disclosures to stay accurate. Each slice updates its own.
+- **Development disclosures** ("not in this build" lines) stay as they are until the feature
+  ships. `AGENTS.md` requires availability disclosures to stay accurate. Each slice updates its
+  own. The general ones (`preview_limit`, `auth_preview_limit`, "What works in this preview") are
+  gone since 2026-12-18: the app is a public release and nothing people expect is missing.
 
 Voice reminders (communication.md):
 - short, warm, plain;
@@ -275,6 +276,7 @@ technical-lead sign-off, and the affected tests are listed.
     and guest invite links." (`preview_limit` keeps its prefix), and `profile_read_only` is gone.
   - **Profile pictures** (2026-12-11): both disclosures now read "Not in the app yet: guest invite links."
     (`preview_limit` keeps its prefix), and `profile_read_only` is gone. The picture page's copy is `picture_*`.
+  - **Public release** (2026-12-18): both disclosures and the "What works in this preview" sheet are removed.
   - **Choice sheets** (2026-12-11): spoken-only labels on the message sheet's reaction row, "Add reaction: {name}" and
     "Remove your reaction: {name}" (`reaction_quick_*`). A sheet's X is spoken as "Close".
   - **First loads** (2026-12-11): "Loading…" (`loading`, spoken for the still shapes) and, after two seconds, "Still
