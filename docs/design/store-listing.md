@@ -4,9 +4,9 @@ Status: **proposal**, requested by the technical lead (issue #1). The applicatio
 name, listing text and graphics are **maintainer decisions**. Nothing here is submitted. Facts
 in the listing must match the build being released: features not shipped at release are left
 out, never promised. Screenshots are **placeholders** taken from the Lantern mockups until real
-captures exist. Mockup: `FeatureGraphic` on the canvas.
+captures exist. What to enter in the Play Console forms is in [play-console.md](play-console.md). Mockup: `FeatureGraphic` on the canvas.
 
-Fixed by maintainer decisions: CCM is the **generic ChitChat app**, the publisher is **NetWork
+Fixed by maintainer decisions: CCM is the **generic ChitChat app**, the publisher is **NETWORK
 XXIII**, and the public pages are at **https://ChitChat.NETWORKXXIII.de**.
 
 ## Listing fields
@@ -17,7 +17,7 @@ XXIII**, and the public pages are at **https://ChitChat.NETWORKXXIII.de**.
 | Short description | **Chat with your own community, on your own server. Rooms, DMs, no ads.** (71) | 80 characters |
 | Category | Communication | — |
 | Tags (Play's list) | Messaging, Group chat (pick from Play's available tags at submission) | up to 5 |
-| Contact email | chitchat@NETWORKXXIII.de (once the alias works) | — |
+| Contact email | chitchat@NETWORKXXIII.de | — |
 | Website | https://ChitChat.NETWORKXXIII.de | — |
 | Privacy policy | https://ChitChat.NETWORKXXIII.de/app/privacy | required |
 | Account deletion URL | https://ChitChat.NETWORKXXIII.de/app/delete-account | required |
@@ -26,42 +26,41 @@ XXIII**, and the public pages are at **https://ChitChat.NETWORKXXIII.de**.
 
 ### Full description (≤ 4,000 characters)
 
-Sections in [brackets] are included only if the feature has shipped in the release build.
+Rewritten 2026-12-18 against build 4. Awaiting the owner's approval.
 
 > **Your community's chat, on your community's server.**
 >
-> ChitChat is the app for ChitChat servers: self-hosted chat run by families, clubs, teams and
-> friends. Enter your server's address, sign in or create an account, and you're in.
+> ChitChat is the app for ChitChat servers: chat that families, clubs, teams and friends run themselves. Enter your
+> server's address, sign in or create an account, and you're in. Some servers also let you look around as a guest.
 >
-> **Rooms where people gather.** See who's here right now, join the rooms you like, and pick
-> up conversations where you left them.
+> **Rooms where people gather.** See who's here right now, join the rooms you like, and pick up conversations where
+> you left them.
 >
-> **Direct messages** with the people on your server, plus reactions, replies, mentions and
-> search.
+> **Direct messages** with the people on your server, plus replies, reactions, mentions and search.
 >
-> [**Photos and files.** Share pictures and documents. Location data is removed from photos
-> before they're sent.]
+> **Photos and files.** Send pictures and documents, or share them into ChitChat from other apps. Location data is
+> removed from photos before they're sent, unless you choose to send the original.
 >
-> [**Notifications without Google lock-in.** ChitChat uses UnifiedPush and works with the
-> delivery app you choose, with an automatic fallback when none is installed.]
+> **Notifications your way.** ChitChat works with UnifiedPush and the delivery app you choose. Don't have one? Use
+> Google's delivery instead. Either way, the delivery service can't read what a notification says.
 >
-> **Calm by design.** No ads, no tracking, no analytics. Light, dark and pure-black themes for
-> OLED screens. Built for TalkBack, large fonts and keyboard use.
+> **Calm by design.** No ads, no tracking, no analytics. Light, dark and pure-black themes.
 >
-> **Honest about privacy.** Your messages are stored on your server, run by the people you
-> chose. They aren't end-to-end encrypted, and the app tells you what your server's retention
-> and inspection settings are.
+> **Look after your community.** Manage your rooms, invite people with a QR code, handle reports and moderate from
+> your phone.
 >
-> **Safe spaces.** Report messages, ignore people in rooms, block people in direct messages,
-> and agree to community guidelines before you post.
+> **Honest about privacy.** Your messages are stored on your server, run by the people you chose. They aren't
+> end-to-end encrypted, and the app tells you how long your server keeps direct messages and whether its
+> administrators can inspect them.
 >
-> ChitChat needs a ChitChat server. If someone invited you, they'll know the address. Server
-> operators: ChitChat is open-source and self-hosted.
-> [Link to the server project only if the maintainer wants it in the listing.]
+> **Report, ignore, block.** Report messages and people, ignore people in rooms, and block them in direct messages.
+>
+> ChitChat needs a ChitChat server. If someone invited you, they'll know the address. The app is open source.
+
+Passkeys and signing in through the browser aren't mentioned until they've worked against a real server.
 
 Rules for the description:
-- No claims about features not in the release build. Remove the bracketed sections if they
-  haven't shipped.
+- No claims about features not in the release build.
 - Never say "secure messaging" or "encrypted chat" without the "not end-to-end encrypted" line.
 - Accessibility claims ("built for TalkBack…") only after the release accessibility gate
   (accessibility-verification.md L5) has passed.
