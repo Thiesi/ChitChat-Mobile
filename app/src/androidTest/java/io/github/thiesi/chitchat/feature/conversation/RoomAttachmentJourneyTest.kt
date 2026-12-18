@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -120,6 +121,30 @@ class RoomAttachmentJourneyTest {
             assertNull(model.drafts.value[42]?.attachment); assertEquals(0, api.sends.get())
         }
         compose.onNodeWithTag("conversation_send").assertIsEnabled()
+    }
+
+    private fun jpeg(): ByteArray = java.io.ByteArrayOutputStream().also { out ->
+        android.graphics.Bitmap.createBitmap(400, 300, android.graphics.Bitmap.Config.ARGB_8888)
+            .apply { eraseColor(android.graphics.Color.rgb(20, 160, 60)) }
+            .compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, out)
+    }.toByteArray()
+
+    /** files-media: the card shows the picked photo itself; another file keeps its glyph, and the picture ends with the file. */
+    @Test fun aPickedPhotoShowsItsOwnPictureUntilItIsRemoved() {
+        root()
+        nextPick = { PickedAttachmentRead("lake.jpg", "image/jpeg") { ByteArrayInputStream(jpeg()) } }
+        attach().performNativeTap()
+        compose.onNodeWithTag("attach_photo").assertIsDisplayed().performNativeTap(); ready()
+        val pixels = compose.onNodeWithTag("attachment_card_thumbnail", useUnmergedTree = true).assertIsDisplayed()
+            .captureToImage().toPixelMap()
+        val centre = pixels[pixels.width / 2, pixels.height / 2]
+        assertTrue("the photo's own green, not a glyph: $centre", centre.green > 0.5f && centre.red < 0.2f && centre.blue < 0.35f)
+        compose.onNodeWithText(text(R.string.attach_location_removed)).assertIsDisplayed()
+        compose.onNodeWithTag("attachment_card_remove").performNativeTap()
+        compose.waitUntil(5_000) { budget.reservedBytes == 0L }
+        nextPick = { file("report.pdf", "%PDF-1.4 fixture") }
+        pickFile(); ready()
+        compose.onNodeWithTag("attachment_card_thumbnail", useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** #496: the paperclip shows only while this account may upload; a file already attached keeps its card. */

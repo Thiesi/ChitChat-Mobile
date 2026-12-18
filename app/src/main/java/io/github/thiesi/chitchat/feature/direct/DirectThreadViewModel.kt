@@ -1159,9 +1159,10 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
                 work.retained = outcome.retained
                 when (val prepared = checkNotNull(outcome.retained.preparation)) {
                     is AttachmentPreparation.Ready -> DirectAttachmentDraft(selection, DirectAttachmentPhase.READY,
-                        sizeBytes = prepared.payload.sizeBytes, privacy = prepared.privacy)
+                        sizeBytes = prepared.payload.sizeBytes, privacy = prepared.privacy, thumbnail = outcome.retained.thumbnail)
                     is AttachmentPreparation.NeedsChoice -> DirectAttachmentDraft(selection, DirectAttachmentPhase.PRIVACY_CHOICE,
-                        sizeBytes = prepared.original.bytes.size.toLong(), privacyFailure = prepared.kind)
+                        sizeBytes = prepared.original.bytes.size.toLong(), privacyFailure = prepared.kind,
+                        thumbnail = outcome.retained.thumbnail)
                 }
             }
         }
@@ -1303,7 +1304,8 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
         val work = ownedUpload(attempt) ?: return
         val old = work.view
         work.view = DirectAttachmentDraft(work.selection, phase, old.sizeBytes, old.privacy,
-            upload = attempt, transfer = attempt.facts?.value, uploadError = error, policyBlocked = policyBlocked)
+            upload = attempt, transfer = attempt.facts?.value, uploadError = error, policyBlocked = policyBlocked,
+            thumbnail = work.retained?.thumbnail) // Gone with the bytes once the upload is confirmed.
         val peer = work.selection.peer
         savedDrafts.value = savedDrafts.value + (peer to savedDrafts.value.getValue(peer).withAttachment(work.view))
     }
@@ -1459,7 +1461,7 @@ class DirectThreadViewModel internal constructor(private val operations: DirectO
         val work = ownedUpload(original.request.attempt) ?: return false
         val old = work.view
         work.view = DirectAttachmentDraft(work.selection, DirectAttachmentPhase.READY, old.sizeBytes, old.privacy,
-            upload = original.request.attempt)
+            upload = original.request.attempt, thumbnail = work.retained?.thumbnail)
         savedDrafts.value = savedDrafts.value + (peer to savedDrafts.value.getValue(peer).withAttachment(work.view))
         mutable.value = mutable.value.copy(attachmentReview = null, atLatest = false)
         drain()

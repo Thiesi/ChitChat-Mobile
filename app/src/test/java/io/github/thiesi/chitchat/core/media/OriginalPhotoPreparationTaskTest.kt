@@ -26,14 +26,15 @@ class OriginalPhotoPreparationTaskTest {
     @After fun stop() { Dispatchers.resetMain() }
     private val budget = AttachmentMemoryBudget(8L * 1024 * 1024)
 
-    private suspend fun original(scope: CoroutineScope, bytes: ByteString = "GIF89a".encodeUtf8()): RetainedAttachmentPreparation {
+    private suspend fun original(scope: CoroutineScope, bytes: ByteString = "GIF89a".encodeUtf8(),
+        thumbnail: DecodedImage? = null): RetainedAttachmentPreparation {
         var opens = 0
         var handle: RetainedAttachmentPreparation? = null
         val read = PickedAttachmentRead("private-file", "image/fixture") {
             check(++opens == 1) { "No provider reopen" }
             ByteArrayInputStream(bytes.toByteArray())
         }
-        AttachmentPreparationTask(read, AttachmentPickSource.FILE, budget, 8192).start(scope) { _, outcome ->
+        AttachmentPreparationTask(read, AttachmentPickSource.FILE, budget, 8192, { _, _ -> thumbnail }).start(scope) { _, outcome ->
             handle = (outcome as AttachmentPreparationOutcome.Prepared).retained
             true
         }.join()
@@ -86,6 +87,24 @@ class OriginalPhotoPreparationTaskTest {
             assertEquals(blocker.reservedBytes, budget.reservedBytes)
         } finally { source.close(); blocker.close() }
         assertEquals(0L, budget.reservedBytes)
+    }
+
+    @Test fun thePreviewMovesWithTheUnchangedPhotoAndStaysCharged() = runTest {
+        suspend fun sendAnyway(thumbnail: DecodedImage?): Long {
+            val source = original(this, thumbnail = thumbnail)
+            var result: RetainedAttachmentPreparation? = null
+            OriginalPhotoPreparationTask(source, source.preparation as AttachmentPreparation.NeedsChoice)
+                .start(this) { _, outcome -> result = (outcome as AttachmentPreparationOutcome.Prepared).retained; true }.join()
+            assertNull(source.thumbnail)
+            assertSame(thumbnail, result!!.thumbnail)
+            val charge = budget.reservedBytes
+            result!!.close()
+            assertNull(result!!.thumbnail)
+            assertEquals(0L, budget.reservedBytes)
+            return charge
+        }
+        val plain = sendAnyway(null)
+        assertEquals(plain + 106_496, sendAnyway(DecodedImage(null, 160, 160, 102_400)))
     }
 
     @Test fun rejectionClosesTheFinalHandleAndTheMovedSourceExactlyOnce() = runTest {

@@ -21,7 +21,7 @@ internal fun DirectAttachmentDraft.cardFacts(observation: AttachmentPolicyObserv
         DirectAttachmentPhase.CONFIRMED -> AttachmentCardPhase.CONFIRMED
     }, privacy, privacyFailure, failure, observation, sentBytes = transfer?.fileBytesBuffered,
     sendFailure = if (phase == DirectAttachmentPhase.READY) attachmentSendFailure(uploadError, policyBlocked) else null,
-    captionTooLong = captionTooLong && phase == DirectAttachmentPhase.READY)
+    captionTooLong = captionTooLong && phase == DirectAttachmentPhase.READY, thumbnail = thumbnail)
 
 private val replaceablePhases = setOf(DirectAttachmentPhase.PREPARING, DirectAttachmentPhase.READY,
     DirectAttachmentPhase.PRIVACY_CHOICE, DirectAttachmentPhase.FAILED)

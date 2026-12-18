@@ -1,6 +1,7 @@
 package io.github.thiesi.chitchat.feature.conversation
 
 import io.github.thiesi.chitchat.core.media.AttachmentPhotoPrivacy
+import io.github.thiesi.chitchat.core.media.DecodedImage
 import io.github.thiesi.chitchat.core.media.PhotoPrivacyFailure
 import io.github.thiesi.chitchat.core.media.PreparationFailureKind
 import io.github.thiesi.chitchat.core.session.SessionState
@@ -36,6 +37,8 @@ internal class RoomAttachmentDraft(
     val transfer: UploadTransferFacts? = null,
     val uploadError: ApiFailure? = null,
     val policyBlocked: Boolean = false,
+    /** The card's local preview. Only while this draft holds the prepared bytes it is charged with. */
+    val thumbnail: DecodedImage? = null,
 ) {
     val filename: String get() = selection.filename
     val mimeType: String? get() = selection.mimeType
