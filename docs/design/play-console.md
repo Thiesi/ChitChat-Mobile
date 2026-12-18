@@ -59,9 +59,14 @@ their own action. **The owner decides the final answers.**
 | Photos, videos, audio, files and documents (attachments, profile picture) | Yes | Optional | App functionality |
 | Other user-generated content (reports, reactions, room texts) | Yes | Optional | App functionality |
 | Device or other IDs (the notification address, only with notifications on) | Yes | Optional | App functionality |
-| In-app search history | **Check with CC: dev** whether the server keeps search terms | Optional | App functionality |
+| In-app search history | Yes (see the note) | Optional | App functionality |
 | Location, contacts, calendar, health, finance, browsing, crash logs, diagnostics | No | — | — |
 
+- Search: ChitChat's code never stores a search term (CC: dev, v3.25.2). Message search sends it in the request body. People
+  search and @-mention completion send the start of a username in the address, which a web server's access log can keep.
+  That's up to each operator, so "processed only in memory" can't be promised.
+- **Privacy policy gap:** it doesn't say that the app sends search terms to the server. Add a line before release, with
+  the owner's approval.
 - Encrypted in transit: yes. People can ask for deletion: yes, with the page above.
 - Nothing is sold or used for advertising or analytics. The app has no such library (dependencies re-read 2026-12-18).
 
