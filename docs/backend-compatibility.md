@@ -262,3 +262,7 @@ local-only signature/cleaner selection. It neither changes multipart/session API
 nor promotes unknown MIME into a server-policy fact. Size/type checks still apply
 to the eventual payload; classification grants no membership, upload or retry
 authority. Native original-choice handling and provider acceptance remain separate.
+
+### Name lookups
+
+Four lookups send the start of a username: direct message people search, @-mention completion, inviting someone to a room, and the administrators' list of people. With `capabilities.lookups_by_post: true` (ChitChat v3.26.0, `docs/api/lookups.md` there) `SessionHttp.lookup` sends it in a POST body with the session's token, so it stays out of the web server's access log. Any other server gets the GET form. The latest bootstrap decides, and a failed lookup is never sent again in the other form. Validation, answers, rate budgets and session fences are the same for both.

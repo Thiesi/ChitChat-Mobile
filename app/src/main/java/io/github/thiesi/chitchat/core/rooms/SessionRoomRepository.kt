@@ -57,7 +57,7 @@ internal class SessionRoomRepository(private val sessions: SessionRepository) : 
     }
     override suspend fun candidates(roomId: Long, name: String): List<RoomCandidate> {
         val access = sessions.openAccess()
-        return sessions.authorized(access, RateBudget.ROOM_INVITABLE_USER_SEARCH) { roomCandidates(roomId, name) }
+        return sessions.authorized(access, RateBudget.ROOM_INVITABLE_USER_SEARCH) { roomCandidates(roomId, name, access.csrf) }
     }
     override suspend fun create(input: CreateRoom): RoomInfo {
         val access = sessions.openAccess()

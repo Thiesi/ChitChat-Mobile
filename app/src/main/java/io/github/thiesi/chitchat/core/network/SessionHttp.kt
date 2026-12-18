@@ -176,6 +176,9 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         client.connectionPool.evictAll()
     }
 
+    /** `capabilities.lookups_by_post` (lookups.md, ChitChat v3.26.0) of this runtime's latest bootstrap; see [lookup]. */
+    @Volatile private var lookupsByPost = false
+
     suspend fun bootstrap(): SessionReply {
         val raw = request("session.php")
         if (raw.status != 200) throw ApiFailure(FailureKind.INCOMPATIBLE)
@@ -193,6 +196,7 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         reply.pendingSignUp = io.github.thiesi.chitchat.core.session.pendingSignUp(raw.body)
         reply.uploadsAllowed = io.github.thiesi.chitchat.core.session.uploadsAllowed(raw.body, reply.discovery?.version)
         requireValidCsrf(reply.csrfToken)
+        lookupsByPost = lookupsByPostOffered(raw.body)
         reply.user?.let(::requireValidUser)
         reply.ignoredUserIds?.let { incompatibleUnless(it.all { id -> id > 0 } && it.distinct().size == it.size) }
         reply.mutedEverywhere?.let { requireValidMute(it, null) }
@@ -506,11 +510,20 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
             .require200()).page(search, viewer)
     }
 
-    suspend fun roomMentionUsers(roomId: Long, prefix: String, viewer: Long, limit: Int = ROOM_MENTION_LIMIT): List<RoomMentionUser> {
+    /**
+     * A lookup by a name someone typed (lookups.md). Where the server offers it, the name goes in a POST body: an
+     * address ends up in a web server's access log. Otherwise it's the GET form every server has. Either way it is one
+     * read, with the same answer and the same rate limit, and never sent again in the other form.
+     */
+    private suspend fun lookup(path: String, csrf: String, body: String, query: String): RawReply =
+        (if (lookupsByPost) request(path, body, csrf) else request("$path?$query")).require200()
+
+    suspend fun roomMentionUsers(roomId: Long, prefix: String, viewer: Long, csrf: String, limit: Int = ROOM_MENTION_LIMIT): List<RoomMentionUser> {
         val normalized = normalizedRoomMentionPrefix(roomId,prefix,limit)
         val query = origin.newBuilder().addQueryParameter("room_id","$roomId")
             .addQueryParameter("search",normalized).addQueryParameter("limit","$limit").build().encodedQuery!!
-        return decode<RoomMentionReply>(request("rooms/mentionable-users.php?$query").require200()).validUsers(viewer,limit)
+        return decode<RoomMentionReply>(lookup("rooms/mentionable-users.php", csrf,
+            apiJson.encodeToString(RoomPeopleLookup(roomId, normalized, limit)), query)).validUsers(viewer,limit)
     }
 
     /**
@@ -667,12 +680,13 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         return caseDetail(decode<CaseSummaryReply>(raw).case, decode<CaseExtrasReply>(raw).case, id)
     }
 
-    // Administration (admin.md). The search word goes only into this one address, never anywhere else.
-    suspend fun directory(query: io.github.thiesi.chitchat.core.admin.PeopleQuery, after: String?): io.github.thiesi.chitchat.core.admin.PeoplePage {
+    // Administration (admin.md). The search word goes only into this one request, never anywhere else.
+    suspend fun directory(query: io.github.thiesi.chitchat.core.admin.PeopleQuery, after: String?, csrf: String): io.github.thiesi.chitchat.core.admin.PeoplePage {
         require(io.github.thiesi.chitchat.core.admin.isUsernamePart(query.search) && (after == null || CURSOR.matches(after)))
-        val path = "admin/users.php?limit=50&sort=${query.sort.wire}" + (if (query.search.isEmpty()) "" else "&search=${query.search}") +
+        val address = "limit=50&sort=${query.sort.wire}" + (if (query.search.isEmpty()) "" else "&search=${query.search}") +
             (query.filter.wire?.let { "&filter=$it" } ?: "") + (after?.let { "&cursor=$it" } ?: "")
-        return decode<DirectoryReply>(request(path).require200()).domain()
+        return decode<DirectoryReply>(lookup("admin/users.php", csrf, apiJson.encodeToString(DirectoryLookup(50, query.sort.wire,
+            query.search.ifEmpty { null }, query.filter.wire, after)), address)).domain()
     }
     suspend fun serverStatus(): io.github.thiesi.chitchat.core.admin.ServerStatus = decode<StatusReply>(request("admin/system-status.php").require200()).status.domain()
     suspend fun lockdown(): io.github.thiesi.chitchat.core.admin.Lockdown =
@@ -844,9 +858,10 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         if (decode<RoomStatusReply>(request(path, body, csrf).require200()).status != expected) throw ApiFailure(FailureKind.INCOMPATIBLE)
     }
 
-    suspend fun roomCandidates(roomId: Long, name: String): List<io.github.thiesi.chitchat.core.rooms.RoomCandidate> {
+    suspend fun roomCandidates(roomId: Long, name: String, csrf: String): List<io.github.thiesi.chitchat.core.rooms.RoomCandidate> {
         require(roomId > 0 && io.github.thiesi.chitchat.core.rooms.validRoomPersonSearch(name)) // Only characters that need no escaping.
-        return decode<CandidatesReply>(request("admin/rooms/search-users.php?room_id=$roomId&search=$name&limit=$ROOM_CANDIDATES").require200()).candidates()
+        return decode<CandidatesReply>(lookup("admin/rooms/search-users.php", csrf,
+            apiJson.encodeToString(RoomPeopleLookup(roomId, name, ROOM_CANDIDATES)), "room_id=$roomId&search=$name&limit=$ROOM_CANDIDATES")).candidates()
     }
 
     suspend fun leaveRoom(roomId: Long, csrf: String) {
@@ -1047,10 +1062,11 @@ internal class SessionHttp(server: ServerAddress, base: OkHttpClient = OkHttpCli
         }
     }
 
-    suspend fun directUsers(prefix: String, limit: Int, viewer: Long): List<MessagePerson> {
+    suspend fun directUsers(prefix: String, limit: Int, viewer: Long, csrf: String): List<MessagePerson> {
         if (!validateDirectSearch(prefix) || limit !in 1..50) throw ApiFailure(FailureKind.HTTP, 400, "validation_error")
         val query = origin.newBuilder().addQueryParameter("search", prefix.phpTrim()).addQueryParameter("limit", "$limit").build().encodedQuery!!
-        return decode<DirectUsersReply>(request("direct-messages/users.php?$query").require200()).users.also { users ->
+        return decode<DirectUsersReply>(lookup("direct-messages/users.php", csrf,
+            apiJson.encodeToString(PeopleLookup(prefix.phpTrim(), limit)), query)).users.also { users ->
             incompatibleUnless(users.size <= limit && users.map { it.id }.distinct().size == users.size)
             users.forEach { requireDirectPerson(it); incompatibleUnless(it.id != viewer) }
         }
