@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal sealed interface AttachmentPreparationOutcome {
     class Prepared(val retained: RetainedAttachmentPreparation) : AttachmentPreparationOutcome
@@ -26,6 +27,7 @@ internal class AttachmentPreparationTask(
     private val source: AttachmentPickSource,
     private val budget: AttachmentMemoryBudget,
     private val readLimitBytes: Long,
+    private val thumbnails: AttachmentThumbnails = AndroidAttachmentThumbnails,
 ) {
     private val claimed = AtomicBoolean()
 
@@ -54,10 +56,17 @@ internal class AttachmentPreparationTask(
                     val outputBytes = (prepared as? AttachmentPreparation.Ready)?.payload?.sizeBytes ?: 0
                     // Keep the source allocation charge even when cleaned views share its backing
                     // segments. Only the now-finished producer's working charge is released.
-                    val charge = rounded(original.bytes.size.toLong()) + rounded(outputBytes) + RETAINED_OVERHEAD_BYTES
+                    val held = rounded(original.bytes.size.toLong()) + rounded(outputBytes)
+                    val charge = held + RETAINED_OVERHEAD_BYTES
                     if (charge > peak) throw AttachmentPreparationFailure(PreparationFailureKind.CLIENT_BUDGET)
-                    check(reservation!!.resize(charge)) { "Attachment reservation retired" }
-                    val handle = RetainedAttachmentPreparation(prepared, reservation!!)
+                    // The preview works inside the producer's own charge, which its ended parser no longer uses, and then
+                    // stays charged with the bytes for as long as they're held. Without room for it there's no preview.
+                    val thumbnail = prepared.previewBytes()?.let { bytes ->
+                        withContext(Dispatchers.Default) { thumbnails.create(bytes) { it <= peak - held } }
+                    }?.takeIf { charge + rounded(it.byteCount) <= peak }
+                    ensureActive()
+                    check(reservation!!.resize(charge + rounded(thumbnail?.byteCount ?: 0))) { "Attachment reservation retired" }
+                    val handle = RetainedAttachmentPreparation(prepared, reservation!!, thumbnail)
                     retained = handle
                     AttachmentPreparationOutcome.Prepared(handle)
                 } catch (cancelled: CancellationException) {

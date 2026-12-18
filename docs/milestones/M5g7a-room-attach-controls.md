@@ -37,10 +37,21 @@ visible line and a cancel) until the VM reports it can begin an attachment, then
 original-bound `selectAttachment` exactly once. A refusal drops the unopened read and asks the
 person to choose again. Nothing is retried, and no network request is made.
 
+## Card preview (build 5)
+
+A picked photo's card shows the photo itself, in rooms and direct messages. `AttachmentThumbnails`
+makes one centred square of at most 160 px while the file is being prepared:
+
+- It uses only bytes the preparation already holds: the cleaned photo, or the original one behind
+  the privacy choice. It never reopens the provider, and it isn't consent to anything.
+- It works inside the producer's existing charge and leases before each allocation. The kept
+  picture is then charged with the file and released with it, so a confirmed upload drops both.
+- It uses the received files' decoder: bounds first, the 16-megapixel guard, EXIF orientation.
+- No preview is never an error. The card falls back to the image glyph, and the file is unaffected.
+
 ## Not yet
 
-Image thumbnails on the card (they need decoded-bitmap memory accounting), room Send, progress,
-Cancel, refusal notices and reconciliation UI, DM controls, downloads, previews, Save/Share and
+Room Send, progress, Cancel, refusal notices and reconciliation UI, DM controls, downloads, previews, Save/Share and
 share-in. Provider and device acceptance stay separate.
 
 ## Verification

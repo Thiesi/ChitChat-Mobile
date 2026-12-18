@@ -157,10 +157,12 @@ upload:
     early), filename, size ("2.4 MB") and **Remove** (the Lantern `close` icon, 48dp);
   - other files: a type icon (PDF, archive, text, table, code), filename, type and size, and
     Remove.
-  - **Interim, until thumbnails land** (PR #190): a 40dp tile with the Lantern `image` glyph for
-    images and `document` for everything else, 24dp in `textMuted`. The tile never holds text;
-    the type stays in the detail line ("PDF · 2.4 MB"). Thumbnails follow once their decoding
-    is counted in the memory ledger.
+  - **The 40dp tile** holds the photo's centred square, cropped to the tile's corners. Without
+    a preview (too large for the 16-megapixel guard, not decodable, or no memory for it) it's
+    the Lantern `image` glyph for images, and it's always `document` for everything else, 24dp
+    in `textMuted`. While preparing or sending, the progress ring takes its place. The tile
+    never holds text; the type stays in the detail line ("PDF · 2.4 MB"). The picture is
+    decorative: TalkBack reads the file name beside it.
   - **Card lines** carry a 16dp leading glyph, top-aligned with the first line, so they never
     differ by color alone (A-05): privacy lines use the `warning` triangle in `unsureLine` with
     `text`-colored copy, and blocking lines (too large, type refused, unreadable, too large for

@@ -425,9 +425,10 @@ class ConversationViewModel internal constructor(private val operations: Convers
                 work.retained = outcome.retained
                 when (val prepared = checkNotNull(outcome.retained.preparation)) {
                     is AttachmentPreparation.Ready -> RoomAttachmentDraft(selection, RoomAttachmentPhase.READY,
-                        sizeBytes = prepared.payload.sizeBytes, privacy = prepared.privacy)
+                        sizeBytes = prepared.payload.sizeBytes, privacy = prepared.privacy, thumbnail = outcome.retained.thumbnail)
                     is AttachmentPreparation.NeedsChoice -> RoomAttachmentDraft(selection, RoomAttachmentPhase.PRIVACY_CHOICE,
-                        sizeBytes = prepared.original.bytes.size.toLong(), privacyFailure = prepared.kind)
+                        sizeBytes = prepared.original.bytes.size.toLong(), privacyFailure = prepared.kind,
+                        thumbnail = outcome.retained.thumbnail)
                 }
             }
         }
@@ -571,7 +572,8 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val work = ownedUpload(attempt) ?: return
         val old = work.view
         work.view = RoomAttachmentDraft(work.selection, phase, old.sizeBytes, old.privacy,
-            upload = attempt, transfer = attempt.facts?.value, uploadError = error, policyBlocked = policyBlocked)
+            upload = attempt, transfer = attempt.facts?.value, uploadError = error, policyBlocked = policyBlocked,
+            thumbnail = work.retained?.thumbnail) // Gone with the bytes once the upload is confirmed.
         val roomId = work.selection.roomId
         savedDrafts.value = savedDrafts.value + (roomId to savedDrafts.value.getValue(roomId).withAttachment(work.view))
     }
@@ -755,7 +757,7 @@ class ConversationViewModel internal constructor(private val operations: Convers
         val work = ownedUpload(original.request.attempt) ?: return false
         val old = work.view
         work.view = RoomAttachmentDraft(work.selection, RoomAttachmentPhase.READY, old.sizeBytes, old.privacy,
-            upload = original.request.attempt)
+            upload = original.request.attempt, thumbnail = work.retained?.thumbnail)
         savedDrafts.value = savedDrafts.value + (roomId to savedDrafts.value.getValue(roomId).withAttachment(work.view))
         mutable.value = mutable.value.copy(attachmentReview = null, atLatest = false)
         drainSync()

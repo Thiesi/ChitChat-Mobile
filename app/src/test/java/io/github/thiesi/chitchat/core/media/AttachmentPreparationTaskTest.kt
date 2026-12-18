@@ -37,8 +37,10 @@ class AttachmentPreparationTaskTest {
     @After fun tearDown() { Dispatchers.resetMain() }
     private val capacity = 8L * 1024 * 1024
     private fun read(bytes: ByteArray) = PickedAttachmentRead("private-file", null) { ByteArrayInputStream(bytes) }
-    private fun task(read: PickedAttachmentRead, budget: AttachmentMemoryBudget, limit: Long = 8192) =
-        AttachmentPreparationTask(read, AttachmentPickSource.FILE, budget, limit)
+    private fun task(read: PickedAttachmentRead, budget: AttachmentMemoryBudget, limit: Long = 8192,
+        thumbnails: AttachmentThumbnails = AttachmentThumbnails { _, _ -> null }) =
+        AttachmentPreparationTask(read, AttachmentPickSource.FILE, budget, limit, thumbnails)
+    private fun picture(bytes: Long) = DecodedImage(null, 160, 160, bytes)
 
     @Test fun availableMemoryAllowsAnotherSmallFileBesideARetainedDraft() = runTest {
         val budget = AttachmentMemoryBudget(capacity)
@@ -114,7 +116,8 @@ class AttachmentPreparationTaskTest {
         val expected = Buffer().write(prefix).write(header).write(chunk("IDAT", coded)).write(end).readByteString()
         val budget = AttachmentMemoryBudget(capacity)
         var handle: RetainedAttachmentPreparation? = null
-        task(read(original.toByteArray()), budget).start(this) { _, outcome ->
+        var previewed: ByteString? = null
+        task(read(original.toByteArray()), budget, thumbnails = { bytes, _ -> previewed = bytes; picture(102_400) }).start(this) { _, outcome ->
             handle = (outcome as AttachmentPreparationOutcome.Prepared).retained
             true
         }.join()
@@ -123,6 +126,7 @@ class AttachmentPreparationTaskTest {
         assertEquals(expected, ready.payload.bytes)
         assertEquals(expected.sha256().hex(), ready.payload.sha256)
         assertNotEquals(original.sha256().hex(), ready.payload.sha256)
+        assertEquals(expected, previewed) // The card shows exactly what would be sent.
         assertNull(ready.payload.mimeType)
         handle!!.close()
         assertEquals(0L, budget.reservedBytes)
@@ -137,6 +141,60 @@ class AttachmentPreparationTaskTest {
         }.join()
         assertEquals(PhotoPrivacyFailure.CLEANING_FAILED,
             (handle!!.preparation as AttachmentPreparation.NeedsChoice).kind)
+        handle!!.close()
+        assertEquals(0L, budget.reservedBytes)
+    }
+
+    @Test fun aPreviewIsChargedWithItsFileAndReleasedWithIt() = runTest {
+        suspend fun charge(thumbnails: AttachmentThumbnails): Pair<Long, DecodedImage?> {
+            val budget = AttachmentMemoryBudget(capacity)
+            var handle: RetainedAttachmentPreparation? = null
+            task(read("GIF89a".toByteArray()), budget, thumbnails = thumbnails).start(this) { _, outcome ->
+                handle = (outcome as AttachmentPreparationOutcome.Prepared).retained
+                true
+            }.join()
+            assertTrue(handle!!.preparation is AttachmentPreparation.NeedsChoice) // A preview changes no privacy rule.
+            val result = budget.reservedBytes to handle!!.thumbnail
+            handle!!.close()
+            assertNull(handle!!.thumbnail)
+            assertEquals(0L, budget.reservedBytes)
+            return result
+        }
+        val (plain, none) = charge { _, _ -> null }
+        assertNull(none)
+        val image = picture(102_400)
+        val (with, shown) = charge { _, _ -> image }
+        assertSame(image, shown)
+        assertEquals(plain + 106_496, with) // Rounded up to whole 8 KiB steps.
+        // One that wouldn't fit the producer's own charge is dropped; the file stays.
+        val (dropped, missing) = charge { _, _ -> picture(6L * 1024 * 1024) }
+        assertNull(missing)
+        assertEquals(plain, dropped)
+    }
+
+    @Test fun thePreviewMayOnlyUseTheProducersOwnCharge() = runTest {
+        val budget = AttachmentMemoryBudget(capacity)
+        var handle: RetainedAttachmentPreparation? = null
+        val room = mutableListOf<Boolean>()
+        task(read("GIF89a".toByteArray()), budget, thumbnails = { _, lease ->
+            // The peak is 2 x 8,192 plus 4 MiB, and the held GIF takes one 8,192 step of it.
+            room += lease(4L * 1024 * 1024 + 8_192); room += lease(4L * 1024 * 1024 + 8_193); null
+        }).start(this) { _, outcome -> handle = (outcome as AttachmentPreparationOutcome.Prepared).retained; true }.join()
+        assertEquals(listOf(true, false), room)
+        handle!!.close()
+        assertEquals(0L, budget.reservedBytes)
+    }
+
+    @Test fun aFileThatIsNoPhotoIsNeverPreviewed() = runTest {
+        val budget = AttachmentMemoryBudget(capacity)
+        var handle: RetainedAttachmentPreparation? = null
+        var calls = 0
+        task(read("%PDF-1.4".toByteArray()), budget, thumbnails = { _, _ -> calls++; picture(1) }).start(this) { _, outcome ->
+            handle = (outcome as AttachmentPreparationOutcome.Prepared).retained
+            true
+        }.join()
+        assertEquals(0, calls)
+        assertNull(handle!!.thumbnail)
         handle!!.close()
         assertEquals(0L, budget.reservedBytes)
     }
