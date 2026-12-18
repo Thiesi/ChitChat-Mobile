@@ -69,13 +69,14 @@ Rules for the description:
 
 ### App icon (512×512)
 
-The Lantern mark from [app-mark.md](app-mark.md) on Night ink, exported from
-`assets/lantern-mark.svg` at 512×512 (full-bleed square; Play applies its own mask). No text and
-no glow.
+`assets/store/icon-512.png`, rendered from `assets/store/icon.html`: the Lantern mark from [app-mark.md](app-mark.md) on
+Night ink, a full-bleed square (Play applies its own mask), no text and no glow. It's framed on the mark (80 of the
+108 units), because Play shows the whole square while a launcher crops the outer part of the adaptive icon.
 
 ### Feature graphic (1024×500)
 
-Proposal, shown on the `FeatureGraphic` board:
+`assets/store/feature-graphic-1024x500.png`, rendered from `assets/store/feature-graphic.html`. Awaiting the owner's
+approval:
 - Night ink background with one soft honey glow behind the mark (the only place besides Welcome
   where the glow belongs to the mark);
 - the Lantern mark on the left third;
