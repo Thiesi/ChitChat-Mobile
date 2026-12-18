@@ -958,7 +958,7 @@ internal fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account:
                                     onPlaces = signInPlaces?.let { { nav.navigate(SIGN_IN_PLACES_ROUTE) { launchSingleTop = true } } },
                                     onMethods = signInMethods?.let { { nav.navigate(SIGN_IN_METHODS_ROUTE) { launchSingleTop = true } } },
                                     focusExport = focusExport, onExportFocused = { destination.savedStateHandle[FOCUS_EXPORT_KEY] = false })
-                                typingPreferences?.let { TypingPreferenceCard(it, session, auth::refresh) }
+                                typingPreferences?.let { Spacer(Modifier.height(24.dp)); TypingPreferenceCard(it, session, auth::refresh) }
                                 // Last in Privacy and security (PL, D2); nothing new starts under the update state.
                                 if (accountDeletion != null && !session.updateRequired)
                                     io.github.thiesi.chitchat.feature.account.DeleteAccountRow { nav.navigate(DELETE_ACCOUNT_ROUTE) { launchSingleTop = true } }
@@ -1052,7 +1052,7 @@ internal fun ChitChatApp(model: SettingsViewModel, auth: AuthViewModel, account:
                             if (args != null && matchesNotificationScope(session, args.getLong("generation", -1),
                                 args.getLong("viewer", -1), args.getInt("version", -1), args.getString("server"))) ScreenContent {
                                 AccountScreen(account, session, auth::refresh)
-                                typingPreferences?.let { TypingPreferenceCard(it, session, auth::refresh) }
+                                typingPreferences?.let { Spacer(Modifier.height(24.dp)); TypingPreferenceCard(it, session, auth::refresh) }
                             }
                         }
                         composable("rooms") { destination ->
