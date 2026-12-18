@@ -1,10 +1,8 @@
-# Google Play store listing: proposal
+# Google Play store listing
 
-Status: **proposal**, requested by the technical lead (issue #1). The application ID, final app
-name, listing text and graphics are **maintainer decisions**. Nothing here is submitted. Facts
-in the listing must match the build being released: features not shipped at release are left
-out, never promised. Screenshots are **placeholders** taken from the Lantern mockups until real
-captures exist. What to enter in the Play Console forms is in [play-console.md](play-console.md). Mockup: `FeatureGraphic` on the canvas.
+Status: the owner approved the listing text, icon, feature graphic and screenshots on 2026-12-18. The owner submits
+everything in Play Console. Facts in the listing must match the build being released: features not shipped at release
+are left out, never promised. What to enter in the Play Console forms is in [play-console.md](play-console.md).
 
 Fixed by maintainer decisions: CCM is the **generic ChitChat app**, the publisher is **NETWORK
 XXIII**, and the public pages are at **https://ChitChat.NETWORKXXIII.de**.
@@ -85,29 +83,28 @@ owner on 2026-12-18, with the icon:
 - no screenshots, no device frames, and no small text. Play may crop or overlay the edges, so
   keep important content inside the central 80%.
 
-### Phone screenshots (placeholders)
+### Phone screenshots (1080×1920)
 
-Eight portrait screenshots, 1080×1920 or larger, in this order. **These are the mockup boards
-until real emulator captures from the release build replace them.** Use real captures in Light,
-with one Pure black shot, and fictional demo content on a demo server (never real users'
-data).
+Seven portrait screenshots in `assets/store/screenshots/`, approved by the owner on 2026-12-18, in this order:
 
-| # | Screen (mockup board) | Caption (on the image, Bricolage, ≤ 6 words) |
-|---|---|---|
-| 1 | Crowded room, `RoomCrowded` | "Where your people gather" |
-| 2 | Rooms home, `Home` (without dependency-only elements) | "All your rooms at a glance" |
-| 3 | Lots of DMs, `DirectInbox` | "Direct messages, simply" |
-| 4 | Welcome, `Main` | "Your community. Your server." |
-| 5 | Empty room, `RoomEmpty` | "Start the conversation" |
-| 6 | Files, `RoomFiles` (only if shipped) | "Photos without your location" |
-| 7 | Pure black, `AmoledRoom` | "Easy on OLED, easy on eyes" |
-| 8 | Report form, `ReportMessage` | "Safe spaces, one tap away" |
+| # | File | Screen | Caption |
+|---|---|---|---|
+| 1 | `1-room.png` | A room with a photo, reactions and a mention | "Where your people gather" |
+| 2 | `2-rooms.png` | Rooms | "All your rooms at a glance" |
+| 3 | `3-direct.png` | Direct | "Direct messages, simply" |
+| 4 | `4-welcome.png` | Welcome | "Your community. Your server." |
+| 5 | `5-photo.png` | A photo ready to send | "Photos without your location" |
+| 6 | `6-black.png` | The room from 1 in the pure-black theme | "Easy on OLED, easy on eyes" |
+| 7 | `7-report.png` | The report form | "Something off? Report it." |
 
-- Screenshots must not show features the release lacks, such as presence counts in lists
-  (#153), member counts or mention cards. Retake from the real build rather than editing
-  mockups.
-- Captions are text on a Night ink band above the screenshot, in persimmon and paper, with
-  contrast at least 4.5:1.
+- They show the app's own screens, captured on an emulator from a debug build of the build 5 code with made-up people,
+  rooms and messages. No real server, user or message appears. One emulator icon was removed from the status bar. The
+  capture code was never merged.
+- The two photos are from StockSnap under CC0: [Sunset Sky](https://stocksnap.io/photo/sunset-sky-AEZFIY52F7) (1 and 6)
+  and [Tomatoes Garden](https://stocksnap.io/photo/tomatoes-garden-CJTVRG2IOX) (5).
+- `assets/store/frame_screenshots.py` adds the Night ink background, the honey glow and the caption. It takes the folder
+  of raw captures, an output folder, the Bricolage Grotesque font file and the path to Microsoft Edge.
+- Retake a screenshot when its screen changes visibly. Never edit the app's content in an image.
 - Tablet screenshots aren't proposed until a tablet layout exists.
 
 ## Content rating and policy notes (for the maintainer)
@@ -124,6 +121,6 @@ data).
 | ID | Requirement | Verify |
 |---|---|---|
 | P-190 | Every listing claim matches the release build. Bracketed sections are removed unless shipped. | R |
-| P-191 | Screenshots are real captures from the release build on fictional demo data, in the proposed order, with no dependency-only elements. | R |
+| P-191 | Screenshots show the app's real screens, unchanged in the release build, on fictional demo data and in the order above. | R |
 | P-192 | Icon and feature graphic follow app-mark.md (no glow in the icon, glow allowed in the feature graphic). | R |
 | P-193 | Name, description, graphics and submission are approved by the maintainer. | R |

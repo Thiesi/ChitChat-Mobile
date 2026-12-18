@@ -38,7 +38,7 @@ a member of one room with a few harmless messages and have one direct conversati
 types the password into Play Console; it never goes into this repository, an issue or a chat.
 
 > 1. Tap Get started. Enter ChitChat.NETWORKXXIII.de as the server and tap Continue.
-> 2. Tap Sign in and enter the username and password given here. No code is needed.
+> 2. Tap "I already have one, sign in" and enter the username and password given here. No code is needed.
 > 3. Tap I agree on "Before you chat".
 > 4. Rooms, Direct, Activity and You are at the bottom. Long-press someone's message to report it. Delete account is
 >    under You, Privacy and security.
@@ -78,8 +78,8 @@ their own action. **The owner decides the final answers.**
 | The session no longer gets stuck after a long break (#426) | Open: needs a few days of normal use |
 | Notifications on a locked phone | Open |
 | TalkBack walkthrough ([accessibility-verification.md](accessibility-verification.md) L5) | Open. The listing makes no TalkBack claim until it's done |
-| Passkeys and browser sign-in against a real server | **Blocked:** ChitChat.NETWORKXXIII.de and TalkSquare.me both answer `native_passkey_origins` and `native_auth_handoff` with false, so the app can't offer them there. Ops must add the app's package and Play signing certificate to `NATIVE_ANDROID_APPS` |
+| Passkeys and browser sign-in against a real server | Open: ChitChat.NETWORKXXIII.de and TalkSquare.me accept the app since 2026-12-18 (`native_passkey_origins` and `native_auth_handoff` are true). Needs a try on a real phone with the Play build |
 | Opening from a server's Play link fills in the address | Open: only testable with a Play install |
 | API 26 device | Open: emulator at least |
 | Privacy and deletion pages | Live (200); privacy wording matches the app |
-| Store graphics and screenshots | Open |
+| Store graphics and screenshots | Done: approved by the owner on 2026-12-18 |
