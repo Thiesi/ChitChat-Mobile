@@ -113,12 +113,12 @@ class RoomHttpTest {
 
     @Test fun peopleToInviteAreLookedUpByTheStartOfAName() = runTest {
         server.enqueue(json("""{"users":[{"id":8,"username":"Anna"},{"id":9,"username":"Anneke"}]}"""))
-        assertEquals(listOf("Anna", "Anneke"), api.roomCandidates(42, "ann").map { it.username })
+        assertEquals(listOf("Anna", "Anneke"), api.roomCandidates(42, "ann", csrf).map { it.username })
         val request = server.takeRequest()
         assertEquals("/api/v1/admin/rooms/search-users.php", request.url.encodedPath)
         assertEquals("room_id=42&search=ann&limit=20", request.url.encodedQuery)
         server.enqueue(json("""{"users":[{"id":8,"username":"Anna"},{"id":8,"username":"Anna"}]}"""))
-        assertEquals(FailureKind.INCOMPATIBLE, failure { api.roomCandidates(42, "ann") }.kind)
+        assertEquals(FailureKind.INCOMPATIBLE, failure { api.roomCandidates(42, "ann", csrf) }.kind)
         for (name in listOf("a", "a b", "a&limit=100", "ä".repeat(3), "a".repeat(33))) assertFalse(name, io.github.thiesi.chitchat.core.rooms.validRoomPersonSearch(name))
     }
 

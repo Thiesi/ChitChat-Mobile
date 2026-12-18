@@ -62,8 +62,9 @@ their own action. **The owner decides the final answers.**
 | In-app search history | Yes (see the note) | Optional | App functionality |
 | Location, contacts, calendar, health, finance, browsing, crash logs, diagnostics | No | — | — |
 
-- Search: ChitChat's code never stores a search term (CC: dev, v3.25.2). Message search sends it in the request body. People
-  search and @-mention completion send the start of a username in the address, which a web server's access log can keep.
+- Search: ChitChat's code never stores a search term (CC: dev, v3.25.2). Message search sends it in the request body. So do
+  people search and @-mention completion on ChitChat v3.26.0 and newer; on an older server they send the start of a
+  username in the address, which a web server's access log can keep.
   That's up to each operator, so "processed only in memory" can't be promised.
   The privacy policy says so since 18 December 2026.
 - Encrypted in transit: yes. People can ask for deletion: yes, with the page above.

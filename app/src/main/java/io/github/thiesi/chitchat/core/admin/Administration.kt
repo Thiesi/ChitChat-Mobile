@@ -72,7 +72,8 @@ internal class SessionAdminRepository(private val sessions: SessionRepository) :
     override val session = sessions.state
     override suspend fun people(expected: SessionState, query: PeopleQuery, after: String?): PeoplePage {
         if (!isUsernamePart(query.search)) throw ApiFailure(FailureKind.HTTP, 400, "validation_error")
-        return sessions.authorized(sessions.openAccess(expected), RateBudget.ADMIN_USER_SEARCH) { directory(query, after) }
+        val access = sessions.openAccess(expected)
+        return sessions.authorized(access, RateBudget.ADMIN_USER_SEARCH) { directory(query, after, access.csrf) }
     }
     override suspend fun status(expected: SessionState): ServerStatus = sessions.authorized(sessions.openAccess(expected)) { serverStatus() }
     override suspend fun lockdown(expected: SessionState): Lockdown = sessions.authorized(sessions.openAccess(expected)) { lockdown() }

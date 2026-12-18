@@ -43,8 +43,8 @@ class RoomMentionProtocolTest {
         .code(status).addHeader("Content-Type", "application/json").body(body).bodyDelay(delay, TimeUnit.MILLISECONDS)
         .apply { cookie?.let { addHeader("Set-Cookie", it) } }.build()
     private fun take() = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
-    private suspend fun login(id: Long = 7, version: Int = 1): SessionState {
-        server.enqueue(json("""{"csrf_token":"$anonymous","user":null,"application":{"version":"3.10.0"},"capabilities":{"schema_version":1},"registration_enabled":false,"sign_in_providers":[],"lockdown":{"enabled":false}}""",
+    private suspend fun login(id: Long = 7, version: Int = 1, capabilities: String = ""): SessionState {
+        server.enqueue(json("""{"csrf_token":"$anonymous","user":null,"application":{"version":"3.10.0"},"capabilities":{"schema_version":1$capabilities},"registration_enabled":false,"sign_in_providers":[],"lockdown":{"enabled":false}}""",
             cookie = "SITE=anon; Secure; HttpOnly; Path=/"))
         sessions.connect((ServerAddress.parse(server.url("/").toString()) as AddressResult.Valid).address); take()
         server.enqueue(json("""{"csrf_token":"$authenticated","user":{"id":$id,"username":"Viewer","roles":["member"],"session_version":$version,"guest":false},"mfa_required":false}""",
@@ -75,6 +75,18 @@ class RoomMentionProtocolTest {
             assertEquals("SITE=auth7",request.headers["Cookie"])
         }
         assertEquals(6,server.requestCount)
+    }
+    /** lookups.md (ChitChat v3.26.0): what was typed goes in the body, under the signed-in session's own token. */
+    @Test fun aServerThatOffersItGetsTheNameInTheBodyNotTheAddress() = runTest {
+        val original=login(capabilities=",\"lookups_by_post\":true")
+        server.enqueue(json(mentionBody())); assertEquals("Private suggestion",repository.suggestions(original,target).users.single().username)
+        val request=take()
+        assertEquals("POST",request.method); assertEquals("/api/v1/rooms/mentionable-users.php",request.target)
+        assertEquals("{\"room_id\":43,\"search\":\"Pr\",\"limit\":8}",request.body!!.utf8())
+        assertEquals(authenticated,request.headers["X-CSRF-Token"]); assertEquals("SITE=auth7",request.headers["Cookie"])
+        server.enqueue(errorResponse("room_not_found",404))
+        assertEquals("room_not_found",failure { repository.suggestions(original,target) }.code); take()
+        assertEquals("A refusal isn't asked again in the other form",4,server.requestCount)
     }
     @Test fun candidateHintsNeverBecomePolicyTypingOrSendConsent() = runTest {
         val original=login(); assertNull(original.chatPolicy); assertNull(original.privacy); assertNull(original.shareTyping)

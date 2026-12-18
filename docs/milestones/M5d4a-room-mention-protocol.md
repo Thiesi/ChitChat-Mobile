@@ -10,6 +10,8 @@ The existing SessionHttp supplies the original chosen HTTPS origin, current cook
 
 Required users/id/username fields, positive distinct non-self IDs, account-name bounds and the complete8-result cap are checked. Empty arrays remain valid hints; malformed/null data is never an empty policy. Preserve server ordering and the full bounded list. Names/prefixes never acquire a generated private-data string or enter logs/saved state/disk. Unknown enrichment is ignored, never copied into chat/ignore/typing state or permission.
 
+Since ChitChat v3.26.0 (`docs/api/lookups.md`) this lookup also has a POST form. See [name lookups](../backend-compatibility.md#name-lookups).
+
 ## Candidate meaning and compatibility
 
 [RoomRepository.searchMembers](https://github.com/Thiesi/ChitChat/blob/4f53ff497f5572072fddad42d8ac3979e9cdf0d1/src/Room/RoomRepository.php) returns active member-account rows in the room, excludes the actor and orders by lower(username),id. These are suggestions, not complete membership, active presence, send/read/typing permission, duplicate-risk consent or a promise that sending will notify someone. The server resolves and authorizes actual mentions at send time.

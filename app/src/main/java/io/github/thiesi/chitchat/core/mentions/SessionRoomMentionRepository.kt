@@ -12,7 +12,7 @@ internal class SessionRoomMentionRepository(private val sessions: SessionReposit
         val prefix = normalizedRoomMentionPrefix(room,request.prefix,limit)
         val access = sessions.openAccess(expected)
         val users = sessions.authorized(access, io.github.thiesi.chitchat.core.session.RateBudget.ROOM_MENTIONABLE_USER_SEARCH) {
-            roomMentionUsers(room,prefix,access.userId,limit) }
+            roomMentionUsers(room,prefix,access.userId,access.csrf,limit) }
         return RoomMentionBatch(request,prefix,users)
     }
 }
