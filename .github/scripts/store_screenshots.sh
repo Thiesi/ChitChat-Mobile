@@ -7,6 +7,8 @@ adb shell settings put global auto_time_zone 0
 adb shell setprop persist.sys.timezone Europe/London
 adb shell date "$(date +%m%d)1842$(date +%Y).00"
 adb shell wm size 1080x2160; adb shell wm density 420
+# Screenshots only, never a test gate: a hung emulator launcher must not cover the app.
+adb shell settings put global hide_error_dialogs 1
 adb shell settings put global sysui_demo_allowed 1
 demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk
