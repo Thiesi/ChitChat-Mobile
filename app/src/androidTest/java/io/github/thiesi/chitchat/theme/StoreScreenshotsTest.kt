@@ -63,6 +63,8 @@ class StoreScreenshotsTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val now = Instant.now()
     private fun ago(minutes: Long) = now.minus(Duration.ofMinutes(minutes)).toString()
+    /** Both photos are CC0 (StockSnap AEZFIY52F7, cropped, and CJTVRG2IOX). */
+    private val pickedBytes by lazy { instrumentation.context.assets.open("store_tomatoes.jpg").readBytes() }
     private val photoBytes by lazy { instrumentation.context.assets.open("store_photo.jpg").readBytes() }
     private val sessions = TestSessions()
     private val fixtures = NativeChatFixtures(sessions)
@@ -217,7 +219,7 @@ class StoreScreenshotsTest {
             val reports = model(ReportViewModel::class.java, ReportViewModel.factory(reportOperations))
             val source = ReceivedSource(budget).apply { bytes = { photoBytes } }
             images = AttachmentImagesViewModel(sessions.state, FixedNetwork(), source, 32L * 1024 * 1024)
-            val picker = AttachmentPickerOverride { _, _, deliver -> deliver(PickedAttachmentRead("tomatoes.jpg", "image/jpeg") { ByteArrayInputStream(photoBytes) }) }
+            val picker = AttachmentPickerOverride { _, _, deliver -> deliver(PickedAttachmentRead("tomatoes.jpg", "image/jpeg") { ByteArrayInputStream(pickedBytes) }) }
             activity.setContent {
                 CompositionLocalProvider(LocalAttachmentPickerOverride provides picker, LocalReports provides reports) {
                     ChitChatApp(settings, auth, account, directory, conversation, directInbox = inbox, directThread = directThread,
