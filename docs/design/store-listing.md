@@ -7,7 +7,7 @@ out, never promised. Screenshots are **placeholders** taken from the Lantern moc
 captures exist. Mockup: `FeatureGraphic` on the canvas.
 
 Fixed by maintainer decisions: CCM is the **generic ChitChat app**, the publisher is **NetWork
-XXIII**, and the public pages are at **https://ChitChat.NetWorkXXIII.de**.
+XXIII**, and the public pages are at **https://ChitChat.NETWORKXXIII.de**.
 
 ## Listing fields
 
@@ -17,10 +17,10 @@ XXIII**, and the public pages are at **https://ChitChat.NetWorkXXIII.de**.
 | Short description | **Chat with your own community, on your own server. Rooms, DMs, no ads.** (71) | 80 characters |
 | Category | Communication | — |
 | Tags (Play's list) | Messaging, Group chat (pick from Play's available tags at submission) | up to 5 |
-| Contact email | chitchat@NetWorkXXIII.de (once the alias works) | — |
-| Website | https://ChitChat.NetWorkXXIII.de | — |
-| Privacy policy | https://ChitChat.NetWorkXXIII.de/app/privacy | required |
-| Account deletion URL | https://ChitChat.NetWorkXXIII.de/app/delete-account | required |
+| Contact email | chitchat@NETWORKXXIII.de (once the alias works) | — |
+| Website | https://ChitChat.NETWORKXXIII.de | — |
+| Privacy policy | https://ChitChat.NETWORKXXIII.de/app/privacy | required |
+| Account deletion URL | https://ChitChat.NETWORKXXIII.de/app/delete-account | required |
 | Ads | None | — |
 | In-app purchases | None | — |
 

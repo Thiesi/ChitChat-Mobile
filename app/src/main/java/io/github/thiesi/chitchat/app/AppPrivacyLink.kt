@@ -27,14 +27,14 @@ import io.github.thiesi.chitchat.core.ui.OpenRow
  * It opens only through the explicit [ExternalLinkChoice] naming its host, like the legal notice. The label is always
  * "The app's privacy policy" (never "ChitChat's": an installation can be called ChitChat), "Privacy policy" on Welcome.
  */
-internal const val APP_PRIVACY_URL = "https://ChitChat.NetWorkXXIII.de/app/privacy"
+internal const val APP_PRIVACY_URL = "https://ChitChat.NETWORKXXIII.de/app/privacy"
 
 /**
  * The app maker's legal notice (owner, 2026-11-28; PL): a fixed page, never a server value, opened only through the
  * explicit [ExternalLinkChoice] naming its host. Labelled "The app's legal notice (Impressum)" so it can't be taken for
  * the server's legal notice row below it.
  */
-internal const val APP_IMPRESSUM_URL = "https://NetWorkXXIII.de/impressum/"
+internal const val APP_IMPRESSUM_URL = "https://NETWORKXXIII.de/impressum/"
 
 /** About and privacy (PL): a row with the open-external icon, after the app's own items and before the server's. */
 @Composable
