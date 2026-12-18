@@ -21,13 +21,15 @@ Additions for two-step codes, passkeys, signing in with another service and shar
 app, and the "from ChitChat" clarification of the share-copy bullet, were approved by the owner
 on 2026-12-15 (asked directly) and applied verbatim; they match NETWORK XXIII's central app text
 (site main 241ea4d), which must not be contradicted.
-The operator clause (NETWORK XXIII also runs ChitChat.NetWorkXXIII.de; short version, "Who is
-responsible" and "Other requests", linking https://NetWorkXXIII.de/privacy/#dienst-chitchat) was
+The operator clause (NETWORK XXIII also runs ChitChat.NETWORKXXIII.de; short version, "Who is
+responsible" and "Other requests", linking https://NETWORKXXIII.de/privacy/#dienst-chitchat) was
 approved by the owner on 2026-12-15 (asked directly), raised by NETWORK XXIII: dev.
+Web and mail addresses are spelled with NETWORKXXIII.de in capitals since 2026-12-18 (approved by the
+owner, asked directly); only the capitalisation changed, so "Last updated" stays 15 December 2026.
 It is built from the approved data safety facts (`play-readiness.md` §4) and the existing
-in-app disclosures. It will be published at **https://ChitChat.NetWorkXXIII.de/app/privacy** (maintainer
+in-app disclosures. It will be published at **https://ChitChat.NETWORKXXIII.de/app/privacy** (maintainer
 decision, 2026-11-08). Publisher (NETWORK XXIII) and contact
-(chitchat@NetWorkXXIII.de) are set; only the publication date remains, set at publication. Every factual statement must be re-verified against the shipped app before
+(chitchat@NETWORKXXIII.de) are set; only the publication date remains, set at publication. Every factual statement must be re-verified against the shipped app before
 publication. Placeholders are written as **[PLACEHOLDER]**.
 
 Editorial notes for reviewers are in *italic brackets* and aren't part of the published text.
@@ -43,7 +45,7 @@ Editorial notes for reviewers are in *italic brackets* and aren't part of the pu
 - ChitChat is an app for **self-hosted** chat servers. Your account and your messages live on
   the server you choose, run by that server's operators. The people who make this app don't
   receive your messages or account data, unless you use a server they run themselves, such as
-  ChitChat.NetWorkXXIII.de.
+  ChitChat.NETWORKXXIII.de.
 - The app sends your data **only** to the server you chose, and, if you turn on notifications,
   encrypted notification payloads through the delivery app you chose.
 - The app has **no analytics, no advertising and no crash-reporting services**.
@@ -58,10 +60,10 @@ responsible for it** (in GDPR terms, the operator is the controller for the data
 server). Questions or requests about your account and messages go to them.
 
 The makers of this app (**NETWORK XXIII**) provide the app. We don't receive your account or
-message data, unless you use a server NETWORK XXIII runs itself, such as ChitChat.NetWorkXXIII.de.
-For that server we are its operator, and [its privacy notice](https://NetWorkXXIII.de/privacy/#dienst-chitchat) applies. *[Reviewer note:
+message data, unless you use a server NETWORK XXIII runs itself, such as ChitChat.NETWORKXXIII.de.
+For that server we are its operator, and [its privacy notice](https://NETWORKXXIII.de/privacy/#dienst-chitchat) applies. *[Reviewer note:
 the linked notice is NETWORK XXIII's English page; the German page
-(https://NetWorkXXIII.de/datenschutz/#dienst-chitchat, same anchor) is binding.]*
+(https://NETWORKXXIII.de/datenschutz/#dienst-chitchat, same anchor) is binding.]*
 
 ### What the app sends, and where
 
@@ -176,7 +178,7 @@ the app.
 
 ### Contact
 
-Questions about the app: **chitchat@NetWorkXXIII.de**.
+Questions about the app: **chitchat@NETWORKXXIII.de**.
 Questions about your account or messages: the operator of your ChitChat server.
 
 ---
@@ -189,7 +191,7 @@ Questions about your account or messages: the operator of your ChitChat server.
 - [ ] Photo location removal ships as specified in `files-media.md`.
 - [ ] Drafts and images aren't written to disk, and share copies expire after 24 hours, are deleted at the next start or share after that, and are deleted on sign-out.
 - [x] Embedded FCM distributor ships (maintainer, 2026-11-08); the FCM sentence is final. Verify it's used only when no UnifiedPush distributor is installed.
-- [x] Publisher (NETWORK XXIII) and contact (chitchat@NetWorkXXIII.de) filled in; confirm the mail alias works before publishing. URL: https://ChitChat.NetWorkXXIII.de/app/privacy.
+- [x] Publisher (NETWORK XXIII) and contact (chitchat@NETWORKXXIII.de) filled in; confirm the mail alias works before publishing. URL: https://ChitChat.NETWORKXXIII.de/app/privacy.
 - [ ] Re-verify the Install Referrer read (once, on device, host only, nothing sent) against the shipped build.
 - [ ] Re-verify passkeys (Android 14+, Credential Manager only, nothing stored by the app), browser sign-in (one-use code, memory only) and share-in (memory only, nothing sent without Send, location removed) against the shipped build.
 - [ ] Wording consistent with the data safety form answers.

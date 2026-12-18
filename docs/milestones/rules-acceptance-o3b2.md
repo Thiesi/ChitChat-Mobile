@@ -84,7 +84,7 @@ focus is back on the consent line. Record the result in the PR that performs the
 ## The app's own privacy policy (2026-11-24)
 
 The link that was left out here now exists (TL, PL): "The app's privacy policy", to the fixed
-https://ChitChat.NetWorkXXIII.de/app/privacy (a constant, never a server value), opened only through
+https://ChitChat.NETWORKXXIII.de/app/privacy (a constant, never a server value), opened only through
 `ExternalLinkChoice` naming that host.
 - **About and privacy:** a row with the open-external icon, after "Open-source licences" and before the server's
   documents.
@@ -92,7 +92,7 @@ https://ChitChat.NetWorkXXIII.de/app/privacy (a constant, never a server value),
 - **Welcome:** "Privacy policy" at its foot (no accessibility-feedback footer there).
 - The label is never "ChitChat's": an installation can be named ChitChat.
 - **The app's legal notice (owner, PL 2026-11-28):** "The app's legal notice (Impressum)", directly after "The app's
-  privacy policy" in About and privacy, always shown, to the fixed https://NetWorkXXIII.de/impressum/ through
+  privacy policy" in About and privacy, always shown, to the fixed https://NETWORKXXIII.de/impressum/ through
   `ExternalLinkChoice` naming that host, with the same row style and 48dp target. There's no separate Datenschutz row:
   the app's privacy policy is it.
 - **Live before merge:** the link shipped only once the page was confirmed live (TL, 2026-11-29: /app/privacy and

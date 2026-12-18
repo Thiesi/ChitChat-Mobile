@@ -191,7 +191,7 @@ class AppPrivacyPresentationTest {
 
     /** A tap opens only the choice, which names the fixed host; the URL is the constant, never a server value. */
     @Test fun aTapOpensOnlyTheChoiceNamingTheFixedHost() {
-        assertEquals("https://ChitChat.NetWorkXXIII.de/app/privacy", APP_PRIVACY_URL)
+        assertEquals("https://ChitChat.NETWORKXXIII.de/app/privacy", APP_PRIVACY_URL)
         for ((name, fontScale) in scales) {
             val current = session(withDocuments = false)
             val auth = AuthViewModel(TestSessions()) // Outside composition (lint).
@@ -220,7 +220,7 @@ class AppPrivacyPresentationTest {
 
     /** The legal notice row (owner, PL 2026-11-28): shown without server documents; a tap opens only its choice. */
     @Test fun theLegalNoticeTapOpensOnlyTheChoiceNamingItsHost() {
-        assertEquals("https://NetWorkXXIII.de/impressum/", APP_IMPRESSUM_URL)
+        assertEquals("https://NETWORKXXIII.de/impressum/", APP_IMPRESSUM_URL)
         for ((name, fontScale) in scales) {
             val current = session(withDocuments = false)
             val auth = AuthViewModel(TestSessions()) // Outside composition (lint).
